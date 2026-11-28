@@ -1342,6 +1342,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   RULER at 16k and 32k (and above S2's 32k mark, 0.390, on its node); still under it at 4k and 8k. Run 9 (10:54 UTC)
   is run 8 with the planted-fact rows at 0.05. Run 8's final is on Odra (`Cache/e41/aws_models/xlrro_final`, 11:57
   UTC); its release tests run on cards 1 and 2, its planted numbers on card 0 (`Cache/ops/queue_run8.sh`).
+- **2026-11-28 14:45 UTC, run 8's standard release tests are complete** (the card's protocol, Odra cards 1 and 2,
+  11:57 to 14:45 UTC; registry `E41_run8_256k_rerank_no_closed_book_rows/release_tests/`; table by
+  `Cache/ops/release_table.py run6 run7 run8`):
+
+  | test | released model | run 7 | run 8 (run 7 without the closed-book rows) |
+  |---|---|---|---|
+  | real documents, 16k (nats per token, 120 documents) | 2.1257 | 2.1238 | 2.1228 (-0.0029, interval -0.0061 to +0.0001, better on 55) |
+  | real documents, 64k (55 documents) | 2.2933 | 2.2825 | **2.2803 (-0.0129, interval -0.0183 to -0.0077, better on 40)** |
+  | real documents, 128k (15 documents) | 2.4511 | 2.3785 | **2.3744 (-0.0768, interval -0.0878 to -0.0654, 15 of 15)** |
+  | cross-model test, 64k spans (bits per byte) | 0.7948 | 0.7911 | 0.7903 |
+  | RULER 13-task mean, 4k / 8k / 16k / 32k | .488 / .439 / .373 / .319 | .548 / .500 / .394 / .375 | .564 / .514 / .399 / .374 |
+  | BLiMP (67 sets) | 80.56 | 80.20 | 79.99 |
+  | 7 core tasks | 45.72 | 45.39 | 45.41 |
+  | LAMBADA perplexity | 48.81 | 50.72 | 51.13 |
+
+  Run 8 is the best of our models on every document length and on the cross-model test (Granite 4.0 350M 0.776,
+  Gemma 3 270M 0.805, SmolLM2-135M 0.832). Against the marks: S1's 64k half met (2.2803 against 2.281), its 16k half
+  missed by 0.003 (2.1228 against 2.120); S2 missed (closer at 4k, .564 against .567; 8k-32k .514 / .399 / .374
+  against .540 / .439 / .390); S3 missed (summaries alone at 64k +0.242 against the full read, the last-1k cut
+  +0.156); S4's 128k met; S5's BLiMP met (79.99 against 79.6), core 45.41 against 45.7. With the summaries off the
+  64k loss rises 0.068 (run 7 0.063): used a little more again. Planted numbers (fair score, the rest of the number
+  after its first digit; `run8_final`, `run8_final_stream`): 30 / 24 / 26 of 32 at 64k / 128k / 256k (run 7 30 / 24 /
+  24), window by window 8 of 8 at 512k and 4 of 8 at 1M (run 7 7 and 2). The laptop's AWS login lapsed again
+  (the watcher of run 9 stopped at 21:14 UTC on "S3 unreadable 2 h"); run 9's node stops itself, its tests wait in
+  S3 for the next login.
 
 ## Result
 <Filled in after, by experiment-track.>
