@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JEPA Concept Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+/* Layout: a lab bench of five instruments, each a band with controls on top and the readout below.
+   Role colours match the companion report: encoder, target, predictor, memory, read, loss. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #17212b; --muted: #586674; --rule: #d3dae1; --tint: #e9edf1;
+  --enc: #2c69ad; --tgt: #7656ba; --pred: #b85c17; --mem: #13786f; --read: #4d5d6d; --loss: #b8343a; --input: #6b7480;
+  --enc-t: #e3ecf7; --tgt-t: #eee8f8; --pred-t: #f8ebe0; --mem-t: #dff1ee; --read-t: #e8ecf0; --loss-t: #f8e4e5; --input-t: #eef0f2;
+  --good: #1d7a45; --warn: #9a6a00; --bad: #b8343a;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e141a; --surface: #151d25; --ink: #e2e8ee; --muted: #93a2b0; --rule: #2a3541; --tint: #1b2530;
+  --enc: #72a6e6; --tgt: #a98ced; --pred: #f0a060; --mem: #4cc3b5; --read: #a2b1c0; --loss: #f07a7f; --input: #9aa4ae;
+  --enc-t: #182a3f; --tgt-t: #241d3a; --pred-t: #36251a; --mem-t: #123330; --read-t: #1e2832; --loss-t: #3a1c1f; --input-t: #1c242d;
+  --good: #5cc98a; --warn: #e0b44a; --bad: #f07a7f; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e141a; --surface: #151d25; --ink: #e2e8ee; --muted: #93a2b0; --rule: #2a3541; --tint: #1b2530;
+  --enc: #72a6e6; --tgt: #a98ced; --pred: #f0a060; --mem: #4cc3b5; --read: #a2b1c0; --loss: #f07a7f; --input: #9aa4ae;
+  --enc-t: #182a3f; --tgt-t: #241d3a; --pred-t: #36251a; --mem-t: #123330; --read-t: #1e2832; --loss-t: #3a1c1f; --input-t: #1c242d;
+  --good: #5cc98a; --warn: #e0b44a; --bad: #f07a7f; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1100px; margin: 0 auto; padding-block: 36px 72px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 700; }
+h2 { font-size: 1.5rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 8px 0; }
+.eyebrow, .label { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.intro { max-width: 70ch; margin-top: 10px; font-size: 1.08rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 18px 0 8px; font-family: var(--mono); font-size: 0.8rem; }
+nav.toc a { color: var(--enc); }
+a { color: var(--enc); text-underline-offset: 2px; }
+section.bench { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--rule); display: grid; gap: 12px; }
+.sub { color: var(--muted); max-width: 72ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button.tab, button.opt { font: 500 0.82rem var(--mono); padding: 6px 10px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.tab[aria-pressed="true"], button.opt[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--pred); outline-offset: 2px; }
+.panel { background: var(--surface); border: 1px solid var(--rule); padding: 14px 16px; min-width: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
+.svgwrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); }
+.svgwrap svg { display: block; min-width: 640px; width: 100%; height: auto; }
+svg text { font-family: var(--mono); }
+.node { cursor: pointer; }
+.node:focus { outline: none; }
+.node:focus-visible rect, .node.sel rect { stroke-width: 3; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-family: var(--mono); font-size: 0.74rem; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 12px; height: 12px; display: inline-block; border: 1.5px solid; }
+.info h3 { margin-bottom: 4px; }
+.info dl { margin: 8px 0 0; display: grid; gap: 6px; }
+.info dt { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.info dd { margin: 0; font-size: 0.95rem; }
+.archnote { font-size: 0.95rem; }
+table.rolemap { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+table.rolemap td { padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.rtag { font-family: var(--mono); font-size: 0.74rem; padding: 1px 6px; white-space: nowrap; }
+/* B: document */
+.doc { display: grid; gap: 6px; }
+.sent { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 10px; border: 1px solid var(--rule); background: var(--surface); }
+.sent .n { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+.sent .st { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.04em; padding: 1px 6px; white-space: nowrap; }
+.sent.exact { border-left: 5px solid var(--mem); } .sent.exact .st { background: var(--mem-t); color: var(--mem); }
+.sent.window { border-left: 5px solid var(--enc); } .sent.window .st { background: var(--enc-t); color: var(--enc); }
+.sent.summary { border-left: 5px solid var(--read); } .sent.summary .st { background: var(--read-t); color: var(--read); }
+.sent.summary .tx { color: var(--muted); }
+.sent.gist { border-left: 5px dashed var(--pred); } .sent.gist .st { background: var(--pred-t); color: var(--pred); }
+.sent.gist .tx { color: var(--muted); font-style: italic; }
+.sent.none { opacity: 0.45; border-left: 5px solid var(--rule); } .sent.none .st { color: var(--muted); }
+.sent.query { border: 1px dashed var(--ink); background: var(--tint); }
+.answerline { font-family: var(--mono); font-size: 0.9rem; padding: 10px 12px; background: var(--tint); }
+.ok { color: var(--good); } .bad { color: var(--bad); }
+/* C: lab */
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; }
+.sl label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.78rem; }
+.sl input[type=range] { width: 100%; accent-color: var(--pred); }
+.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--rule); padding: 10px 12px; }
+.stat .v { font-family: var(--mono); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.stat .k { font-size: 0.82rem; color: var(--muted); }
+/* D: stepper */
+.steps { display: grid; gap: 6px; counter-reset: st; }
+.step { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: 8px; padding: 8px 10px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
+.step .k { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); padding-top: 2px; }
+.step[aria-current="step"] { border-color: var(--pred); box-shadow: inset 4px 0 0 var(--pred); }
+.step .d { display: none; font-size: 0.93rem; color: var(--muted); margin-top: 4px; }
+.step[aria-current="step"] .d { display: block; }
+.formula { font-family: var(--mono); font-size: 0.88rem; background: var(--tint); padding: 10px 12px; overflow-x: auto; white-space: nowrap; }
+.breaks { display: grid; gap: 6px; }
+.brk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--rule); background: var(--surface); }
+.brk input { margin-top: 5px; accent-color: var(--loss); }
+.brk .out { grid-column: 2; font-size: 0.92rem; color: var(--bad); display: none; }
+.brk.on .out { display: block; }
+/* E: board */
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.idea { background: var(--surface); border: 1px solid var(--rule); padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
+.idea p { margin: 0; font-size: 0.92rem; }
+.chip { display: inline-block; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.04em; padding: 2px 7px; border: 1px solid currentColor; white-space: nowrap; justify-self: start; }
+.chip.adopt { color: var(--good); } .chip.adapt { color: var(--pred); } .chip.watch { color: var(--warn); } .chip.reject { color: var(--bad); }
+footer { margin-top: 40px; font-size: 0.85rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">Interactive companion · 8 November 2026</div>
+  <h1>JEPA Concept Lab</h1>
+  <p class="intro">Five instruments for comparing Yann LeCun's JEPA family with our three long-context readers: the LSA port, the E33t catalogue and the E37 concept memory. Every diagram uses the same role colours, so the same job looks the same in every machine. The full argument and every source are in the <a href="https://claude.ai/artifact/7kFVoGAXunmqcps7hRKR5p">companion report</a>.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#arch">1 · Architectures by role</a><a href="#keep">2 · What each model keeps</a><a href="#lab">3 · Summary-error lab</a><a href="#train">4 · The proposed training step</a><a href="#ideas">5 · Idea board</a>
+  </nav>
+</header>
+
+<section class="bench" id="arch" aria-labelledby="arch-h">
+  <h2 id="arch-h">1 · Architectures by role</h2>
+  <p class="sub">Pick a machine. Click any box to see what it does and what it corresponds to on the other side. Solid arrows carry gradient, purple dashed arrows are stop-gradient targets, and grey dotted arrows have no gradient at all.</p>
+  <div class="controls" role="group" aria-label="Architecture" id="archtabs"></div>
+  <div class="legend" id="legend"></div>
+  <div class="split">
+    <div style="display:grid; gap:10px; min-width:0">
+      <div class="svgwrap"><svg id="archsvg" role="img" aria-label="Architecture diagram"></svg></div>
+      <p class="archnote" id="archnote"></p>
+    </div>
+    <div class="panel info" id="info" aria-live="polite"></div>
+  </div>
+  <div class="panel"><div class="label" style="margin-bottom:6px">Role map for this machine</div><table class="rolemap" id="rolemap"></table></div>
+</section>
+
+<section class="bench" id="keep" aria-labelledby="keep-h">
+  <h2 id="keep-h">2 · What each model keeps</h2>
+  <p class="sub">A short story with one random fact in it, then a question at the end. Choose a model to see which sentences it can read exactly when answering, which it sees only as a summary, which survive only as predicted gist, and which it cannot see at all. Illustrative and hand-built, not a measurement.</p>
+  <div class="controls" role="group" aria-label="Model" id="keeptabs"></div>
+  <div class="doc" id="doc"></div>
+  <div class="answerline" id="answer"></div>
+  <p class="sub" id="keepnote"></p>
+</section>
+
+<section class="bench" id="lab" aria-labelledby="lab-h">
+  <h2 id="lab-h">3 · Summary-error lab</h2>
+  <p class="sub">E37 reads every unopened concept as one entry whose weight is <span style="font-family:var(--mono)">log n + q·μ/√d + |q|²σ²/(2d)</span>, the second-order estimate of the exact attention mass of its members. That estimate is exact on average when the members' keys spread as an isotropic Gaussian, the shape LeJEPA pushes embeddings toward. Change the concept's shape and watch the error. Random keys in 16 dimensions, 48 draws per setting; this shows the formula, not our trained model.</p>
+  <div class="controls" role="group" aria-label="Presets" id="presets"></div>
+  <div class="panel sliders" id="sliders"></div>
+  <div class="readout" id="readout"></div>
+  <div class="svgwrap"><svg id="errchart" viewBox="0 0 760 250" role="img" aria-label="Error against spread"></svg></div>
+  <p class="sub" id="labnote"></p>
+</section>
+
+<section class="bench" id="train" aria-labelledby="train-h">
+  <h2 id="train-h">4 · The proposed training step</h2>
+  <p class="sub">The recommendation from the report: keep E37 with the reasoner as it is and add one JEPA term that asks the reasoner to predict the gist of the next 1, 2 and 4 blocks (512, 1,024 and 2,048 tokens ahead) from the concepts it has seen. Step through one training step, then switch on the changes that would break it.</p>
+  <div class="split">
+    <div class="steps" id="steps"></div>
+    <div style="display:grid; gap:10px; align-content:start; min-width:0">
+      <div class="formula">L = L<sub>next word</sub> + λ · mean<sub>b, Δ</sub> [ 1 − cos( ẑ<sub>b+Δ</sub>, sg z̄<sub>b+Δ</sub> ) ]</div>
+      <div class="panel">
+        <div class="sl"><label for="lam"><span>λ, the JEPA weight</span><span id="lamv"></span></label><input type="range" id="lam" min="0" max="100" value="50"></div>
+        <svg id="lamchart" viewBox="0 0 420 120" width="100%" role="img" aria-label="Weights used in published work"></svg>
+        <p class="sub" style="font-size:0.88rem">Published weights on a log scale. Our screen tries 0.03, 0.1 and 0.3.</p>
+      </div>
+      <div class="label">What breaks it</div>
+      <div class="breaks" id="breaks"></div>
+    </div>
+  </div>
+</section>
+
+<section class="bench" id="ideas" aria-labelledby="ideas-h">
+  <h2 id="ideas-h">5 · Idea board</h2>
+  <p class="sub">Every way JEPA could enter our work, with the verdict from the report. Filter by verdict.</p>
+  <div class="controls" role="group" aria-label="Filter" id="filters"></div>
+  <div class="board" id="board"></div>
+</section>
+
+<footer>Numbers for our models come from the E37 and E33t specs (8 Nov 2026, 30M models). Literature facts were read by two scouts from arXiv and official repositories on the same day; the companion report lists every source.</footer>
+</main>
+
+<script>
+(() => {
+const $ = (s, el = document) => el.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const ROLES = {
+  input: ["Input / view", "input"], enc: ["Encoder", "enc"], tgt: ["Target (no gradient back)", "tgt"],
+  pred: ["Predictor / reasoner", "pred"], mem: ["Memory / index", "mem"], read: ["Read / planner", "read"], loss: ["Loss", "loss"]
+};
+const W = 160, H = 58, COL = [20, 200, 380, 580, 780], ROW = [24, 128, 232, 336];
+const N = (id, c, r, label, sub, role, what, pair) => ({ id, x: COL[c], y: ROW[r], label, sub, role, what, pair });
+
+const ARCH = {
+  ijepa: { name: "I-JEPA", note: "The image JEPA (2023). The predictor is told where the hidden blocks are by mask tokens carrying their positions. The target encoder is an averaged copy of the context encoder, and no gradient flows back through it.",
+    nodes: [
+      N("ctx", 0, 0, "Context block", "visible patches", "input", "One large block of the image with the target regions removed (scale 0.85–1.0).", "Our analogue: the text a query can still see."),
+      N("tgi", 0, 2, "Target blocks", "4 hidden blocks", "input", "Four blocks of 15–20 % of the image each. Small or random targets fail (19.2 and 17.6 vs 54.2).", "Our analogue: the future blocks the proposed JEPA term predicts."),
+      N("enc", 1, 0, "Context encoder", "ViT", "enc", "Encodes the visible patches. Trained by the latent loss.", "Ours: the layers below the reading layer."),
+      N("tenc", 1, 2, "Target encoder", "averaged copy", "tgt", "Momentum copy of the context encoder (0.996 → 1.0). It sees the whole image; its output is masked.", "Proposed: the same forward pass with the gradient stopped (no copy)."),
+      N("pred", 2, 0, "Predictor", "narrow ViT + mask tokens", "pred", "Width 384, depth 6–16. Gets one shared mask token plus the position of each target patch.", "Proposed: the E37 reasoner with offset slots for Δ = 1, 2, 4 blocks."),
+      N("loss", 4, 1, "Latent loss", "L2", "loss", "Distance between predicted and target embeddings. Pixel targets did much worse (40.7 vs 66.9).", "Proposed: 1 − cosine, kept beside the next-word loss.")],
+    edges: [["ctx","enc","g"],["enc","pred","g","s_x"],["pred","loss","g","ŝ_y"],["tgi","tenc","n"],["tenc","loss","sg","s_y"],["enc","tenc","ema","EMA"]] },
+  vjepa2ac: { name: "V-JEPA 2-AC", note: "The planning JEPA (2025). A frozen video encoder; a block-causal predictor learns how actions change the latent state from about 62 hours of robot video; a search over actions lowers the distance to a goal image's embedding.",
+    nodes: [
+      N("fr", 0, 0, "Frames so far", "video", "input", "Robot camera frames up to now.", "Ours: the blocks already closed."),
+      N("act", 0, 1, "Actions", "end-effector moves", "input", "The robot's actions and states. They are the predictor's cue.", "Ours: the offset Δ in the proposal is the cue; there is no action."),
+      N("nf", 0, 2, "Next frame", "", "input", "The frame after the action.", "Ours: block b + Δ."),
+      N("enc", 1, 0, "Frozen encoder", "V-JEPA 2, 300M–1B", "enc", "Pretrained by masked-feature prediction on more than 1M hours of video, then frozen.", "Ours: the layers below the read (trained, not frozen)."),
+      N("tenc", 1, 2, "Same frozen encoder", "", "tgt", "Encodes the next frame; nothing trains it.", "Proposed: the stopped-gradient block gist."),
+      N("pred", 2, 1, "Predictor", "300M, block-causal", "pred", "24 layers, causal by frame block, conditioned on actions. Trained with teacher forcing plus a two-step rollout.", "Closest match to the E37 reasoner, which is also block-causal over latent states."),
+      N("loss", 4, 0, "L1 loss", "teacher forcing + rollout", "loss", "Distance between predicted and actual next embedding.", "Proposed: cosine."),
+      N("plan", 4, 2, "Planner", "search over actions", "read", "Cross-entropy-method search with model-predictive control: pick actions whose predicted embedding is closest to the goal's. 16 s per action.", "Ours: the read's choice of what to open is a kind of action; see the idea board.")],
+    edges: [["fr","enc","g"],["enc","pred","g","state"],["act","pred","g"],["pred","loss","g"],["nf","tenc","n"],["tenc","loss","sg"],["pred","plan","g","energy"]] },
+  llmjepa: { name: "LLM-JEPA", note: "The language JEPA (2025, ICLR 2026). Two views of the same content are packed into one sequence and masked from each other. The model itself is both encoder and predictor; the JEPA term is added to the next-word loss. Without the next-word loss it outputs nothing.",
+    nodes: [
+      N("va", 0, 0, "View A", "e.g. a regex in words", "input", "First view of the content.", "Ours: earlier blocks of one long document."),
+      N("vb", 0, 2, "View B", "e.g. the regex itself", "input", "The paired view: code, SQL, an answer, a paraphrase.", "Ours: a later block of the same document."),
+      N("llm", 1, 0, "The LLM", "shared weights", "enc", "Reads view A and predicts its next words as usual.", "Ours: the whole model."),
+      N("llmb", 1, 2, "Same LLM", "last-token state", "tgt", "Encodes view B. The paper mentions no copy and no stop-gradient.", "Proposed: block gist with the gradient stopped."),
+      N("pt", 2, 0, "[PRED] tokens", "k = 0–4, same weights", "pred", "Extra tokens after view A whose final state is the prediction.", "Proposed: offset slots in the reasoner."),
+      N("ntp", 2, 1, "Next-word loss", "", "loss", "Kept. Removing it (γ = 0) gives empty outputs.", "Ours: unchanged."),
+      N("jl", 4, 1, "λ · (1 − cos)", "λ 0.5–4", "loss", "Cosine beat MSE (70.6) and L2 (2.2): 71.5 on NL-RX. About 2× training compute.", "Proposed: the same cosine, λ 0.03–0.3, under 1 % extra compute.")],
+    edges: [["va","llm","g"],["vb","llmb","g"],["llm","pt","g"],["llm","ntp","g"],["pt","jl","g","prediction"],["llmb","jl","g","target"]] },
+  hjepa: { name: "H-JEPA", note: "The hierarchical world model (Oct 2026). Each level pools the latents of the level below with stride 2 and predicts further ahead in its own space; planning runs top-down, each level setting subgoals for the one below. 3 levels solve 73 % of maze tasks against 18 % flat.",
+    nodes: [
+      N("fr", 0, 2, "Frames + actions", "", "input", "Pixels and actions, as in LeWorldModel.", "Ours: tokens."),
+      N("l1", 1, 2, "Level 1", "LeWM: encode + predict", "pred", "A small ViT encoder (about 5M) and a 6-layer action-conditioned predictor.", "Ours: concepts of 8 tokens."),
+      N("l2", 2, 1, "Level 2", "pool ×2, macro-actions", "pred", "An MLP encoder pools level-1 latents; predicts further ahead.", "Ours (stage C): concepts of concepts, exact sums of statistics."),
+      N("l3", 3, 0, "Level 3", "pool ×2", "pred", "One more level. Four levels did worse than three (63 vs 73 %).", "Ours: pages, chapters."),
+      N("loss", 4, 2, "Per-level loss", "prediction + SIGReg", "loss", "Each level has its own latent prediction loss plus SIGReg, trained end to end. No averaged copy.", "Proposed for stage C: a JEPA term per level of the memory."),
+      N("plan", 4, 0, "Plan top-down", "subgoals", "read", "Gradient descent on macro-actions at the top; predicted states become subgoals below.", "Ours: route a query from chapter to page to concept.")],
+    edges: [["fr","l1","g"],["l1","l2","g","pool"],["l2","l3","g","pool"],["l1","loss","g"],["l2","loss","g"],["l3","loss","g"],["l3","plan","g"]] },
+  lsa: { name: "LSA port", note: "Our port of LSA's read (E33p, 30M). The index groups the reading layer's own keys and has no parameters and no training signal. Unread buckets are dropped. 99.2 % of the window-to-dense gap at 16k (home controls).",
+    nodes: [
+      N("tok", 0, 1, "Tokens", "16k row", "input", "One long document.", "JEPA: the input view."),
+      N("below", 1, 1, "Layers below the read", "keys, values", "enc", "Local layers produce each token's key and value.", "JEPA: the context encoder."),
+      N("bk", 2, 2, "Buckets", "~8 keys each", "mem", "Keys grouped by similarity. No gradient through the grouping.", "JEPA: none. Closest is SwAV-style clustering."),
+      N("ch", 2, 0, "Choice", "best buckets per query", "read", "Each query scores buckets and opens their tokens, up to 512.", "JEPA: none."),
+      N("rd", 3, 1, "One softmax", "sinks + window + opened", "read", "Exact attention over what was opened. Everything else is invisible.", "JEPA: none; this is the exact path."),
+      N("loss", 4, 1, "Next-word loss", "", "loss", "The only training signal.", "JEPA: would need an abstract path to train.")],
+    edges: [["tok","below","g"],["below","bk","n","group"],["bk","ch","n"],["below","ch","g","queries"],["ch","rd","n","512 tokens"],["below","rd","g","window"],["rd","loss","g"]] },
+  e33t: { name: "E33t catalogue", note: "Our notebook used only as a catalogue (stage-A winner: reuse). The writer's notes are never read for content; they decide which tokens to open. The index loss teaches note scores to predict where the read's attention lands: a JEPA-shaped objective that predicts where, not what. 91.4 % at 16k, 151.6 % at 64k (AWS controls).",
+    nodes: [
+      N("tok", 0, 1, "Tokens", "", "input", "One long document, pages of 256 tokens.", "JEPA: the input."),
+      N("below", 1, 1, "Layers below the read", "keys, values", "enc", "As in the LSA port.", "JEPA: the context encoder."),
+      N("wr", 2, 2, "Page writer", "32 balanced notes / page", "mem", "Two layers file each token under one note; Sinkhorn keeps about 8 tokens per note, at most 16.", "JEPA: Sinkhorn equipartition is SwAV's anti-collapse step."),
+      N("ch", 2, 0, "Note scores", "pick 512 tokens", "pred", "Score notes by their keys, open members best first until 512 tokens are held. No gradient through the choice itself.", "JEPA: the predictor of the index loss."),
+      N("rd", 3, 1, "Read", "slots + window + opened", "read", "Exact attention over the opened tokens.", "JEPA: none; the exact path."),
+      N("ntp", 4, 0, "Next-word loss", "", "loss", "Main signal.", "Kept."),
+      N("idx", 4, 2, "Index loss", "0.1 × KL", "loss", "Target: the read's attention mass on chosen and sampled groups, stop-gradient. Prediction: softmax of note scores.", "JEPA: predictor + stop-gradient target; the target is nearly determined by the context.")],
+    edges: [["tok","below","g"],["below","wr","g"],["wr","ch","g","note keys"],["below","ch","g","queries"],["ch","rd","n","opens"],["rd","ntp","g"],["rd","idx","sg","attention mass"],["wr","idx","g","note scores"]] },
+  e37: { name: "E37 concept memory", note: "Our concept memory with the reasoner (e37b). Exact path: open the members of the highest-mass concepts. Abstract path: one summary per other concept, refined by the reasoner. Trained by the next-word loss only; the reasoner adds nothing at 30M (−0.2 points at 16k).",
+    nodes: [
+      N("tok", 0, 1, "Tokens", "", "input", "One long document, blocks of 512 keys.", "JEPA: the input."),
+      N("below", 1, 1, "Layers below the read", "keys, values, states", "enc", "Produce k, v and the state x of every token.", "JEPA: the context encoder."),
+      N("cc", 2, 2, "Concepts", "64 per block, with links", "mem", "Sinkhorn-balanced k-means on unit keys (no gradient). Each keeps n, mean key, mean value, key variance, mean state, and links to its tokens.", "JEPA: SwAV-style balanced codes; the statistics are additive, so levels stack (H-JEPA)."),
+      N("ch", 2, 0, "Open", "top-mass, ≤512 tokens", "read", "Best head, best concept first, members until 512 tokens.", "JEPA: none; the exact path."),
+      N("rs", 3, 2, "Reasoner", "2 tied layers × 2", "pred", "Runs block-causally over concept states; its output is added to the summary values. 6.8M parameters at 100M.", "JEPA: a block-causal predictor with no target. The proposal gives it one."),
+      N("rd", 3, 1, "Read", "exact members + summaries", "read", "One softmax over sinks, the block window, opened members and one summary per other concept.", "JEPA: the summary is the Gaussian log-mass (see the lab)."),
+      N("loss", 4, 1, "Next-word loss", "", "loss", "The only signal; it reaches the reasoner only through unopened concepts' summaries.", "JEPA: the anchor every text JEPA keeps.")],
+    edges: [["tok","below","g"],["below","cc","n","k-means"],["cc","ch","n","mass"],["ch","rd","g","members"],["cc","rs","g","states z"],["rs","rd","g","summaries"],["below","rd","g","window"],["rd","loss","g"]] },
+  prop: { name: "Proposed", note: "E37 with the reasoner, plus one JEPA term: for sampled blocks b, the reasoner, cued only by the offset Δ, predicts the mean state of block b + Δ from the concepts of blocks ≤ b. The target comes from the same forward pass with the gradient stopped. Well under 1 % extra compute.",
+    nodes: [
+      N("tok", 0, 1, "Tokens", "", "input", "Unchanged.", ""),
+      N("below", 1, 1, "Layers below the read", "keys, values, states", "enc", "Unchanged. The JEPA term also trains these through the past concepts' states (context side only).", "JEPA: context encoder."),
+      N("cc", 2, 2, "Concepts", "as in E37", "mem", "Unchanged.", ""),
+      N("ch", 2, 0, "Open", "exact path", "read", "Unchanged: the exact path is trained only by the next-word loss.", ""),
+      N("rs", 3, 2, "Reasoner + slots", "Δ = 1, 2, 4 blocks", "pred", "Three learned offset slots attend block-causally to concepts of blocks ≤ b; a linear head gives ẑ.", "JEPA: predictor with mask-token-like cues; the cue carries no content."),
+      N("rd", 3, 1, "Read", "", "read", "Unchanged.", ""),
+      N("ntp", 4, 0, "Next-word loss", "", "loss", "Kept, the anchor.", ""),
+      N("tg", 1, 3, "Block gist", "mean state of block b+Δ", "tgt", "Computed in the same forward pass, L2-normalised, gradient stopped. No second view, no averaged copy.", "JEPA: the target encoder's output."),
+      N("jl", 4, 3, "JEPA term", "λ · (1 − cos)", "loss", "λ ∈ {0.03, 0.1, 0.3}, ramped from 0. Must beat the persistence baseline (next block = this block).", "")],
+    edges: [["tok","below","g"],["below","cc","n"],["cc","ch","n"],["ch","rd","g"],["cc","rs","g"],["rs","rd","g","summaries"],["rd","ntp","g"],["below","tg","sg","mean"],["tg","jl","sg","sg z̄"],["rs","jl","g","ẑ"]] }
+};
+
+let cur = "e37", selNode = null;
+const tabs = $("#archtabs");
+Object.entries(ARCH).forEach(([k, a]) => {
+  const b = document.createElement("button"); b.className = "tab"; b.type = "button"; b.textContent = a.name; b.dataset.k = k;
+  b.addEventListener("click", () => { cur = k; selNode = null; drawArch(); }); tabs.appendChild(b);
+});
+$("#legend").innerHTML = Object.values(ROLES).map(([n, c]) => `<span><i class="sw" style="background:var(--${c}-t);border-color:var(--${c})"></i>${n}</span>`).join("")
+  + `<span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="var(--tgt)" stroke-width="2" stroke-dasharray="5 4"/></svg>stop-gradient</span>`
+  + `<span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="var(--muted)" stroke-width="2" stroke-dasharray="2 4"/></svg>no gradient</span>`;
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function drawArch() {
+  const a = ARCH[cur], svg = $("#archsvg");
+  tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === cur));
+  const maxY = Math.max(...a.nodes.map(n => n.y)) + H + 22;
+  svg.setAttribute("viewBox", `0 0 960 ${maxY}`); svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  [["m-g", "var(--muted)"], ["m-sg", "var(--tgt)"]].forEach(([id, c]) => {
+    const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: c }, m);
+  });
+  const byId = Object.fromEntries(a.nodes.map(n => [n.id, n]));
+  const eg = el("g", {}, svg);
+  a.edges.forEach(([f, t, kind, lab]) => {
+    const s = byId[f], d = byId[t]; let p, mx, my;
+    if (d.x > s.x + 20) { const x1 = s.x + W, y1 = s.y + H / 2, x2 = d.x - 2, y2 = d.y + H / 2, c = (x2 - x1) / 2;
+      p = `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2; }
+    else if (d.x < s.x - 20) { const x1 = s.x, y1 = s.y + H / 2, x2 = d.x + W + 2, y2 = d.y + H / 2, c = (x1 - x2) / 2;
+      p = `M${x1},${y1} C${x1 - c},${y1} ${x2 + c},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2; }
+    else { const down = d.y > s.y, x1 = s.x + W / 2, y1 = down ? s.y + H : s.y, x2 = d.x + W / 2, y2 = down ? d.y - 2 : d.y + H + 2;
+      p = `M${x1},${y1} L${x2},${y2}`; mx = x1 + 6; my = (y1 + y2) / 2; }
+    const col = kind === "sg" || kind === "ema" ? "var(--tgt)" : "var(--muted)";
+    const dash = kind === "sg" ? "6 5" : kind === "ema" ? "3 4" : kind === "n" ? "2 4" : "";
+    el("path", { d: p, fill: "none", stroke: col, "stroke-width": 1.6, "stroke-dasharray": dash, "marker-end": `url(#${kind === "sg" || kind === "ema" ? "m-sg" : "m-g"})` }, eg);
+    if (lab) { const tx = el("text", { x: mx, y: my - 5, "text-anchor": "middle", "font-size": 11, fill: col }, eg); tx.textContent = lab; }
+  });
+  a.nodes.forEach(n => {
+    const c = ROLES[n.role][1];
+    const g = el("g", { class: "node" + (selNode === n.id ? " sel" : ""), tabindex: 0, role: "button", "aria-label": `${n.label}: ${n.sub}` }, svg);
+    el("rect", { x: n.x, y: n.y, width: W, height: H, fill: `var(--${c}-t)`, stroke: `var(--${c})`, "stroke-width": 1.5 }, g);
+    const t1 = el("text", { x: n.x + W / 2, y: n.y + 24, "text-anchor": "middle", "font-size": 11.5, "font-weight": 500, fill: `var(--${c})` }, g); t1.textContent = n.label;
+    const t2 = el("text", { x: n.x + W / 2, y: n.y + 42, "text-anchor": "middle", "font-size": 10, fill: "var(--muted)" }, g); t2.textContent = n.sub.length > 25 ? n.sub.slice(0, 24) + "…" : n.sub;
+    const pick = () => { selNode = n.id; drawArch(); };
+    g.addEventListener("click", pick); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  });
+  $("#archnote").textContent = a.note;
+  const n = byId[selNode] || a.nodes.find(x => x.role === "pred") || a.nodes[0];
+  const c = ROLES[n.role][1];
+  $("#info").innerHTML = `<div class="label">${a.name} · <span style="color:var(--${c})">${ROLES[n.role][0]}</span></div><h3>${n.label}</h3><p style="color:var(--muted);margin:0">${n.sub}</p>
+    <dl><dt>What it does</dt><dd>${n.what}</dd>${n.pair ? `<dt>Counterpart</dt><dd>${n.pair}</dd>` : ""}</dl>
+    ${selNode ? "" : `<p class="label" style="margin-top:10px">Click any box to inspect it</p>`}`;
+  $("#rolemap").innerHTML = Object.entries(ROLES).map(([r, [nm, cc]]) => {
+    const items = a.nodes.filter(x => x.role === r).map(x => x.label);
+    return `<tr><td><span class="rtag" style="background:var(--${cc}-t);color:var(--${cc})">${nm}</span></td><td>${items.length ? items.join(" · ") : '<span style="color:var(--muted)">none</span>'}</td></tr>`;
+  }).join("");
+}
+drawArch();
+
+// ---------- 2: what each model keeps
+const SENT = [
+  "Marta keeps the lighthouse on Skerry Island and logs the weather every dawn.",
+  "On Monday a storm closed the harbour and cut the island's power.",
+  "She locked the spare fuses in the vault; the code is 4-7-1-9.",
+  "Tuesday was calm, and the fishing boats went out at first light.",
+  "Marta repaired the cracked lens with glass from the old lamp.",
+  "On Wednesday an inspector came over from the mainland.",
+  "He asked about the storm damage and whether the lamp still worked."
+];
+const Q = "Marta, to the inspector: “The fuses are in the vault. The code is …”";
+const LBL = { exact: "opened exactly", window: "in the recent window", summary: "one summary entry", gist: "predicted gist only", none: "not visible" };
+const KEEP = {
+  window: { name: "Window only", s: ["none","none","none","none","none","window","window"], ans: ["bad", "a guess: no sentence with the code is visible"], note: "The floor control: only the last 512 tokens. Nothing far back reaches the answer." },
+  dense: { name: "Full attention", s: ["exact","exact","exact","exact","exact","exact","exact"], ans: ["ok", "4-7-1-9"], note: "The ceiling: every token, at a cost that grows with the square of the length." },
+  lsa: { name: "LSA port", s: ["none","exact","exact","none","none","window","window"], ans: ["ok", "4-7-1-9"], note: "The query's keys match the buckets holding “vault”, “code” and “fuses”, so those tokens are opened exactly. Unread buckets are dropped, so the rest of the story is invisible." },
+  e33t: { name: "E33t catalogue", s: ["none","none","exact","none","none","window","window"], ans: ["ok", "4-7-1-9"], note: "The note cards point to the vault sentence and its tokens are opened. Notes are never read for content, so the rest is invisible." },
+  e37: { name: "E37 concept memory", s: ["summary","summary","exact","summary","summary","window","window"], ans: ["ok", "4-7-1-9"], note: "The vault sentence's concepts carry the most estimated mass and are opened. Every other concept still counts once, as a calibrated summary, so the read keeps a coarse view of the whole story." },
+  jepa: { name: "A pure latent JEPA memory", s: ["gist","gist","gist","gist","gist","gist","gist"], ans: ["bad", "a plausible four-digit code, probably wrong"], note: "A memory trained only to predict the future keeps what is predictable: a lighthouse, a storm, repairs, an inspection. A random code predicts nothing that follows, so this objective has no reason to store it. This is why JEPA must not train the exact path." },
+  prop: { name: "Proposed: E37 + JEPA reasoner", s: ["summary","gist","exact","summary","gist","window","window"], ans: ["ok", "4-7-1-9"], note: "The exact path is unchanged, so the code is opened as before. The summaries are now also trained to anticipate where the story goes: storm, then damage, then the inspection. Gist-marked sentences are those whose summaries the JEPA term enriches most; still illustrative." }
+};
+let kcur = "e37"; const kt = $("#keeptabs");
+Object.entries(KEEP).forEach(([k, m]) => { const b = document.createElement("button"); b.className = "tab"; b.type = "button"; b.textContent = m.name; b.dataset.k = k;
+  b.addEventListener("click", () => { kcur = k; drawKeep(); }); kt.appendChild(b); });
+function drawKeep() {
+  const m = KEEP[kcur]; kt.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === kcur));
+  $("#doc").innerHTML = SENT.map((s, i) => {
+    let tx = s;
+    if (m.s[i] === "gist" && i === 2) tx = "She locked the spare fuses in the vault; the code is █-█-█-█.";
+    return `<div class="sent ${m.s[i]}"><span class="n">${i + 1}</span><span class="tx">${tx}</span><span class="st">${LBL[m.s[i]]}</span></div>`;
+  }).join("") + `<div class="sent query"><span class="n">?</span><span class="tx">${Q}</span><span class="st">the query</span></div>`;
+  $("#answer").innerHTML = `Answer: <span class="${m.ans[0]}">${m.ans[1]}</span>`;
+  $("#keepnote").textContent = m.note;
+}
+drawKeep();
+
+// ---------- 3: summary-error lab
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function gauss(r) { let u = 0; while (u === 0) u = r(); const v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const D = 16;
+function sample(p, seed) {
+  const r = rng(seed), mu0 = Array.from({ length: D }, () => gauss(r)), dir = Array.from({ length: D }, () => gauss(r));
+  const nd = Math.hypot(...dir); for (let j = 0; j < D; j++) dir[j] /= nd;
+  const q = Array.from({ length: D }, () => gauss(r)); const nq = Math.hypot(...q); for (let j = 0; j < D; j++) q[j] *= p.qs * Math.sqrt(D) / nq;
+  const ks = [];
+  for (let i = 0; i < p.n; i++) { const m = p.sep > 0 ? (i % 2 ? 1 : -1) : 0;
+    ks.push(mu0.map((c, j) => c + p.sd * (j === 0 ? Math.sqrt(1 + p.an) : 1 / Math.sqrt(1 + p.an / (D - 1))) * gauss(r) + m * p.sep * dir[j])); }
+  return { ks, q };
+}
+function errs(p, draws) {
+  let e1 = 0, e2 = 0, spread = 0, ex = 0;
+  for (let t = 0; t < draws; t++) {
+    const { ks, q } = sample(p, 1000 + 7919 * t), n = ks.length, rs = Math.sqrt(D);
+    const lg = ks.map(k => k.reduce((s, x, j) => s + x * q[j], 0) / rs), mx = Math.max(...lg);
+    const exact = mx + Math.log(lg.reduce((s, l) => s + Math.exp(l - mx), 0));
+    const mu = Array.from({ length: D }, (_, j) => ks.reduce((s, k) => s + k[j], 0) / n);
+    const s2 = ks.reduce((s, k) => s + k.reduce((a, x, j) => a + (x - mu[j]) ** 2, 0), 0) / (n * D);
+    const q2 = q.reduce((s, x) => s + x * x, 0), first = Math.log(n) + mu.reduce((s, x, j) => s + x * q[j], 0) / rs;
+    e1 += Math.abs(first - exact); e2 += Math.abs(first + q2 * s2 / (2 * D) - exact);
+    const lm = lg.reduce((a, b) => a + b, 0) / n; spread += Math.sqrt(lg.reduce((a, l) => a + (l - lm) ** 2, 0) / n); ex += exact;
+  }
+  return { e1: e1 / draws, e2: e2 / draws, spread: spread / draws };
+}
+const SL = [
+  ["n", "Members per concept", 4, 128, 1, 8, v => v],
+  ["sd", "Spread of the keys", 0.05, 1.5, 0.05, 0.4, v => v.toFixed(2)],
+  ["an", "Lopsidedness (one long axis)", 0, 20, 1, 0, v => v.toFixed(0) + "×"],
+  ["sep", "Two topics, distance apart", 0, 4, 0.1, 0, v => v.toFixed(1)],
+  ["qs", "Query strength", 0.5, 3, 0.1, 1.2, v => v.toFixed(1)]
+];
+const P = {}; SL.forEach(s => P[s[0]] = s[5]);
+const PRE = [
+  ["E37 concept, tight", { n: 8, sd: 0.3, an: 0, sep: 0, qs: 1.2 }],
+  ["Loose concept", { n: 8, sd: 1.0, an: 0, sep: 0, qs: 1.2 }],
+  ["Lopsided", { n: 8, sd: 0.6, an: 8, sep: 0, qs: 1.2 }],
+  ["Two topics in one", { n: 8, sd: 0.3, an: 0, sep: 2.5, qs: 1.2 }],
+  ["128 keys, two topics", { n: 128, sd: 0.5, an: 2, sep: 2.0, qs: 1.2 }]
+];
+const pr = $("#presets");
+PRE.forEach(([nm, v]) => { const b = document.createElement("button"); b.className = "opt"; b.type = "button"; b.textContent = nm;
+  b.addEventListener("click", () => { Object.assign(P, v); syncSliders(); runLab(); pr.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); }); pr.appendChild(b); });
+const slw = $("#sliders");
+SL.forEach(([k, lab, mn, mx, st, , fmt]) => {
+  const d = document.createElement("div"); d.className = "sl";
+  d.innerHTML = `<label for="s-${k}"><span>${lab}</span><span id="v-${k}"></span></label><input type="range" id="s-${k}" min="${mn}" max="${mx}" step="${st}">`;
+  slw.appendChild(d);
+  const inp = $(`#s-${k}`, d); inp.addEventListener("input", () => { P[k] = +inp.value; $(`#v-${k}`).textContent = fmt(P[k]); pr.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", false)); runLab(); });
+});
+function syncSliders() { SL.forEach(([k, , , , , , fmt]) => { $(`#s-${k}`).value = P[k]; $(`#v-${k}`).textContent = fmt(P[k]); }); }
+function runLab() {
+  const r = errs(P, 48);
+  $("#readout").innerHTML = [
+    [r.spread.toFixed(2), "spread of the members' attention scores (logits)"],
+    [r.e1.toFixed(3), "error of the first-order summary (count and mean only), nats"],
+    [r.e2.toFixed(3), "error of E37's second-order summary, nats"],
+    [(100 * (1 - Math.exp(-r.e2))).toFixed(0) + " %", "typical mis-weighting of this concept in the read"]
+  ].map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  const verdict = r.e2 < 0.06 ? "The summary is close to exact here." : r.e2 < 0.2 ? "The summary is off by a noticeable margin." : "The summary is far from exact: this concept should be split or opened.";
+  $("#labnote").textContent = `${verdict} The error grows with the spread of the members' scores: tight, balanced concepts of about 8 keys keep it small. Lopsided keys and two topics in one concept break the Gaussian assumption. Many members average out the sampling noise, but a concept that mixes topics stays biased. Whether this matters for the coarser rungs of our compression ladder (16 keys per concept: −6 points at 16k; 128 keys: −19) is not measured; less precise opening also costs there. Measuring this error on a trained checkpoint is the cheap first step the report recommends.`;
+  drawChart();
+}
+function drawChart() {
+  const svg = $("#errchart"); svg.innerHTML = "";
+  const X0 = 58, X1 = 740, Y0 = 205, Y1 = 22, xs = [], e1 = [], e2 = [];
+  for (let i = 0; i <= 14; i++) { const sd = 0.05 + i * (1.45 / 14); const r = errs({ ...P, sd }, 20); xs.push(sd); e1.push(r.e1); e2.push(r.e2); }
+  const ymax = Math.max(0.2, ...e1) * 1.1, sx = v => X0 + (v - 0.05) / 1.45 * (X1 - X0), sy = v => Y0 - v / ymax * (Y0 - Y1);
+  const g = el("g", { "font-size": 11 }, svg);
+  const step = ymax > 2 ? 0.5 : ymax > 0.8 ? 0.2 : 0.1;
+  for (let v = 0; v <= ymax + 1e-9; v += step) {
+    el("line", { x1: X0, x2: X1, y1: sy(v), y2: sy(v), stroke: "var(--rule)" }, g);
+    const t = el("text", { x: X0 - 8, y: sy(v) + 4, "text-anchor": "end", fill: "var(--muted)" }, g); t.textContent = v.toFixed(1);
+  }
+  [0.05, 0.4, 0.8, 1.2, 1.5].forEach(v => { const t = el("text", { x: sx(v), y: Y0 + 18, "text-anchor": "middle", fill: "var(--muted)" }, g); t.textContent = v.toFixed(2); });
+  const xl = el("text", { x: (X0 + X1) / 2, y: 243, "text-anchor": "middle", fill: "var(--muted)" }, g); xl.textContent = "spread of the keys";
+  const yl = el("text", { x: 14, y: (Y0 + Y1) / 2, "text-anchor": "middle", fill: "var(--muted)", transform: `rotate(-90 14 ${(Y0 + Y1) / 2})` }, g); yl.textContent = "error, nats";
+  const line = (arr, col, dash) => el("path", { d: arr.map((v, i) => `${i ? "L" : "M"}${sx(xs[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(" "), fill: "none", stroke: col, "stroke-width": 2.2, "stroke-dasharray": dash || "" }, g);
+  line(e1, "var(--muted)", "5 4"); line(e2, "var(--pred)");
+  const cx = sx(Math.min(1.5, Math.max(0.05, P.sd)));
+  el("line", { x1: cx, x2: cx, y1: Y1, y2: Y0, stroke: "var(--ink)", "stroke-width": 1, "stroke-dasharray": "2 3" }, g);
+  const lg1 = el("text", { x: X1, y: Y1 + 2, "text-anchor": "end", fill: "var(--pred)" }, g); lg1.textContent = "second order (E37)";
+  const lg2 = el("text", { x: X1, y: Y1 + 17, "text-anchor": "end", fill: "var(--muted)" }, g); lg2.textContent = "first order (count and mean)";
+  const lg3 = el("text", { x: cx + 5, y: Y0 - 6, fill: "var(--ink)" }, g); lg3.textContent = "current";
+}
+syncSliders(); runLab();
+
+// ---------- 4: training step
+const STEPS = [
+  ["Forward the row", "A 16k-token row goes through the layers below the read: each token gets a key, a value and a state. Nothing changes from E37."],
+  ["Build concepts", "Every closed block of 512 keys is grouped into 64 concepts by Sinkhorn-balanced k-means, with no gradient. Each concept keeps its statistics and links."],
+  ["Run the reasoner", "The reasoner works over concept states, block-causally, as in E37 with the reasoner. Its output is added to the summary values."],
+  ["Ask for the future", "For a sample of blocks b, three extra slots, one each for Δ = 1, 2, 4, attend only to the concepts of blocks ≤ b. A linear head turns each into a prediction ẑ. The slot knows only how far ahead to look, not what is there."],
+  ["Take the target", "The target is the mean state of the 512 tokens of block b + Δ, already computed in this forward pass. It is L2-normalised and its gradient is stopped. No second view and no averaged copy are needed."],
+  ["Read and predict words", "The read and the next-word loss are exactly as in E37. The exact path (opened members) is trained by this loss only."],
+  ["Add and backpropagate", "Total loss = next word + λ · (1 − cos). The JEPA gradient reaches the slots, the reasoner and, through the past concepts' states, the layers below the read, but never the target. Watch the effective rank of the gists; add SIGReg only if it falls below half of the reasoner arm's."]
+];
+let scur = 3; const stw = $("#steps");
+function drawSteps() {
+  stw.innerHTML = STEPS.map(([t, d], i) => `<button type="button" class="step" data-i="${i}" ${i === scur ? 'aria-current="step"' : ""}><span class="k">${i + 1}</span><span><strong>${t}</strong><span class="d">${d}</span></span></button>`).join("");
+  stw.querySelectorAll(".step").forEach(b => b.addEventListener("click", () => { scur = +b.dataset.i; drawSteps(); }));
+}
+drawSteps();
+const LIT = [["Semantic Tube", 0.01, 0.01], ["LoopMTP", 0.01, 0.4], ["CoCoMix", 0.1, 0.1], ["LeJEPA SIGReg", 0.05, 0.05], ["LLM-JEPA", 0.5, 4], ["ours", 0.03, 0.3]];
+const lam = $("#lam"), lamv = $("#lamv"), toL = v => Math.pow(10, -2.5 + 3.3 * v / 100);
+function drawLam() {
+  const L = toL(+lam.value); lamv.textContent = L < 0.1 ? L.toFixed(3) : L.toFixed(2);
+  const svg = $("#lamchart"); svg.innerHTML = ""; const X0 = 96, X1 = 410, sx = v => X0 + (Math.log10(v) + 2.5) / 3.3 * (X1 - X0);
+  const g = el("g", { "font-size": 10 }, svg);
+  [0.01, 0.1, 1].forEach(v => { el("line", { x1: sx(v), x2: sx(v), y1: 4, y2: 104, stroke: "var(--rule)" }, g); const t = el("text", { x: sx(v), y: 116, "text-anchor": "middle", fill: "var(--muted)" }, g); t.textContent = v; });
+  LIT.forEach(([nm, a, b], i) => { const y = 10 + i * 16;
+    const t = el("text", { x: X0 - 6, y: y + 4, "text-anchor": "end", fill: nm === "ours" ? "var(--pred)" : "var(--muted)" }, g); t.textContent = nm;
+    if (a === b) el("circle", { cx: sx(a), cy: y, r: 4, fill: nm === "ours" ? "var(--pred)" : "var(--read)" }, g);
+    else el("line", { x1: sx(a), x2: sx(b), y1: y, y2: y, stroke: nm === "ours" ? "var(--pred)" : "var(--read)", "stroke-width": 6, "stroke-linecap": "round" }, g); });
+  el("line", { x1: sx(L), x2: sx(L), y1: 2, y2: 106, stroke: "var(--loss)", "stroke-width": 2 }, g);
+}
+lam.addEventListener("input", drawLam); lam.value = String((Math.log10(0.1) + 2.5) / 3.3 * 100); drawLam();
+const BRK = [
+  ["Remove the next-word loss", "The model stops producing text: LLM-JEPA without it gives empty outputs, and a text JEPA alone probes at chance (IMDB 50 %)."],
+  ["Remove the stop-gradient on the target", "Both sides can drift together toward a constant that predicts itself. Asymmetry is the main defence against collapse; removing DLLM-JEPA's predictor cost about 17 points."],
+  ["Use MSE instead of cosine", "Usually a little worse on text (LLM-JEPA: MSE 70.6 vs cosine 71.5; L2 collapsed to 2.2), and more sensitive to the scale of the states."],
+  ["Cue the slot with the target concept's key", "Leak: keys and states are projections of the same token states, so the slot could read the answer off its own cue and ignore memory. The cue must carry no content."],
+  ["Predict the next sentence's tokens instead of a block gist", "Many continuations are valid, so a point prediction averages them: the centroid problem from the JEPA Paradox paper and Meta's MSE concept model."],
+  ["Let JEPA train the exact path", "The objective rewards forgetting what cannot be predicted, such as codes, names and numbers. The single-needle score (94 % at 4k) would be the first casualty; it is the no-harm check."]
+];
+$("#breaks").innerHTML = BRK.map(([t, o], i) => `<label class="brk" for="b${i}"><input type="checkbox" id="b${i}"><span>${t}</span><span class="out">${o}</span></label>`).join("");
+$("#breaks").querySelectorAll("input").forEach(c => c.addEventListener("change", () => c.closest(".brk").classList.toggle("on", c.checked)));
+
+// ---------- 5: idea board
+const IDEAS = [
+  ["adapt", "JEPA loss for the E37 reasoner", "Predict the gist of the next 1, 2, 4 blocks from past concepts. The reasoner adds nothing at 30M and the summaries carry 13.5 points, so there is room and no signal.", "Main bet · 3 runs at 30M at home"],
+  ["adopt", "Measure the summary error", "Exact attention mass vs the summary per concept on a trained checkpoint, by concept size and length. Eval only.", "Minutes on one card"],
+  ["watch", "Within-concept isotropy regulariser", "SIGReg on the keys' residuals around their concept means, to make summaries closer to exact. It constrains attention keys, so only if the probe shows the error matters.", "After the probe"],
+  ["adapt", "Hierarchical JEPA for stage C", "Each level of concepts of concepts (pages, chapters) gets its own prediction loss, as in H-JEPA (3 levels 73 % vs 18 % flat, in planning).", "With stage C"],
+  ["watch", "Predictive paging for 10M tokens", "Forecast which concepts future queries will need and fetch them from host memory first. E33t's index loss is the trained version of this.", "When memory leaves the GPU"],
+  ["watch", "JEPA concepts as agent-to-agent messages", "JEPAs trained on different data converge to one representation up to a rotation (Platonic paper), useful for a shared channel.", "After the reasoning core works"],
+  ["watch", "Reading as acting", "Treat the choice of what to open as an action and plan it with a latent world model, as V-JEPA 2-AC plans robot moves.", "Speculative"],
+  ["watch", "LLM-JEPA two-view fine-tuning", "About 2× compute; an independent audit of 22 variants found nothing significant.", "No plan"],
+  ["watch", "Straight-path loop regulariser", "Semantic Tube Prediction keeps hidden-state paths straight at no cost; evidence rests on one dataset.", "No plan"],
+  ["reject", "Replace the next-word loss with latent prediction", "Meta's MSE concept model averages, a text-only JEPA collapses to chance, and exact recall needs tokens.", "—"]
+];
+const F = [["all", "All"], ["adopt", "Adopt"], ["adapt", "Adapt"], ["watch", "Watch"], ["reject", "Reject"]];
+let fcur = "all"; const fw = $("#filters");
+F.forEach(([k, nm]) => { const b = document.createElement("button"); b.className = "tab"; b.type = "button"; b.textContent = nm; b.dataset.k = k;
+  b.addEventListener("click", () => { fcur = k; drawBoard(); }); fw.appendChild(b); });
+function drawBoard() {
+  fw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === fcur));
+  $("#board").innerHTML = IDEAS.filter(i => fcur === "all" || i[0] === fcur).map(([v, t, d, n]) =>
+    `<div class="idea"><span class="chip ${v}">${v.toUpperCase()}</span><h3>${t}</h3><p>${d}</p><p class="label" style="text-transform:none;letter-spacing:0">${n}</p></div>`).join("");
+}
+drawBoard();
+})();
+</script>
