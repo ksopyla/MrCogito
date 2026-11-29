@@ -4528,7 +4528,13 @@ class PerceiverARLM(PreTrainedModel):
 
     def _run_layers(self, input_ids, attention_mask, doc_ids, cu_seqlens, capture_input_of: Optional[int] = None,
                     message_kv: Optional[tuple] = None, position_offset: int = 0,
-                    prefix_embeds: Optional[torch.Tensor] = None, cut_ids: Optional[torch.Tensor] = None):
+                    prefix_embeds: Optional[torch.Tensor] = None, cut_ids: Optional[torch.Tensor] = None,
+                    second_pass: bool = False):
+        """`second_pass` (E41 _tree_kl_loss's student pass): a second run of the same rows inside one training step.
+        It leaves the once-per-forward bookkeeping alone (the tree read's step count and its store of outputs for
+        the recomputation, the reasoner's codebook update): the first pass's layers are recomputed in the backward
+        after this one ran, and a changed step count redraws their read (2026-11-29: a bounded read of 512
+        recomputed as 105 under gradient checkpointing)."""
         cfg = self.config
         B, S = input_ids.shape
         for layer in self.layers:  # E39: the grouping is built by the first reading-layer call of each forward
@@ -4536,6 +4542,8 @@ class PerceiverARLM(PreTrainedModel):
                 layer.attn._living_index = None
         self._tree_aux = []  # E41: the reading layer's auxiliary losses, one [3] per loop pass
         for layer in self.layers:
+            if second_pass:
+                break
             if getattr(layer.attn, "tree", None) is not None and self.training:
                 layer.attn._tree_step += 1  # once per forward (a checkpoint recomputation does not pass here)
                 layer.attn._sparse_seen = {}
@@ -5057,7 +5065,7 @@ class PerceiverARLM(PreTrainedModel):
         ids_s._tree_closed = True
         try:
             self._tree_aux = []
-            x_s = self._run_layers(ids_s, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids)
+            x_s = self._run_layers(ids_s, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids, second_pass=True)
         finally:
             self._tree_aux = []
         head_w, head_in = self._head_parts()

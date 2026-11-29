@@ -1123,3 +1123,42 @@ def test_kl_distillation_trains_the_writer_and_checkpointing_recomputes_the_clos
     m3.eval()
     with torch.no_grad():
         assert torch.isfinite(m3(ids).logits).all()
+
+
+def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
+    """2026-11-29 (the home KL screen, tree_row_draw "step"): the student pass ran the layers a second time inside
+    the step, which counted as a forward - the tree read's step count moved on and its store of outputs was
+    emptied - so the backward's recomputation of the FIRST pass drew another bounded read (512 tokens opened, then
+    105: torch's CheckpointError). With `second_pass` the bookkeeping is left alone: several steps with gradient
+    checkpointing give the losses and gradients of the same steps without it."""
+    import copy
+
+    from training.train_concept_pretraining import freeze_all_but
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_row_draw": "step", "tree_train_follow": 2, **REASON, "tree_plan": False, **WIDE,
+          "tree_kl_distill": 1.0, "tree_kl_positions": 64}
+    m = _model(**kw)
+    g = m.config.global_layer_index
+    keep = f"layers.{g}.attn.tree_reasoner.,layers.{g}.attn.tree_writer."
+    freeze_all_but(m, keep)
+    _warm_writer(m)
+    rs = m.layers[g].attn.tree_reasoner
+    for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1):
+        lin.weight.data.normal_(0, 0.05)
+    ids = _ids(S=224, B=3)
+    m.train()
+    m2 = copy.deepcopy(m)
+    m2.gradient_checkpointing_enable()
+    for step in range(6):
+        for mm in (m, m2):
+            for p in mm.parameters():
+                p.grad = None
+        out, out2 = m(ids, labels=ids), m2(ids, labels=ids)
+        out.loss.backward()
+        out2.loss.backward()                                    # raised CheckpointError before the fix
+        assert m.layers[g].attn._tree_step == m2.layers[g].attn._tree_step == step + 1
+        assert abs(float(out2.loss) - float(out.loss)) < 1e-5, step
+        worst = max(float((p2.grad - p.grad).abs().max() / p.grad.abs().max().clamp_min(1e-8))
+                    for (n, p), (_, p2) in zip(m.named_parameters(), m2.named_parameters()) if p.grad is not None)
+        assert worst < 2e-3, (step, worst)
