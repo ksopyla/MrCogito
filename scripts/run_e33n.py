@@ -38,6 +38,11 @@ Spec: docs/experiments_specs/done_failed/E33n_lsa_testbed_topk_notes.md · plan:
                  packed into 16,384-token rows, loss on the answers, plus 10 % LongDocs-lite replay), 16 rows per step,
                  200M tokens, the decay's schedule shape at a peak LR given by --lr (the pre-flight's pick); evaluates
                  the held-out answer loss (the manifest's eval rows) before the first step and at the last.
+         split — E37c (docs/experiments_specs/done_failed/E37c_two_agent_split_training.md): from the decay's final weights,
+                 fresh optimizer, the decay's rows of 16,384 in another order (manifest seed 3042), every row cut at
+                 random points (gaps log-uniform in [--cut_min, --cut_max]): a local layer reads its own side of a cut
+                 only, the reading layer the whole document. The long phase's rate (10 % of the peak → 1 %), 0.2B
+                 tokens at m100. Arms without a notebook only (dense, lsa, e37a, e37b).
 
 Usage (on a node, from the repo root):
   uv run python scripts/run_e33n.py cmd --arm e33n --size s30 --phase trunk --data /opt/dlami/nvme/data --out OUT
@@ -62,13 +67,13 @@ EOT = 50256
 SIZES = {
     #        hidden  e    pre  stack  target   trunk tok  decay tok  long tok  trunk rows/step (×4k)  lr peak
     "s30":  dict(hidden=576,  e=256, pre=2, stack=5, target=30e6,  trunk=1.5e9, decay=0.2e9, long=0.1e9, rows=64,
-                 lr=1.0e-3),
+                 lr=1.0e-3, split=0.1e9),
     "m100": dict(hidden=896,  e=384, pre=3, stack=7, target=100e6, trunk=3.0e9, decay=0.4e9, long=0.2e9, rows=128,
-                 lr=6.4e-4),
+                 lr=6.4e-4, split=0.2e9),
     "l300": dict(hidden=1280, e=512, pre=4, stack=9, target=300e6, trunk=5.0e9, decay=0.6e9, long=0.3e9, rows=256,
-                 lr=4.5e-4),
+                 lr=4.5e-4, split=0.3e9),
     "tiny": dict(hidden=128,  e=64,  pre=1, stack=2, target=8e6,   trunk=2e6,   decay=1e6,   long=0.5e6, rows=4,
-                 lr=1.0e-3),
+                 lr=1.0e-3, split=0.5e6),
 }
 # Tiny-ML leaderboard sizes (2026-11-14, author: "SmolLM2, bigger body"): the output reuses the input token table
 # (lm_head_tied), the SmolLM2 vocabulary is counted, and the body grows to fill the board's 150M total-parameter cap
@@ -119,8 +124,27 @@ ARMS = {
                  "concept_block": 512, "concept_per_block": 16, "concept_sinks": 4, "concept_top_k": 512},
     "e37a_c128": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "concept",
                   "concept_block": 512, "concept_per_block": 4, "concept_sinks": 4, "concept_top_k": 512},
+    # E39 (docs/experiments_specs/ahead/E39_living_concepts.md): living concepts on the dense arm's reading layer —
+    # contiguous spans cut where adjacent keys stop resembling each other (mean 8 tokens), document-wide concepts that
+    # each span joins or founds (1 span in 8 founds), concepts first then their spans by match, 512 opened tokens, one
+    # summary per concept for what was not opened; living_spans: every span its own concept, searched flat
+    "living": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "living",
+               "living_stride": 512, "living_span_max": 16, "living_span_cap": 128, "living_keep": 32,
+               "living_levels": 2, "concept_sinks": 4, "concept_top_k": 512},
+    "living_spans": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "living",
+                     "living_stride": 512, "living_span_max": 16, "living_span_cap": 128, "living_levels": 1,
+                     "concept_sinks": 4, "concept_top_k": 512},
 }
+# E39a (docs/experiments_specs/ahead/E39a_living_flat.md, author 2026-11-26): living concepts with every visible span
+# competing for the 512 opened tokens in training too (the test switch of E39's R2); same weights shape, so stages 2-3
+# start from E39's stage-1 weights
+ARMS["living_flat"] = {**ARMS["living"], "living_search": "flat"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
+# E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md): concept memory with DeepCrossAttention's GRN-v3 depth
+# mixes for the query, key and value inputs (nn/depth_mix.py): the reading layer's runs only, or 2-DCA on every run.
+# Identity at initialisation: a warm start from e37a's weights is e37a at step 0.
+ARMS["e40_read"] = {**ARMS["e37a"], "par_depth_mix": "read"}
+ARMS["e40_dca2"] = {**ARMS["e37a"], "par_depth_mix": "dca2"}
 ARMS["catalogue_reuse"] = {**ARMS["catalogue"], "lm_open_new_per_pass": False}  # every pass may re-open any note
 # E33t stage B (approved by the author 2026-11-08): note and page sizes around catalogue_reuse; the read's budget stays
 # 512 tokens (up to 128 notes still fills it at 4 tokens per note); the filing cap 16 is exact at 16 tokens per note
@@ -138,7 +162,13 @@ TINY_OPEN = {"notes_open": {"lm_open_k": 4, "lm_open_cap": 64}, "pages_open": {"
                               "lm_stride": 64, "lm_open_pages": 2},
              "e37a": {"concept_block": 64, "concept_per_block": 8, "concept_top_k": 64},
              "e37b": {"concept_block": 64, "concept_per_block": 8, "concept_top_k": 64, "concept_reasoner_dim": 64,
-                      "concept_reasoner_heads": 2}}
+                      "concept_reasoner_heads": 2},
+             # E39 tiny (laptop pipeline checks, sdpa): 64-token strides of spans up to 8 tokens
+             "living": {"living_stride": 64, "living_span_max": 8, "living_span_cap": 16, "living_keep": 8,
+                        "living_width": 16, "concept_top_k": 64},
+             "living_spans": {"living_stride": 64, "living_span_max": 8, "living_span_cap": 16, "living_width": 16,
+                              "concept_top_k": 64}}
+TINY_OPEN["living_flat"] = TINY_OPEN["living"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}
@@ -166,9 +196,10 @@ def model_args(arm: str, size: str, ffn: int | None = None) -> dict:
             a["lm_read_topk"] = 4
     if size == "tiny" and arm in TINY_OPEN:
         a.update(TINY_OPEN[arm])
-    if a.get("par_global_read") == "concept":
+    if a.get("par_global_read") in ("concept", "living"):
         # E37 length scale (2026-11-08): past the long decay's row length the summaries' total weight is held at
         # that length's level, so the trained model reads longer documents without the fade. Inert in training.
+        # E39 keeps it unchanged (the spec: the length scale is one of the parts kept on purpose).
         a.setdefault("concept_sum_len", decay_len(size))
     a["num_attention_heads"] = z["hidden"] // a["head_dim"]
     a["intermediate_size"] = ffn or max(64, round(z["hidden"] * 8 / 3 / 64) * 64)
@@ -220,7 +251,7 @@ def decay_len(size: str) -> int:
 
 
 def manifests(data: Path, out: Path, size: str) -> dict:
-    """Write the three token-shard manifests (trunk / decay / long) for a run under `out`, return their paths."""
+    """Write the token-shard manifests (trunk / decay / long / split) for a run under `out`, return their paths."""
     out.mkdir(parents=True, exist_ok=True)
     fw, ld = data / "fineweb_edu_gpt2", data / "longdocs_lite_gpt2"
     tiny = size == "tiny"
@@ -233,8 +264,9 @@ def manifests(data: Path, out: Path, size: str) -> dict:
              "eval": [{"name": s, "files": [str(ld / f"{s}_val_*.bin")], "rows": 16} for s in srcs]}
     long = {**decay, "seq_len": 2048 if tiny else 65536, "seed": 2042,
             "eval": [{**e, "rows": 4} for e in decay["eval"]]}
-    p = {k: out / f"manifest_{k}.json" for k in ("trunk", "decay", "long")}
-    for k, m in (("trunk", trunk), ("decay", decay), ("long", long)):
+    split = {**decay, "seed": 3042}  # E37c: the decay's rows, another order
+    p = {k: out / f"manifest_{k}.json" for k in ("trunk", "decay", "long", "split")}
+    for k, m in (("trunk", trunk), ("decay", decay), ("long", long), ("split", split)):
         p[k].write_text(json.dumps(m, indent=2))
     return p
 
@@ -378,10 +410,13 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               workers: int = 6, fast: bool = False, mix: str | None = None,
               save_every: int | None = None, mix_lenient: bool = False, optimizer: str = "adam",
               muon_adamw_lr: float | None = None, warmup: int | None = None,
-              muon_peak: float | None = None) -> list[str]:
+              muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
+              depth_mix_lr: float | None = None) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
+    if phase == "split" and cut[1] > 0:  # E37c: cut rows (the model refuses arms with a notebook or a message boundary)
+        args = {**args, "par_cut_gap_min": int(cut[0]), "par_cut_gap_max": int(cut[1])}
     tokenizer = str(data / "tokenizer_gpt2")
     if phase == "sft":
         if not (sft_manifest and init and lr):
@@ -433,14 +468,16 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         # ends at 10 % of it), the 64k phase starts where the decay ended; the AdamW fallback scales the same way
         if lr is not None:
             raise ValueError("give --muon_peak or --lr, not both")
-        lr = 0.1 * muon_peak if phase == "long" else muon_peak
-        muon_adamw_lr = muon_adamw_lr or (0.1 * z["lr"] if phase == "long" else z["lr"])
-    lr = lr or (0.1 * z["lr"] if phase == "long" else z["lr"])  # long: the rate the decay ended on
+        lr = 0.1 * muon_peak if phase in ("long", "split") else muon_peak
+        muon_adamw_lr = muon_adamw_lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])
+    lr = lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])  # long, split: the rate the decay ended on
     launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
     cmd = ["uv", "run", *launch, "training/train_concept_pretraining.py"]
     for k, v in args.items():
         cmd += [f"--{k}", str(v)]
-    if phase == "trunk":
+    if constant_lr:  # E40 retrofit: the rate held constant from the first step (no warm-up, no decay)
+        sched = ["--lr_scheduler_type", "constant"]
+    elif phase == "trunk":
         sched = ["--lr_scheduler_type", "constant_with_warmup",
                  "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.01 * steps)))]
     else:  # decay: peak → 10 % of it; long: 10 % → 1 % of the peak (min_lr_ratio is relative to its own start)
@@ -474,6 +511,10 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
             raise ValueError("--optimizer muon needs its own --lr or --muon_peak (e.g. 0.01-0.02)")
         cmd += ["--optimizer", "muon", "--muon_adamw_lr", str(muon_adamw_lr or z["lr"]),
                 "--muon_follow_schedule", "True", "--muon_decay_1d", "False"]
+        if depth_mix_lr is not None:  # E40: the depth mixes' own AdamW rate (constant, no weight decay)
+            cmd += ["--depth_mix_lr", str(depth_mix_lr)]
+    elif depth_mix_lr is not None:
+        raise ValueError("--depth_mix_lr is a Muon-run option (its own AdamW group)")
     if compile != "off":  # the whole model through torch.compile (the attention kernel is compiled either way)
         cmd += ["--model_compile", compile]
     if fast:  # the 2026-11-14 speed settings: Liger's fused loss (above) and the compiled concept grouping
@@ -511,7 +552,7 @@ def main() -> None:
     c = sub.add_parser("cmd")
     c.add_argument("--arm", required=True, choices=sorted(ARMS))
     c.add_argument("--size", required=True, choices=sorted(SIZES))
-    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "sft"))
+    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "split", "sft"))
     c.add_argument("--data", required=True)
     c.add_argument("--out", required=True)
     c.add_argument("--init")
@@ -545,9 +586,15 @@ def main() -> None:
     c.add_argument("--fast", action="store_true",
                    help="the speed settings measured 2026-11-14: --liger plus the compiled concept grouping (E37 "
                         "arms); same loss function and same concepts, pair it with a larger --micro")
-    c.add_argument("--rows", type=int, help="speed checks only: rows per optimizer step instead of the size's")
+    c.add_argument("--rows", type=int, help="rows per optimizer step instead of the size's (speed checks; E40's "
+                                             "retrofit: 65,536 tokens per step)")
+    c.add_argument("--constant_lr", action="store_true", help="E40 retrofit: the rate held constant, no warm-up or decay")
+    c.add_argument("--depth_mix_lr", type=float, help="E40, Muon: the depth mixes' own AdamW rate (constant)")
     c.add_argument("--workers", type=int, default=6, help="dataloader worker processes per GPU")
     c.add_argument("--grad_ckpt", action="store_true", help="recompute each layer in the backward (less memory)")
+    c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
+    c.add_argument("--cut_max", type=int, default=4096, help="E37c split phase: longest gap between cuts, tokens (0 = no cuts: the "
+                   "control, the same rows, rate and seed without a cut)")
     a = ap.parse_args()
     if a.what == "mixinfo":
         f = Path(a.mix)
@@ -590,7 +637,8 @@ def main() -> None:
                     local=a.local, flow=a.flow, seed=a.seed, gpus=a.gpus, sft_manifest=a.sft_manifest,
                     grad_ckpt=a.grad_ckpt, compile=a.compile, liger=a.liger, rows=a.rows, workers=a.workers,
                     fast=a.fast, mix=a.mix, save_every=a.save_every, mix_lenient=a.mix_lenient,
-                    optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak)
+                    optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
+                    cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr)
     print(shlex.join(cmd))
 
 
