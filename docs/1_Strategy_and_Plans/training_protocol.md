@@ -1,0 +1,216 @@
+# The training protocol for our 150M memory models (v1, 2026-11-29)
+
+The recipe we train our long-memory models with: stages, data, objectives and the order of experiments that
+decides each open choice. Written for the tree concept model (E41) first, then for our other 150M models
+(concept memory, topic index, catalogue) to check whether it helps them too.
+
+Status keys: **measured** (our runs), **published** (others' evidence, linked), **proposed** (not yet tested here).
+
+Sources: three research notes made for this page on 2026-11-29 (SOTA training recipes; how others make summaries
+carry content; open data and creative uses), our E37f / E39 / E41 records in `docs/experiments_specs/`, and
+NCM (arXiv 2610.14162). Every external number below has its link.
+
+---
+
+## 1. Where we stand (measured)
+
+**The protocol every 150M model of ours has had** (`data/mix_recipes/m21_mix_v4.json`, then E41's 256k stage):
+
+| stage | rows | tokens | data |
+|---|---|---|---|
+| 1 | 4k | 8.0B | Nemotron-CC-v2 High-Quality 30 %, its Diverse-QA rewrites 22 %, dclm-edu 12 %, Stack-Edu files 10 %, Nemotron wiki rewrites 8 %, Nemotron-CC-Math 8 %, RQA 6 %, math textbooks 4 % |
+| 2 | 16k | 3.0B | long PDFs 19 %, books 12 %, code repos 12 %, arXiv/DOAB/USGPO/Hansard 14 %, web replay 20 %, infinibyte 7 %, synthetic multi-hop / lookup / recall 12 %, chat 4 % |
+| 3 | 64k | 0.5B | PDFs 25 %, books 25 %, code repos 15 %, arXiv/DOAB/USGPO 10 %, synthetic 20 %, web 5 % |
+| 4 (E41) | 256k | 0.3B | whole books / DOAB / USGPO 40 %, planted-fact recall rows 25 %, packed PDFs / repos / arXiv / multi-hop / lookup 35 %; **no short replay** |
+
+Muon on the matrices (peak 0.01 in stages 1–2, a tenth at 64k, 0.003 → a tenth in E41's 256k stage), AdamW on the
+rest, SmolLM2 tokenizer, 141.5M weights (148.5M with the tree reasoner). 11.8B tokens in all.
+
+**What the summaries carry today** (run 8, the best tree model; 55 real documents of 64k, the last 4,096 tokens
+scored; nats per token, lower is better; each row against the normal read 2.2803):
+
+| read | change |
+|---|---|
+| memory off (window only) | +0.294 |
+| summaries only (no exact tokens opened) | +0.242 |
+| last 1k tokens only (a plain cut) | +0.156 |
+| summaries off (opened tokens kept) | +0.068 |
+
+So the summaries alone are worth 0.05 nats against no memory at all, and they lose to a plain cut by 0.09. At
+10M tokens a reader opens 0.005 % of the text; the summaries must carry nearly everything there, and for one agent
+to hand its tree to another.
+
+**What we tried to make them carry content, and what happened:**
+- **Closed-book rows** (NCM's nested dropout in our form: rows that may read summaries only, cut at a drawn level),
+  everything training. Runs 2 and 4–7. They cost the exact lookups (RULER's long value 0.97 → 0.28 in run 2) and moved
+  the summaries little (summaries-only 0.015 better with a fifth of such rows, run 7 against run 8). Dropped in
+  runs 8–9.
+- **A learned writer** (the reasoner's corrections) **with the next-concept loss**, everything training at a full
+  stage's rates (run 3): the normal read fell behind (held-out 2.330 against 2.308 at step 200); stopped. Back in
+  run 10 (training since 2026-11-29 09:28 UTC) with the next-concept loss kept off the reasoned states.
+- **Wide summaries** (a value per head): home screen, no harm and no gain in 230 steps.
+- **Data:** planted-fact share 0.25 against 0.05 moves single lookups by ≤ 0.02 at full scale (runs 8, 9).
+
+The common thread: in every training row the exact tokens are within reach, so the next-word loss is satisfied
+without the summaries; and when we forced summaries-only rows, the whole model, reader included, moved to cope,
+which cost the exact read.
+
+---
+
+## 2. What the strongest open models do (published)
+
+From Kimi K2 / K3, Qwen3 / 3.5, GLM-4.5 / 5, DeepSeek-V3 / V3.2 / V4, OLMo 3, SmolLM2 / 3, Gemma 3, Nemotron
+Nano 2 / 3 Nano, Granite 4.0 Nano, LFM2, MobileLLM-R1 / Pro. The lessons that apply to a 150M model at 10–80B tokens,
+in order of expected gain:
+
+1. **Synthetic long tasks give the largest long-context gains.** Nemotron Nano 2: RULER-128k 70.2 → 79.0 with
+   synthetic document-QA in the 256k stage, 81.0 at 512k ([2508.14444](https://arxiv.org/html/2508.14444v3)); OLMo 3
+   (CWE 3.9 %, REX 12.2 % of the long stage), GLM-5 (MRCR-like rows), Kimi K3 (shuffled joined documents that need
+   the full 1M) all add them. Counter-evidence: SmolLM3 found that upsampling natural long data did not lift RULER.
+2. **Long stages keep a majority of short rows.** Long data is 34 % of OLMo 3's long stage, 40 % of SmolLM2's, 21 %
+   of Nemotron 3's; ProLong found 60 / 40 best and 100 % long "significantly hurts"
+   ([2410.02660](https://arxiv.org/abs/2410.02660)); flipping OLMo 3's ratio cost 2.5 points on short tasks
+   ([2512.13961](https://arxiv.org/abs/2512.13961)). Mixed 512k + 4k rows beat 512k alone (Nemotron 3).
+3. **Train on longer rows than you test.** 512k rows beat 256k and 128k because fewer documents are cut (Nemotron
+   Nano 2, ProLong). Best-fit packing with per-document masking (OLMo 3, DeepSeek-V4).
+4. **Warm up a cheap selector against the full attention before going sparse.** DeepSeek-V3.2: only the indexer
+   trains, by KL to the summed main attention, 1,000 steps, 2.1B tokens at LR 1e-3; then everything trains with
+   the indexer's input detached ([2512.02556](https://arxiv.org/html/2512.02556)). GLM-5: the same warm-up, then
+   only 20B tokens of sparse adaptation ([2602.15763](https://arxiv.org/html/2602.15763v2)).
+5. **High-quality and reasoning data go in the decay, the mix chosen by cheap anneals.** OLMo 3's 100B Dolmino:
+   web 27.5, code 20, math 19.2, QA 13.9, thinking traces 8.3, instructions 6.1, PDFs 5 (%), picked by 10B
+   "microanneals". SmolLM3: 35B reasoning traces × 4 epochs. But SmolLM2's 135M / 360M did best with one stage of
+   high-quality data and no anneal ([2502.02737](https://arxiv.org/abs/2502.02737)).
+6. **Rewrite rather than repeat.** Ten rephrasings seen once beat ten epochs of raw text (Kimi K2, SimpleQA
+   23.8 → 28.9, [2507.20534](https://arxiv.org/html/2507.20534)); Nemotron-CC's high-quality + rewrites +5.6 MMLU
+   over DCLM ([2412.02595](https://arxiv.org/abs/2412.02595)); FinePhrase's table format +3.4 over DCLM at 1.2B
+   ([2604.13977](https://arxiv.org/abs/2604.13977)). Keep synthetic text ≤ ~50 %.
+7. **Logit distillation from a bigger model is risky at our size**: it hurt a 330M student with 9B / 32B teachers;
+   it works when the student is ≥ ~10 % of the teacher ([2410.16215](https://arxiv.org/html/2410.16215)); Gemma 2
+   still gained at 200M. Only worth it with a teacher that shares our tokenizer (SmolLM2-360M / 1.7B) and only if
+   compute allows (a 1.7B teacher's forward costs ~4× our training step).
+8. **Positions:** NoPE or partial RoPE on the long layers is spreading (Kimi K3, Granite-H, Nemotron 3, SmolLM3).
+   Our reading layers are already NoPE.
+9. **Muon's edge is small at small scale** (about 1.3× at 0.1B, [2509.02046](https://arxiv.org/abs/2509.02046));
+   matrices only, momentum 0.95, WD 0.1. WSD with a 10–20 % decay is the norm; it lets long stages branch before
+   the final decay.
+10. **Data quality can stand in for scale.** MobileLLM-R1-950M beats Qwen3-0.6B on common sense with 4.2T tokens
+    against 36T ([2509.24945](https://arxiv.org/html/2509.24945v3)). Our rivals saw 2–36T tokens; we saw 0.012T:
+    short-text knowledge gaps are a data budget, not a design flaw.
+
+---
+
+## 3. How others make summaries carry content (published)
+
+The finding that matters most for us: **the methods with the strongest evidence train the cheap read to imitate
+the expensive read, with only the summary writer learning.** Reconstruction losses and LM-only training come second.
+
+| method | objective and protocol | evidence that it works |
+|---|---|---|
+| Compressive Transformer ([1911.05507](https://ar5iv.labs.arxiv.org/html/1911.05507)) | the compressed memory must reproduce the old memories' attention outputs; the compressor trains only on that loss | enwik8 bits per char 0.973 against 0.982 mean pooling, 0.984 autoencoding, 0.996 task loss alone |
+| KV-Distill ([2503.10337](https://arxiv.org/html/2503.10337v1)) | kept-and-rewritten tokens under a frozen base; 0.6 forward + 0.4 reverse KL to the uncompressed model; kept share sampled 0.1–80 % | SQuAD 87.6 → 86.0 at 20 % kept; KL 86.0 against autoencoding+LM 79.1 |
+| Cartridges ([2506.06266](https://arxiv.org/html/2506.06266)) | a trained KV cache, frozen model; per-token KL to the model with the corpus in context | KL beats next-token training on the same data by +8.6 chrF; matches in-context with 38.6× less memory |
+| Still (2026, [2606.07878](https://arxiv.org/html/2606.07878)) | per-layer compactor, frozen base, forward KL on answer tokens of synthetic questions | beats KV-Distill in 16 of 18 RULER cells |
+| xRAG ([2405.13792](https://arxiv.org/html/2405.13792)) | projector only; paraphrase stage, then NLL + 2·KL to a full-text teacher | without the KL 41.5 against 44.6 |
+| DeepSeek-V3.2 sparse attention | indexer only, KL to dense attention (warm-up), then joint with the indexer detached | the frontier recipe for a learned selector |
+| Attention Matching ([2602.16284](https://arxiv.org/html/2602.16284v1)) | no training: a per-key bias matches attention mass, values fit to attention outputs | up to 50× with little loss; compacted blocks are systematically under-weighted without the bias |
+| ICAE, 500xCompressor, REFRAG | autoencoding with a frozen decoder, then continuation / QA | strong at 4–8×; REFRAG calls its 1→L chunk curriculum "essential" |
+| Activation Beacon ([2401.03462](https://arxiv.org/html/2401.03462)) | frozen LLM, beacons trained by LM loss; compression ratio sampled per chunk | per-chunk ratio 40.5 against per-row 37.7 |
+| NCM ([2610.14162](https://arxiv.org/html/2610.14162v1)) | residual levels trained by reconstruction with nested dropout, then frozen under the generator | 98.8–99.99 % reconstruction; no ablation of the nested dropout |
+| HSA ([2511.23319](https://arxiv.org/html/2511.23319v1)) | 64-token chunks summarised by a CLS token, LM loss | > 90 % retrieval to 16M tokens; a 4k window trained from scratch starves the far path of gradient |
+
+Two cautions: none of these measures content at 64–512 tokens per node, and all distillation results are with
+frozen 4–8B readers, not a 150M model.
+
+---
+
+## 4. The protocol, v1
+
+The parts marked **measured** stay as they are; the rest are **proposed**, each with the experiment in section 5
+that decides it.
+
+### Stage 1 — short pretraining, 4k rows (measured, kept)
+m21mix_v4's stage 1 as it is (8B tokens; Nemotron-CC high-quality + rewrites already follow lessons 6 and 10).
+For a fresh model later (proposed): 10 % FinePhrase (table and math formats) in place of part of the web share,
+7 % FinePDFs-Edu, synthetic text ≤ 50 %.
+
+### Stage 2 — 16k rows (proposed change: more short replay, document QA)
+- **Short replay 55 %** (today about 31 %): Nemotron-CC high-quality and dclm-edu at 4k packed into the 16k rows,
+  each document read within itself.
+- **Natural long 30 %**: PDFs 12, books 8, repository code 7, arXiv 3.
+- **Synthetic 15 %**: multi-hop / lookup / recall (today's, 6), document-grounded QA over long documents (new, 5:
+  questions about one chunk of a long document, asked at its end), hierarchical summary rows (new, 4: a chunk's
+  summary written after it, from BookSum-style pairs or generated).
+
+### Stage 3 — 64k rows (proposed)
+Short 35, books 25, repository code 20, PDFs 5, synthetic 15 (document QA, NExtLong-style rows where hard negatives
+are spliced into the document, lookups).
+
+### Stage S — the summary stage (proposed; the key change)
+DeepSeek-V3.2's warm-up and the Compressive Transformer's loss, on our tree: **only the summary writer trains**
+(the reasoner's key and value corrections and the wide writer: about 8M weights); every other weight is frozen.
+Every row is read twice: as normal (the teacher) and through summaries only, cut at a drawn level (the student).
+The student's reading-layer output regresses the teacher's (stop-gradient; relative squared error at positions with
+a far past) — `tree_sum_distill`. The next-word loss on the normal read keeps the writer honest there. About 0.1B
+tokens at 128k–256k rows (the screens use 23.6M). Then the writer stays and the next stage trains everything,
+with the distillation kept at a low weight (proposed 0.1) so the reader can learn to use richer summaries without
+the summaries decaying.
+
+Candidates screened against it, each the same rows and starting model: the same writer trained by the next-word
+loss on summaries-only rows (`tree_xl_sumstage`, NCM's nested dropout with the reader frozen); next, if the
+reading-layer target is not enough, KL on the final next-token distributions (KV-Distill / Cartridges' form; needs
+a second pass through the layers above the reading layer); a per-key mass bias on summaries (Attention Matching).
+
+### Stage 4 — 256k and 512k rows (proposed changes)
+Rows of mixed length in one stage: 4k rows 30, 64k rows 20, maximum-length rows 50 (whole books, whole repositories,
+related-document concatenations, multi-hop and hierarchical summary-QA over the whole row). The planted-fact share at
+0.25 (run 8) until the document-QA rows replace it. A final 512k slice for the 10M path (lesson 3).
+
+### Anneal (proposed, decided by microanneals)
+The last 10–20 % of stage 2's decay: web 28, math 19, code 20, document QA 14, reasoning traces 8 (SmolTalk2's
+Mid subset: OpenThoughts3 and Llama-Nemotron traces, Apache-2.0 / CC-BY-4.0), instructions 6, PDFs 5. Two or three
+anneals of 0.2B tokens each from the same branch point, judged on the 7 core tasks and the long-document loss.
+
+### Objectives through the whole run
+Next word (all stages); the next-concept loss off the reasoned states (run 10 decides it); the route loss for the
+walk down; the summary distillation from stage S on.
+
+---
+
+## 5. Experiments that decide the protocol, in order
+
+| # | what | where, cost | decides | mark |
+|---|---|---|---|---|
+| A1 | the summary stage, two home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`) and distillation (`tree_xl_sumdistill`) | Odra, from 2026-11-29 ~12:30 UTC, free | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, running, ~$70 | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
+| A2 | the winner of A1 at full scale: stage S on 256k rows (writer only), then run 8's stage with the writer kept | AWS, ~$40 + $70 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
+| B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70 | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |
+| B2 | document-QA rows built from our long documents (lesson 1) in stage 4 | data build + AWS ~$70 | synthetic long tasks | RULER 13-task mean at 16k / 32k ≥ +0.02 over B1 |
+| C | the full protocol: stages 2–4 + S from the recall run's stage-1 trunk | AWS, ~$250 | the protocol as a whole | beats run 8 on documents and RULER; no-harm on core |
+| D | the protocol on our other 150M models (concept memory, topic index) | later | transfer | — |
+
+E41's AWS spend is $593 of $2,000 (2026-11-29). The launchers' family stop (heartbeats of every research node) is
+at $4,321 of $5,000; it is raised only within E41's grant, and said so in the log.
+
+---
+
+## 6. Rivals
+
+Our card's rivals: SmolLM2-135M, Pythia-160M, Gemma 3 270M, LFM2.5-350M-Base, Granite 4.0 350M. Added 2026-11-29:
+**Qwen3.5-0.8B-Base** (February 2026; 0.8B; hybrid Gated DeltaNet 3:1 with gated attention; 262,144 tokens native,
+up to about 1M) and **Qwen3-0.6B-Base** (April 2025; 0.6B; 36T tokens; 32k). DeepSeek has no language model under
+1B (its smallest text base model is deepseek-coder-1.3b). Both Qwen models are being scored on our release protocol
+(cross-model bits per byte at 64k, the 7 core tasks, BLiMP, RULER 4k–32k and, for Qwen3.5, longer).
+
+Where we can and cannot win, stated before the numbers: Qwen3.5-0.8B has 5–6× our weights and trillions of tokens;
+on short tasks and up to its 262k window it is expected to lead. Our claims are per weight and per training token,
+past its window (1M → 10M), and in what a tree of summaries makes possible (handing memory between agents).
+
+---
+
+## 7. Open questions
+- Does a reading-layer target transfer to the final next-token loss at 150M, or is the KL on outputs needed?
+- Does the writer's room (a value per head, ~8 numbers per token at level 1) cap what summaries can carry?
+- Short replay inside 256k rows: packed short documents, or separate 4k rows in the same stage?
+- How to build document QA for long documents without a large model (programmatic questions over entities and
+  numbers, or a small generator on Odra)?
