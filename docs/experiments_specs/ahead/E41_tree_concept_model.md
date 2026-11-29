@@ -1393,6 +1393,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   every model, the recall run too. Next, by this spec's rule for S3 missed: the rebuild signal and a wider value
   per node. Run 9's release tests and planted numbers run on Odra (`Cache/ops/queue_run9.sh`, from 09:20 UTC).
   E41's nodes sum to $593.30 (heartbeats `s3://.../spend/`).
+- **2026-11-29 09:28 UTC, run 10 launched: run 8 with the learned summaries back** (arm `tree_xl_learn`, commit `598e0715`,
+  branch `e41-run10`, S3 `runs/e41/e33n_m120t_tree_xl_learn_muon0.003-learn_tok8.0e9_seed42`, keeper and watcher
+  `Cache/keepers/e41-learn*`, spot g6e.12xlarge `i-063c889ce0ebaddd2` (us-east-1b, 14 h cap), the watcher's cap $180). Why: runs 4-9 kept the summaries as plain
+  averages (the reasoner came off after run 3 lost the normal read at a full stage's rates), so the model the
+  author asked for, summaries written by a network and the next-concept loss, has not had its 256k stage. Run 10
+  is run 8 (mix `m21mix_xl1`, Muon peak 0.003, every row a bounded read, every concept scored for opening, the
+  re-rank) plus the reasoner of run 3 without the plan (two layers of width 384 looped twice; key and value
+  corrections; next-concept loss 0.1 off the reasoned states, route loss 0.1), at its own constant AdamW rate 6e-4
+  (the home screens' rate: `tree_kv` and `tree_np` within 0.003 of the control there); 148.5M weights;
+  zero-initialised outputs, so step 0 is run 8's start (test `test_run10_learned_summaries_train_on_the_top_down_read`;
+  113 tree tests on the laptop). Marks against run 8: the summaries alone at 64k on the release documents (Odra,
+  S3's measure) better by at least 0.020; on the node, the normal read not worse by more than 0.003 at 64k and
+  128k, RULER's 13-task mean not lower by more than 0.010 at any length. A loss of the normal read with no gain on
+  the summaries closes the reasoner at this scale.
 
 ## Result
 <Filled in after, by experiment-track.>
