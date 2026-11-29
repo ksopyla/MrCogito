@@ -217,6 +217,7 @@ select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 7px; b
 
 /* runs */
 .filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; }
+.filters select { width: min(100%, 24rem); }
 .fchip { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .filters input[type=date] { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
 .fbtn { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--rule); background: var(--surface); color: var(--accent); cursor: pointer; }
@@ -491,7 +492,7 @@ function overview() {
   const running = (D.ladder || []).filter(r => r.standing === "running").map(job);
   const queued = (D.ladder || []).filter(r => ["queued", "blocked"].includes(r.standing)).map(job);
   const asks = D.decisions || [];
-  now.append(card("Running now", running, "", "Nothing is training. Both servers are free."),
+  now.append(card("Running now", running, "", "No text-check run is training."),
     card("Up next", queued, "", "Nothing queued."));
   const a = el("div", { class: "card ask" }, el("h3", {}, "Needs your decision", el("span", { class: "count" }, String(asks.length))));
   if (asks.length) a.append(el("ol", {}, ...asks.map(t => el("li", {}, t)))); else a.append(el("div", { class: "small" }, "Nothing waiting."));

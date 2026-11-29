@@ -39,12 +39,26 @@ class PerceiverDenoiseTrainer(Trainer):
         concept_memory_lr: Optional[float] = None,
         muon_adamw_lr: float = 2e-3,
         muon_momentum: float = 0.95,
+        muon_follow_schedule: bool = False,
+        muon_decay_1d: bool = True,
+        depth_mix_lr: Optional[float] = None,
         batch_packing_mode: str = "none",
         train_lengths=None,
         length_group_mega_batch_mult: int = 20,
+        step_token_mean: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        # E37 SFT (--loss_step_token_mean): the CE as the token mean over the optimizer step (see compute_loss)
+        self.step_token_mean = bool(step_token_mean)
+        if self.step_token_mean:
+            import inspect
+
+            fwd = getattr(self.accelerator.unwrap_model(self.model), "forward", None)
+            if objective_variant != OBJECTIVE_CAUSAL_LM or fwd is None or \
+                    "ce_norm" not in inspect.signature(fwd).parameters:
+                raise ValueError("loss_step_token_mean needs the causal_lm objective and a model forward with "
+                                 "ce_norm (perceiver_ar)")
         self.objective_variant = objective_variant
         self.contrastive_weight = contrastive_weight
         self.contrastive_temperature = contrastive_temperature
@@ -55,6 +69,9 @@ class PerceiverDenoiseTrainer(Trainer):
         self.concept_memory_lr = concept_memory_lr
         self.muon_adamw_lr = muon_adamw_lr
         self.muon_momentum = muon_momentum
+        self.muon_follow_schedule = bool(muon_follow_schedule)
+        self.muon_decay_1d = bool(muon_decay_1d)
+        self.depth_mix_lr = depth_mix_lr
         self.batch_packing_mode = batch_packing_mode
         self.train_lengths = train_lengths
         self.length_group_mega_batch_mult = length_group_mega_batch_mult
@@ -179,6 +196,11 @@ class PerceiverDenoiseTrainer(Trainer):
             for cb in self.callback_handler.callbacks:  # E33p instrumentation (training/flow_callback.py)
                 if hasattr(cb, "pop_flow"):
                     logs = {**logs, **cb.pop_flow()}
+            # E39: a read's own numbers since the last log (the living grouping, readout R4); local, no collective
+            model = self.accelerator.unwrap_model(self.model) if hasattr(self, "accelerator") else self.model
+            pop = getattr(model, "pop_train_stats", None)
+            if callable(pop):
+                logs = {**logs, **pop()}
         super().log(logs, start_time=start_time)
 
     def create_optimizer(self):
@@ -191,12 +213,25 @@ class PerceiverDenoiseTrainer(Trainer):
                 )
             from nn.muon import Muon
 
+            params = self.model.parameters()
+            if self.depth_mix_lr is not None:
+                # E40: the depth mixes (b' per column and dimension, the gate weights w) as their own AdamW group at
+                # a constant rate without weight decay; everything else as before
+                named = [(n, p) for n, p in self.model.named_parameters() if p.requires_grad]
+                mix = [p for n, p in named if "depth_mix." in n]
+                if not mix:
+                    raise ValueError("depth_mix_lr is set but the model has no depth_mix parameters")
+                params = [{"params": [p for n, p in named if "depth_mix." not in n]},
+                          {"params": mix, "adamw_lr": float(self.depth_mix_lr), "weight_decay": 0.0,
+                           "follow_schedule": False, "max_aspect": 0.0}]
             self.optimizer = Muon(
-                self.model.parameters(),
+                params,
                 lr=self.args.learning_rate,
                 momentum=self.muon_momentum,
                 adamw_lr=self.muon_adamw_lr,
                 weight_decay=self.args.weight_decay,
+                follow_schedule=self.muon_follow_schedule,
+                decay_1d=self.muon_decay_1d,
             )
             return self.optimizer
         if self.concept_memory_lr is not None:
@@ -528,7 +563,24 @@ class PerceiverDenoiseTrainer(Trainer):
             + F.cross_entropy(similarity.T, labels)
         ) / 2.0
 
+    def get_batch_samples(self, epoch_iterator, num_batches, device):
+        """With step_token_mean: the step's next-token target count over all its micro-batches and processes
+        (labels[:, 1:] != -100, the targets the model's shift trains). HF counts only for models whose forward
+        takes **kwargs, which ours deliberately does not."""
+        batch_samples, num_items = super().get_batch_samples(epoch_iterator, num_batches, device)
+        if self.step_token_mean and batch_samples and "labels" in batch_samples[0]:
+            n = torch.stack([(b["labels"][:, 1:] != -100).sum() for b in batch_samples]).sum().to(device)
+            if self.accelerator.num_processes > 1:
+                n = self.accelerator.gather(n.reshape(1)).sum()
+            num_items = n
+        return batch_samples, num_items
+
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        if self.step_token_mean and model.training and num_items_in_batch is not None:
+            # this micro-batch's CE sum / (step targets per micro-batch per process): the Trainer then divides by
+            # the accumulation steps and DDP averages the processes, so the CE is the step's token mean
+            per = self.current_gradient_accumulation_steps * self.accelerator.num_processes
+            inputs = {**inputs, "ce_norm": num_items_in_batch.clamp(min=1).float() / per}
         del num_items_in_batch
         if model.training:
             self._record_padding_metrics(inputs.get("attention_mask"))

@@ -286,12 +286,55 @@ class PerceiverARConfig(PretrainedConfig):
         lsa_bucket_cap: int = 16,         # LSA read: most keys a bucket may hold
         lsa_top_k: int = 512,             # LSA read: keys each query takes beyond its sinks and window
         lsa_width: int = 0,               # LSA read: buckets each query ranks, at most (0 = 2 · top_k / bucket)
+        # E37 concept memory (par_global_read="concept", nn/concept_memory.py): encoder → reasoner → decoder read
+        concept_block: int = 512,         # E37: keys per clustered block (the window covers the query's block + one)
+        concept_per_block: int = 64,      # E37: concepts per block (balanced soft k-means on the unit keys)
+        concept_iters: int = 3,           # E37: k-means rounds (each a Sinkhorn-balanced plan)
+        concept_tau: float = 0.05,        # E37: assignment temperature
+        concept_sinks: int = 4,           # E37: first tokens of each document, always read
+        concept_top_k: int = 512,         # E37: member tokens each query opens exactly, at most
+        concept_width: int = 0,           # E37: concepts each query ranks for opening (0 = 2 · top_k · per_block / block)
+        concept_summaries: bool = True,   # E37: every concept not opened enters the read as one summary entry
+        concept_variance: bool = True,    # E37: the summary logit's second-order term |q|² σ² / 2d
+        concept_sum_len: int = 0,         # E37: length scale of the summaries' weight past this row length (0 = off)
+        concept_reasoner_layers: int = 0,  # E37: transformer layers of the concept reasoner (0 = none)
+        concept_reasoner_dim: int = 512,  # E37: reasoner width
+        concept_reasoner_heads: int = 8,  # E37: reasoner heads
+        concept_reasoner_loops: int = 2,  # E37: reasoner loops (input injection each loop)
+        # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
+        # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
+        # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
+        par_depth_mix: str = "none",
+        # E39 living concepts (par_global_read="living", nn/living_concepts.py): contiguous spans + document-wide
+        # concepts; the read shares concept_sinks / concept_top_k / concept_summaries / concept_variance / concept_sum_len
+        living_stride: int = 512,         # E39: tokens per stride (the window is the query's stride + the one before)
+        living_span_max: int = 16,        # E39: longest span, tokens
+        living_span_cap: int = 128,       # E39: most spans per stride (forced + natural cuts)
+        living_span_target: float = 8.0,  # E39: mean span length the cut threshold θ is held at in training
+        living_found_target: float = 0.125,  # E39: share of spans founding a concept the join threshold λ is held at
+        living_keep: int = 32,            # E39: concepts kept by the first level of the search
+        living_width: int = 256,          # E39: spans a query opens, at most
+        living_levels: int = 2,           # E39: 1 = spans only (every span its own concept, flat), 2 = + concepts
+        living_search: str = "two_level",  # E39: "flat" = every visible span competes (test switch)
+        living_score: str = "match",      # E39: "mass" = + log n, the concept read's choice rule (test switch; with
+                                          # living_levels 1 it is the concept read with span labels, exactly)
+        living_servo: bool = True,        # E39: the thresholds' controllers act in training
+        living_theta: float = 0.49,       # E39: starting cut threshold (cosine of adjacent first-pass keys; P1)
+        living_lam: float = 0.65,         # E39: starting join threshold (cosine of span and concept centres; P3)
+        living_servo_step: float = 1e-3,  # E39: a threshold's largest move per training forward
+        # E37c two-agent split training (docs/experiments_specs/done_failed/E37c_two_agent_split_training.md): rows are cut
+        # at random points in training. A local layer reads its own side of a cut only; layers with the full pattern
+        # (the reading layer) keep reading the whole document. Off by default; nothing is cut in eval unless asked.
+        par_cut_gap_min: int = 0,         # E37c: shortest gap between cuts, tokens
+        par_cut_gap_max: int = 0,         # E37c: longest gap (0 = no cuts); gaps are log-uniform in [min, max]
+        par_cut_prob: float = 1.0,        # E37c: share of training rows that are cut
         init_std: float = 0.02,
         zero_init_residuals: bool = True,    # False: warm attn.wo / mlp.down (needed at 512+)
         pad_token_id: int = 0,
         bos_token_id: int = 1,
         eos_token_id: int = 2,
         tie_word_embeddings: bool = False,
+        lm_head_tied: bool = False,          # 2026-11-14: the output reuses the input token table through a projection
         **kwargs,
     ):
         super().__init__(
@@ -305,6 +348,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.hidden_size = hidden_size
         self.intermediate_size = intermediate_size
         self.token_embedding_dim = token_embedding_dim
+        self.lm_head_tied = bool(lm_head_tied)
         self.par_mode = par_mode
         self.pre_layers = pre_layers
         self.pre_window = pre_window
@@ -440,6 +484,39 @@ class PerceiverARConfig(PretrainedConfig):
         self.lsa_bucket_cap = int(lsa_bucket_cap)
         self.lsa_top_k = int(lsa_top_k)
         self.lsa_width = int(lsa_width or 0) or (2 * self.lsa_top_k // max(self.lsa_bucket, 1))
+        self.concept_block = int(concept_block)
+        self.concept_per_block = int(concept_per_block)
+        self.concept_iters = int(concept_iters)
+        self.concept_tau = float(concept_tau)
+        self.concept_sinks = int(concept_sinks)
+        self.concept_top_k = int(concept_top_k)
+        self.concept_width = int(concept_width or 0) or max(
+            1, 2 * self.concept_top_k * self.concept_per_block // max(self.concept_block, 1))
+        self.concept_summaries = bool(concept_summaries)
+        self.concept_variance = bool(concept_variance)
+        self.concept_sum_len = int(concept_sum_len or 0)
+        self.concept_reasoner_layers = int(concept_reasoner_layers or 0)
+        self.concept_reasoner_dim = int(concept_reasoner_dim)
+        self.concept_reasoner_heads = int(concept_reasoner_heads)
+        self.concept_reasoner_loops = int(concept_reasoner_loops)
+        self.par_depth_mix = str(par_depth_mix or "none")
+        self.living_stride = int(living_stride)
+        self.living_span_max = int(living_span_max)
+        self.living_span_cap = int(living_span_cap)
+        self.living_span_target = float(living_span_target)
+        self.living_found_target = float(living_found_target)
+        self.living_keep = int(living_keep)
+        self.living_width = int(living_width)
+        self.living_levels = int(living_levels)
+        self.living_search = str(living_search or "two_level")
+        self.living_score = str(living_score or "match")
+        self.living_servo = bool(living_servo)
+        self.living_theta = float(living_theta)
+        self.living_lam = float(living_lam)
+        self.living_servo_step = float(living_servo_step)
+        self.par_cut_gap_min = int(par_cut_gap_min or 0)
+        self.par_cut_gap_max = int(par_cut_gap_max or 0)
+        self.par_cut_prob = float(par_cut_prob)
         self.init_std = init_std
         self.zero_init_residuals = bool(zero_init_residuals)
         # Bookkeeping consumed by the shared entrypoint / W&B init / eval routing.
@@ -675,8 +752,50 @@ class PerceiverARConfig(PretrainedConfig):
                 raise ValueError("lm_filing_iters >= 0 and lm_filing_cap in [1, 511]")
             if self.lm_filing_cap * int(self.lm_latents) < int(self.lm_window):
                 raise ValueError("lm_filing_cap · lm_latents must be >= lm_window (every token needs a note)")
-        if self.par_global_read not in ("dense", "lsa"):
-            raise ValueError(f"par_global_read must be dense | lsa, got {self.par_global_read!r}")
+        if self.par_global_read not in ("dense", "lsa", "concept", "living"):
+            raise ValueError(f"par_global_read must be dense | lsa | concept | living, got {self.par_global_read!r}")
+        if self.par_global_read == "living":
+            if self.message_enabled:
+                raise ValueError("par_global_read='living' (E39) is its own memory: turn the message boundary off")
+            if not self.global_nope or self.num_kv_heads != 1:
+                raise ValueError("par_global_read='living' needs global_nope=True and num_kv_heads=1")
+            if self.attn_backend == "flash" or self.par_mode != "perceiver" or self.global_layers < 1:
+                raise ValueError("par_global_read='living' needs perceiver mode with a global layer, flex or sdpa")
+            if not 2 <= self.living_stride <= 512 or self.living_stride % self.living_span_max:
+                raise ValueError("living_stride in [2, 512] (member rank code), a multiple of living_span_max")
+            if self.living_span_cap <= self.living_stride // self.living_span_max or self.living_span_cap > 511:
+                raise ValueError("living_span_cap must be > living_stride / living_span_max (room for natural cuts)")
+            if self.attn_backend == "flex" and self.living_stride % 128:
+                raise ValueError("the flex living read needs living_stride in whole 128-token blocks")
+            if self.living_levels not in (1, 2) or self.living_search not in ("two_level", "flat"):
+                raise ValueError("living_levels in (1, 2), living_search two_level | flat")
+            if self.living_score not in ("match", "mass"):
+                raise ValueError("living_score match | mass")
+            if self.living_keep < 1 or self.living_width < 1 or not 1 <= self.concept_top_k <= 32767:
+                raise ValueError("living_keep >= 1, living_width >= 1, concept_top_k in [1, 32767]")
+            if not (self.living_span_target >= 1 and 0 < self.living_found_target <= 1):
+                raise ValueError("living_span_target >= 1, living_found_target in (0, 1]")
+        if self.par_global_read == "concept":
+            if self.message_enabled:
+                raise ValueError("par_global_read='concept' (E37) is its own memory: turn the message boundary off")
+            if not self.global_nope or self.num_kv_heads != 1:
+                raise ValueError("par_global_read='concept' needs global_nope=True and num_kv_heads=1")
+            if self.attn_backend == "flash" or self.par_mode != "perceiver" or self.global_layers < 1:
+                raise ValueError("par_global_read='concept' needs perceiver mode with a global layer, flex or sdpa")
+            if self.concept_block % self.concept_per_block or self.concept_block > 511 * self.concept_per_block:
+                raise ValueError("concept_per_block must divide concept_block")
+            if self.concept_block > 512:
+                raise ValueError("concept_block must be <= 512 (member rank code, nn.exact_read)")
+            if not 1 <= self.concept_top_k <= 32767 or self.concept_sinks < 0 or self.concept_iters < 1:
+                raise ValueError("concept_top_k in [1, 32767], concept_sinks >= 0, concept_iters >= 1")
+            if self.concept_reasoner_layers and self.concept_reasoner_dim % self.concept_reasoner_heads:
+                raise ValueError("concept_reasoner_heads must divide concept_reasoner_dim")
+        if self.par_depth_mix not in ("none", "read", "dca2"):
+            raise ValueError(f"par_depth_mix must be none | read | dca2, got {self.par_depth_mix!r}")
+        if self.par_depth_mix != "none" and (self.message_enabled or int(self.message_read_rounds or 1) != 1):
+            raise ValueError("par_depth_mix: models without a notebook / message read and one read round only")
+        if self.par_depth_mix == "read" and self.global_layers != 1:
+            raise ValueError("par_depth_mix='read' needs exactly one reading (global) layer")
         if self.par_global_read == "lsa":
             if self.message_enabled:
                 raise ValueError("par_global_read='lsa' is the no-notebook LSA arm: turn the message boundary off")
@@ -692,6 +811,23 @@ class PerceiverARConfig(PretrainedConfig):
                 raise ValueError("lsa_window >= 1, lsa_sinks >= 0, lsa_top_k in [1, 32767], lsa_width >= 1")
             if self.lsa_bucket_cap > 511:
                 raise ValueError("lsa_bucket_cap must be < 512 (member rank code)")
+
+        if self.par_cut_gap_max:  # E37c
+            if not 1 <= self.par_cut_gap_min <= self.par_cut_gap_max or not 0.0 <= self.par_cut_prob <= 1.0:
+                raise ValueError("par_cut needs 1 <= par_cut_gap_min <= par_cut_gap_max and par_cut_prob in [0, 1]")
+        self.check_cuts(self.par_cut_gap_max > 0)
+
+    def check_cuts(self, on: bool = True) -> None:
+        """E37c: what a cut row needs of the model (also checked when cuts are passed to a forward)."""
+        if not on:
+            return
+        if self.message_enabled:
+            raise ValueError("cut rows (E37c) are for models without the message boundary or a notebook: "
+                             "those have their own sides and pages that straddle a cut")
+        if self.par_mode != "perceiver" or self.global_layers < 1 or self.attn_backend == "flash":
+            raise ValueError("cut rows (E37c) need perceiver mode with a reading layer, flex or sdpa")
+        if tuple(self.ngram_orders or ()) or self.swa_sink:
+            raise ValueError("cut rows (E37c): n-gram input tables and the local sink read across a cut")
 
     @property
     def message_enabled(self) -> bool:
@@ -840,12 +976,19 @@ def _get_flex():
             # dynamo graph. The default cache_size_limit (8) is exceeded as soon as eval runs
             # next to training, and dynamo then silently falls back to EAGER flex_attention,
             # whose dense-math kernel materialises the S×S scores (48 GB at 32k) → OOM.
+            # Cached decoding compiles one graph per prompt length and flex call (dynamic=False): e37a's two
+            # calls a layer over 100 RULER documents at 128k passed 128 graphs at the 88th document (E37
+            # needles, 2026-11-14: frequent words OOM'd on the eager fallback). MC_DYNAMO_CACHE_LIMIT raises
+            # the limit for such eval runs; the default (128) keeps training as it was.
+            import os
+
             import torch._dynamo.config as dyn_cfg
 
-            dyn_cfg.cache_size_limit = max(int(getattr(dyn_cfg, "cache_size_limit", 8)), 128)
+            lim = int(os.environ.get("MC_DYNAMO_CACHE_LIMIT", "128"))
+            dyn_cfg.cache_size_limit = max(int(getattr(dyn_cfg, "cache_size_limit", 8)), lim)
             if hasattr(dyn_cfg, "accumulated_cache_size_limit"):
                 dyn_cfg.accumulated_cache_size_limit = max(
-                    int(dyn_cfg.accumulated_cache_size_limit), 1024
+                    int(dyn_cfg.accumulated_cache_size_limit), 1024, 8 * lim
                 )
             _flex_attention_fn = torch.compile(flex_attention, dynamic=False)
         else:
@@ -1073,6 +1216,38 @@ def _attend_flash(q, k, v, pattern, window, causal, cu_seqlens, key_valid):
 
 
 # --------------------------------------------------------------------------------------
+# E37c cut rows: two agents in one training row (local layers stop at a cut, the reading layer does not)
+# --------------------------------------------------------------------------------------
+
+
+def draw_cuts(B: int, S: int, gap_min: int, gap_max: int, prob: float = 1.0, device=None,
+              generator: Optional[torch.Generator] = None) -> torch.Tensor:
+    """[B, S] bool, True where a new side starts. Gaps between cuts are log-uniform in [gap_min, gap_max] tokens (the
+    first gap starts at the row's first token); a row is cut with probability `prob`."""
+    gap_min, gap_max = max(1, int(gap_min)), max(1, int(gap_max))
+    n = S // gap_min + 1
+    u = torch.rand(B, n, generator=generator, device=device)
+    lo, hi = math.log(gap_min), math.log(gap_max + 1)
+    gaps = torch.exp(lo + u * (hi - lo)).floor().long().clamp(gap_min, gap_max)
+    at = gaps.cumsum(1).clamp(max=S)                       # position S = past the row, dropped below
+    cuts = torch.zeros(B, S + 1, dtype=torch.bool, device=device)
+    cuts.scatter_(1, at, True)
+    cuts = cuts[:, :S]
+    if prob < 1.0:
+        cuts = cuts & (torch.rand(B, 1, generator=generator, device=device) < prob)
+    return cuts
+
+
+def cut_sides(doc: torch.Tensor, cuts: torch.Tensor) -> torch.Tensor:
+    """[B, S] ids for the local layers of a cut row: a new id at every document start and at every cut, so a local
+    layer's same-document rule stops at both. Padding (doc < 0) keeps its id."""
+    start = torch.ones_like(cuts)
+    start[:, 1:] = doc[:, 1:] != doc[:, :-1]
+    seg = (start | cuts.bool()).long().cumsum(1) - 1
+    return torch.where(doc < 0, doc, seg)
+
+
+# --------------------------------------------------------------------------------------
 # E21 message boundary: sender | receiver split of a row, prefix visible only as slots
 # --------------------------------------------------------------------------------------
 
@@ -1241,6 +1416,9 @@ def exclusive_visible(replace: torch.Tensor, ctx: MessageCtx) -> torch.Tensor:
 
 
 _CLOSE_STRIDE = 1 << 22  # E31c closed read: slot code = doc · 2²² + close (int32: ≤ 4M tokens, ≤ 511 docs)
+# Rows of ≤ 128k tokens pack with 2¹⁷ instead (≤ 16,383 docs per row): 2²² alone crashed the E38 catalogue run on
+# 2026-11-19 (a 16k row of 2,637 tiny documents). close ≤ S − 1 < stride, so the masks are identical where both fit.
+_CLOSE_STRIDE_SHORT = 1 << 17
 
 
 def make_message_mask_pred(S: int, ctx: MessageCtx, key_valid: Optional[torch.Tensor], *, opened=None,
@@ -1269,6 +1447,7 @@ def make_message_mask_pred(S: int, ctx: MessageCtx, key_valid: Optional[torch.Te
     if anchor is None:
         anchor = torch.zeros(tag.shape, dtype=torch.bool, device=tag.device)
     closed = ctx.read_rule == "closed"
+    stride = _CLOSE_STRIDE_SHORT if S <= _CLOSE_STRIDE_SHORT else _CLOSE_STRIDE  # fixed powers of two
     if closed:
         # E31c: one int32 per slot, doc · S + close (no extra captured tensor; see the docstring)
         if ctx.slot_close is None:
@@ -1276,11 +1455,11 @@ def make_message_mask_pred(S: int, ctx: MessageCtx, key_valid: Optional[torch.Te
         # The packing stride is a fixed power of two, not S: under dynamic-shape compilation S is a SymInt
         # and `div(tensor, SymInt)` does not trace (it broke flex at varying eval lengths on CUDA).
         n_doc = int(ctx.slot_doc.max().item()) + 1 if ctx.slot_doc.numel() else 1
-        if S > _CLOSE_STRIDE or max(n_doc, 1) * _CLOSE_STRIDE >= 2**31:
+        if S > stride or max(n_doc, 1) * stride >= 2**31:
             raise ValueError(f"closed read: {n_doc} documents × {S} tokens overflow the int32 slot code "
-                             f"(≤ {_CLOSE_STRIDE} tokens, ≤ {2**31 // _CLOSE_STRIDE - 1} documents per row)")
+                             f"(≤ {stride} tokens, ≤ {2**31 // stride - 1} documents per row)")
         slot_tag = torch.where((ctx.slot_doc < 0) | (ctx.slot_close < 0), torch.full_like(ctx.slot_doc, -1),
-                               ctx.slot_doc * _CLOSE_STRIDE + ctx.slot_close).to(torch.int32)
+                               ctx.slot_doc * stride + ctx.slot_close).to(torch.int32)
 
     def pred(b, h, q, kv):
         is_raw = kv < S
@@ -1312,8 +1491,8 @@ def make_message_mask_pred(S: int, ctx: MessageCtx, key_valid: Optional[torch.Te
         s = slot_tag[b, js]
         if closed:
             dq = torch.div(tq, m, rounding_mode="floor")
-            s_doc = torch.div(s, _CLOSE_STRIDE, rounding_mode="floor")
-            slot_ok = (j < nb) & (s >= 0) & (tq >= 0) & (s_doc == dq) & (s - s_doc * _CLOSE_STRIDE <= q)
+            s_doc = torch.div(s, stride, rounding_mode="floor")
+            slot_ok = (j < nb) & (s >= 0) & (tq >= 0) & (s_doc == dq) & (s - s_doc * stride <= q)
         else:
             d = tq - s
             slot_ok = (j < nb) & (s >= 0) & (d > 0) & (d < n_sides)
@@ -2172,7 +2351,7 @@ def _attend_catalogue(q, k, v, sink_k, sink_v, *, ctx: MessageCtx, key_valid, ba
 
 def attend_list(q, k, v, *, opened, raw_window: int, tag: torch.Tensor, key_valid, extra_k=None, extra_v=None,
                 ds: Optional[torch.Tensor] = None, n_sinks: int = 0, valid_query: bool = False,
-                chunk: int = 256) -> torch.Tensor:
+                chunk: int = 256, q_offset: int = 0) -> torch.Tensor:
     """E33t stage C (plan §10.3), evaluation at 128k–1M: the exact read without the [B, S, G] table. Per chunk of
     queries, one softmax over the raw window ‖ the raw tokens each query opened (`opened`, nn.exact_read.ChoiceList, or
     None) ‖ the extra keys: the catalogue's learned empty slots (`extra_k` / `extra_v` [n, g, dh], readable by every
@@ -2180,8 +2359,13 @@ def attend_list(q, k, v, *, opened, raw_window: int, tag: torch.Tensor, key_vali
     those inside the window are read there, once). Window keys: j ≤ q, q − j < raw_window, tag[j] == tag[q]; opened
     and sink keys: tag[j] == tag[q]; with `valid_query` (LSA) a query of tag < 0 reads nothing raw; key_valid[j] (or
     j == q) as in the table's masks. Same keys and weights as `_attend_catalogue` / `attend_lsa` with the table (tests:
-    `test_list_read_matches_table`). q [B,S,h,dh], k / v [B,S,g,dh], tag [B,S] int → [B,S,h,dh]; scale 1/√dh, fp32."""
-    B, S, h, dh = q.shape
+    `test_list_read_matches_table`). q [B,S,h,dh], k / v [B,S,g,dh], tag [B,S] int → [B,S,h,dh]; scale 1/√dh, fp32.
+
+    `q_offset` (cached decoding, nn/incremental.py): q holds the queries [q_offset, q_offset + Q) of the row that
+    k / v / tag cover (S = k.shape[1]); the output has Q rows."""
+    B, Q, h, dh = q.shape
+    S = int(k.shape[1])
+    q0 = int(q_offset)
     g = k.shape[2]
     rep = h // g
     rw = int(raw_window)
@@ -2189,7 +2373,7 @@ def attend_list(q, k, v, *, opened, raw_window: int, tag: torch.Tensor, key_vali
     kvf = key_valid.bool() if key_valid is not None else None
     tag = tag.long()
     neg = float("-inf")
-    out = torch.empty(B, S, h, v.shape[-1], dtype=q.dtype, device=q.device)
+    out = torch.empty(B, Q, h, v.shape[-1], dtype=q.dtype, device=q.device)
 
     def take(x, pos):  # x [B, S, ...] at pos [B, ch, P] → [B, ch, P, ...]
         Bp, ch, P = pos.shape
@@ -2199,11 +2383,11 @@ def attend_list(q, k, v, *, opened, raw_window: int, tag: torch.Tensor, key_vali
         idx = flat.view(Bp, ch * P, *([1] * (x.dim() - 2))).expand(Bp, ch * P, *x.shape[2:])
         return x.gather(1, idx).view(Bp, ch, P, *x.shape[2:])
 
-    for s0 in range(0, S, chunk):
-        s1 = min(S, s0 + chunk)
+    for s0 in range(q0, q0 + Q, chunk):
+        s1 = min(q0 + Q, s0 + chunk)
         ch = s1 - s0
         qp = torch.arange(s0, s1, device=q.device)
-        qc = q[:, s0:s1].float().reshape(B, ch, g, rep, dh)
+        qc = q[:, s0 - q0:s1 - q0].float().reshape(B, ch, g, rep, dh)
         tq = tag[:, s0:s1]
         logits, vals = [], []
         # the raw window
@@ -2263,7 +2447,7 @@ def attend_list(q, k, v, *, opened, raw_window: int, tag: torch.Tensor, key_vali
                 o = o + torch.einsum("bqgrp,bqpgd->bqgrd", wi, val)
             else:
                 o = o + torch.einsum("bqgrn,ngd->bqgrd", wi, val)
-        out[:, s0:s1] = o.reshape(B, ch, h, -1).to(q.dtype)
+        out[:, s0 - q0:s1 - q0] = o.reshape(B, ch, h, -1).to(q.dtype)
     return out
 
 
@@ -2443,6 +2627,36 @@ class NoteCounter(nn.Module):
 
 
 
+class TiedFactorizedHead(nn.Module):
+    """Output layer that shares the input token table (2026-11-14, for the Tiny-ML leaderboard's 150M cap).
+
+    logits = (h · Pᵀ) · Eᵀ with E the input table [V, e] (`embed.tok`) and P a projection [e, H]: the table is stored
+    and counted once, and the head adds H·e parameters instead of H·V (at width 896 and e = 384 with the SmolLM2
+    vocabulary: 0.34M instead of 44M). The model's own loss paths call `project` and use `table` ([B,S,e] against
+    [V,e]); `weight` is the effective [V, H] matrix E·P for code that multiplies hidden states directly (evaluation,
+    cached decoding), so `F.linear(h, lm_head.weight)` gives the same logits everywhere. E is held by reference, not
+    registered a second time, so the state dict carries it once (as `embed.tok.weight`)."""
+
+    def __init__(self, tok: nn.Embedding, hidden: int):
+        super().__init__()
+        self.proj = nn.Linear(hidden, tok.weight.shape[1], bias=False)
+        object.__setattr__(self, "_tok", tok)
+
+    @property
+    def table(self) -> torch.Tensor:
+        return self._tok.weight
+
+    @property
+    def weight(self) -> torch.Tensor:
+        return self._tok.weight @ self.proj.weight
+
+    def project(self, h: torch.Tensor) -> torch.Tensor:
+        return self.proj(h)
+
+    def forward(self, h: torch.Tensor) -> torch.Tensor:
+        return F.linear(self.proj(h), self._tok.weight)
+
+
 class TinyHashedEmbedding(nn.Module):
     """token table [V,e] + Σ n-gram tables [buckets,e] → MLP up-projection to d → RMSNorm."""
 
@@ -2568,6 +2782,49 @@ class Attention(nn.Module):
             self.lsa = dict(window=int(cfg.lsa_window), sinks=int(cfg.lsa_sinks), block=int(cfg.lsa_block),
                             per_block=int(cfg.lsa_block) // int(cfg.lsa_bucket), pool=int(cfg.lsa_pool),
                             cap=int(cfg.lsa_bucket_cap), top_k=int(cfg.lsa_top_k), width=int(cfg.lsa_width))
+        # E37: the concept memory read on the global layer (nn/concept_memory.py): encoder → reasoner → decoder read
+        self.concept = None
+        self.concept_reasoner = None
+        self.concept_off = False  # eval switch: sinks + window only (no opened tokens, no summaries)
+        self.concept_stats = None  # last forward's read statistics when armed (dict), for probes
+        if pattern == "full" and str(getattr(cfg, "par_global_read", "dense") or "dense") == "concept":
+            self.concept = dict(block=int(cfg.concept_block), per_block=int(cfg.concept_per_block),
+                                iters=int(cfg.concept_iters), tau=float(cfg.concept_tau), sinks=int(cfg.concept_sinks),
+                                top_k=int(cfg.concept_top_k), width=int(cfg.concept_width),
+                                summaries=bool(cfg.concept_summaries), variance=bool(cfg.concept_variance),
+                                sum_len=int(getattr(cfg, "concept_sum_len", 0) or 0),
+                                # E40 eval switch ("summaries only"): False = nothing is opened, every old concept
+                                # is read as its summary (no open table is built, so no zero budget reaches it)
+                                open=True)
+            if int(getattr(cfg, "concept_reasoner_layers", 0) or 0) > 0:
+                from nn.concept_memory import ConceptReasoner
+
+                self.concept_reasoner = ConceptReasoner(
+                    cfg.hidden_size, g * dh, dim=int(cfg.concept_reasoner_dim),
+                    layers=int(cfg.concept_reasoner_layers), heads=int(cfg.concept_reasoner_heads),
+                    loops=int(cfg.concept_reasoner_loops))
+        # E39: living concepts on the global layer (nn/living_concepts.py): spans + document-wide concepts
+        self.living = None
+        self.living_off = False      # eval switch: sinks + window only
+        self._living_index = None    # this forward's grouping: None = not built yet, False = the row has no memory
+        self._living_share = None    # a list while the flex read should report the summaries' share of the weight
+        if pattern == "full" and str(getattr(cfg, "par_global_read", "dense") or "dense") == "living":
+            from nn.living_concepts import STAT_KEYS
+
+            self.living = dict(stride=int(cfg.living_stride), span_max=int(cfg.living_span_max),
+                               span_cap=int(cfg.living_span_cap), span_target=float(cfg.living_span_target),
+                               found_target=float(cfg.living_found_target), keep=int(cfg.living_keep),
+                               width=int(cfg.living_width), levels=int(cfg.living_levels),
+                               search=str(cfg.living_search), score=str(getattr(cfg, "living_score", "match")),
+                               servo=bool(cfg.living_servo),
+                               step=float(cfg.living_servo_step), sinks=int(cfg.concept_sinks),
+                               top_k=int(cfg.concept_top_k), summaries=bool(cfg.concept_summaries),
+                               variance=bool(cfg.concept_variance),
+                               sum_len=int(getattr(cfg, "concept_sum_len", 0) or 0))
+            # the two thresholds: saved with the model, moved only by their controllers in training
+            self.register_buffer("living_theta", torch.tensor(float(cfg.living_theta)))
+            self.register_buffer("living_lam", torch.tensor(float(cfg.living_lam)))
+            self.register_buffer("living_acc", torch.zeros(len(STAT_KEYS)), persistent=False)
         self.flow = None  # E33p instrumentation (nn/flow_stats.FlowRecorder), set on the reading layer when armed
         # E33t: the catalogue read's learned empty slots (keys through k_norm, values from zero) and the index loss's
         # temperature, on the reading layer only
@@ -2588,11 +2845,13 @@ class Attention(nn.Module):
                 and getattr(cfg, "message_enabled", False)):
             self.note_counter = NoteCounter(cfg, cfg.hidden_size, self.dh)
 
-    def kv_raw(self, x: torch.Tensor, ids: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor]:
-        """(k before k_norm, v incl. the value-embedding term) — the pooling inputs of the compressor."""
+    def kv_raw(self, x: torch.Tensor, ids: Optional[torch.Tensor] = None,
+               xv: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor]:
+        """(k before k_norm, v incl. the value-embedding term) — the pooling inputs of the compressor. `xv`: the
+        values' own input (E40 depth mixes: keys from `x`, values from `xv`); default `x`."""
         B, S, _ = x.shape
         k_raw = self.wk(x).view(B, S, self.g, self.dh)
-        v = self.wv(x).view(B, S, self.g, self.dh)
+        v = self.wv(x if xv is None else xv).view(B, S, self.g, self.dh)
         if self.value_embed is not None and ids is not None:
             ve = self.value_proj(self.value_embed(ids)).view(B, S, self.g, self.dh)
             v = v + self.value_lambda * ve
@@ -2667,10 +2926,13 @@ class Attention(nn.Module):
         return out
 
     def forward(self, x, *, ids, cos, sin, key_valid, doc_ids, cu_seqlens, block_masks=None, sink_pos=None, pos=None,
-                message: Optional[MessageCtx] = None, rope_theta: float = 500000.0):
+                message: Optional[MessageCtx] = None, rope_theta: float = 500000.0, x_kv: Optional[tuple] = None):
+        """`x_kv` = (keys' input, values' input), normed (E40 depth mixes); default: both from `x`."""
         B, S, _ = x.shape
         q = self.q_norm(self.wq(x).view(B, S, self.h, self.dh))
-        k_raw, v = self.kv_raw(x, ids)
+        if x_kv is not None and (message is not None or self.compressor is not None):
+            raise NotImplementedError("separate key / value inputs (E40) on a notebook or compressed read")
+        k_raw, v = self.kv_raw(x if x_kv is None else x_kv[0], ids, xv=None if x_kv is None else x_kv[1])
         k_un = self.k_norm(k_raw)
         extra = int(getattr(message, "extra_slot_attends", 0) or 0) if message is not None else 0
         update_kv = bool(getattr(message, "update_slot_kv", False)) if message is not None else False
@@ -2844,6 +3106,10 @@ class Attention(nn.Module):
             )
         if self.lsa is not None:
             o = self._lsa_read(q, k, v, doc_ids=doc_ids, key_valid=key_valid)
+        elif self.concept is not None:  # the reasoner (if any) reads the keys' input, the concepts' own states
+            o = self._concept_read(q, k, v, x if x_kv is None else x_kv[0], doc_ids=doc_ids, key_valid=key_valid)
+        elif self.living is not None:
+            o = self._living_read(q, k, v, doc_ids=doc_ids, key_valid=key_valid)
         else:
             if self.flow is not None and self.pattern == "full":
                 self.flow.reading_dense(self, q=q, k=k, v=v, doc_ids=doc_ids, key_valid=key_valid)
@@ -2888,6 +3154,152 @@ class Attention(nn.Module):
                                   window=c["window"])
         return attend_lsa(q, k, v, doc=doc, key_valid=key_valid, backend=self.backend, opened=opened,
                           window=c["window"], sink=sink, ds=ds, n_sinks=c["sinks"])
+
+    def _concept_read(self, q, k, v, x, *, doc_ids, key_valid):
+        """E37: concepts of this call's keys (encoder), the reasoner's value update, each query's exact choice, and
+        one softmax over sinks ‖ block-aligned window ‖ opened members ‖ concept summaries (nn/concept_memory.py)."""
+        from nn.concept_memory import attend_concepts, build_concepts, concept_open_table, token_update
+        from nn.exact_read import doc_starts
+
+        B, S = q.shape[:2]
+        c = self.concept
+        doc = doc_ids.long() if doc_ids is not None else torch.zeros(B, S, dtype=torch.long, device=q.device)
+        if key_valid is not None:
+            doc = doc.masked_fill(~key_valid.bool(), -1)
+        ds = doc_starts(doc)
+        pos = torch.arange(S, device=q.device)[None]
+        sink = (pos - ds < c["sinks"]) & (doc >= 0)
+        cidx, opened, dv, dv_tok = None, None, None, None
+        if not self.concept_off:
+            cidx = build_concepts(k, v, x if self.concept_reasoner is not None else None, doc, sink,
+                                  block=c["block"], per_block=c["per_block"], iters=c["iters"], tau=c["tau"])
+            if cidx is not None:
+                if self.concept_reasoner is not None:
+                    dv = self.concept_reasoner(cidx.z, cidx.block_of, cidx.c_doc)
+                    dv_tok = token_update(cidx, dv, S)
+                if c.get("open", True):
+                    opened = concept_open_table(q, cidx, top_k=c["top_k"], width=c["width"],
+                                                variance=c["variance"])
+        if self.concept_stats is not None and cidx is not None:
+            self.concept_stats = _concept_read_stats(q, cidx, opened, c)
+        if self.flow is not None:
+            self.flow.reading_concept(self, q=q, k=k, v=v, doc=doc, cidx=cidx, opened=opened, sink=sink)
+        return attend_concepts(q, k, v, cidx=cidx, dv=dv, doc=doc, key_valid=key_valid, backend=self.backend,
+                               opened=opened, sink=sink, ds=ds, n_sinks=c["sinks"], summaries=c["summaries"],
+                               variance=c["variance"], dv_tok=dv_tok, sum_len=c.get("sum_len", 0))
+
+
+    def _living_read(self, q, k, v, *, doc_ids, key_valid):
+        """E39: this forward's spans and concepts (built on the first call, from that call's keys), this pass's
+        statistics, each query's choice, and one softmax over sinks ‖ the query's stride and the one before ‖ opened
+        tokens ‖ one summary per concept (nn/living_concepts.py). `living_levels 1`: every span its own concept,
+        searched flat; with `living_score mass` the span labels go behind the concept read (nn/concept_memory.py),
+        unchanged otherwise (the equality test against that read)."""
+        from nn.exact_read import _FLEX_MAX_NUMEL, doc_starts
+        from nn.living_concepts import (attend_living, build_living, living_numbers, living_open_table,
+                                        living_read_stream, living_stats, servo_step)
+
+        B, S = q.shape[:2]
+        c = self.living
+        doc = doc_ids.long() if doc_ids is not None else torch.zeros(B, S, dtype=torch.long, device=q.device)
+        if key_valid is not None:
+            doc = doc.masked_fill(~key_valid.bool(), -1)
+        ds = doc_starts(doc)
+        pos = torch.arange(S, device=q.device)[None]
+        sink = (pos - ds < c["sinks"]) & (doc >= 0)
+        lidx = None
+        if not self.living_off:
+            if self._living_index is None:  # the first reading-layer call of this forward: the first loop pass
+                built = build_living(k, doc, sink, stride=c["stride"], span_max=c["span_max"],
+                                     span_cap=c["span_cap"], theta=self.living_theta, lam=self.living_lam,
+                                     levels=c["levels"])
+                self._living_index = built if built is not None else False
+                # also without a memory: the controllers' counters are summed over the cards in every forward
+                self._living_account(built, c, servo_step, living_numbers)
+            lidx = self._living_index or None
+        if c["levels"] < 2 and c["score"] == "mass":
+            from nn.concept_memory import attend_concepts, build_concepts, concept_open_table
+
+            cidx, opened = None, None
+            if lidx is not None:
+                cidx = build_concepts(k, v, None, doc, sink, block=c["stride"], per_block=c["span_cap"],
+                                      labels=lidx.labels)
+                opened = concept_open_table(q, cidx, top_k=c["top_k"], width=c["width"], variance=c["variance"])
+            return attend_concepts(q, k, v, cidx=cidx, dv=None, doc=doc, key_valid=key_valid, backend=self.backend,
+                                   opened=opened, sink=sink, ds=ds, n_sinks=c["sinks"], summaries=c["summaries"],
+                                   variance=c["variance"], sum_len=c["sum_len"], block=c["stride"])
+        st = living_stats(k, v, lidx) if lidx is not None else None
+        # the tables of the flex read: T [B, S, G] must fit one flex buffer; longer rows (and the list switch) read
+        # through the streamed path, which is also the sdpa backend's
+        stream = self.backend != "flex" or self.open_impl == "list" or (
+            lidx is not None and not torch.is_grad_enabled() and B * S * lidx.groups.n_groups > _FLEX_MAX_NUMEL)
+        if stream:
+            return living_read_stream(q, k, v, lidx=lidx, st=st, doc=doc, ds=ds, n_sinks=c["sinks"],
+                                      key_valid=key_valid, top_k=c["top_k"], width=c["width"], keep=c["keep"],
+                                      stride=c["stride"], summaries=c["summaries"], variance=c["variance"],
+                                      search=c["search"], score=c["score"], sum_len=c["sum_len"])
+        opened, n_open = None, None
+        if lidx is not None:
+            opened, n_open = living_open_table(q, lidx, st, doc, top_k=c["top_k"], width=c["width"], keep=c["keep"],
+                                               variance=c["variance"], search=c["search"], score=c["score"])
+        share = [] if (self.training and lidx is not None and c["summaries"]) else None
+        out = attend_living(q, k, v, lidx=lidx, st=st, opened=opened, n_open=n_open, doc=doc, sink=sink, ds=ds,
+                            n_sinks=c["sinks"], key_valid=key_valid, stride=c["stride"], summaries=c["summaries"],
+                            variance=c["variance"], sum_len=c["sum_len"], share=share)
+        if share:
+            with torch.no_grad():
+                ok = (doc >= 0) & (pos >= 2 * c["stride"])                               # readers that have a memory
+                self.living_acc[12] += (share[0].mean(1) * ok).sum()
+                self.living_acc[13] += ok.sum()
+        return out
+
+    @torch.no_grad()
+    def _living_account(self, lidx, c, servo_step, living_numbers) -> None:
+        """Once per forward, after the grouping (`lidx` None: the row has no memory stride): the thresholds'
+        controllers (training only; counters summed over the cards in every training forward, so every card holds
+        the same thresholds and calls the same collectives) and the running sums of the grouping's own numbers."""
+        if self.training and c["servo"]:
+            dev = self.living_theta.device
+            if lidx is not None:
+                cnt = torch.stack([lidx.tokens.float(), lidx.spans.float(),
+                                   (lidx.founders if lidx.founders is not None else lidx.spans).float()])
+            else:
+                cnt = torch.zeros(3, device=dev)
+            if torch.distributed.is_available() and torch.distributed.is_initialized():
+                torch.distributed.all_reduce(cnt, op=torch.distributed.ReduceOp.SUM)
+            tokens, spans, founders = cnt[0], cnt[1], cnt[2]
+            enough = tokens >= 256                                                       # too few members: no move
+            new_t = servo_step(self.living_theta, spans / tokens.clamp_min(1.0), 1.0 / c["span_target"], c["step"])
+            self.living_theta.copy_(torch.where(enough, new_t, self.living_theta))
+            if c["levels"] >= 2:
+                new_l = servo_step(self.living_lam, founders / spans.clamp_min(1.0), c["found_target"], c["step"])
+                self.living_lam.copy_(torch.where(enough & (spans > 0), new_l, self.living_lam))
+        if self.training and lidx is not None:
+            nums = living_numbers(lidx)
+            self.living_acc[: nums.numel()] += nums
+            self.living_acc[14] += 1
+
+    def pop_living_stats(self) -> dict:
+        """The grouping's own numbers since the last call (readout R4), as `living/…` scalars; {} when none."""
+        from nn.living_concepts import stats_report
+
+        if self.living is None:
+            return {}
+        out = stats_report(self.living_acc, float(self.living_theta), float(self.living_lam))
+        self.living_acc.zero_()
+        return out
+
+
+@torch.no_grad()
+def _concept_read_stats(q, cidx, opened, c) -> dict:
+    """E37 probe scalars: concept sizes (empty share, largest), and the share of queries whose budget is full."""
+    n = cidx.n
+    out = {"concept/empty": float((n == 0).float().mean()), "concept/max_members": float(n.amax(-1).mean()),
+           "concept/size_std": float(n.std(-1).mean())}
+    if opened is not None:
+        used = (opened.T.to(torch.int32) < int(opened.cap)).sum(-1).float()           # concepts opened per query
+        out["concept/opened_concepts"] = float(used.mean())
+    return out
 
 
 class SwiGLU(nn.Module):
@@ -2936,7 +3348,13 @@ class Block(nn.Module):
         return x
 
     def forward(self, x, x0, skip, *, ids, cos, sin, key_valid, doc_ids, cu_seqlens, block_masks=None, sink_pos=None, pos=None,
-                message=None, rope_theta=500000.0):
+                message=None, rope_theta=500000.0, depth=None):
+        if depth is not None:  # E40: a callable giving this run's (g_q, g_k, g_v), or None (no mixes on this run)
+            din = depth()
+            if din is not None:
+                return self._forward_mixed(x, x0, skip, din, ids=ids, cos=cos, sin=sin, key_valid=key_valid,
+                                           doc_ids=doc_ids, cu_seqlens=cu_seqlens, block_masks=block_masks,
+                                           sink_pos=sink_pos, pos=pos, message=message, rope_theta=rope_theta)
         x = self.mix(x, x0, skip)
         self._round_outs = []
         rounds = self.read_rounds if message is not None else 1
@@ -2968,6 +3386,32 @@ class Block(nn.Module):
 
 
 _EVAL_FFN_CHUNK = 1 << 17  # tokens per feed-forward piece without gradient (E33t stage C, 1M-token rows)
+
+
+def _block_forward_mixed(self, x, x0, skip, din, **kw):
+    """E40 (nn/depth_mix.py): attention reads its query from g_q, keys from g_k, values from g_v (each through the
+    block's own input mix and norm); the feed-forward reads g_q + attention; the stream continues as
+    mix(x) + attention + feed-forward. With g_q = g_k = g_v = x (the mixes at their start) this is `Block.forward`."""
+    if self.read_rounds != 1 or self.round_emb is not None:
+        raise NotImplementedError("E40 depth mixes with read rounds inside a block")
+    xin = self.mix(x, x0, skip)
+    gq, gk, gv = din
+    xq, xk, xv = self.mix(gq, x0, skip), self.mix(gk, x0, skip), self.mix(gv, x0, skip)
+    a = self.attn(self.attn_norm(xq), x_kv=(self.attn_norm(xk), self.attn_norm(xv)), **kw)
+    if self.flow is not None:
+        self.flow.sublayer(self.layer_idx, "attn", xq, a)
+    h = xq + a
+    if torch.is_grad_enabled() or h.shape[1] <= _EVAL_FFN_CHUNK:
+        f = self.mlp(self.mlp_norm(h))
+    else:
+        f = torch.cat([self.mlp(self.mlp_norm(h[:, i:i + _EVAL_FFN_CHUNK]))
+                       for i in range(0, h.shape[1], _EVAL_FFN_CHUNK)], dim=1)
+    if self.flow is not None:
+        self.flow.sublayer(self.layer_idx, "ffn", h, f)
+    return xin + a + f
+
+
+Block._forward_mixed = _block_forward_mixed
 
 
 def _call_block(layer, x, x0, skip, **kwargs):
@@ -3189,7 +3633,10 @@ class PerceiverARLM(PreTrainedModel):
             for i in cfg.resolved_global_positions:
                 self.layers[i].attn.use_rope = False
         self.final_norm = nn.RMSNorm(cfg.hidden_size)
-        self.lm_head = nn.Linear(cfg.hidden_size, cfg.vocab_size, bias=False)
+        if getattr(cfg, "lm_head_tied", False):
+            self.lm_head = TiedFactorizedHead(self.embed.tok, cfg.hidden_size)
+        else:
+            self.lm_head = nn.Linear(cfg.hidden_size, cfg.vocab_size, bias=False)
         self.memory_writer = (
             LatentMemoryWriter(cfg)
             if str(getattr(cfg, "message_write", "block_mean") or "block_mean") == "latent_memory"
@@ -3207,6 +3654,12 @@ class PerceiverARLM(PreTrainedModel):
             if self.memory_writer is not None and float(getattr(cfg, "lm_readback_aux", 0.0) or 0.0) > 0 else None
         )
         self._readback_inputs = None
+        # E40: DeepCrossAttention depth mixes for the query / key / value inputs (nn/depth_mix.py); identity at init
+        self.depth_mix = None
+        if str(getattr(cfg, "par_depth_mix", "none") or "none") != "none":
+            from nn.depth_mix import DepthMix
+
+            self.depth_mix = DepthMix(cfg)
         # E33a: tied loop over [global read + span layers]. Zero-init loop marker → R = 1 is today's stack.
         self.loop_rounds = int(getattr(cfg, "message_loop_rounds", 1) or 1)
         self.loop_emb = nn.Parameter(torch.zeros(self.loop_rounds, cfg.hidden_size)) if self.loop_rounds > 1 else None
@@ -3286,6 +3739,8 @@ class PerceiverARLM(PreTrainedModel):
         for layer in self.layers:
             if layer.attn.compressor is not None and getattr(layer.attn.compressor, "delta", None) is not None:
                 nn.init.zeros_(layer.attn.compressor.delta.weight)   # post_init re-inits Linears
+            if getattr(layer.attn, "concept_reasoner", None) is not None:
+                nn.init.zeros_(layer.attn.concept_reasoner.out.weight)  # E37: the read starts as the summary read
         if self.memory_writer is not None:
             nn.init.zeros_(self.memory_writer.to_v_state.weight)   # E31: values start as content
             if getattr(self.memory_writer, "keyread_out", None) is not None:
@@ -3319,6 +3774,13 @@ class PerceiverARLM(PreTrainedModel):
 
     def get_output_embeddings(self):
         return self.lm_head
+
+    def _head_parts(self):
+        """(output matrix, map applied to the final hidden state before it): ([V, H], identity) for the plain head,
+        ([V, e] table, the projection) for the tied head, so the loss multiplies [.., e] by [V, e] (no [V, H] matrix)."""
+        if isinstance(self.lm_head, TiedFactorizedHead):
+            return self.lm_head.table, self.lm_head.project
+        return self.lm_head.weight, (lambda x: x)
 
     def gradient_checkpointing_enable(self, gradient_checkpointing_kwargs=None):
         self.gradient_checkpointing = True
@@ -3427,6 +3889,15 @@ class PerceiverARLM(PreTrainedModel):
         finally:
             for a, v in zip(attns, prev):
                 a.open_impl = v
+
+    def pop_train_stats(self) -> dict:
+        """Scalars a read keeps about itself between two training logs (E39: the grouping's own numbers); the
+        trainer merges them into its periodic log. {} for every other model."""
+        out = {}
+        for layer in self.layers:
+            if getattr(layer.attn, "living", None) is not None:
+                out.update(layer.attn.pop_living_stats())
+        return out
 
     def _set_flow(self, rec) -> None:
         for layer in self.layers:
@@ -3710,9 +4181,12 @@ class PerceiverARLM(PreTrainedModel):
 
     def _run_layers(self, input_ids, attention_mask, doc_ids, cu_seqlens, capture_input_of: Optional[int] = None,
                     message_kv: Optional[tuple] = None, position_offset: int = 0,
-                    prefix_embeds: Optional[torch.Tensor] = None):
+                    prefix_embeds: Optional[torch.Tensor] = None, cut_ids: Optional[torch.Tensor] = None):
         cfg = self.config
         B, S = input_ids.shape
+        for layer in self.layers:  # E39: the grouping is built by the first reading-layer call of each forward
+            if getattr(layer.attn, "living", None) is not None:
+                layer.attn._living_index = None
         key_valid = None
         if self._needs_key_mask(attention_mask, cfg.block_attention_mode == "causal"):
             key_valid = attention_mask.bool()
@@ -3720,6 +4194,11 @@ class PerceiverARLM(PreTrainedModel):
         pos = pos0 + int(position_offset) if position_offset else pos0
         msg = None
         local_doc = doc_ids
+        cut = cut_ids is not None and bool(cut_ids.any())
+        if cut:  # E37c: the local layers stop at every cut; layers with the full pattern keep the document ids
+            cfg.check_cuts()
+            base = doc_ids if doc_ids is not None else torch.zeros_like(input_ids)
+            local_doc = cut_sides(base, cut_ids.to(input_ids.device))
         if cfg.message_enabled:
             msg = self._message_context(input_ids, doc_ids, key_valid, pos, external=message_kv)
             if msg is not None:
@@ -3788,16 +4267,35 @@ class PerceiverARLM(PreTrainedModel):
         if cfg.swa_sink and local_doc is not None:
             local_pos = pos0 if local_doc is doc_ids else self._positions(S, B, local_doc, input_ids.device)
             sink_pos = (torch.arange(S, device=input_ids.device)[None].expand(B, S) - local_pos)
+        dstate = None
+        if self.depth_mix is not None:  # E40: the stream state entering every run, for the depth mixes
+            if capture_input_of is not None or self._collect_loop_states or self._collect_name_states:
+                raise NotImplementedError("E40 depth mixes: no input capture or loop-exit states")
+            from nn.depth_mix import DepthState
+
+            dstate = DepthState(self.depth_mix)
+
         def run_layer(i, x, skips):
             layer = self.layers[i]
             skip = skips.pop() if (i >= n - n_skip and skips) else None
+            depth_kw = {}
+            if dstate is not None:
+                rt = dstate.start(x)
+                if self.depth_mix.schedule[rt] != i:
+                    raise RuntimeError(f"E40 depth mixes: run {rt} is layer {i}, the schedule says "
+                                       f"{self.depth_mix.schedule[rt]}")
+                if self.depth_mix.mixed(rt):
+                    # computed inside the block (recomputed under gradient checkpointing, never stored): the states
+                    # it reads are the inputs of earlier runs, which the forward keeps anyway
+                    states = list(dstate.states)
+                    depth_kw["depth"] = partial(self.depth_mix.inputs, states, rt)
             is_global = layer.attn.pattern == "full" and (
                 layer.attn.compressor is not None or self.memory_writer is not None
             )
             kwargs = dict(ids=input_ids, cos=cos, sin=sin, key_valid=key_valid,
-                          doc_ids=(doc_ids if is_global else local_doc),
+                          doc_ids=(doc_ids if (is_global or (cut and layer.attn.pattern == "full")) else local_doc),
                           cu_seqlens=cu_seqlens, block_masks=block_masks, sink_pos=sink_pos, pos=pos,
-                          message=(msg if is_global else None), rope_theta=cfg.rope_theta)
+                          message=(msg if is_global else None), rope_theta=cfg.rope_theta, **depth_kw)
             if self.gradient_checkpointing and self.training:
                 fn = partial(_call_block, layer, **kwargs)
                 if kwargs["message"] is not None:
@@ -3914,8 +4412,9 @@ class PerceiverARLM(PreTrainedModel):
         input_ids: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         doc_ids: Optional[torch.Tensor] = None,
+        cut_ids: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """Final-norm hidden states [B, S, d] without materialising logits.
+        """Final-norm hidden states [B, S, d] without materialising logits. `cut_ids` [B, S] bool: E37c cut row.
 
         Probes that only need argmax at a few positions (passkey, copy) project
         `hidden_states(...)[:, positions]` with `lm_head.weight` themselves: full logits at
@@ -3924,8 +4423,15 @@ class PerceiverARLM(PreTrainedModel):
         input_ids, attention_mask, _, doc_ids, S_orig = self._pad_inputs(
             input_ids, attention_mask, None, doc_ids
         )
-        x = self._run_layers(input_ids, attention_mask, doc_ids, None)
+        x = self._run_layers(input_ids, attention_mask, doc_ids, None, cut_ids=self._pad_cuts(cut_ids, input_ids))
         return self.final_norm(x)[:, :S_orig]
+
+    @staticmethod
+    def _pad_cuts(cut_ids: Optional[torch.Tensor], input_ids: torch.Tensor) -> Optional[torch.Tensor]:
+        """The cuts of a row after `_pad_inputs` padded it on the right (no cut in the padding)."""
+        if cut_ids is None or cut_ids.shape[1] == input_ids.shape[1]:
+            return cut_ids
+        return F.pad(cut_ids.bool(), (0, input_ids.shape[1] - cut_ids.shape[1]), value=False)
 
     def forward(
         self,
@@ -3940,11 +4446,22 @@ class PerceiverARLM(PreTrainedModel):
         position_offset: int = 0,
         prefix_embeds: Optional[torch.Tensor] = None,
         read_targets: Optional[torch.Tensor] = None,
+        ce_norm: Optional[torch.Tensor] = None,
+        cut_ids: Optional[torch.Tensor] = None,
     ):
+        # `cut_ids` [B, S] bool (E37c): True where a new side starts. Given: that row is cut (tests, exams). None in
+        # training with `par_cut_gap_max > 0`: cuts are drawn here, per row. None otherwise: no cuts.
         # NOTE: no **kwargs here on purpose. HF Trainer treats any VAR_KEYWORD forward as a
         # model that normalizes its own loss by num_items_in_batch and then skips the division
         # by gradient_accumulation_steps (loss and grad-clip off by accum×). This forward
         # returns a per-microbatch mean; the Trainer must do the accumulation scaling.
+        #
+        # `ce_norm` (E37 SFT, the trainer's --loss_step_token_mean): divide the next-token CE SUM by this
+        # instead of this micro-batch's own target count. PerceiverDenoiseTrainer passes the optimizer
+        # step's target count / (accumulation steps x processes), so after the Trainer's division by
+        # the accumulation steps and DDP's mean over processes the CE is the step's token mean, as
+        # torchtitan computes it. z-loss and every auxiliary term keep their per-micro-batch weighting.
+        # None: exactly the per-micro-batch mean (trunk, decay, every earlier run).
         #
         # `message_kv=(k̄, v̄, slot_pos)` + `position_offset=P` is the E21 receiver-only forward:
         # `input_ids` are the tokens from the boundary on, and the prefix is present only as the
@@ -3989,15 +4506,22 @@ class PerceiverARLM(PreTrainedModel):
                 labels = torch.cat([labels.new_full((B0, P), -100), labels], 1)
             if doc_ids is not None:
                 doc_ids = torch.cat([doc_ids[:, :1].expand(B0, P), doc_ids], 1)
+        if cut_ids is None and self.training and cfg.par_cut_gap_max > 0:
+            cut_ids = draw_cuts(input_ids.shape[0], input_ids.shape[1], cfg.par_cut_gap_min, cfg.par_cut_gap_max,
+                                cfg.par_cut_prob, input_ids.device)
+        if cut_ids is not None and prefix_embeds is not None:
+            raise RuntimeError("cut rows (E37c) are not combined with prefix_embeds")
+        self._last_cuts = cut_ids
         input_ids, attention_mask, labels, doc_ids, S_orig = self._pad_inputs(
             input_ids, attention_mask, labels, doc_ids
         )
+        cut_ids = self._pad_cuts(cut_ids, input_ids)
         rec = self.flow_recorder if (self.flow_recorder is not None and self.flow_recorder.armed) else None
         if rec is not None:  # E33p: one instrumented forward
             rec.begin(input_ids)
             self._set_flow(rec)
         try:
-            x = self._run_layers(input_ids, attention_mask, doc_ids, cu_seqlens,
+            x = self._run_layers(input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids,
                                  message_kv=message_kv, position_offset=position_offset, prefix_embeds=prefix_embeds)
         finally:
             if rec is not None:
@@ -4005,8 +4529,9 @@ class PerceiverARLM(PreTrainedModel):
                 rec.armed = False
         h = self.final_norm(x)
 
+        head_w, head_in = self._head_parts()
         if labels is None or return_logits:
-            logits = F.linear(h[:, P:S_orig], self.lm_head.weight).float()
+            logits = F.linear(head_in(h[:, P:S_orig]), head_w).float()
             if cfg.logit_softcap:
                 logits = cfg.logit_softcap * torch.tanh(logits / cfg.logit_softcap)
             if labels is None:
@@ -4017,21 +4542,28 @@ class PerceiverARLM(PreTrainedModel):
         hid = h[:, :-1]
         if return_per_token_loss:
             per = per_token_ce_chunked(
-                hid, self.lm_head.weight, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap
+                head_in(hid), head_w, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap
             )[:, P: S_orig - 1]
             valid = tgt[:, P: S_orig - 1] != -100
             loss = per.sum() / valid.sum().clamp(min=1)
             return CausalLMOutput(loss=loss, logits=None), per, valid
 
-        flce = self._get_flce() if (cfg.use_liger and hid.is_cuda) else None
+        # Liger's fused loss returns CE + z-loss as one sum with its gradient built in, so the two cannot be scaled
+        # apart. With ce_norm (the step's token mean for the CE, the z-loss kept per micro-batch) the chunked path
+        # below is used instead, so both paths give ce / ce_norm + z / n (review of 2026-11-14).
+        flce = self._get_flce() if (cfg.use_liger and hid.is_cuda and ce_norm is None) else None
         if flce is not None:
             n = (tgt != -100).sum().clamp(min=1)
-            loss = flce(self.lm_head.weight, hid.reshape(-1, hid.shape[-1]), tgt.reshape(-1)) / n
+            hin = head_in(hid)
+            loss = flce(head_w, hin.reshape(-1, hin.shape[-1]), tgt.reshape(-1)) / n
         else:
             ce, z, n = chunked_softcap_ce(
-                hid, self.lm_head.weight, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap, cfg.z_loss
+                head_in(hid), head_w, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap, cfg.z_loss
             )
-            loss = (ce + z) / n.clamp(min=1)
+            if ce_norm is None:
+                loss = (ce + z) / n.clamp(min=1)
+            else:  # the step's token mean for the CE; the z-loss stays this micro-batch's mean
+                loss = ce / ce_norm + z / n.clamp(min=1)
         if round_tgt is not None and looped and cfg.message_round_aux > 0:
             outs = looped[0]._round_outs
             aux, k = loss.new_zeros(()), 0
@@ -4399,7 +4931,7 @@ def analytic_param_count(cfg: PerceiverARConfig) -> ParamBreakdown:
     per_layer = (d * h * dh) + 2 * (d * g * dh) + (h * dh * d) + 3 * d * ff + 2 * d + 2 * dh + 2
     dense = L * per_layer + (L // 2)                # + one σ per skip-consuming layer
     dense += V * e + 2 * e * d + d * d + d          # tok table + up0/up1/up2 + norm
-    dense += d + d * V                              # final norm + head
+    dense += d + (d * e if getattr(cfg, "lm_head_tied", False) else d * V)   # final norm + head (tied: projection)
     if cfg.write_back_hook:
         dense += d * 2 * g * dh
     if getattr(cfg, "global_logit_scale", "none") == "log":

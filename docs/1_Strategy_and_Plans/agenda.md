@@ -1,6 +1,6 @@
 # MrCogito — Research Agenda (living)
 
-**Updated:** 2026-10-01 · The daily driver for *current* work. Overarching direction: [vision_and_goals.md](vision_and_goals.md). Results ledger: [master_experiment_log.md](../2_Experiments_Registry/master_experiment_log.md). Specs: [experiments_specs](../experiments_specs/).
+**Updated:** 2026-11-22 · The daily driver for *current* work. Overarching direction: [vision_and_goals.md](vision_and_goals.md). Results ledger: [master_experiment_log.md](../2_Experiments_Registry/master_experiment_log.md). Specs: [experiments_specs](../experiments_specs/).
 
 > This is **research / exploration** — the direction is genuinely open. This file
 > stays small on purpose: how we work, the immediate focus, and a neutral record
@@ -20,6 +20,46 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
+- **2026-11-26 — E37f, closed-book practice (spec written at the author's request; waiting for the alignment
+  checklist; nothing built).** Measured against cutting the document to its last 1k tokens, concept memory's
+  summaries alone are worth −0.091 nats per token at 64k: worse than no far past, while the exact rereads make the far
+  past worth 0.142. A summary is a plain average of about 8 tokens' values, and training never needs it because the
+  best 512 tokens are always reopened. E37f trains a third of the rows with nothing reopened and a third with 64
+  tokens, so the loss reaches the far past only through the summaries; a second version adds E37's shelved reasoner
+  (shelved when the book was always open). Retrofit of the released 150M model on Odra, paired with E40's control,
+  about one day, $0. Deciding mark: summaries alone beat the 1k cut by ≥ 0.057 at 64k (40 % of the far past), no
+  harm ≤ 0.010. Spec [E37f](../experiments_specs/ahead/E37f_closed_book_practice.md) · alignment page
+  [e37f_architecture.html](../3_Evaluations_and_Baselines/e37f_architecture.html).
+- **2026-11-25 — E40, depth-mixed read: closed, K3 tripped (verdict Watch; home cards, $0).** DeepCrossAttention's
+  depth mixes do not help the trained 150M concept-memory model as a retrofit: both the reading-layer-only mixes and
+  Google's 2-DCA on every layer tie a paired control on 64k documents (all differences under 0.003 nats per token).
+  The author's question is answered by the pre-flight: the concepts' summaries alone carry 18 % of what the memory
+  read is worth at 64k (24 % at 16k), the word-for-word reads the rest, and the skips amplify the read. No
+  from-scratch run. Spec [E40](../experiments_specs/done_failed/E40_depth_mixed_read.md) · report
+  [e40_depth_mixed_read_20261125.md](../2_Experiments_Registry/run_reports/e40_depth_mixed_read_20261125.md).
+- **2026-11-22 — E39, living concepts: a new reading-layer memory at 150M (approved by the author for build,
+  pre-flight checks and training; nothing built yet).** Concept memory ties the topic index on single needles and
+  on long text but loses when one answer needs several far items (all values of one key 0.34 against 0.64 at 8k).
+  E39 regroups the reading layer's memory the way text is written: contiguous spans of 1–16 tokens cut where
+  neighbouring keys stop resembling each other, and document-wide concepts that each span joins or founds (no
+  blocks of equal groups, no bank). A reader scores concepts first, opens the best spans of the best 32 (512
+  tokens) and reads one summary per concept for what it did not open. No new weights; the loop of 4 passes stays;
+  the concept reasoner and the concept tree are later stages. Same recipe as the other four 150M models
+  (`m21mix_v2`, 11.5B tokens, seed 42). Before the paid run: three checks on the released concept-memory model (is
+  there a span signal, is the diagnosis right, how do concepts grow); the 30M screen first planned was withdrawn by
+  the author the same day ("Skip it"), an early reading at step 2,000 of the paid run stands in. Pass marks: the four
+  multi-item RULER cells at 8k and 16k ≥ 0.40 (concept memory 0.25, topic index 0.54), long-document loss within
+  0.010 / 0.020 nats of concept memory at 16k / 64k, single needles kept. Budget cap raised to $5,000. Spec
+  [E39](../experiments_specs/ahead/E39_living_concepts.md).
+- **2026-11-14 — E38, two 100M models on a modern data mix (approved by the author, in build).** The two best
+  reads of E37 (concept memory `e37a`, the LSA port), unchanged, on `m21mix_v1`: the SmolLM2 tokenizer, 11.5B tokens
+  in three length stages (8.0B at 4k web-heavy with code, math and rewritten text; 3.0B at 16k with 60 % long
+  documents; 0.5B at 64k), and 9–15 % rows whose answer sits thousands of tokens back (multi-hop libraries from
+  2WikiMultihopQA, planted-fact lookups in real books). Every source is public and built on an AWS node, no laptop
+  step. Pass marks in bits per byte against the E37 models on the same documents. Engineering pass the same day
+  (branch `eng-100m`, CHANGELOG 2026-11-14): cache, tuning and architecture branches merged; `--fast` trains the
+  100M models 39–50 % faster on a home card; a document is read once and questions are answered from its cache.
+  Spec [E38](../experiments_specs/ahead/E38_long_budget_mix.md).
 - **2026-11-12 — E33t, the catalogue read: stages A–D done.** The notes only
   index the text (never read), balanced filing, an index loss, the budget filled by tokens. Stage A: letting loop
   passes revisit notes (`catalogue_reuse`) lifts 71 → **91 %** of the window→dense gap at 16k (LSA port 95 %), level
@@ -34,6 +74,14 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   past 128k. Capability checks for the variant run on the home servers until about Nov 14. Spec
   [E33t](../experiments_specs/ahead/E33t_catalogue_read.md) ·
   [results page](../3_Evaluations_and_Baselines/e33t_results.html).
+- **2026-11-07 — E37, concept memory: an encoder, a reasoner and a decoder read for 10M-token context
+  (exploration program, draft spec; code + unit tests done, GPU check and 100M runs pending compute).** Encoder:
+  each closed 512-key block of the reading layer grouped into 64 balanced content concepts with links to their tokens
+  and additive statistics. Reasoner: a small looped transformer over the concepts. Decoder read: exact tokens for the
+  concepts with the largest estimated attention mass (512 per query), one calibrated second-order kernel summary per
+  other concept (log n + q·μ + |q|²σ²/2), every past token counted once. Stage A at 100M against dense, window, LSA's
+  read (our port), notes-open and the e37 arms; pass mark ≥ 90 % of the window→dense gap at 16k with no fade to 64k.
+  Branch `arch-10m`; spec [E37](../experiments_specs/ahead/E37_concept_memory.md).
 - **2026-11-06 — E33p, a note-indexed exact read on the LSA testbed: stage 1 training (six arms, 30M, home
   servers).** E33n closed at 30M (see below): the far-context value of natural long text is exact copying, which notes
   cannot return. E33p uses the notes as the index (address keys tied to the reading layer's own raw keys) and lets each
@@ -71,7 +119,18 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   - **19 Oct — the improved writer:** reconstruction-first training at growing spans (64 → 512) makes entries
     carry 114–145 bits (from 32–48). Continuation recovered rises to 24.5 / 16.7 %. SQuAD from the own memory
     is 11 % vs 6.4 % from another document's. Attention pooling adds nothing. Still below the 50 % pass mark.
-  - Next: teacher matching (S2) on passages with questions, on top of the curriculum writer.
+  - **21 Oct — S2 teacher matching** (KL to the reader with the raw text in context; SQuAD + SYNTH +
+    book/PDF rows): SQuAD from memory 12.6 % vs 5.0 % from another document's (8.8 % with none, 51.6 % with
+    the text). Continuation is unchanged (24.7 / 15.8 %). The student plateaus at KL 0.29: one ~130-bit entry
+    per passage cannot hold what the teacher uses.
+  - **22 Oct — 128 tokens per passage entry** (up to 8 entries per passage): SQuAD from memory 13.0 % (5.0 %
+    from another passage's), KL 0.287. More entries per passage do not help.
+  - **22 Oct — oracle check: the way in is the limit.** Entries optimised so the frozen reader rebuilds a passage
+    word for word answer 9.4 % of new SQuAD questions (the trained writer 11.9 %, the passage as text 50 %).
+    Entries fitted to the teacher on the other questions reach 13 %. The reader can recite from key/value
+    entries of 128 tokens but cannot consult them.
+  - Next (author's call): an oracle at finer entries (16 / 32 / 64 tokens), or a small reader adapter trained
+    to consult entries.
   - Spec: [E36_frozen_reader_writer.md](../experiments_specs/ahead/E36_frozen_reader_writer.md) · note:
     [e36_frozen_reader_writer_20261018.md](../4_Research_Notes/e36_frozen_reader_writer_20261018.md).
 - **2026-10-17 — Agent to agent through the notebook works (E33f, E33 trained as two agents).** Agent A keeps an
@@ -89,33 +148,6 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
     - near facts and latest got worse;
     - one seed.
   - Spec: [E33f_notes_on_the_wire.md](../experiments_specs/ahead/E33f_notes_on_the_wire.md).
-- **2026-10-17 — Reasoning on text: compose (T5) and deduce (T7), then count (T6). Analysed; waiting for the
-  author's go-ahead.**
-  - **Where we stand:** every model, dense included, sits exactly on the uniform guess over the document's
-    candidates, one step and two steps, 1k–16k, even when the single steps are taught.
-  - **The diagnosis:**
-    - the join between two lookups gets about 0.04 % of the training loss and no curriculum;
-    - E33's four rounds score the same as one;
-    - a read hands out the next token, not the bridge entity.
-  - **Plan:**
-    1. measurements on existing checkpoints (no training);
-    2. three runs at 30M from E33's bridge-data checkpoint, plus a dense control:
-       - a reasoning phase with task-dense, staged data and exits on answers only;
-       - the same plus a round-1 target that names the bridge;
-       - the same plus a target for where each round reads;
-    3. supervision switched off before the exam.
-
-    Count is a separate fix: a summing read.
-  - **Step 0 measured (17 Oct, no training).** Link 1 breaks in both models: asked a two-step question, neither
-    makes the first lookup.
-    - E33's reads go to all home facts about equally (the answer's type).
-    - Dense never holds the bridge, although it answers each single step when asked for it (77 % and 68 %).
-    - E33 also cannot read a two-name fact ("Who is the teacher of X?", 8 %).
-
-    Next: the per-round read target leads. E33 must first pass the teacher question (≥ 60 %), with two keys per
-    note if it does not.
-
-    Note: [e33_text_multihop_diagnosis_20261017.md](../4_Research_Notes/e33_text_multihop_diagnosis_20261017.md).
 - **2026-10-14 — E33d, notes with a page distance (built; text runs handed to the text-checks session).**
   E33's notes carry no position, so it cannot tell which of two facts is newer (latest: 95 % at 1k, 22 % at
   4k, guessing 20 %). E33d adds one signed slope per read head, starting at 0, that lowers a note's score by
@@ -212,6 +244,49 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   tokens ≥ 10% of the weighted loss). The number goes into the spec's Plan before the run starts.
 
 ## What we've explored so far
+- **2026-11-24 → 25 — E40, depth-mixed read (DeepCrossAttention as a retrofit of the 150M concept-memory model;
+  Odra, 154M tokens per arm, $0): closed, K3 tripped.**
+  - Concepts alone (summaries, nothing opened): 18 % of the memory read's benefit at 64k, 24 % at 16k, worse than a
+    1k cut; switching only them off still costs 0.06. They complement the exact reads, they do not carry the far past.
+  - Skips: the reading layer feeds layer 9 at +0.74, the rest near zero; the skips amplify the read.
+  - Query / key / value depth mixes on the reading layer, and 2-DCA on every layer: whole-document loss and far-past
+    gain at 64k within ±0.003 of the control; the mixes stayed near the identity. No harm, 0.96× speed.
+  - Hints in both mixed arms, no marks: RULER multi-query +0.06 / +0.12 at 16k, 128k documents 0.005–0.008 better.
+  - Spec [E40](../experiments_specs/done_failed/E40_depth_mixed_read.md) · report
+    [e40_depth_mixed_read_20261125.md](../2_Experiments_Registry/run_reports/e40_depth_mixed_read_20261125.md).
+- **2026-10-17 → 11-21 — E33 multi-hop on the text world, and E33s (written reasoning at 100M): closed; E33s canceled 2026-11-21.**
+  - **What worked (30M, warm starts from one E33 run, one run each).** Each loop round trained to name the word its hop finds: compose 8 → 94 %, deduce 13 → 99 % at 4k. With no generator labels, answers that write their steps out, the steps then removed in stages: compose 92 %, deduce 99 %, latest 78 / 92 % at 4k / 16k (R2 and the written route, 19 Oct). Diagnosis note: [e33_text_multihop_diagnosis_20261017.md](../4_Research_Notes/e33_text_multihop_diagnosis_20261017.md).
+  - **What did not:** count (17–31 % in every recipe); 3-hop compose (0 %); new sentence shapes (compose 5 %); far quotes (lost in the reasoning line). Nothing was trained from scratch.
+  - **E33s.** Its real-data pre-flight (21–22 Oct) showed that real multi-hop QA cannot resolve 100M gates: a pretrained SmolLM2-135M reaches MuSiQue 4.7 % exact. The 24 Oct re-scope (30M from scratch on the text world, then 100M) was never launched. The project moved to real long documents with exact-read memories (E33n, E33p, E33t, E37, E38), which made its model and test bed out of date.
+  - **Still standing:** a loop learns multi-hop only from step-wise supervision. The concept-memory reasoner, trained on next-word loss alone, added nothing (E37 e37b, 8 Nov).
+  - Spec [E33s](../experiments_specs/canceled/E33s_written_chains_real_data.md) (canceled) · review [e33_multihop_review_label_free_20261018.md](../4_Research_Notes/e33_multihop_review_label_free_20261018.md) · results on the text capability board (frozen 2026-11-21).
+- **2026-11-14 — E37c, two-agent split training (the concept-read 100M model fine-tuned on rows cut at random points; 0.2B tokens, one L40S, $9.06).**
+  - Main pass mark missed: B with memory only finds 20 / 16 / 9 / 12 of 30 / 30 / 20 / 20 needles at 4k / 16k / 32k / 64k (marks 93 / 86 / 79 % at 4k–32k).
+  - Same-document control (cuts off, everything else equal): the cuts are what teaches B to answer from A's memory — 37 against 17 of 70 at 16k–64k (p = 0.0002); untuned 28. The same training without cuts makes memory only worse.
+  - The drop as one agent (92 → 77 of 100) comes mostly from the long-document training itself (no cuts: 82, p = 0.23 against cuts), as a growing habit of opening the answer with a blank line.
+  - What was trained did move: the extra loss 32–127 tokens after a cut fell from 0.081 to 0.021; the no-cut model stays at 0.078. Cuts cost 0.019 of long-text loss at 64k.
+  - Exam lesson: two unseeded runs drew different documents and moved a cell by 27 points; `--seed` added to the probe, all comparisons now paired.
+  - Next, if two agents stay a goal: cut rows plus a guard on the answer format (for example question-shaped rows), not more 16k text alone. Spec
+    [E37c](../experiments_specs/done_failed/E37c_two_agent_split_training.md) ·
+    [run report](../2_Experiments_Registry/run_reports/e37c_two_agent_split_training_20261114.md).
+- **2026-11-13 — Two agents from one trained 100M model, no training (eval only).** Agent A reads the document and
+  keeps the reading layer's memory; agent B holds only its question and reads A's memory. Number needles in
+  documents of 4k–64k tokens, 12–50 documents per cell, one seed.
+  - With A's whole state B answers as one agent does (the same score in 23 of 24 cells).
+  - With the memory alone B fails more as the document grows: 63 / 43 / 35 / 17–40 % at 4k / 16k / 32k / 64k for the
+    concept read, where one agent finds 100 / 97 / 90 / 83–100 %. The models were never trained to start cold.
+  - The memory plus A's caches for its last tokens recovers it: 93 % with 16 tokens at 16k, 95–100 % with 32–64
+    tokens at 64k (106–213 KB on top of the memory). A preamble of B's own helps at 4k only.
+  - No memory, or another document's: 0 %.
+  - It saves B's reading time from about 32k tokens up (2 s against 9 s at 64k), not bytes: the memory is 1 KB per
+    document token, about 220 times the text; 6–8 bits per number do as well as 16.
+  - One input vector of the 100M model holds about 270–300 bits (exact text up to about 32 tokens); 16 vectors
+    about 1,900 bits.
+  - On essays the concept read itself finds 10 % past 4k, so there is nothing to hand over there; the LSA port keeps
+    43–80 % with the memory alone against 50–95 % as one agent.
+  - Open: a short fine-tune with the split in training (the E33f route, 0.3B tokens there), which needs separate
+    side ids for the local layers because the concept and LSA reads require the message boundary off.
+  - Code `nn/agent_split.py`, `scripts/a2a_split_probe.py`; numbers in `CHANGELOG.md` (13 Nov).
 - **2026-11-05 — E33n, E33 notebook on natural long text at 30M (LSA testbed: FineWeb-Edu 4k trunk, LongDocs-lite 16k
   decay; home servers, ~66 RTX 3090 hours, AWS $0.17).** At 16k on positions ≥ 2k the dense ceiling beats the window
   control by 0.134 nats; the full note read recovers 5.5 % of that gap and the top-64 read 6.1 % (95 % ≤ 7.8 %) — the

@@ -1,0 +1,51 @@
+{
+  "model": "/home/ksopyla/dev/MrCogito-usefix/Cache/aws_runs/e39_long_final",
+  "new_tokens": 60,
+  "start_tokens": [
+    0
+  ],
+  "sample": {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "repetition_penalty": 1.1,
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "beam": {
+    "beams": 4,
+    "no_repeat_ngram": 3
+  },
+  "date_utc": "2026-11-26 07:50 UTC",
+  "prompts": [
+    {
+      "prompt": "The capital of France is",
+      "sample": {
+        "0": " Paris, the capital of France. The French monarchy was founded on 1769, and has been in existence since the time of Louis XVI. The capital of France is Paris, the capital of France. The capital of France is Paris, the capital of France.\n\nFrance has a",
+        "1": " the capital of the country. It is a city with an enormous population and a large population of people, all living in one place. The city has three major cities: A, B, and C. The capital of France is the capital of the country. The capital of France is the capital of",
+        "2": " the city of Paris. The capital has a population of about 125,000 people and has an area of about 25,000 square kilometers. Paris is a cosmopolitan and artistic city with many attractions that make it one of the most popular destinations in Europe.\n"
+      },
+      "beam": " located in the city of Paris. It is the largest city in France, with a population of about 100,000 people. The capital is known for its historical landmarks, such as the Eiffel Tower, the Louvre Museum, and the Notre-Dame Cathedral.\n"
+    },
+    {
+      "prompt": "In 1905, Albert Einstein published",
+      "sample": {
+        "0": " his famous theory of special relativity, which states that light is the only force that can explain the motion of the earth.\n\nThis theory is known as general relativity and was originally proposed by Albert Einstein in 1905. It is based on the idea that light and other forms of energy",
+        "1": " a book called \"The Theory of Relativity\". It was the first book to present a unified mathematical framework for all aspects of physical science. The theory was written in a manner that made it easy for people to understand and use. It was written in a way that was easy for people to understand and use",
+        "2": " the famous equation \"The Theory of Relativity\". The famous statement that a light wave can be seen as a straight line, is called the equation.\n\nIn 1917, Einstein published a new theory of relativity which is now known as the Einstein theory of special relativity. It is based"
+      },
+      "beam": " his famous theory of general relativity, which states that the speed of light is proportional to the square of the distance between two points in space. This theory has since been widely accepted as the foundation of modern physics, and it has been used to explain a wide range of phenomena, from the behavior of light"
+    },
+    {
+      "prompt": "def fibonacci(n):",
+      "sample": {
+        "0": "\nreturn fibonacci(n-1) + fibonacci(n-2) + fibonacci(n-3)\ndef fibonacci(n):\nif n == 0:\nreturn fibonacci(1)\nelse:\nreturn fibonacci(n-1) + fib",
+        "1": "\ndef fibonacci(n):\nreturn fibonacci(n-1) + fibonacci(n-2)\n\nThis function is called \"Fibonacci\", because it uses the same recursive algorithm as the Fibonacci sequence. The Fibonacci numbers are defined recursively using the following formula",
+        "2": "\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci(n):\ndef fibonacci"
+      },
+      "beam": "\n    def fib(x):\n        if x == 0:\n            return 0\n        return fib(1) + fib(2) + ... + fib((n-1)//2)\n\ndef fib(n, k):\n    if n == 1:\n        return 1"
+    }
+  ]
+}

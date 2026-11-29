@@ -151,11 +151,13 @@ def counts(index: GroupIndex, gid: torch.Tensor, lo: torch.Tensor, hi: torch.Ten
 
 @torch.no_grad()
 def choose(score: torch.Tensor, cand: torch.Tensor, index: GroupIndex, q_pos: torch.Tensor, *, m: int, cap: int,
-           raw_window: int) -> tuple[torch.Tensor, torch.Tensor]:
+           raw_window: int, return_counts: bool = False):
     """One query chunk: top-m candidates, then the places each takes. score / cand [B, ch, G], q_pos [ch] long.
 
     Returns ids [B, ch, m'] long (m' = min(m, G), best first) and off [B, ch, m'] int32: places used before each
-    chosen group, `cap` where the group is not a real choice or the cap is already full."""
+    chosen group, `cap` where the group is not a real choice or the cap is already full. `return_counts` (E39) adds
+    cnt [B, ch, m'] int32, each chosen group's members the query may open (0 where it is not a real choice): the
+    group opens min(cnt, cap − off) tokens."""
     B, ch, G = score.shape
     mm = min(int(m), G)
     top = score.masked_fill(~cand, float("-inf")).topk(mm, dim=-1)
@@ -166,6 +168,8 @@ def choose(score: torch.Tensor, cand: torch.Tensor, index: GroupIndex, q_pos: to
     cnt = torch.where(valid, counts(index, ids, lo, hi), torch.zeros_like(ids, dtype=torch.int32))
     off = cnt.cumsum(-1) - cnt
     off = torch.where(valid & (off < cap), off, torch.full_like(off, cap))
+    if return_counts:
+        return ids, off.to(torch.int32), cnt.to(torch.int32)
     return ids, off.to(torch.int32)
 
 
@@ -215,24 +219,30 @@ class ChoiceList:
     group per forward (one code layer: the catalogue's notes on non-overlapping pages, LSA's closed blocks; more
     layers are refused): chosen group g with off_g < cap opens its members in [doc_start(i), i − raw_window], oldest
     first, at most cap − off_g of them, i.e. members[g, r0_g + r] for r < min(cnt_g, cap − off_g), with r0_g its
-    members before doc_start(i) and cnt_g its members in the range (the count `choose` used)."""
+    members before doc_start(i) and cnt_g its members in the range (the count `choose` used).
 
-    def __init__(self, index: GroupIndex, B: int, S: int, *, cap: int, m: int):
+    `row0` (cached decoding, nn/incremental.py): the list holds the queries [row0, row0 + S) only (positions stay
+    absolute in `add` / `opened`); `members` reuses a members table built once for this index."""
+
+    def __init__(self, index: GroupIndex, B: int, S: int, *, cap: int, m: int, row0: int = 0,
+                 members: Optional[torch.Tensor] = None):
         if int(index.codes.shape[0]) != 1:
             raise NotImplementedError("the choice list needs one code layer (spans that do not overlap)")
         dev = index.codes.device
         self.index, self.S, self.cap = index, S, int(cap)
+        self.row0 = int(row0)
         self.m = max(1, int(m))
         self.ids = torch.zeros(B, S, self.m, dtype=torch.int32, device=dev)
         self.off = torch.full((B, S, self.m), self.cap, dtype=torch.int16, device=dev)
-        self._members: Optional[torch.Tensor] = None
+        self._members: Optional[torch.Tensor] = members
 
     def add(self, s0: int, ids: torch.Tensor, off: torch.Tensor) -> None:
         ch, mm = ids.shape[1], ids.shape[2]
         if mm == 0:
             return
-        self.ids[:, s0:s0 + ch, :mm] = ids.to(torch.int32)
-        self.off[:, s0:s0 + ch, :mm] = off.to(torch.int16)
+        r = s0 - self.row0
+        self.ids[:, r:r + ch, :mm] = ids.to(torch.int32)
+        self.off[:, r:r + ch, :mm] = off.to(torch.int16)
 
     def members(self) -> torch.Tensor:
         """[B, G, F] long: each group's member positions, oldest first (−1 = none); F = the largest group (≥ 1)."""
@@ -261,8 +271,8 @@ class ChoiceList:
         gi = self.index
         mem = self.members()
         B, G, Fm = mem.shape
-        ids = self.ids[:, s0:s1].long()
-        off = self.off[:, s0:s1].to(torch.int32)
+        ids = self.ids[:, s0 - self.row0:s1 - self.row0].long()
+        off = self.off[:, s0 - self.row0:s1 - self.row0].to(torch.int32)
         ch, m = ids.shape[1], ids.shape[2]
         qp = torch.arange(s0, s1, device=ids.device)
         live = off < self.cap
@@ -466,7 +476,8 @@ def note_groups(assign: torch.Tensor, pick: torch.Tensor, page_starts: list[int]
 @torch.no_grad()
 def note_open_table(q: torch.Tensor, kappa: torch.Tensor, no: NoteOpen, *, doc: torch.Tensor, slot_close: torch.Tensor,
                     slot_doc: torch.Tensor, raw_window: int, chunk: int = 0, exclude: Optional[torch.Tensor] = None,
-                    page_key: Optional[torch.Tensor] = None, impl: str = "table"):
+                    page_key: Optional[torch.Tensor] = None, impl: str = "table", q_offset: int = 0,
+                    members: Optional[torch.Tensor] = None):
     """E33p choice for every query: s_i(n) = Σ_h softmax_n(q_{i,h}·κ_n / √dh) over the notes visible to i (closed rule),
     eligible = visible ∧ a member older than i's window; notes: top-k notes; pages: the page score is the sum of its
     notes' scores, top-k eligible pages. q [B, S, h, dh], κ [B, C, 1, dh].
@@ -474,8 +485,15 @@ def note_open_table(q: torch.Tensor, kappa: torch.Tensor, no: NoteOpen, *, doc: 
     E33t: `no.score = "max_cos"` scores s_i(n) = max_h cos(q_{i,h}, κ_n); `exclude` [B, S, G] bool removes the groups a
     query opened in earlier passes; `page_key` [B, n_w, dh] with `no.levels = 2` keeps, per query, the
     `no.keep_pages` best visible pages holding an eligible note (same score rule on the page keys) and lets only their
-    notes compete. `impl = "list"` (E33t stage C, evaluation): the choice as a ChoiceList instead of the table."""
-    B, S, h, dh = q.shape
+    notes compete. `impl = "list"` (E33t stage C, evaluation): the choice as a ChoiceList instead of the table.
+
+    `q_offset` (cached decoding, nn/incremental.py; list only): q holds the queries [q_offset, q_offset + Sq) of a row
+    of doc.shape[1] tokens; `members` passes the index's members table along (built once per index)."""
+    B, Sq, h, dh = q.shape
+    q0 = int(q_offset)
+    if (q0 or Sq != doc.shape[1]) and (impl != "list" or exclude is not None):
+        raise ValueError("a query range is for the list read without pass exclusion")
+    S = q0 + Sq
     C = kappa.shape[1]
     K = no.per_page
     gi = no.groups
@@ -490,16 +508,16 @@ def note_open_table(q: torch.Tensor, kappa: torch.Tensor, no: NoteOpen, *, doc: 
         kb = F.normalize(kb, dim=-1)
     two = no.levels == 2 and page_key is not None and no.mode == "notes"
     pk = F.normalize(page_key.float(), dim=-1) if two else None
-    tab = (ChoiceList(gi, B, S, cap=no.cap, m=min(int(no.k), G)) if impl == "list"
+    tab = (ChoiceList(gi, B, Sq, cap=no.cap, m=min(int(no.k), G), row0=q0, members=members) if impl == "list"
            else OpenTable(gi, B, S, cap=no.cap))
     n_vis_ok = (slot_doc >= 0) & (slot_close >= 0)
-    for s0 in range(0, S, chunk):
+    for s0 in range(q0, S, chunk):
         s1 = min(S, s0 + chunk)
         qp = torch.arange(s0, s1, device=dev)
         dq = doc[:, s0:s1]
         vis = (n_vis_ok[:, None, :] & (slot_doc[:, None, :] == dq[..., None]) & (dq[..., None] >= 0)
                & (slot_close[:, None, :] <= qp[None, :, None]))                          # [B, ch, C]
-        qc = q[:, s0:s1].float()
+        qc = q[:, s0 - q0:s1 - q0].float()
         if cos:
             qc = F.normalize(qc, dim=-1)
             s_note = torch.einsum("bshd,bcd->bshc", qc, kb).amax(2)                       # [B, ch, C]
