@@ -337,6 +337,7 @@ class PerceiverARConfig(PretrainedConfig):
         tree_code_dim: int = 64,          # E41: width of the fixed random projection the codes live in
         tree_route_loss: float = 0.0,     # E41: weight of "a node's own estimate = its concepts' summed estimate"
         tree_route_queries: int = 256,    # E41: queries per row that loss samples
+        tree_sum_distill: float = 0.0,    # E41: weight of the summaries-only read regressing the normal read's output
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -564,6 +565,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_code_dim = int(tree_code_dim)
         self.tree_route_loss = float(tree_route_loss or 0.0)
         self.tree_route_queries = int(tree_route_queries)
+        self.tree_sum_distill = float(tree_sum_distill or 0.0)
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -875,8 +877,10 @@ class PerceiverARConfig(PretrainedConfig):
                 mix = [float(t) for t in self.tree_row_mix.split(",")]
                 if len(mix) != 3 or min(mix) < 0 or abs(sum(mix) - 1.0) > 1e-6:
                     raise ValueError("tree_row_mix = 'normal,bounded,cut' shares that sum to 1")
+            if self.tree_sum_distill > 0 and not getattr(self, "tree_sparse", False):
+                raise ValueError("tree_sum_distill needs the top-down read (tree_sparse)")
         elif (self.tree_reasoner_layers or self.tree_row_mix or self.tree_follow or self.tree_plan
-              or self.tree_next_concept > 0 or self.tree_route_loss > 0):
+              or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0):
             raise ValueError("tree_* options need concept_tree=True")
         if self.par_depth_mix not in ("none", "read", "dca2"):
             raise ValueError(f"par_depth_mix must be none | read | dca2, got {self.par_depth_mix!r}")
@@ -2912,7 +2916,8 @@ class Attention(nn.Module):
                              span=int(getattr(cfg, "tree_span", 0) or 0),
                              rerank=int(getattr(cfg, "tree_rerank", 0) or 0),
                              token_update=bool(cfg.tree_token_update), next_concept=float(cfg.tree_next_concept),
-                             route_loss=float(cfg.tree_route_loss), route_queries=int(cfg.tree_route_queries))
+                             route_loss=float(cfg.tree_route_loss), route_queries=int(cfg.tree_route_queries),
+                             sum_distill=float(getattr(cfg, "tree_sum_distill", 0.0) or 0.0))
             if bool(getattr(cfg, "tree_wide", False)):
                 self.tree_writer = nn.Linear(cfg.hidden_size, self.h * dh, bias=False)
             if int(cfg.tree_reasoner_layers) > 0:
@@ -3296,7 +3301,8 @@ class Attention(nn.Module):
         c, t = self.concept, self.tree
         rs = self.tree_reasoner
         self._tree_aux, self._tree_plan = None, None
-        aux_on = self.training and rs is not None and (t["next_concept"] > 0 or t["route_loss"] > 0)
+        sd_on = self.training and float(t.get("sum_distill", 0.0)) > 0 and ids is not None
+        aux_on = self.training and ((rs is not None and (t["next_concept"] > 0 or t["route_loss"] > 0)) or sd_on)
         wr = self.tree_writer
         cidx = None
         if not self.concept_off:
@@ -3310,7 +3316,7 @@ class Attention(nn.Module):
                 pad = 0.0 * sum(p.sum() for p in rs.parameters())
                 out = out + pad.to(out.dtype)
                 if aux_on:
-                    self._tree_aux = torch.zeros(3, device=q.device) + pad.float()
+                    self._tree_aux = torch.zeros(4, device=q.device) + pad.float()
             if wr is not None:
                 out = out + (0.0 * wr.weight.sum()).to(out.dtype)
             return out
@@ -3318,7 +3324,7 @@ class Attention(nn.Module):
         if wr is not None:  # wide summaries: every head its own slice of a linear read of the node's mean state
             tree.val_h = wr(tree.z.to(wr.weight.dtype)).view(B, tree.n_entries, self.h, self.dh).float() \
                 * (tree.n > 0)[..., None, None]
-        dv_tok, aux = None, torch.zeros(3, device=q.device)
+        dv_tok, aux = None, torch.zeros(4, device=q.device)
         if rs is not None:
             dk, dv, plan, nc = rs(tree)
             tree.key = tree.key + dk.to(tree.key.dtype)
@@ -3330,7 +3336,7 @@ class Attention(nn.Module):
             if aux_on:
                 rl = (route_loss(q, tree, dk, doc, queries=t["route_queries"], variance=c["variance"])
                       if t["route_loss"] > 0 else torch.zeros((), device=q.device) + 0.0 * dk.sum().float())
-                aux = torch.cat([nc.float(), rl.float()[None]])
+                aux = torch.cat([nc.float(), rl.float()[None], torch.zeros(1, device=q.device)])  # [4]: sd last
         if self.training and t["row_mix"] is not None and ids is not None:
             reads = row_reads(ids, tree.levels, mix=t["row_mix"], follow=t["train_follow"], top_k=c["top_k"],
                               block=c["block"], step=self._tree_step if t.get("row_draw") == "step" else None,
@@ -3359,6 +3365,25 @@ class Attention(nn.Module):
                                    span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0))
             if key is not None and done is None:
                 self._sparse_seen[key] = out.detach()
+            if sd_on:  # the summary distillation: the same row read through summaries only, regressing `out`
+                rd = row_reads(ids, tree.levels, mix=(0.0, 0.0, 1.0), follow=t["train_follow"], top_k=c["top_k"],
+                               block=c["block"], step=None, top_down=True)
+                rd.cap = torch.zeros_like(rd.cap)                                     # no token opened at all
+                ks = None if key is None else key + ("sum_distill",)
+                done_s = self._sparse_seen.pop(ks, None) if ks is not None else None
+                out_s = tree_read_sparse(q, k, v, tree=tree, reads=rd, doc=doc, ds=ds, n_sinks=c["sinks"],
+                                         key_valid=key_valid, top_k=c["top_k"], width=c["width"],
+                                         variance=c["variance"], summaries=c["summaries"], open_tokens=False,
+                                         dv_tok=dv_tok, sum_len=c.get("sum_len", 0), reuse=done_s,
+                                         scan=bool(t.get("scan")), span=0, rerank=0)
+                if ks is not None and done_s is None:
+                    self._sparse_seen[ks] = out_s.detach()
+                far = ((torch.arange(S, device=q.device)[None] - ds) >= 2 * int(c["block"])) & (doc >= 0)  # [B, S]
+                tgt = out.detach().float()
+                err = ((out_s.float() - tgt) ** 2).sum(-1) / (tgt ** 2).sum(-1).clamp_min(1e-6)            # [B, S, h]
+                sd = (err * far[..., None]).sum() / (far.sum() * err.shape[-1]).clamp_min(1)
+                aux = torch.cat([aux[:3], sd.float()[None]])
+                self._tree_aux = aux
             return out
         # rows too long for the per-query tables (T [B, S, concepts]: 4 GB at 128k), and the `list` switch: the
         # same read chunk by chunk (evaluation only)
@@ -3704,7 +3729,7 @@ def _call_block_aux(layer, x, x0, skip, **kwargs):
     aux = layer.attn._tree_aux
     layer.attn._tree_aux = None
     if aux is None:
-        aux = torch.zeros(3, device=y.device, dtype=torch.float32)
+        aux = torch.zeros(4, device=y.device, dtype=torch.float32)
     return y, aux.float()
 
 
@@ -4004,7 +4029,7 @@ class PerceiverARLM(PreTrainedModel):
         self.gradient_checkpointing = False
         self._flce = None
         self._tree_aux = []                 # E41: this forward's auxiliary losses of the tree read
-        self._tree_acc = torch.zeros(5)     # E41: running sums for the training log (loss, 3 aux, count)
+        self._tree_acc = torch.zeros(6)     # E41: running sums for the training log (loss, 4 aux, count)
         # default "real"; a no-notebook control (E31c) keeps "none" in its saved config, so evals of
         # its checkpoint never switch on an untrained writer
         self._message_override = str(getattr(config, "message_override", "real") or "real")
@@ -4192,10 +4217,11 @@ class PerceiverARLM(PreTrainedModel):
         {} for every other model."""
         out = {}
         acc = getattr(self, "_tree_acc", None)
-        if acc is not None and float(acc[4]) > 0:
-            n = float(acc[4])
+        if acc is not None and float(acc[5]) > 0:
+            n = float(acc[5])
             out.update({"tree/next_word_loss": float(acc[0]) / n, "tree/next_concept_coarse": float(acc[1]) / n,
-                        "tree/next_concept_fine": float(acc[2]) / n, "tree/route": float(acc[3]) / n})
+                        "tree/next_concept_fine": float(acc[2]) / n, "tree/route": float(acc[3]) / n,
+                        "tree/sum_distill": float(acc[4]) / n})
             acc.zero_()
         for layer in self.layers:
             if getattr(layer.attn, "living", None) is not None:
@@ -4607,8 +4633,11 @@ class PerceiverARLM(PreTrainedModel):
                           doc_ids=(doc_ids if (is_global or (cut and layer.attn.pattern == "full")) else local_doc),
                           cu_seqlens=cu_seqlens, block_masks=block_masks, sink_pos=sink_pos, pos=pos,
                           message=(msg if is_global else None), rope_theta=cfg.rope_theta, **depth_kw)
-            tree_aux = (self.training and getattr(layer.attn, "tree_reasoner", None) is not None
-                        and (layer.attn.tree["next_concept"] > 0 or layer.attn.tree["route_loss"] > 0))
+            lt = getattr(layer.attn, "tree", None) or {}
+            tree_aux = self.training and (
+                (getattr(layer.attn, "tree_reasoner", None) is not None
+                 and (lt.get("next_concept", 0) > 0 or lt.get("route_loss", 0) > 0))
+                or float(lt.get("sum_distill", 0.0) or 0.0) > 0)
             if tree_aux:  # E41: the read's auxiliary losses leave the block as a second output
                 fn = partial(_call_block_aux, layer, **kwargs)
                 if self.gradient_checkpointing:
@@ -4966,15 +4995,16 @@ class PerceiverARLM(PreTrainedModel):
         if ils:  # E33t: the catalogue learns where the read's attention lands
             loss = loss + float(cfg.lm_index_loss) * torch.stack(ils).mean()
         tax = getattr(self, "_tree_aux", None)
-        if tax:  # E41: next concept (coarse, fine) and route, averaged over the loop passes
+        if tax:  # E41: next concept (coarse, fine), route and summary distillation, averaged over the loop passes
             aux = torch.stack(tax).mean(0)
             w_nc, w_rt = float(cfg.tree_next_concept), float(cfg.tree_route_loss)
+            w_sd = float(getattr(cfg, "tree_sum_distill", 0.0) or 0.0)
             with torch.no_grad():
                 acc = self._tree_acc
                 acc[0] += float(loss)
-                acc[1:4] += aux.detach().float().cpu()
-                acc[4] += 1
-            loss = loss + (w_nc * (aux[0] + aux[1]) + w_rt * aux[2]).to(loss.dtype)
+                acc[1:5] += aux.detach().float().cpu()
+                acc[5] += 1
+            loss = loss + (w_nc * (aux[0] + aux[1]) + w_rt * aux[2] + w_sd * aux[3]).to(loss.dtype)
         self._tree_aux = []
         if mctx is not None:
             mctx.read_losses, mctx.read_targets = None, None

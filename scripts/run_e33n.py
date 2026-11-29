@@ -220,6 +220,11 @@ ARMS["tree_xl_sumstage"] = {**ARMS["tree_xl_learn"], "tree_wide": "true", "tree_
                             "train_only_params": "layers.3.attn.tree_reasoner.,layers.3.attn.tree_writer."}
 ARMS["tree_xl_sumstage_nowide"] = {**ARMS["tree_xl_sumstage"], "tree_wide": "false",
                                    "train_only_params": "layers.3.attn.tree_reasoner."}
+# the summary stage by distillation (2026-11-29; DeepSeek-V3.2's indexer warm-up, the Compressive Transformer's
+# attention-reconstruction loss, KV-Distill): every row read as run 8 reads it (the teacher) and again through
+# summaries only, cut at a drawn level (the student), whose reading-layer output regresses the teacher's; only the
+# writer trains, so the reader and the normal read's tokens stay as they were
+ARMS["tree_xl_sumdistill"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1.0,0.0", "tree_sum_distill": 1.0}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -267,6 +272,7 @@ TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
+TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}

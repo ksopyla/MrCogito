@@ -467,7 +467,7 @@ def _plain_loop_kwargs(model_args) -> dict:
                           "tree_train_follow", "tree_reasoner_layers", "tree_reasoner_dim", "tree_reasoner_heads",
                           "tree_reasoner_loops", "tree_plan", "tree_token_update", "tree_next_concept",
                           "tree_codes_coarse", "tree_codes_fine", "tree_code_dim", "tree_route_loss",
-                          "tree_route_queries"):
+                          "tree_route_queries", "tree_sum_distill"):
                     out[k] = getattr(model_args, k)
         if str(model_args.par_global_read) == "living":  # E39: its own fields plus the concept read's shared ones
             for k in ("concept_sinks", "concept_top_k", "concept_summaries", "concept_variance", "concept_sum_len",

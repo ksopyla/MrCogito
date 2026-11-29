@@ -1016,3 +1016,54 @@ def test_the_summary_stage_trains_only_the_writer(wide):
         assert lin.weight.grad is not None and float(lin.weight.grad.abs().sum()) > 0, lin
     if wide:
         assert att.tree_writer.weight.grad is not None and float(att.tree_writer.weight.grad.abs().sum()) > 0
+
+
+@pytest.mark.parametrize("ckpt", [False, True], ids=["plain", "checkpointed"])
+def test_summary_distillation_trains_the_writer_toward_the_full_read(ckpt):
+    """tree_sum_distill (2026-11-29): every training row is also read through summaries only (cut at a drawn level,
+    no token opened); that read's output regresses the normal read's (stop-gradient). With the body frozen only the
+    writer learns; the loss is logged; evaluation is unchanged; the loss falls when the writer trains on it alone;
+    gradient checkpointing gives the same loss."""
+    import copy
+
+    from training.train_concept_pretraining import freeze_all_but
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_train_follow": 2, **REASON, **AUX, "tree_plan": False, "tree_aux_detach": True, **WIDE,
+          "tree_sum_distill": 1.0}
+    base = _model(**{k: v for k, v in kw.items() if k != "tree_sum_distill"})
+    m = _model(**kw)
+    m.load_state_dict(base.state_dict())
+    ids = _ids(S=224, B=4)
+    with torch.no_grad():
+        torch.testing.assert_close(m(ids).logits, base(ids).logits, atol=1e-5, rtol=1e-4)
+    g = m.config.global_layer_index
+    freeze_all_but(m, f"layers.{g}.attn.tree_reasoner.,layers.{g}.attn.tree_writer.")
+    if ckpt:
+        m.gradient_checkpointing_enable()
+    m.train()
+    m2 = copy.deepcopy(m)
+    out = m(ids, labels=ids)
+    out.loss.backward()
+    st = m.pop_train_stats()
+    assert math.isfinite(st["tree/sum_distill"]) and st["tree/sum_distill"] > 0
+    att = m.layers[g].attn
+    assert float(att.tree_writer.weight.grad.abs().sum()) > 0
+    assert float(att.tree_reasoner.out_v.weight.grad.abs().sum()) > 0
+    for n, p in m.named_parameters():
+        if "tree_reasoner" not in n and "tree_writer" not in n:
+            assert p.grad is None, n
+    # the writer alone on the distillation loss: the summaries-only read moves toward the full read
+    att2 = m2.layers[g].attn
+    att2.tree["next_concept"], att2.tree["route_loss"] = 0.0, 0.0
+    m2.config.tree_next_concept, m2.config.tree_route_loss = 0.0, 0.0
+    opt = torch.optim.Adam([p for p in m2.parameters() if p.requires_grad], lr=3e-3)
+    first = last = None
+    for _ in range(25):
+        opt.zero_grad()
+        m2(ids, labels=ids).loss.backward()
+        opt.step()
+        sd = m2.pop_train_stats()["tree/sum_distill"]
+        first = sd if first is None else first
+        last = sd
+    assert last < first * 0.95, (first, last)                                         # 0.083 → 0.077 here
