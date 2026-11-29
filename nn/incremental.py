@@ -39,6 +39,12 @@ new)` restores it, writes the question's tokens as steps (one position each, lik
 A document is then read once and every question costs only its own tokens and its answer's, with the tokens a fresh
 prefill over document + question would write (tests/test_incremental_decode.py::test_read_once_answer_many). For the
 catalogue and notes reads the question and the answer together stay under `max_new_tokens()`.
+The snapshot is a full copy of the state (about 0.3 GB at 64k for a 100M model, ~1 ms on the GPU). Follow-ups if many
+snapshots are ever held at once (review by the cache's author, 2026-11-14): let the snapshot and the live state share
+K / V / X up to t0 − 2 and clone only the tails, restoring with copy_ — the tail must start at t0 − 1, because the
+notes read redoes position t0 − 1 on its first step and rewrites the pages holding t0 − 1 and t0, whose page tensors
+need full copies; and add a test that no two state tensors share storage (`_clone_state` keeps aliasing by object
+identity, so a view stored next to its base and written in place would be split; nothing does that today).
 
 Supported; anything else raises NotImplementedError before any work, so callers keep the uncached path: perceiver
 par_mode, causal, no message boundary, one global layer, the tied loop over [global read + span layers] with loop
@@ -134,6 +140,12 @@ def decode_kind(model: PerceiverARLM) -> str:
     att = m.layers[gi].attn
     if att.pattern != "full":
         _refuse("the global layer is not a full read")
+    if getattr(att, "living", None) is not None:
+        if m.memory_writer is not None or att.compressor is not None:
+            _refuse("the living read with a notebook or a compressor")
+        if int(att.living["levels"]) < 2 and att.living["score"] == "mass":
+            _refuse("the spans-only read scored by mass (the concept read's test switch)")
+        return "living"
     if att.concept is not None:
         if m.memory_writer is not None or att.compressor is not None:
             _refuse("the concept read with a notebook or a compressor")
@@ -212,6 +224,9 @@ class IncrementalDecoder:
         self.cfg = model.config
         self.kind = decode_kind(model)
         self.gi = self.cfg.global_layer_index
+        # probes (scripts/a2a_split_probe.py): trace(r, t, keys_read [B, n], summaries_read [B, C] or None), called by
+        # the concept read with what the query t read on loop pass r; None = off, no effect on the outputs
+        self.trace: Optional[Callable] = None
 
     # ------------------------------------------------------------------ limits
     def max_new_tokens(self) -> Optional[int]:
@@ -222,10 +237,10 @@ class IncrementalDecoder:
 
     # ------------------------------------------------------------------ prefill
     @torch.no_grad()
-    def prefill(self, buf: torch.Tensor, doc: torch.Tensor, L0: int) -> torch.Tensor:
+    def prefill(self, buf: torch.Tensor, doc: torch.Tensor, L0: int, all_positions: bool = False) -> torch.Tensor:
         """buf [B, Lb]: the prompt in [0, L0), anything after; doc [B, Lb]: document ids, −1 = padding or not yet
         written. Runs the model's forward over the row and keeps every attention call's keys and values. Returns the
-        final-norm hidden state at L0 − 1 [B, d]."""
+        final-norm hidden state at L0 − 1 [B, d] (`all_positions`: of every prompt position [B, L0, d])."""
         m, cfg = self.m, self.cfg
         mult = int(cfg.attn_pad_multiple)
         S0 = buf.shape[1]
@@ -243,11 +258,14 @@ class IncrementalDecoder:
 
         def hook(mod, args, kwargs):
             x = args[0]
-            k_raw, v = mod.kv_raw(x, kwargs.get("ids"))
+            xkv = kwargs.get("x_kv")  # E40 depth mixes: the keys' and the values' own inputs
+            k_raw, v = mod.kv_raw(x if xkv is None else xkv[0], kwargs.get("ids"),
+                                  xv=None if xkv is None else xkv[1])
             k = mod.k_norm(k_raw)
             if mod.use_rope:
                 k = apply_rope(k, kwargs["cos"], kwargs["sin"])
-            calls.append((mod.layer_idx, k, v, x if (keep_x and mod.layer_idx == self.gi) else None))
+            xr = x if xkv is None else xkv[0]  # the reasoner reads the keys' input (as `_concept_read`)
+            calls.append((mod.layer_idx, k, v, xr if (keep_x and mod.layer_idx == self.gi) else None))
             if kwargs.get("message") is not None:
                 msgs[mod.layer_idx] = kwargs["message"]
 
@@ -274,13 +292,15 @@ class IncrementalDecoder:
             self._build_lsa()
         elif self.kind == "concept":
             self._build_concepts()
+        elif self.kind == "living":
+            self._build_living()
         elif self.kind == "catalogue":
             self._build_catalogue(msgs.get(self.gi))
             if self.cat.open:
                 self.cat.ni.groups.doc_start = self.cat.ni.groups.doc_start.clone()
         elif self.kind == "notes":
             self._build_notes(msgs.get(self.gi))
-        return h[:, self.L0 - 1]
+        return h[:, :self.L0] if all_positions else h[:, self.L0 - 1]
 
     def _ds_col(self, j: int) -> torch.Tensor:
         """[B] document start of position j (prompt: from the prefill; answer slots: as written)."""
@@ -326,6 +346,29 @@ class IncrementalDecoder:
                 dv = att.concept_reasoner(cidx.z, cidx.block_of, cidx.c_doc)
                 dv_tok = token_update(cidx, dv, self.S)
             self.cc.append((cidx, dv, dv_tok))
+
+    def _build_living(self) -> None:
+        """E39: the spans and concepts of the written row from the cached first-pass keys (as `_living_read`'s first
+        call of a forward builds them), then each pass's statistics. A stride's tokens join the memory when the
+        first token of the stride two later is written (the membership rule), so `step` rebuilds at stride starts."""
+        from nn.living_concepts import build_living, living_stats
+
+        att = self.m.layers[self.gi].attn
+        c = att.living
+        doc = self.doc
+        ds = doc_starts(doc)
+        pos = torch.arange(self.S, device=doc.device)[None]
+        sink = (pos - ds < int(c["sinks"])) & (doc >= 0)
+        self.lidx, self.lst = None, [None] * self.passes
+        if att.living_off:
+            return
+        lidx = build_living(self.K[(self.gi, 0)], doc, sink, stride=int(c["stride"]), span_max=int(c["span_max"]),
+                            span_cap=int(c["span_cap"]), theta=att.living_theta, lam=att.living_lam,
+                            levels=int(c["levels"]))
+        if lidx is None:
+            return
+        self.lidx = lidx
+        self.lst = [living_stats(self.K[(self.gi, r)], self.V[(self.gi, r)], lidx) for r in range(self.passes)]
 
     def _build_notes(self, msg) -> None:
         """E33p's notes read: the prefill's notebook (the writer's note values, the tied keys' assignment, when each
@@ -426,6 +469,13 @@ class IncrementalDecoder:
             for built in self.cc:
                 if built is not None:
                     built[0].groups.doc_start[:, t] = ds_t
+        elif self.kind == "living":
+            # a stride starts: the stride two before joins the memory now that this position's document id is
+            # written (the uncached forward over this row groups it so); otherwise only the new document start
+            if t % int(m.layers[self.gi].attn.living["stride"]) == 0:
+                self._build_living()
+            elif self.lidx is not None:
+                self.lidx.groups.doc_start[:, t] = ds_t
         elif self.kind == "notes":
             if self.nt.open:
                 self.nt.ni.groups.doc_start[:, t] = ds_t
@@ -451,16 +501,32 @@ class IncrementalDecoder:
         pos = m._positions(t + 1, B, self.doc[:, :t + 1], dev)[:, t:t + 1]
         cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, x0.dtype)
         ids = self.buf[:, t:t + 1]
-        self._ds = doc_starts(self.doc) if self.kind in ("lsa", "concept") else None
+        self._ds = doc_starts(self.doc) if self.kind in ("lsa", "concept", "living") else None
         n = len(m.layers)
         n_skip = n // 2
+
+        dstate = None
+        if m.depth_mix is not None:  # E40: the same depth mixes as the forward, for this one position
+            from nn.depth_mix import DepthState
+
+            dstate = DepthState(m.depth_mix)
 
         def run(i, x, skips, r):
             layer = m.layers[i]
             skip = skips.pop() if (i >= n - n_skip and skips) else None
-            x = layer.mix(x, x0, skip)
-            x = x + self._attn(i, r, layer.attn, layer.attn_norm(x), ids, cos, sin, pos, t)
-            x = x + layer.mlp(layer.mlp_norm(x))
+            din = None
+            if dstate is not None:
+                din = dstate.inputs(dstate.start(x))
+            if din is None:
+                x = layer.mix(x, x0, skip)
+                x = x + self._attn(i, r, layer.attn, layer.attn_norm(x), ids, cos, sin, pos, t)
+                x = x + layer.mlp(layer.mlp_norm(x))
+            else:  # as `Block._forward_mixed`
+                xin = layer.mix(x, x0, skip)
+                xq, xk, xv = (layer.mix(g, x0, skip) for g in din)
+                a = self._attn(i, r, layer.attn, layer.attn_norm(xq), ids, cos, sin, pos, t,
+                               h_kv=(layer.attn_norm(xk), layer.attn_norm(xv)))
+                x = xin + a + layer.mlp(layer.mlp_norm(xq + a))
             if i < n_skip:
                 skips.append(x)
             return x
@@ -487,10 +553,10 @@ class IncrementalDecoder:
                 x = run(i, x, skips, 0)
         return m.final_norm(x)[:, 0]
 
-    def _attn(self, i, r, att, h, ids, cos, sin, pos, t):
+    def _attn(self, i, r, att, h, ids, cos, sin, pos, t, h_kv=None):
         B = h.shape[0]
         q = att.q_norm(att.wq(h).view(B, 1, att.h, att.dh))
-        k_raw, v = att.kv_raw(h, ids)
+        k_raw, v = att.kv_raw(h if h_kv is None else h_kv[0], ids, xv=None if h_kv is None else h_kv[1])
         k = att.k_norm(k_raw)
         if att.use_rope:
             q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
@@ -499,7 +565,7 @@ class IncrementalDecoder:
         K[:, t] = k[:, 0]
         V[:, t] = v[:, 0]
         if (i, r) in self.X:
-            self.X[(i, r)][:, t] = h[:, 0]
+            self.X[(i, r)][:, t] = (h if h_kv is None else h_kv[0])[:, 0]
         if att.pattern == "swa":
             o = self._window_read(q, K, V, t, int(att.window))
         elif self.kind == "dense":
@@ -508,6 +574,8 @@ class IncrementalDecoder:
             o = self._lsa_read(q, K, V, r, t, att)
         elif self.kind == "concept":
             o = self._concept_read(q, K, V, r, t, att)
+        elif self.kind == "living":
+            o = self._living_read(q, K, V, r, t, att)
         elif self.kind == "notes":
             o = self._notes_read(q, K, V, r, t)
         else:
@@ -562,16 +630,17 @@ class IncrementalDecoder:
             cidx, dv, dv_tok = built
             gi = cidx.groups
             G = gi.n_groups
-            score = summary_logit(q, cidx, variance=bool(c["variance"])).amax(2)          # [B, 1, C]
-            visible = (gi.g_close[:, None, :] <= t) & torch.isfinite(score)
-            ids, off = choose(torch.nan_to_num(score, neginf=-1e30), visible, gi,
-                              torch.tensor([t], device=q.device), m=int(c["width"]), cap=cap, raw_window=blk)
             row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
-            row.scatter_(1, ids[:, 0], off[:, 0].to(torch.int32))
-            codes = gi.codes[0, :, :n].long()
-            g = torch.div(codes, ORD_MOD, rounding_mode="floor")
-            hit = (codes >= 0) & (row.gather(1, g.clamp(0, G - 1)) + (codes - g * ORD_MOD) < cap)
-            keep = keep | (hit & ((t - jpos) >= blk)[None])
+            if c.get("open", True):  # E40 eval switch off ("summaries only"): nothing opened, the row stays empty
+                score = summary_logit(q, cidx, variance=bool(c["variance"])).amax(2)      # [B, 1, C]
+                visible = (gi.g_close[:, None, :] <= t) & torch.isfinite(score)
+                ids, off = choose(torch.nan_to_num(score, neginf=-1e30), visible, gi,
+                                  torch.tensor([t], device=q.device), m=int(c["width"]), cap=cap, raw_window=blk)
+                row.scatter_(1, ids[:, 0], off[:, 0].to(torch.int32))
+                codes = gi.codes[0, :, :n].long()
+                g = torch.div(codes, ORD_MOD, rounding_mode="floor")
+                hit = (codes >= 0) & (row.gather(1, g.clamp(0, G - 1)) + (codes - g * ORD_MOD) < cap)
+                keep = keep | (hit & ((t - jpos) >= blk)[None])
             if dv_tok is not None:
                 vt = torch.where((jpos < own_lo)[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
             if c["summaries"]:
@@ -589,6 +658,8 @@ class IncrementalDecoder:
                 ks = cidx.mu_k[:, :, None].to(K.dtype)
                 vs = (cidx.mu_v if dv is None else cidx.mu_v + dv.to(cidx.mu_v.dtype))[:, :, None].to(V.dtype)
         mask = keep & (doc == doc_t[:, None]) & (doc_t >= 0)[:, None]                      # [B, n]
+        if self.trace is not None:
+            self.trace(r, t, mask, None if sbias is None else torch.isfinite(sbias).any(1))
         kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                                  # one key head
         bias = torch.zeros(B, n, device=q.device).masked_fill(~mask, float("-inf"))[:, None].expand(B, h, n)
         if sbias is not None:
@@ -598,6 +669,20 @@ class IncrementalDecoder:
         lg = torch.einsum("bhd,bkd->bhk", q[:, 0].float(), kk) / math.sqrt(d) + bias
         o = torch.einsum("bhk,bkd->bhd", torch.softmax(lg, -1), vv)
         return o[:, None].to(q.dtype)
+
+    def _living_read(self, q, K, V, r, t, att):
+        """E39 (nn.living_concepts.living_read_stream, the full forward's reference read) for the query t, with the
+        grouping of the written row and this pass's statistics. fp32 inside."""
+        from nn.living_concepts import living_read_stream
+
+        c = att.living
+        lidx = self.lidx
+        return living_read_stream(q, K, V, lidx=lidx, st=self.lst[r] if lidx is not None else None, doc=self.doc,
+                                  ds=self._ds, n_sinks=int(c["sinks"]), key_valid=None, top_k=int(c["top_k"]),
+                                  width=int(c["width"]), keep=int(c["keep"]), stride=int(c["stride"]),
+                                  summaries=bool(c["summaries"]), variance=bool(c["variance"]),
+                                  search=str(c["search"]), score=str(c["score"]), sum_len=int(c["sum_len"]),
+                                  q_offset=t)
 
     def _notes_read(self, q, K, V, r, t):
         """E33p (`_attend_open` with the closed rule) for the query t: one softmax over its document's raw window, the
@@ -701,6 +786,36 @@ class IncrementalDecoder:
         h = self.prefill(buf, doc, L0)
         t = self._decode(h, new, eos, check)
         return self.buf[:, :t]
+
+    # ------------------------------------------------------------------ beam search
+    @torch.no_grad()
+    def reorder(self, rows: torch.Tensor) -> None:
+        """Keep the batch rows `rows` [B'] (repeats allowed): 🤗 beam search's cache reorder after each step
+        (nn/perceiver_ar_hub.py, 2026-11-18). The cached keys and values, the reading layer's inputs, the row and its
+        document ids are gathered; what the reading layer derives from many keys (LSA's buckets, the concepts and the
+        reasoner's updates) is rebuilt from the gathered cache, as `step` rebuilds it at a block end. The closed blocks
+        are the same as before, and the open block is read through its raw window until `step` rebuilds it at its end,
+        so the next steps write what a decoding of the gathered rows would. The catalogue and notes reads keep
+        notebooks per row that are not rebuilt here: refused."""
+        if self.kind in ("catalogue", "notes"):
+            _refuse("reordering the rows of a notebook read (catalogue / notes)")
+        rows = rows.to(device=self.buf.device, dtype=torch.long)
+
+        def pick(x: torch.Tensor) -> torch.Tensor:
+            return x.index_select(0, rows)
+
+        self.buf, self.doc, self._ds0 = pick(self.buf), pick(self.doc), pick(self._ds0)
+        for store in (self.K, self.V, self.X):
+            for key in list(store):
+                store[key] = pick(store[key])
+        self._ds_cols = {j: pick(col) for j, col in self._ds_cols.items()}
+        self.B = int(rows.numel())
+        if self.kind == "lsa":
+            self._build_lsa()
+        elif self.kind == "concept":
+            self._build_concepts()
+        elif self.kind == "living":
+            self._build_living()
 
     # ------------------------------------------------------------------ read once, answer many
     _SHARED = ("m", "cfg", "kind", "gi")

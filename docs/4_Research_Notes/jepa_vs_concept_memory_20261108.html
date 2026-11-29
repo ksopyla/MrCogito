@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JEPA Meets Concept Memory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* Layout: an engineering field report. One reading column (~68ch); figures and tables break out wider.
+   Role colours are information: every diagram and table uses the same six roles. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #17212b; --muted: #586674; --rule: #d3dae1; --tint: #e9edf1;
+  --enc: #2c69ad; --tgt: #7656ba; --pred: #b85c17; --mem: #13786f; --read: #4d5d6d; --loss: #b8343a;
+  --enc-t: #e3ecf7; --tgt-t: #eee8f8; --pred-t: #f8ebe0; --mem-t: #dff1ee; --read-t: #e8ecf0; --loss-t: #f8e4e5;
+  --good: #1d7a45; --warn: #9a6a00; --bad: #b8343a;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e141a; --surface: #151d25; --ink: #e2e8ee; --muted: #93a2b0; --rule: #2a3541; --tint: #1b2530;
+  --enc: #72a6e6; --tgt: #a98ced; --pred: #f0a060; --mem: #4cc3b5; --read: #a2b1c0; --loss: #f07a7f;
+  --enc-t: #182a3f; --tgt-t: #241d3a; --pred-t: #36251a; --mem-t: #123330; --read-t: #1e2832; --loss-t: #3a1c1f;
+  --good: #5cc98a; --warn: #e0b44a; --bad: #f07a7f; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e141a; --surface: #151d25; --ink: #e2e8ee; --muted: #93a2b0; --rule: #2a3541; --tint: #1b2530;
+  --enc: #72a6e6; --tgt: #a98ced; --pred: #f0a060; --mem: #4cc3b5; --read: #a2b1c0; --loss: #f07a7f;
+  --enc-t: #182a3f; --tgt-t: #241d3a; --pred-t: #36251a; --mem-t: #123330; --read-t: #1e2832; --loss-t: #3a1c1f;
+  --good: #5cc98a; --warn: #e0b44a; --bad: #f07a7f; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.6 var(--body); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1060px; margin: 0 auto; padding-block: 40px 80px; display: grid; gap: 8px; }
+.col { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.1rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; font-weight: 600; margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.15rem; font-weight: 600; margin-top: 22px; }
+p { margin: 10px 0; }
+.eyebrow, .label { font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lead { font-size: 1.2rem; line-height: 1.55; margin-top: 14px; }
+a { color: var(--enc); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--pred); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+ul { padding-left: 1.2em; margin: 8px 0; } li { margin: 5px 0; }
+.answer { display: grid; gap: 10px; margin-top: 18px; padding: 0; list-style: none; }
+.answer li { display: grid; grid-template-columns: 2.2rem 1fr; gap: 10px; margin: 0; }
+.answer li > span:first-child { font-family: var(--mono); color: var(--muted); font-size: 0.85rem; padding-top: 3px; }
+.answer li > div { min-width: 0; }
+.verdict-box { margin-top: 22px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--pred); }
+.verdict-box p { margin: 6px 0; }
+figure { margin: 18px 0; padding: 16px; background: var(--surface); border: 1px solid var(--rule); }
+figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 10px; max-width: 80ch; }
+.figwrap { overflow-x: auto; }
+svg text { font-family: var(--mono); }
+.tablewrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--rule); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; line-height: 1.4; }
+th, td { padding: 9px 11px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+th { font-family: var(--display); font-weight: 600; font-size: 0.92rem; background: var(--tint); }
+tbody tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 0.84rem; white-space: nowrap; }
+.chip { display: inline-block; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.04em; padding: 2px 7px; border: 1px solid currentColor; white-space: nowrap; }
+.chip.adopt { color: var(--good); } .chip.adapt { color: var(--pred); } .chip.watch { color: var(--warn); } .chip.reject { color: var(--bad); }
+.chip.strong { color: var(--mem); } .chip.analogy { color: var(--tgt); } .chip.hyp { color: var(--warn); }
+.role { font-family: var(--mono); font-size: 0.78rem; padding: 1px 6px; white-space: nowrap; }
+.r-enc { background: var(--enc-t); color: var(--enc); } .r-tgt { background: var(--tgt-t); color: var(--tgt); }
+.r-pred { background: var(--pred-t); color: var(--pred); } .r-mem { background: var(--mem-t); color: var(--mem); }
+.r-read { background: var(--read-t); color: var(--read); } .r-loss { background: var(--loss-t); color: var(--loss); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 4px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 14px 0; }
+.card { background: var(--surface); border: 1px solid var(--rule); padding: 14px 16px; min-width: 0; }
+.card h3 { margin-top: 0; }
+.card p, .card li { font-size: 0.95rem; }
+.conn { display: grid; gap: 12px; margin: 14px 0; }
+.conn > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--rule); }
+.conn h3 { margin: 0; font-size: 1.05rem; }
+.conn p { grid-column: 1 / -1; margin: 0; font-size: 0.95rem; }
+.formula { font-family: var(--mono); font-size: 0.9rem; background: var(--tint); padding: 10px 12px; overflow-x: auto; white-space: nowrap; margin: 10px 0; }
+.note { font-size: 0.88rem; color: var(--muted); }
+ol.src { font-size: 0.86rem; line-height: 1.45; padding-left: 1.6em; columns: 2 320px; column-gap: 32px; }
+ol.src li { break-inside: avoid; margin: 0 0 7px; }
+footer { margin-top: 40px; font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 560px) { body { font-size: 16px; } .answer li { grid-template-columns: 1.6rem 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<main>
+<header class="col">
+  <div class="eyebrow">Research note · 8 November 2026 · MrCogito, branch arch-10m</div>
+  <h1>JEPA Meets Concept Memory</h1>
+  <p class="lead">JEPA trains a network to predict the hidden representation of a missing part of its input, not the input itself. Our three long-context readers (the LSA port, the E33t catalogue and the E37 concept memory) learn only by predicting the next word. They already share two of JEPA's tools, and one of E37's parts, the reasoner, lacks exactly what JEPA supplies: a training signal of its own.</p>
+</header>
+
+<section class="col" aria-labelledby="s-answer">
+  <h2 id="s-answer">The short answer</h2>
+  <ul class="answer">
+    <li><span>1</span><div><strong>JEPA in 2026</strong> is two things: an objective (predict in latent space, with something that stops every input mapping to the same vector) and a programme (world models that plan). Its anti-collapse tool moved from an averaged target copy to an explicit Gaussian regulariser, SIGReg (LeJEPA, Nov 2025). Its strongest results are in video and planning: a three-level hierarchical JEPA (H-JEPA, Oct 2026) solves 73 % of maze tasks against 18 % for the flat version.</div></li>
+    <li><span>2</span><div><strong>On text, JEPA works only as an add-on to the next-word loss.</strong> Without it, models output nothing or collapse to chance. The gains are modest and fragile: an independent audit of 22 variants found none significant after correction. Squared-error targets fail when the future has several valid continuations.</div></li>
+    <li><span>3</span><div><strong>Nobody has published a JEPA for long-context memory.</strong> Both scouts searched for it explicitly. The gap is open.</div></li>
+    <li><span>4</span><div><strong>None of our readers is a JEPA, but two use its parts.</strong> E37 and E33t file keys with balanced Sinkhorn assignment, the trick SwAV (a clustering method for learning embeddings without labels) uses to prevent collapse. E33t's index loss is shaped like a JEPA: a separate predictor and a stop-gradient target. E37's concept summary is exact when member keys spread as an isotropic Gaussian, the distribution LeJEPA argues for.</div></li>
+    <li><span>5</span><div><strong>The tension:</strong> JEPA learns to ignore what cannot be predicted, and passwords, names and numbers are exactly that. E37 already splits its memory into an exact path (links back to tokens) and an abstract path (summaries and the reasoner). JEPA belongs on the abstract path only.</div></li>
+    <li><span>6</span><div><strong>Recommendation:</strong> give the E37 reasoner a JEPA loss. It should predict the gist of the next one, two and four blocks from the concepts it has seen, with cosine distance, a stop-gradient target from the same forward pass, and the next-word loss kept. The extra compute is well under 1 % on top of the reasoner arm. Screen it at 30M at home first, and kill it if the reasoner still adds under 1 point.</div></li>
+  </ul>
+  <div class="verdict-box">
+    <p class="label">Verdict</p>
+    <p><span class="chip adapt">ADAPT</span> JEPA as a <em>second</em> training signal for the abstract half of E37: the reasoner now, the page levels of stage C later.</p>
+    <p><span class="chip reject">REJECT</span> JEPA as a replacement for the next-word loss, or as the signal for the exact recall path.</p>
+  </div>
+</section>
+
+<section aria-labelledby="s-what">
+  <div class="col">
+    <h2 id="s-what">What a JEPA is</h2>
+    <p>A Joint-Embedding Predictive Architecture has three parts. A <span class="role r-enc">context encoder</span> reads the visible part of the input. A <span class="role r-tgt">target encoder</span> reads the hidden part. A <span class="role r-pred">predictor</span> maps the context's representation, plus a cue saying <em>where</em> or <em>what</em> to predict, onto the target's representation. The <span class="role r-loss">loss</span> is a distance between the two representations, which LeCun calls an energy. No pixel or word is ever reconstructed.</p>
+    <p>Left alone, this collapses: if both encoders output the same constant, the loss is zero. Three families stop it.</p>
+  </div>
+  <figure>
+    <div class="figwrap">
+    <svg viewBox="0 0 980 300" width="100%" role="img" aria-labelledby="jepa-fig-t">
+      <title id="jepa-fig-t">JEPA: context and target encoders, a predictor and a latent loss</title>
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+      </defs>
+      <g font-size="13">
+        <rect x="10" y="40" width="150" height="56" fill="var(--read-t)" stroke="var(--read)"/>
+        <text x="85" y="64" text-anchor="middle" fill="var(--ink)">context x</text>
+        <text x="85" y="82" text-anchor="middle" fill="var(--muted)" font-size="11">visible patches / text</text>
+        <rect x="10" y="200" width="150" height="56" fill="var(--read-t)" stroke="var(--read)"/>
+        <text x="85" y="224" text-anchor="middle" fill="var(--ink)">target y</text>
+        <text x="85" y="242" text-anchor="middle" fill="var(--muted)" font-size="11">hidden blocks / view 2</text>
+        <rect x="220" y="40" width="190" height="56" fill="var(--enc-t)" stroke="var(--enc)" stroke-width="1.5"/>
+        <text x="315" y="64" text-anchor="middle" fill="var(--enc)" font-weight="500">context encoder</text>
+        <text x="315" y="82" text-anchor="middle" fill="var(--muted)" font-size="11">trained by the loss</text>
+        <rect x="220" y="200" width="190" height="56" fill="var(--tgt-t)" stroke="var(--tgt)" stroke-width="1.5"/>
+        <text x="315" y="224" text-anchor="middle" fill="var(--tgt)" font-weight="500">target encoder</text>
+        <text x="315" y="242" text-anchor="middle" fill="var(--muted)" font-size="11">averaged copy, or same weights</text>
+        <rect x="470" y="40" width="220" height="56" fill="var(--pred-t)" stroke="var(--pred)" stroke-width="1.5"/>
+        <text x="580" y="64" text-anchor="middle" fill="var(--pred)" font-weight="500">predictor</text>
+        <text x="580" y="82" text-anchor="middle" fill="var(--muted)" font-size="11">+ cue z: where / which action</text>
+        <rect x="760" y="120" width="200" height="56" fill="var(--loss-t)" stroke="var(--loss)" stroke-width="1.5"/>
+        <text x="860" y="144" text-anchor="middle" fill="var(--loss)" font-weight="500">energy D(ŝ_y, s_y)</text>
+        <text x="860" y="162" text-anchor="middle" fill="var(--muted)" font-size="11">L1, L2 or cosine</text>
+        <line x1="160" y1="68" x2="218" y2="68" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+        <line x1="410" y1="68" x2="468" y2="68" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+        <text x="439" y="60" text-anchor="middle" fill="var(--muted)" font-size="11">s_x</text>
+        <path d="M690,68 C730,68 740,135 758,140" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+        <text x="728" y="92" fill="var(--muted)" font-size="11">ŝ_y</text>
+        <line x1="160" y1="228" x2="218" y2="228" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+        <path d="M410,228 C600,228 700,175 758,160" fill="none" stroke="var(--tgt)" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+        <text x="560" y="218" text-anchor="middle" fill="var(--tgt)" font-size="11">s_y, stop-gradient</text>
+        <path d="M315,98 L315,198" fill="none" stroke="var(--tgt)" stroke-width="1.2" stroke-dasharray="3 4" marker-end="url(#ah)"/>
+        <text x="324" y="152" fill="var(--tgt)" font-size="11">EMA of weights (I-/V-JEPA only)</text>
+      </g>
+      <g font-size="11.5">
+        <text x="10" y="292" fill="var(--muted)">Anti-collapse: (1) averaged target copy + stop-gradient + narrow predictor (I-JEPA, V-JEPA, V-JEPA 2) · (2) SIGReg, a Gaussian regulariser, no copy (LeJEPA, LeWM, H-JEPA) · (3) contrast with other samples (VL-JEPA)</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>The general JEPA. Solid arrows carry gradient; the dashed arrow from the target encoder does not. In planning models (V-JEPA 2-AC, LeWM, H-JEPA) the cue z is an action, and a search over actions lowers the energy against a goal state.</figcaption>
+  </figure>
+  <div class="col">
+    <p>Two properties matter for us. First, JEPA is biased toward features that predict a lot and away from noise. A 2024 analysis shows that in deep linear models it learns "high-influence" features first, where a masked autoencoder does not. That makes it good at gist and bad at arbitrary detail. Second, the predictor needs a cue saying what to predict: mask tokens carrying the target's position (I-JEPA, V-JEPA), actions (V-JEPA 2-AC, LeWM), or extra <code>[PRED]</code> tokens that reuse the language model's own weights (LLM-JEPA).</p>
+  </div>
+</section>
+
+<section aria-labelledby="s-time">
+  <div class="col"><h2 id="s-time">Four years of JEPA</h2>
+  <p>From the scouts' reading of the primary papers on 8 Nov 2026. Dates are first arXiv versions.</p></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>When</th><th>Work</th><th>What it added</th><th>Evidence, briefly</th></tr></thead>
+    <tbody>
+      <tr><td class="num">2022-06</td><td>A Path Towards Autonomous Machine Intelligence</td><td>The programme: world model, cost, planning by optimising actions, stacked JEPAs (H-JEPA) for longer horizons</td><td>Position paper, no code</td></tr>
+      <tr><td class="num">2023-01</td><td>I-JEPA</td><td>Predict embeddings of large image blocks from one context block; averaged target copy; narrow predictor with position-carrying mask tokens</td><td>Pixel targets 40.7 vs 66.9; random masking 17.6 vs 54.2</td></tr>
+      <tr><td class="num">2024-02</td><td>V-JEPA</td><td>Video, about 90 % masked in space-time blocks, L1 loss</td><td>In the masking ablation, random tubes instead of blocks drop action recognition to 51.5</td></tr>
+      <tr><td class="num">2024-07</td><td>How JEPA avoids noisy features</td><td>Theory: JEPA prefers high-influence features</td><td>Deep linear models</td></tr>
+      <tr><td class="num">2025-05</td><td>seq-JEPA</td><td>A sequence of views plus the action between them; predict the next view</td><td>NeurIPS 2025</td></tr>
+      <tr><td class="num">2025-06</td><td>V-JEPA 2 / 2-AC</td><td>1B video encoder; a frozen encoder plus an action-conditioned, block-causal predictor plans robot moves</td><td>Zero-shot pick-and-place 65–80 %; 16 s per action vs about 4 min for a generative video model</td></tr>
+      <tr><td class="num">2025-09</td><td>LLM-JEPA</td><td>JEPA term added to the next-word loss, with paired views (text ↔ code, question ↔ answer)</td><td>NL-RX 57.3 → 71.5, GSM8K 32.4 → 36.4 (1B); about 2× training compute; no next-word loss gives empty outputs</td></tr>
+      <tr><td class="num">2025-11</td><td>LeJEPA</td><td>SIGReg: push embeddings toward an isotropic Gaussian; no averaged copy, no stop-gradient</td><td>79 % ImageNet linear (ViT-H); training loss tracks downstream (ρ ≈ 0.85–0.99)</td></tr>
+      <tr><td class="num">2025-12</td><td>VL-JEPA</td><td>Predict the embedding of the answer text; decode words only when needed</td><td>14.8 vs 7.1 CIDEr against a token-predicting model at matched data; InfoNCE prevented collapse, L1/L2/cosine did worse</td></tr>
+      <tr><td class="num">2026-02</td><td>Semantic Tube Prediction</td><td>One-sequence JEPA term: hidden-state paths kept straight; no extra pass</td><td>1/16 of the data matches full fine-tuning on one dataset</td></tr>
+      <tr><td class="num">2026-03</td><td>LeWorldModel</td><td>End-to-end pixel-to-latent world model: MSE + 0.1 × SIGReg, effectively one setting to tune</td><td>Planning up to 48× faster than a DINO-based world model</td></tr>
+      <tr><td class="num">2026-05</td><td>A JEPA audit (Representation Without Reward)</td><td>22 JEPA-style auxiliaries on a 1B language model</td><td>None significant after multiple-comparison correction</td></tr>
+      <tr><td class="num">2026-07</td><td>The JEPA Paradox in Language</td><td>Squared-error text targets average several valid completions ("centroid degeneracy")</td><td>T-JEPA probes at chance (IMDB 50.0 %)</td></tr>
+      <tr><td class="num">2026-10</td><td>H-JEPA (end-to-end hierarchical world models)</td><td>Levels pool the level below with stride 2, each predicts further ahead; plan top-down with subgoals</td><td>Visual AntMaze: 3 levels 73.3 % vs flat 18.0 %</td></tr>
+      <tr><td class="num">2026-10</td><td>Platonic representation with JEPAs</td><td>JEPAs on different modalities learn one representation up to a rotation; next-word prediction is a JEPA with "bad views"</td><td>A 109M text JEPA aligns with image models better than 72B language models</td></tr>
+    </tbody>
+  </table></div>
+  <div class="col"><p class="note">Also in mid-to-late 2026, at abstract level only: UniJEPA (image + video, Gaussian regulariser), an inverse-dynamics fix for modes that prediction plus anti-collapse drops, LRC-JEPA (predictive state plus a persistent residual context), DLLM-JEPA (two masking rates as views in diffusion language models, +33 % compute), JEPA-Reasoner (latent reasoner plus a separate talker). LeCun's AMI Labs (founded Dec 2025, $1.03B seed in Mar 2026) has no model or code under its own name; its work appears through author affiliations, including H-JEPA and the Platonic paper.</p></div>
+</section>
+
+<section class="col" aria-labelledby="s-text">
+  <h2 id="s-text">JEPA on text: what holds up</h2>
+  <ul>
+    <li><strong>Always keep the token loss.</strong> Every text result that worked (LLM-JEPA, Semantic Tube Prediction, DLLM-JEPA, NextLat, Future Summary Prediction, CoCoMix, LoopMTP) adds latent prediction to a next-word, masked-word or diffusion loss. Pure latent regression on text collapses: T-JEPA probes at chance, and LLM-JEPA without the token loss gives empty outputs. Meta's MSE Large Concept Model "generates the average".</li>
+    <li><strong>The target matters more than the loss.</strong> Targets that the context nearly determines work: paired views, the hidden state at the answer token (CODI), the next state given the next token (NextLat). Targets with many plausible futures (a masked span, the next sentence) need a loss that keeps a distribution, such as diffusion or an energy score.</li>
+    <li><strong>Cosine beats MSE and L2</strong> wherever text work ablated it (LLM-JEPA: cosine 71.5, MSE 70.6, L2 2.2).</li>
+    <li><strong>Asymmetry is the main defence against collapse:</strong> a stop-gradient target plus a predictor. Removing the predictor cost about 17 points in DLLM-JEPA. SIGReg alone was reported insufficient for text (the JEPA Paradox paper) and for vision-language (LeVLJEPA).</li>
+    <li><strong>One-sequence variants cost almost nothing</strong> (Semantic Tube Prediction, NextLat at one step, LoopMTP's cosine term). Two-view variants cost 1.33–2× the compute.</li>
+    <li><strong>The biggest gains are on planning and search tasks</strong> (path-star graphs, Countdown) and on maths, not on general perplexity. Exact recall has never been measured under a JEPA loss at long context. The indirect signs are negative: lower latent rank and worse web perplexity (NextLat), losses on tokens in the middle of a concept (Dynamic LCM), less lexical information (Predict and Reconstruct).</li>
+  </ul>
+</section>
+
+<section aria-labelledby="s-ours">
+  <div class="col">
+    <h2 id="s-ours">Our three readers</h2>
+    <p>All three sit in the same 30M backbone on the LSA testbed: FineWeb-Edu at 4k, then LongDocs-lite at 16k, one reading layer looped 4 times, one key-value head. They differ only in how the reading layer finds what to read in the far past.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>LSA port</h3>
+      <p class="label">reference read · arXiv 2610.42147</p>
+      <p>The reading layer's own keys are grouped by similarity into <span class="role r-mem">buckets</span> of about 8. Each query opens the tokens of its best buckets, up to 512, and reads them exactly together with 4 sink tokens and the last 512 tokens. Unread buckets are dropped. The index has no parameters and no training signal.</p>
+    </div>
+    <div class="card">
+      <h3>E33t catalogue read</h3>
+      <p class="label">our notebook as an index · stage-A winner "reuse"</p>
+      <p>A <span class="role r-mem">writer</span> (2 layers) files each 256-token page into 32 notes, balanced by Sinkhorn so every note holds about 8 tokens. Notes are never read; they only choose which 512 tokens to open. An <span class="role r-loss">index loss</span> teaches note scores to predict where the read's attention lands.</p>
+    </div>
+    <div class="card">
+      <h3>E37 concept memory</h3>
+      <p class="label">encoder · reasoner · decoder read</p>
+      <p>Each closed block of 512 keys is grouped into 64 <span class="role r-mem">concepts</span> by Sinkhorn-balanced k-means. Each concept keeps links to its tokens and additive statistics: count, mean key, mean value, key variance, mean state. A query opens the members of its highest-mass concepts and reads <em>every other</em> concept as one summary. The <span class="role r-pred">reasoner</span> (arm e37b: 2 tied layers, looped) refines concept states over earlier blocks.</p>
+    </div>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Reader (30M)</th><th class="num">16k</th><th class="num">64k</th><th class="num">128k loss</th><th class="num">passwords 4k</th><th>Control set</th></tr></thead>
+    <tbody>
+      <tr><td>LSA port</td><td class="num">99.2 %</td><td class="num">127.0 %</td><td class="num">2.170</td><td class="num">13.9 %</td><td rowspan="3">home, seed 42 (window 2.278, dense 2.267 at 128k)</td></tr>
+      <tr><td>E37 concept memory</td><td class="num">100.0 %</td><td class="num">129.0 %</td><td class="num">2.143</td><td class="num">15.8 %</td></tr>
+      <tr><td>E37 + reasoner</td><td class="num">99.8 %</td><td class="num">127.9 %</td><td class="num">2.154</td><td class="num">11.3 %</td></tr>
+      <tr><td>LSA port</td><td class="num">95.3 %</td><td class="num">153.3 %</td><td class="num">2.144</td><td class="num">15.2 %</td><td rowspan="2">AWS, seed 1 (window 2.277, dense 2.321 at 128k)</td></tr>
+      <tr><td>E33t catalogue (reuse)</td><td class="num">91.4 %</td><td class="num">151.6 %</td><td class="num">2.140</td><td class="num">14.1 %</td></tr>
+    </tbody>
+  </table></div>
+  <div class="col">
+    <p class="note">16k and 64k: share of the gap between the model that sees only the last 512 tokens (0 %) and full attention (100 %), on positions ≥ 2k; higher is better, and above 100 % means better than full attention. 128k: next-word loss, lower is better. Passwords: mean of the 13 RULER tasks at 4k. E37's 64k and 128k values use the length scale applied at evaluation time (found after training; it changes nothing up to 16k). Compare each reader only with the LSA port in its own control set; seeds and machines differ between the two sets.</p>
+    <p>Two facts from these runs matter for JEPA. With the reasoner, E37 gains nothing at 30M: −0.2 points at 16k and −4.5 password points. And the summaries carry real weight: switching them off costs E37 13.5 points at 16k. So the abstract path has room to matter, and the reasoner has no signal that tells it what to do there.</p>
+  </div>
+</section>
+
+<section aria-labelledby="s-side">
+  <div class="col"><h2 id="s-side">Side by side</h2></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>I-JEPA / V-JEPA 2</th><th>LLM-JEPA</th><th>LSA port</th><th>E33t catalogue</th><th>E37 concept memory</th></tr></thead>
+    <tbody>
+      <tr><th>The latent</th><td>Patch embeddings</td><td>Last-token state of a view</td><td>Buckets of ~8 keys</td><td>Notes from a writer, used as an index</td><td>Concepts: statistics of ~8 keys + links</td></tr>
+      <tr><th>What predicts what</th><td>Context → hidden blocks' embeddings</td><td>Text view → code view</td><td>Nothing</td><td>Note score → where attention lands</td><td>Nothing (reasoner untargeted)</td></tr>
+      <tr><th>Training signal</th><td>Latent distance only</td><td>Next word + λ·cosine</td><td>Next word</td><td>Next word + 0.1 × index KL</td><td>Next word</td></tr>
+      <tr><th>Target / stop-grad</th><td>Averaged copy, stop-grad</td><td>Same model</td><td>None</td><td>Read's attention mass, stop-grad</td><td>None</td></tr>
+      <tr><th>Anti-collapse</th><td>Copy + narrow predictor</td><td>Next-word loss</td><td>Not needed</td><td>Sinkhorn balance + cap 16</td><td>Sinkhorn balance</td></tr>
+      <tr><th>Where exact detail lives</th><td>Discarded on purpose</td><td>In the tokens</td><td>Opened tokens</td><td>Opened tokens</td><td>Opened tokens; summaries for the rest</td></tr>
+      <tr><th>Reasoning</th><td>Predictor; planning by search in 2-AC</td><td>Inside the LLM</td><td>4-pass loop</td><td>4-pass loop as successive lookups</td><td>4-pass loop + reasoner over concepts</td></tr>
+      <tr><th>Generates text</th><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="s-meet">
+  <div class="col"><h2 id="s-meet">Where they already meet</h2>
+  <p>Each link is labelled by how firm it is: <span class="chip strong">SAME MECHANISM</span> <span class="chip analogy">ANALOGY</span> <span class="chip hyp">HYPOTHESIS</span></p></div>
+  <div class="conn col">
+    <div><h3>Balanced filing is SwAV's anti-collapse step</h3><span class="chip strong">SAME MECHANISM</span>
+      <p>E37 and E33t balance assignments with Sinkhorn iterations: every concept or note gets about the same number of tokens. SwAV, the clustering branch of joint-embedding learning, uses the same equipartition so that samples cannot pile onto one prototype. We hit that failure ourselves: before balancing, 30.4 % of E33p's notes were empty.</p></div>
+    <div><h3>E33t's index loss is shaped like a JEPA</h3><span class="chip strong">SAME MECHANISM</span>
+      <p>A separate predictor (the note scores) is trained against a target produced elsewhere in the network (the read's attention mass), with the target's gradient stopped. Its target is nearly determined by the context, the kind that works on text in the 2026 evidence. It predicts <em>where</em> to look, not <em>what</em> is there.</p></div>
+    <div><h3>E37's summary is exact for an isotropic Gaussian</h3><span class="chip hyp">HYPOTHESIS</span>
+      <p>The summary logit is the log of the Gaussian moment-generating function of the members' keys. When those keys spread as an isotropic Gaussian, the summary equals the exact attention mass on average. LeJEPA argues that isotropic Gaussian embeddings are optimal and enforces them with SIGReg. A within-concept version might make the far field more exact. My check, with 8 random members in 16 dimensions and 48 draws each: error 0.02 nats for a tight concept, 0.12 for a lopsided one, 0.23 for two topics in one concept and 0.26 for a loose one. That is the formula on random keys, not our trained model; the interactive page lets you vary it.</p>
+      <div class="formula" style="grid-column:1/-1">log Σᵢ exp(q·kᵢ/√d) ≈ log n + q·μ/√d + |q|²σ²/(2d)   (exact in expectation when kᵢ ~ N(μ, σ²I))</div></div>
+    <div><h3>The reasoner is a block-causal predictor with nothing to predict</h3><span class="chip analogy">ANALOGY</span>
+      <p>V-JEPA 2-AC's predictor and the E37 reasoner both run causally by block over latent states. The difference is the objective: V-JEPA 2-AC's is trained to predict the next state, while ours is only nudged by the next-word loss through the summaries of unopened concepts.</p></div>
+    <div><h3>Concepts of concepts look like H-JEPA's levels</h3><span class="chip analogy">ANALOGY</span>
+      <p>E37's stage C plans concepts of concepts over long pages, built from exact sums of statistics. H-JEPA (Oct 2026) builds each level by pooling the one below with stride 2 and gives each level its own prediction loss. The level structure matches. H-JEPA's evidence comes from planning in mazes, not text.</p></div>
+    <div><h3>Long documents give better "views"</h3><span class="chip hyp">HYPOTHESIS</span>
+      <p>The Platonic paper casts next-word prediction as a JEPA whose views are just neighbouring parts of one document. Distant blocks of one long document that share people, places and facts are closer to good views, two descriptions of one world. That is the raw material our LongDocs data already has.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="s-part">
+  <div class="col">
+    <h2 id="s-part">Where they part</h2>
+    <p><strong>JEPA throws away what it cannot predict, and a memory must keep exactly that.</strong> E37 finds a planted password 94 % of the time at 4k and 90 % at 16k because it opens the exact tokens. A latent trained to predict the future would not have stored a random code in the first place. In the 2026 text work, signs of this cost appear wherever someone looked, and nobody has measured it at long context.</p>
+    <p>The way through is to give each kind of information its own path, trained by the signal that fits it:</p>
+  </div>
+  <figure>
+    <div class="figwrap">
+    <svg viewBox="0 0 980 270" width="100%" role="img" aria-labelledby="paths-t">
+      <title id="paths-t">E37's two paths: exact links trained by the next-word loss; summaries and reasoner also trained by a JEPA loss</title>
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <g font-size="12.5">
+        <rect x="10" y="105" width="160" height="60" fill="var(--enc-t)" stroke="var(--enc)" stroke-width="1.5"/>
+        <text x="90" y="131" text-anchor="middle" fill="var(--enc)" font-weight="500">layers below</text>
+        <text x="90" y="149" text-anchor="middle" fill="var(--muted)" font-size="11">keys, values, states</text>
+        <rect x="220" y="105" width="170" height="60" fill="var(--mem-t)" stroke="var(--mem)" stroke-width="1.5"/>
+        <text x="305" y="131" text-anchor="middle" fill="var(--mem)" font-weight="500">concepts</text>
+        <text x="305" y="149" text-anchor="middle" fill="var(--muted)" font-size="11">64 per 512 keys, balanced</text>
+        <text x="420" y="40" fill="var(--ink)" font-weight="500">exact path</text>
+        <rect x="440" y="50" width="200" height="50" fill="var(--read-t)" stroke="var(--read)"/>
+        <text x="540" y="72" text-anchor="middle" fill="var(--ink)">open members' tokens</text>
+        <text x="540" y="89" text-anchor="middle" fill="var(--muted)" font-size="11">links, up to 512</text>
+        <text x="420" y="196" fill="var(--ink)" font-weight="500">abstract path</text>
+        <rect x="440" y="170" width="200" height="50" fill="var(--pred-t)" stroke="var(--pred)" stroke-width="1.5"/>
+        <text x="540" y="192" text-anchor="middle" fill="var(--pred)">reasoner → summaries</text>
+        <text x="540" y="209" text-anchor="middle" fill="var(--muted)" font-size="11">one entry per other concept</text>
+        <rect x="700" y="105" width="130" height="60" fill="var(--read-t)" stroke="var(--read)" stroke-width="1.5"/>
+        <text x="765" y="131" text-anchor="middle" fill="var(--ink)" font-weight="500">one softmax</text>
+        <text x="765" y="149" text-anchor="middle" fill="var(--muted)" font-size="11">read</text>
+        <rect x="860" y="60" width="110" height="46" fill="var(--loss-t)" stroke="var(--loss)" stroke-width="1.5"/>
+        <text x="915" y="80" text-anchor="middle" fill="var(--loss)">next word</text>
+        <text x="915" y="96" text-anchor="middle" fill="var(--muted)" font-size="10.5">trains both</text>
+        <rect x="700" y="205" width="270" height="50" fill="var(--loss-t)" stroke="var(--loss)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text x="835" y="226" text-anchor="middle" fill="var(--loss)">JEPA: predict next blocks' gist</text>
+        <text x="835" y="243" text-anchor="middle" fill="var(--muted)" font-size="11">new, abstract path only</text>
+        <line x1="170" y1="135" x2="218" y2="135" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M390,125 C415,110 420,80 438,76" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M390,145 C415,160 420,190 438,194" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M640,76 C670,80 680,120 698,128" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M640,194 C670,190 680,150 698,142" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M830,125 C845,110 850,95 858,88" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <path d="M640,205 C665,215 680,225 698,228" fill="none" stroke="var(--pred)" stroke-width="1.5" marker-end="url(#ah2)"/>
+      </g>
+    </svg>
+    </div>
+    <figcaption>The exact path holds what cannot be predicted (codes, names, numbers) and is trained only by the next-word loss. The abstract path holds what the document implies and gets JEPA as a second signal. The LSA port has no abstract path, so JEPA has nothing to train there. E33t's notes are an index, and its index loss already gives the writer a better-aimed signal than JEPA would.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="s-pot">
+  <div class="col"><h2 id="s-pot">Potential, idea by idea</h2></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Idea</th><th>Touches</th><th>Evidence for and against</th><th>Verdict</th><th>First step</th></tr></thead>
+    <tbody>
+      <tr><td><strong>JEPA loss for the E37 reasoner</strong>: predict the next blocks' gist from earlier concepts</td><td>Reasoner</td><td>The reasoner adds nothing at 30M; summaries carry 13.5 points. Latent targets trained loops and latent steps cheaply (LoopMTP, CODI, NextLat, Future Summary Prediction at 8B: ARC-E +4.8).</td><td><span class="chip adapt">ADAPT · MAIN BET</span></td><td>30M screen at home, 3 λ values</td></tr>
+      <tr><td><strong>Measure the summary error</strong> per concept on trained checkpoints</td><td>Read</td><td>The maths above; the coarse ladder rungs lose 6 and 19 points</td><td><span class="chip adopt">ADOPT · PROBE</span></td><td>Eval only, minutes on one card</td></tr>
+      <tr><td>Within-concept isotropy regulariser (SIGReg on key residuals)</td><td>Keys</td><td>LeJEPA's isotropy argument; risk: it constrains attention keys, which the next-word loss also needs</td><td><span class="chip watch">WATCH</span></td><td>Only if the probe shows the error matters</td></tr>
+      <tr><td>Hierarchical JEPA for stage C (pages, chapters)</td><td>Memory levels</td><td>H-JEPA 73 vs 18 % with 3 levels, in vision and planning only</td><td><span class="chip adapt">ADAPT · LATER</span></td><td>With stage C</td></tr>
+      <tr><td>Predictive paging for 10M tokens: forecast which concepts future queries need, prefetch from host memory</td><td>Systems</td><td>E33t's index loss is the trained version of "where will attention land"; no JEPA evidence</td><td><span class="chip watch">WATCH</span></td><td>When memory leaves the GPU</td></tr>
+      <tr><td>JEPA concepts as agent-to-agent messages</td><td>Priority 4</td><td>Platonic paper: JEPAs converge to one representation up to a rotation</td><td><span class="chip watch">WATCH</span></td><td>After the reasoning core works</td></tr>
+      <tr><td>LLM-JEPA two-view fine-tuning</td><td>Whole model</td><td>About 2× compute; the independent audit found nothing significant</td><td><span class="chip watch">WATCH</span></td><td>—</td></tr>
+      <tr><td>Straight-path regulariser on the loop passes (Semantic Tube Prediction)</td><td>Loop</td><td>Free to compute; evidence rests on one dataset</td><td><span class="chip watch">WATCH</span></td><td>—</td></tr>
+      <tr><td>Replace the next-word loss with latent prediction (LCM-style)</td><td>Objective</td><td>MSE concept model averages; T-JEPA at chance; LLM-JEPA without the token loss outputs nothing; exact recall needs tokens</td><td><span class="chip reject">REJECT</span></td><td>—</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="s-prop">
+  <div class="col">
+    <h2 id="s-prop">The proposal: a reasoner that learns by predicting</h2>
+    <p class="label">E37 flavour · ID assigned at approval · not yet designed as a spec</p>
+    <p><strong>Claim.</strong> If the E37 reasoner is also trained to predict where the document is going, its summaries start carrying what the document implies, not only what it says. A 30M E37 with the reasoner would then beat the plain concept memory by at least 3 points of the gap at 16k, or by 0.01 nats on far-copy tokens. It would do so without losing the exact recall the links give.</p>
+    <h3>Mechanism</h3>
+    <ul>
+      <li><strong>Target.</strong> For a sample of closed blocks b, take the mean state of the 512 tokens of block b + Δ, for Δ ∈ {1, 2, 4} (512, 1,024 and 2,048 tokens ahead). It comes from the same forward pass, with the gradient stopped and L2-normalised. No second view and no averaged copy are needed, because a causal model computes every block anyway.</li>
+      <li><strong>Predictor.</strong> The reasoner itself, with one extra query slot per horizon (a learned offset embedding) that attends block-causally to the concepts of blocks ≤ b, followed by a linear head. This mirrors I-JEPA's mask tokens and LLM-JEPA's <code>[PRED]</code> tokens, which reuse the model's own weights.</li>
+      <li><strong>Loss.</strong> L = next word + λ · mean(1 − cos(ẑ, sg z)), with λ ∈ {0.03, 0.1, 0.3}, ramped up from 0 over the first 2 % of training.</li>
+      <li><strong>Why a block's gist and not its concepts addressed by key.</strong> A concept's key and its state are both projections of the same token states. A predictor given the target's key could read the answer off the key and ignore the past. The offset cue carries no content, so everything the predictor knows must come from memory. A block mean over 512 tokens is also a smoother target than any token or sentence, which eases the centroid problem.</li>
+      <li><strong>Richer variant, if the first moves the JEPA loss but not the next-word loss:</strong> predict the set of the next block's 64 concepts, matched to the targets by Sinkhorn, as DETR does for object sets.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="s-train">
+  <div class="col">
+    <h2 id="s-train">How JEPA models are trained</h2>
+    <h3>The general recipe</h3>
+    <ul>
+      <li><strong>Views.</strong> Large, structured hidden regions, not random dots: I-JEPA uses four target blocks covering 15–20 % of the image each, and V-JEPA hides about 90 % of a video in space-time blocks. For text, the views are paired content (LLM-JEPA), two masking rates (DLLM-JEPA), positions in one sequence (Semantic Tube Prediction) or the future (NextLat, Future Summary Prediction).</li>
+      <li><strong>Encoders.</strong> The context encoder is trained. The target is either an averaged copy (momentum 0.996 → 1.0) with stop-gradient, or the same weights with SIGReg and no copy (LeJEPA, LeWM, H-JEPA).</li>
+      <li><strong>Predictor.</strong> Narrow (I-JEPA: width 384), and told where or what to predict through positions, actions or prediction tokens.</li>
+      <li><strong>Loss.</strong> L1 or L2 for video and images, cosine for text. Contrastive InfoNCE prevented collapse in VL-JEPA but did worse in LLM-JEPA.</li>
+      <li><strong>Anti-collapse settings.</strong> SIGReg weight 0.05 (LeJEPA) to 0.1 (LeWM), with 256–1,024 random directions redrawn every step. On text, keep the token loss.</li>
+      <li><strong>Watch during training.</strong> Effective rank and per-dimension spread of the embeddings. In LeJEPA the training loss itself tracks downstream quality.</li>
+      <li><strong>Compute.</strong> I-JEPA ViT-H takes under 1,200 GPU-hours. V-JEPA 2 trains up to 1B parameters on more than 1M hours of video, and a progressive-resolution schedule saves about 8× GPU time. Text add-ons cost from almost nothing (one-sequence variants) to 2× (two views).</li>
+    </ul>
+    <h3>Our recipe for the proposal</h3>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Part</th><th>Setting</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Base</td><td>E37 with the reasoner at 30M, LSA testbed protocol (1.5B tokens at 4k, then 0.2B at 16k), length scale on</td><td>The arm exists, is unit-tested, and has a measured null to beat</td></tr>
+      <tr><td>Target</td><td>Mean state of block b + Δ, Δ ∈ {1, 2, 4}; same forward pass; stop-gradient; L2-normalised</td><td>No second view, no averaged copy; smooth gist; no content leak</td></tr>
+      <tr><td>Predictor</td><td>The reasoner with 3 learned offset slots, block-causal over concepts of blocks ≤ b; linear head</td><td>Reuses the model, like mask and prediction tokens</td></tr>
+      <tr><td>Loss</td><td>Next word + λ · (1 − cos); λ ∈ {0.03, 0.1, 0.3}; ramped from 0 over 2 % of the trunk</td><td>Cosine won every text ablation; λ range from CoCoMix (0.1), LoopMTP (0.01–0.4), Semantic Tube Prediction (0.01)</td></tr>
+      <tr><td>Anti-collapse</td><td>Stop-gradient + predictor + next-word loss. If the effective rank of block gists falls below half of the reasoner arm's, add SIGReg (weight 0.05, 256 directions) on predictions and targets</td><td>Asymmetry is the main defence; SIGReg alone fails on text</td></tr>
+      <tr><td>Gradient paths</td><td>The JEPA term trains the reasoner, the slots and, through the past concepts' states, the layers below the read. Never the target. Variant: stop it at the reasoner's input if exact recall drops</td><td>As in I-JEPA, where the context encoder learns from the loss</td></tr>
+      <tr><td>Both phases</td><td>Trunk at 4k (8 blocks per row, so Δ ≤ 4 fits) and the 16k decay</td><td>The reasoner needs the signal from the start</td></tr>
+      <tr><td>Extra compute</td><td>Well under 1 % on top of the reasoner arm: 3 slots per block beside 64 concepts, and the reasoner is about 2 % of the model's compute at 100M</td><td>Estimate from sizes; to be measured</td></tr>
+    </tbody>
+  </table></div>
+  <div class="col">
+    <h3>Diagnostics</h3>
+    <ul>
+      <li><strong>Persistence baseline.</strong> The JEPA loss must beat "the next block looks like this one" (predict the current block's gist) by at least 10 %. Otherwise the reasoner has learned nothing about where the document goes.</li>
+      <li><strong>Reasoner ablation.</strong> Zero the reasoner's output at evaluation and measure the change in loss, before and after the JEPA term.</li>
+      <li><strong>Geometry.</strong> Effective rank of concept states and block gists, against the reasoner arm without JEPA.</li>
+      <li><strong>The usual suite.</strong> Share of the gap at 16k and 64k; far-copy tokens; RULER, watching the single needle for harm and the multi-hop tasks (variable tracking, multi-key, QA) for gains; core benchmarks.</li>
+    </ul>
+    <h3>Success and kill, set before running</h3>
+    <ul>
+      <li><strong>Success:</strong> at least 3 points of the gap above the plain concept memory at 16k, or at least 0.01 nats better on far-copy tokens; and at least 10 % below the persistence baseline on the JEPA loss.</li>
+      <li><strong>No harm:</strong> single needle within 3 points of the plain concept memory's 94 % at 4k; core benchmarks within 1 point.</li>
+      <li><strong>Kill:</strong> if, after the 16k decay, the reasoner ablation changes the loss by under 0.003 nats <em>and</em> the gap is no more than 1 point above the reasoner arm without JEPA. Also kill if the single needle drops more than 5 points, which would mean JEPA ate exact detail.</li>
+      <li><strong>Cost:</strong> three 30M runs at home (about a day each on two cards), no AWS spend. Move to 100M on AWS (about $60 per arm on the 4-card node) only if the screen passes.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="col" aria-labelledby="s-risk">
+  <h2 id="s-risk">Risks and open questions</h2>
+  <ul>
+    <li><strong>It may teach nothing new.</strong> If next-word prediction is already a JEPA with weak views, a gist target may add little, as the audit found for 22 variants.</li>
+    <li><strong>Topic shifts are multimodal.</strong> When the next block changes subject, the cosine target averages possible futures. The block-mean target and the next-word anchor limit the damage, and the set variant or a contrastive loss is the fallback.</li>
+    <li><strong>The JEPA gradient into the layers below could smooth the keys.</strong> The single-needle check guards against this, and stopping the gradient at the reasoner's input is the fallback.</li>
+    <li><strong>The lever is the summaries of unopened concepts only.</strong> They carry 13.5 points at 16k, so the room is real but bounded. The passes that open tokens are untouched.</li>
+    <li><strong>Open:</strong> the scouts found no JEPA work aimed at long-context memory or exact recall. Any result here, positive or negative, would be new.</li>
+  </ul>
+  <p>Earlier project notes reached a compatible view. The 2026-10-16 writer review listed "predict the next page's notes" as an option. The 2026-10-17 roadmap parked JEPA for exact recall ("facts are the unpredictable part of a page") and kept it for gist and planning once the read worked. The read now works (E37: 100 % at 16k), and the reasoner is the part with no signal.</p>
+</section>
+
+<section aria-labelledby="s-src">
+  <div class="col"><h2 id="s-src">Sources</h2>
+  <p class="note">Read by two literature scouts on 8 Nov 2026 from arXiv abstract and HTML pages, conference listings and official repositories. Items marked "abstract only" were not checked beyond the abstract.</p></div>
+  <ol class="src">
+    <li>LeCun, A Path Towards Autonomous Machine Intelligence (2022). <a href="https://openreview.net/forum?id=BZ5a1r-kVsf">openreview.net/forum?id=BZ5a1r-kVsf</a></li>
+    <li>I-JEPA. <a href="https://arxiv.org/abs/2301.08243">arXiv 2301.08243</a> · <a href="https://github.com/facebookresearch/ijepa">code</a></li>
+    <li>V-JEPA. <a href="https://arxiv.org/abs/2404.08471">arXiv 2404.08471</a></li>
+    <li>How JEPA Avoids Noisy Features. <a href="https://arxiv.org/abs/2407.03475">arXiv 2407.03475</a></li>
+    <li>seq-JEPA. <a href="https://arxiv.org/abs/2505.03176">arXiv 2505.03176</a></li>
+    <li>V-JEPA 2 / 2-AC. <a href="https://arxiv.org/abs/2506.09985">arXiv 2506.09985</a> · <a href="https://github.com/facebookresearch/vjepa2">code</a></li>
+    <li>V-JEPA 2.1. <a href="https://arxiv.org/abs/2603.14482">arXiv 2603.14482</a></li>
+    <li>LLM-JEPA (ICLR 2026). <a href="https://arxiv.org/abs/2509.14252">arXiv 2509.14252</a> · <a href="https://github.com/galilai-group/llm-jepa">code</a></li>
+    <li>LeJEPA / SIGReg. <a href="https://arxiv.org/abs/2511.08544">arXiv 2511.08544</a> · <a href="https://github.com/rbalestr-lab/lejepa">code</a></li>
+    <li>VL-JEPA. <a href="https://arxiv.org/abs/2512.10942">arXiv 2512.10942</a></li>
+    <li>Semantic Tube Prediction (ICML 2026). <a href="https://arxiv.org/abs/2602.22617">arXiv 2602.22617</a></li>
+    <li>LeWorldModel. <a href="https://arxiv.org/abs/2603.19312">arXiv 2603.19312</a> · <a href="https://github.com/lucas-maes/le-wm">code</a></li>
+    <li>When Does LeJEPA Learn a World Model? <a href="https://arxiv.org/abs/2605.26379">arXiv 2605.26379</a></li>
+    <li>Representation Without Reward (JEPA audit). <a href="https://arxiv.org/abs/2605.15394">arXiv 2605.15394</a></li>
+    <li>DLLM-JEPA. <a href="https://arxiv.org/abs/2606.00091">arXiv 2606.00091</a></li>
+    <li>The JEPA Paradox in Language. <a href="https://arxiv.org/abs/2607.23531">arXiv 2607.23531</a></li>
+    <li>H-JEPA: end-to-end hierarchical world models. <a href="https://arxiv.org/abs/2610.06805">arXiv 2610.06805</a> · <a href="https://github.com/kevinghst/H-JEPA">code</a></li>
+    <li>Platonic Representation Hypothesis with JEPAs. <a href="https://arxiv.org/abs/2610.39302">arXiv 2610.39302</a></li>
+    <li>JEPA-Reasoner. <a href="https://arxiv.org/abs/2512.19171">arXiv 2512.19171</a></li>
+    <li>UniJEPA (abstract only). <a href="https://arxiv.org/abs/2608.07409">arXiv 2608.07409</a></li>
+    <li>Preserving Unstable Modes Through Inverse Dynamics (abstract only). <a href="https://arxiv.org/abs/2610.07540">arXiv 2610.07540</a></li>
+    <li>LRC-JEPA (abstract only). <a href="https://arxiv.org/abs/2609.34375">arXiv 2609.34375</a></li>
+    <li>Large Concept Models. <a href="https://arxiv.org/abs/2412.08821">arXiv 2412.08821</a></li>
+    <li>SONAR-LLM. <a href="https://arxiv.org/abs/2508.05305">arXiv 2508.05305</a></li>
+    <li>CALM. <a href="https://arxiv.org/abs/2510.27688">arXiv 2510.27688</a></li>
+    <li>Dynamic Large Concept Models. <a href="https://arxiv.org/abs/2512.24617">arXiv 2512.24617</a></li>
+    <li>Future Summary Prediction (ICLR 2026). <a href="https://arxiv.org/abs/2510.14751">arXiv 2510.14751</a></li>
+    <li>CoCoMix. <a href="https://arxiv.org/abs/2502.08524">arXiv 2502.08524</a></li>
+    <li>NextLat. <a href="https://arxiv.org/abs/2511.05963">arXiv 2511.05963</a></li>
+    <li>Semformer. <a href="https://arxiv.org/abs/2409.11143">arXiv 2409.11143</a></li>
+    <li>Coconut. <a href="https://arxiv.org/abs/2412.06769">arXiv 2412.06769</a> · CODI. <a href="https://arxiv.org/abs/2502.21074">arXiv 2502.21074</a></li>
+    <li>LoopMTP. <a href="https://arxiv.org/abs/2608.03624">arXiv 2608.03624</a></li>
+    <li>Predict and Reconstruct. <a href="https://arxiv.org/abs/2606.05173">arXiv 2606.05173</a></li>
+    <li>SwAV (Sinkhorn equipartition). <a href="https://arxiv.org/abs/2006.09882">arXiv 2006.09882</a></li>
+    <li>AMI Labs funding. <a href="https://techcrunch.com/2026/03/09/yann-lecuns-ami-labs-raises-1-03-billion-to-build-world-models/">TechCrunch, 9 Mar 2026</a></li>
+    <li>Ours: E37 spec (<code>docs/experiments_specs/ahead/E37_concept_memory.md</code>, arch-10m), E33t spec (<code>E33t_catalogue_read.md</code>, e33n-lsa-testbed), writer review 2026-10-16, text roadmap 2026-10-17 (dev).</li>
+  </ol>
+</section>
+
+<footer class="col">Companion: the <a href="https://claude.ai/artifact/CvDkYT8AQmJMovj1xn33kt">JEPA Concept Lab</a> (architectures by role, what each model keeps, the summary-error lab, the proposed training step, an idea board). The numbers for our models come from the E37 and E33t specs as of 8 Nov 2026; the 100M runs on AWS were still in progress.</footer>
+</main>

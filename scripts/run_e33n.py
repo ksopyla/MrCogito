@@ -38,6 +38,11 @@ Spec: docs/experiments_specs/done_failed/E33n_lsa_testbed_topk_notes.md · plan:
                  packed into 16,384-token rows, loss on the answers, plus 10 % LongDocs-lite replay), 16 rows per step,
                  200M tokens, the decay's schedule shape at a peak LR given by --lr (the pre-flight's pick); evaluates
                  the held-out answer loss (the manifest's eval rows) before the first step and at the last.
+         split — E37c (docs/experiments_specs/done_failed/E37c_two_agent_split_training.md): from the decay's final weights,
+                 fresh optimizer, the decay's rows of 16,384 in another order (manifest seed 3042), every row cut at
+                 random points (gaps log-uniform in [--cut_min, --cut_max]): a local layer reads its own side of a cut
+                 only, the reading layer the whole document. The long phase's rate (10 % of the peak → 1 %), 0.2B
+                 tokens at m100. Arms without a notebook only (dense, lsa, e37a, e37b).
 
 Usage (on a node, from the repo root):
   uv run python scripts/run_e33n.py cmd --arm e33n --size s30 --phase trunk --data /opt/dlami/nvme/data --out OUT
@@ -62,14 +67,19 @@ EOT = 50256
 SIZES = {
     #        hidden  e    pre  stack  target   trunk tok  decay tok  long tok  trunk rows/step (×4k)  lr peak
     "s30":  dict(hidden=576,  e=256, pre=2, stack=5, target=30e6,  trunk=1.5e9, decay=0.2e9, long=0.1e9, rows=64,
-                 lr=1.0e-3),
+                 lr=1.0e-3, split=0.1e9),
     "m100": dict(hidden=896,  e=384, pre=3, stack=7, target=100e6, trunk=3.0e9, decay=0.4e9, long=0.2e9, rows=128,
-                 lr=6.4e-4),
+                 lr=6.4e-4, split=0.2e9),
     "l300": dict(hidden=1280, e=512, pre=4, stack=9, target=300e6, trunk=5.0e9, decay=0.6e9, long=0.3e9, rows=256,
-                 lr=4.5e-4),
+                 lr=4.5e-4, split=0.3e9),
     "tiny": dict(hidden=128,  e=64,  pre=1, stack=2, target=8e6,   trunk=2e6,   decay=1e6,   long=0.5e6, rows=4,
-                 lr=1.0e-3),
+                 lr=1.0e-3, split=0.5e6),
 }
+# Tiny-ML leaderboard sizes (2026-11-14, author: "SmolLM2, bigger body"): the output reuses the input token table
+# (lm_head_tied), the SmolLM2 vocabulary is counted, and the body grows to fill the board's 150M total-parameter cap
+# with a margin. Sized by size_report() below; data comes from a built mix (--mix), so the token budgets are the mix's.
+SIZES["m120t"] = dict(hidden=896, e=384, pre=3, stack=9, target=None, ffn=2816, trunk=8.0e9, decay=3.0e9, long=0.5e9,
+                      rows=128, lr=6.0e-4, tied=True, vocab=49152)
 
 _LOOP = {"message_loop_rounds": 4, "message_loop_exit_aux": 0.0}  # loop span 1 is the default
 _WRITER = {
@@ -114,8 +124,27 @@ ARMS = {
                  "concept_block": 512, "concept_per_block": 16, "concept_sinks": 4, "concept_top_k": 512},
     "e37a_c128": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "concept",
                   "concept_block": 512, "concept_per_block": 4, "concept_sinks": 4, "concept_top_k": 512},
+    # E39 (docs/experiments_specs/ahead/E39_living_concepts.md): living concepts on the dense arm's reading layer —
+    # contiguous spans cut where adjacent keys stop resembling each other (mean 8 tokens), document-wide concepts that
+    # each span joins or founds (1 span in 8 founds), concepts first then their spans by match, 512 opened tokens, one
+    # summary per concept for what was not opened; living_spans: every span its own concept, searched flat
+    "living": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "living",
+               "living_stride": 512, "living_span_max": 16, "living_span_cap": 128, "living_keep": 32,
+               "living_levels": 2, "concept_sinks": 4, "concept_top_k": 512},
+    "living_spans": {"par_mode": "perceiver", "message_boundary_token_id": -1, **_LOOP, "par_global_read": "living",
+                     "living_stride": 512, "living_span_max": 16, "living_span_cap": 128, "living_levels": 1,
+                     "concept_sinks": 4, "concept_top_k": 512},
 }
+# E39a (docs/experiments_specs/ahead/E39a_living_flat.md, author 2026-11-26): living concepts with every visible span
+# competing for the 512 opened tokens in training too (the test switch of E39's R2); same weights shape, so stages 2-3
+# start from E39's stage-1 weights
+ARMS["living_flat"] = {**ARMS["living"], "living_search": "flat"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
+# E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md): concept memory with DeepCrossAttention's GRN-v3 depth
+# mixes for the query, key and value inputs (nn/depth_mix.py): the reading layer's runs only, or 2-DCA on every run.
+# Identity at initialisation: a warm start from e37a's weights is e37a at step 0.
+ARMS["e40_read"] = {**ARMS["e37a"], "par_depth_mix": "read"}
+ARMS["e40_dca2"] = {**ARMS["e37a"], "par_depth_mix": "dca2"}
 ARMS["catalogue_reuse"] = {**ARMS["catalogue"], "lm_open_new_per_pass": False}  # every pass may re-open any note
 # E33t stage B (approved by the author 2026-11-08): note and page sizes around catalogue_reuse; the read's budget stays
 # 512 tokens (up to 128 notes still fills it at 4 tokens per note); the filing cap 16 is exact at 16 tokens per note
@@ -133,7 +162,13 @@ TINY_OPEN = {"notes_open": {"lm_open_k": 4, "lm_open_cap": 64}, "pages_open": {"
                               "lm_stride": 64, "lm_open_pages": 2},
              "e37a": {"concept_block": 64, "concept_per_block": 8, "concept_top_k": 64},
              "e37b": {"concept_block": 64, "concept_per_block": 8, "concept_top_k": 64, "concept_reasoner_dim": 64,
-                      "concept_reasoner_heads": 2}}
+                      "concept_reasoner_heads": 2},
+             # E39 tiny (laptop pipeline checks, sdpa): 64-token strides of spans up to 8 tokens
+             "living": {"living_stride": 64, "living_span_max": 8, "living_span_cap": 16, "living_keep": 8,
+                        "living_width": 16, "concept_top_k": 64},
+             "living_spans": {"living_stride": 64, "living_span_max": 8, "living_span_cap": 16, "living_width": 16,
+                              "concept_top_k": 64}}
+TINY_OPEN["living_flat"] = TINY_OPEN["living"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}
@@ -153,22 +188,25 @@ def model_args(arm: str, size: str, ffn: int | None = None) -> dict:
         "logit_softcap": 30.0, "z_loss": 1e-4,
     }
     a.update(ARMS[arm])
+    if z.get("tied"):
+        a["lm_head_tied"] = "true"
     if size == "tiny" and "lm_latents" in a:
         a.update(TINY_WRITER)
         if "lm_read_topk" in a:
             a["lm_read_topk"] = 4
     if size == "tiny" and arm in TINY_OPEN:
         a.update(TINY_OPEN[arm])
-    if a.get("par_global_read") == "concept":
+    if a.get("par_global_read") in ("concept", "living"):
         # E37 length scale (2026-11-08): past the long decay's row length the summaries' total weight is held at
         # that length's level, so the trained model reads longer documents without the fade. Inert in training.
+        # E39 keeps it unchanged (the spec: the length scale is one of the parts kept on purpose).
         a.setdefault("concept_sum_len", decay_len(size))
     a["num_attention_heads"] = z["hidden"] // a["head_dim"]
     a["intermediate_size"] = ffn or max(64, round(z["hidden"] * 8 / 3 / 64) * 64)
     return a
 
 
-def count(args: dict, non_embedding: bool = True) -> int:
+def count(args: dict, non_embedding: bool = True, vocab: int = VOCAB) -> int:
     """Trainable parameters through the trainer's own factory (meta device). Sizes are named by the NON-embedding
     count (Kaplan et al. 2020's convention): the GPT-2 vocabulary puts ~V·(e + H) parameters in the input table and
     the untied output layer (29M + 13M at width 576), which would otherwise be most of a "30M" model."""
@@ -181,7 +219,7 @@ def count(args: dict, non_embedding: bool = True) -> int:
     fields = set(ModelArguments.__dataclass_fields__)
     ma = ModelArguments(**{k: v for k, v in args.items() if k in fields})
     ma.attn_backend, ma.use_liger = "sdpa", False
-    tok = type("T", (), {"pad_token_id": EOT, "bos_token_id": EOT, "eos_token_id": EOT, "__len__": lambda self: VOCAB})()
+    tok = type("T", (), {"pad_token_id": EOT, "bos_token_id": EOT, "eos_token_id": EOT, "__len__": lambda self: vocab})()
     with torch.device("meta"):
         model, _, _ = _build_perceiver_ar_model(tok, ma, SimpleNamespace(max_seq_length=4096, tokenizer_name="gpt2"))
     skip = ("embed.", "lm_head.") if non_embedding else ()
@@ -190,8 +228,12 @@ def count(args: dict, non_embedding: bool = True) -> int:
 
 def fit(arm: str, size: str) -> tuple[dict, int]:
     """FFN width (multiple of 64) bringing the WINDOW arm's non-embedding count closest to the target; every arm of a
-    size uses that width, so arms differ only in the reading layer (the window arm carries the writer too)."""
+    size uses that width, so arms differ only in the reading layer (the window arm carries the writer too). A size
+    with a fixed "ffn" (the leaderboard sizes) uses it as given."""
     z = SIZES[size]
+    if z.get("ffn"):
+        args = model_args(arm, size, int(z["ffn"]))
+        return args, count(args, vocab=int(z.get("vocab", VOCAB)))
     lo, hi, best = 64, z["hidden"] * 12, None
     while lo <= hi:
         mid = max(64, round((lo + hi) / 2 / 64) * 64)
@@ -209,7 +251,7 @@ def decay_len(size: str) -> int:
 
 
 def manifests(data: Path, out: Path, size: str) -> dict:
-    """Write the three token-shard manifests (trunk / decay / long) for a run under `out`, return their paths."""
+    """Write the token-shard manifests (trunk / decay / long / split) for a run under `out`, return their paths."""
     out.mkdir(parents=True, exist_ok=True)
     fw, ld = data / "fineweb_edu_gpt2", data / "longdocs_lite_gpt2"
     tiny = size == "tiny"
@@ -222,20 +264,50 @@ def manifests(data: Path, out: Path, size: str) -> dict:
              "eval": [{"name": s, "files": [str(ld / f"{s}_val_*.bin")], "rows": 16} for s in srcs]}
     long = {**decay, "seq_len": 2048 if tiny else 65536, "seed": 2042,
             "eval": [{**e, "rows": 4} for e in decay["eval"]]}
-    p = {k: out / f"manifest_{k}.json" for k in ("trunk", "decay", "long")}
-    for k, m in (("trunk", trunk), ("decay", decay), ("long", long)):
+    split = {**decay, "seed": 3042}  # E37c: the decay's rows, another order
+    p = {k: out / f"manifest_{k}.json" for k in ("trunk", "decay", "long", "split")}
+    for k, m in (("trunk", trunk), ("decay", decay), ("long", long), ("split", split)):
         p[k].write_text(json.dumps(m, indent=2))
     return p
 
 
-def mix_manifests(mix_dir: Path, out: Path) -> tuple[dict, dict]:
+def mix_supply(mix: dict) -> dict:
+    """What a built mix can feed each phase, from mix.json alone (the builder's supply report). Per phase: the rows
+    one pass over the data holds — data.bin_token_dataset.BinRowDataset keeps the sources in the proportion of
+    their weights, so the scarcest source relative to its weight sets the size of a pass — and how many passes the
+    phase's token budget makes. A source with no row at the phase's length is listed under "empty"."""
+    out = {}
+    for name, ph in mix["phases"].items():
+        seq, tokens = int(ph["seq_len"]), float(ph["tokens"])
+        avail = {s["name"]: s.get("rows_available") for s in ph.get("supply", [])}
+        w = {s["name"]: float(s["weight"]) for s in ph["train"]}
+        # no report (a hand-written mix.json): nothing is known to be empty, and the size of a pass is unknown
+        empty = [n for n in w if n in avail and not avail[n]]
+        live = {n: w[n] for n in w if avail.get(n)}
+        tot_w = sum(live.values()) or 1.0
+        per = {n: avail[n] / (live[n] / tot_w) for n in live}
+        limit = min(per, key=per.get) if per else None
+        rows = int(per[limit]) if limit else 0
+        ev = {s["name"]: s.get("rows_available") for s in ph.get("eval_supply", [])}
+        out[name] = {"seq_len": seq, "tokens": tokens, "rows_per_pass": rows, "tokens_per_pass": rows * seq,
+                     "passes": round(tokens / (rows * seq), 2) if rows else None, "limited_by": limit,
+                     "empty": empty, "eval_empty": [n for n, r in ev.items() if not r],
+                     "rows_available": avail}
+    return out
+
+
+def mix_manifests(mix_dir: Path, out: Path, lenient: bool = False) -> tuple[dict, dict]:
     """Phase manifests of a built data mix (scripts/build_m21_mix.py: DIR/mix.json, DIR/tokenizer/,
     DIR/<source>_train_*.bin and <source>_val_*.bin). Returns (manifest paths per phase, the mix).
 
     A "stream" source that several phases read (web text in the trunk and again, as replay, in the long phases) is
     split by shards: the last phase takes shards from the end until it has its share of that phase's tokens (+3 %),
     the one before takes the next ones, the trunk keeps the rest — no token is read in two phases. "doc" sources
-    (long documents) are shared: the 64k phase reads the documents long enough for it, as E37's 64k stage did."""
+    (long documents) are shared: the 64k phase reads the documents long enough for it, as E37's 64k stage did.
+
+    An evaluation source with no row at a phase's length (the builder's eval_supply) is left out of that phase's
+    evaluation. A training source with no row or no shard is an error — unless `lenient` (small check builds): then
+    it is left out with a note, and a shared stream source with too few shards to split is read by every phase."""
     import glob
     import os
 
@@ -260,6 +332,17 @@ def mix_manifests(mix_dir: Path, out: Path) -> tuple[dict, dict]:
             if rule_of(ph, s) == "stream":
                 stream_users.setdefault(s["name"], []).append(name_ph)
     order = [k for k in ("long", "decay", "trunk") if k in phases] + [k for k in phases if k not in ("long", "decay", "trunk")]
+    supply = mix_supply(mix)
+
+    def note(msg: str) -> None:
+        print(f"mix note: {msg}", file=sys.stderr)
+
+    # a shared stream source needs at least one shard per phase that reads it, or it cannot be split
+    unsplit = {n for n, users in stream_users.items() if len(users) > 1 and len(shards.get(n, [])) < len(users)}
+    if unsplit and not lenient:
+        raise ValueError(f"mix {mix_dir}: too few shards to split between phases: {sorted(unsplit)}")
+    for n in sorted(unsplit):
+        note(f"{n} has {len(shards[n])} shard(s) for {len(stream_users[n])} phases: every phase reads all of it")
     taken = {name: 0 for name in shards}  # shards already given away, from the end
     paths = {}
     for name_ph in order:
@@ -269,9 +352,13 @@ def mix_manifests(mix_dir: Path, out: Path) -> tuple[dict, dict]:
         for s in ph["train"]:
             name, rule = s["name"], rule_of(ph, s)
             files = shards[name]
-            if not files:
-                raise FileNotFoundError(f"mix {mix_dir}: no shard of source {name} (phase {name_ph})")
-            if rule == "stream" and len(stream_users.get(name, [])) > 1:
+            if not files or name in supply[name_ph]["empty"]:
+                why = "no shard" if not files else f"no row of {seq} tokens"
+                if not lenient:
+                    raise FileNotFoundError(f"mix {mix_dir}: {why} of source {name} (phase {name_ph})")
+                note(f"phase {name_ph}: {name} left out ({why})")
+                continue
+            if rule == "stream" and len(stream_users.get(name, [])) > 1 and name not in unsplit:
                 avail = files[: len(files) - taken[name]]
                 first_user = [k for k in ("trunk", "decay", "long") if k in stream_users[name]][0]
                 if name_ph == first_user:
@@ -294,6 +381,9 @@ def mix_manifests(mix_dir: Path, out: Path) -> tuple[dict, dict]:
         rules = {s["name"]: rule_of(ph, s) for s in ph["train"]}
         ev = []
         for s in ph.get("eval", []):
+            if s["name"] in supply[name_ph]["eval_empty"]:
+                note(f"phase {name_ph}: no evaluation row of {seq} tokens in {s['name']}, left out of the evaluation")
+                continue
             e = {"name": s["name"], "files": [str(mix_dir / f"{s['name']}_val_*.bin")], "rows": int(s["rows"])}
             r = s.get("rule", rules.get(s["name"], ph.get("rule", "stream")))
             if r != ph.get("rule", "stream"):
@@ -318,10 +408,15 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               flow: bool = False, gpus: int = 1, sft_manifest: str | None = None,
               grad_ckpt: bool = False, compile: str = "off", liger: bool = False, rows: int | None = None,
               workers: int = 6, fast: bool = False, mix: str | None = None,
-              save_every: int | None = None) -> list[str]:
+              save_every: int | None = None, mix_lenient: bool = False, optimizer: str = "adam",
+              muon_adamw_lr: float | None = None, warmup: int | None = None,
+              muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
+              depth_mix_lr: float | None = None) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
+    if phase == "split" and cut[1] > 0:  # E37c: cut rows (the model refuses arms with a notebook or a message boundary)
+        args = {**args, "par_cut_gap_min": int(cut[0]), "par_cut_gap_max": int(cut[1])}
     tokenizer = str(data / "tokenizer_gpt2")
     if phase == "sft":
         if not (sft_manifest and init and lr):
@@ -336,11 +431,17 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         micro = micro or max(1, min(rows_per_step, 2 if size == "s30" else 1))
     else:
         if mix:  # a built data mix: its tokenizer, sources, row lengths and tokens per phase
-            man, mx = mix_manifests(Path(mix), out)
+            man, mx = mix_manifests(Path(mix), out, lenient=mix_lenient)
             if phase not in man:
                 raise ValueError(f"mix {mix} has no phase {phase!r}")
             tokenizer = str(Path(mix) / mx.get("tokenizer", "tokenizer"))
             tokens = tokens or float(mx["phases"][phase]["tokens"])
+            if z.get("vocab") and int(mx.get("vocab_size", 0)) > int(z["vocab"]):
+                # a leaderboard size is sized for its vocabulary; a larger one would cross the 150M cap
+                raise ValueError(f"size {size} is sized for a {z['vocab']}-token vocabulary; mix {mix} has "
+                                 f"{mx['vocab_size']}")
+        elif z.get("tied"):
+            raise ValueError(f"size {size} trains on a built data mix (--mix): it is sized for its tokenizer")
         else:
             man = manifests(data, out, size)
         seq = json.loads(man[phase].read_text())["seq_len"]
@@ -362,18 +463,30 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         print(f"note: {micro}×{accum}×{gpus} = {micro * accum * gpus} rows per step instead of {rows_per_step}",
               file=sys.stderr)
     steps = max(1, int(round(tokens / (micro * accum * gpus * seq))))
-    lr = lr or (0.1 * z["lr"] if phase == "long" else z["lr"])  # long: the rate the decay ended on
+    if muon_peak and optimizer == "muon" and phase != "sft":
+        # a whole Muon run from one peak, each phase as the AdamW recipe: trunk and decay start at the peak (the decay
+        # ends at 10 % of it), the 64k phase starts where the decay ended; the AdamW fallback scales the same way
+        if lr is not None:
+            raise ValueError("give --muon_peak or --lr, not both")
+        lr = 0.1 * muon_peak if phase in ("long", "split") else muon_peak
+        muon_adamw_lr = muon_adamw_lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])
+    lr = lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])  # long, split: the rate the decay ended on
     launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
     cmd = ["uv", "run", *launch, "training/train_concept_pretraining.py"]
     for k, v in args.items():
         cmd += [f"--{k}", str(v)]
-    if phase == "trunk":
-        sched = ["--lr_scheduler_type", "constant_with_warmup", "--warmup_steps", str(max(1, int(0.01 * steps)))]
+    if constant_lr:  # E40 retrofit: the rate held constant from the first step (no warm-up, no decay)
+        sched = ["--lr_scheduler_type", "constant"]
+    elif phase == "trunk":
+        sched = ["--lr_scheduler_type", "constant_with_warmup",
+                 "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.01 * steps)))]
     else:  # decay: peak → 10 % of it; long: 10 % → 1 % of the peak (min_lr_ratio is relative to its own start)
-        sched = ["--lr_scheduler_type", "warmup_stable_decay", "--warmup_steps", str(max(1, int(0.03 * steps))),
+        sched = ["--lr_scheduler_type", "warmup_stable_decay",
+                 "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.03 * steps))),
                  "--lr_scheduler_kwargs", json.dumps({"num_decay_steps": int(0.97 * steps), "decay_type": "1-sqrt",
                                                       "min_lr_ratio": 0.1})]
-    save_every = int(save_every) if save_every else max(50, steps // 10)
+    # --save_every N: at most N steps between checkpoints, and never fewer than ten checkpoints in a phase
+    save_every = min(int(save_every), max(50, steps // 10)) if save_every else max(50, steps // 10)
     if phase == "sft" and not eval_every:
         eval_every = _final_eval_every(steps)
     cmd += [
@@ -390,6 +503,18 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         "--overwrite_output_dir", "True", "--disable_tqdm", "True", "--dataloader_num_workers", str(workers),
         "--prediction_loss_only", "True", "--chunked_ce_block_size", "2048",
     ]
+    if optimizer == "muon":
+        # Muon on the matrices at --lr (no default: the size's AdamW rate is not a Muon rate); the AdamW fallback
+        # (word tables, output layer, norms) at muon_adamw_lr, default the size's AdamW peak, following the schedule;
+        # no weight decay on 1-D params, as HF AdamW groups them
+        if not muon_peak and (lr is None or lr == z["lr"]):  # (a peak's 64k rate may equal the size's AdamW rate)
+            raise ValueError("--optimizer muon needs its own --lr or --muon_peak (e.g. 0.01-0.02)")
+        cmd += ["--optimizer", "muon", "--muon_adamw_lr", str(muon_adamw_lr or z["lr"]),
+                "--muon_follow_schedule", "True", "--muon_decay_1d", "False"]
+        if depth_mix_lr is not None:  # E40: the depth mixes' own AdamW rate (constant, no weight decay)
+            cmd += ["--depth_mix_lr", str(depth_mix_lr)]
+    elif depth_mix_lr is not None:
+        raise ValueError("--depth_mix_lr is a Muon-run option (its own AdamW group)")
     if compile != "off":  # the whole model through torch.compile (the attention kernel is compiled either way)
         cmd += ["--model_compile", compile]
     if fast:  # the 2026-11-14 speed settings: Liger's fused loss (above) and the compiled concept grouping
@@ -421,10 +546,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
     sub.add_parser("params")
+    sub.add_parser("sizes", help="total parameters per arm for the Tiny-ML leaderboard sizes")
+    mi = sub.add_parser("mixinfo", help="what a built mix can feed each phase (reads DIR/mix.json only)")
+    mi.add_argument("--mix", required=True)
     c = sub.add_parser("cmd")
     c.add_argument("--arm", required=True, choices=sorted(ARMS))
     c.add_argument("--size", required=True, choices=sorted(SIZES))
-    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "sft"))
+    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "split", "sft"))
     c.add_argument("--data", required=True)
     c.add_argument("--out", required=True)
     c.add_argument("--init")
@@ -442,19 +570,61 @@ def main() -> None:
     c.add_argument("--compile", default="off", choices=("off", "static", "dynamic"),
                    help="torch.compile the whole model (static: fixed row shapes)")
     c.add_argument("--liger", action="store_true", help="Liger's fused linear + cross-entropy for the loss")
-    c.add_argument("--save_every", type=int, help="checkpoint every N optimizer steps (default: a tenth of the "
-                                                  "phase; long spot runs lose less with a shorter interval)")
+    c.add_argument("--optimizer", default="adam", choices=("adam", "muon"),
+                   help="muon: nn.muon.Muon on the matrices at --lr, AdamW on the rest at --muon_adamw_lr")
+    c.add_argument("--muon_adamw_lr", type=float, help="Muon's AdamW fallback LR (default: the size's AdamW peak)")
+    c.add_argument("--muon_peak", type=float, help="with --optimizer muon, a whole run from one Muon peak: trunk and "
+                   "decay at it, the 64k phase at 10 %% of it (the AdamW fallback likewise); instead of --lr")
+    c.add_argument("--warmup", type=int, help="warm-up steps instead of 1 %% (trunk) / 3 %% (later phases) of the phase")
+    c.add_argument("--mix_lenient", action="store_true",
+                   help="small check builds: leave out a source with no row at a phase's length and share a stream "
+                        "source that has too few shards to split, instead of stopping")
+    c.add_argument("--save_every", type=int, help="checkpoint at least every N optimizer steps (default and upper "
+                                                  "bound: a tenth of the phase; long spot runs lose less)")
     c.add_argument("--mix", help="a built data mix (scripts/build_m21_mix.py output dir): its tokenizer, sources, "
                                  "row lengths and tokens per phase replace the GPT-2 FineWeb-Edu / LongDocs-lite data")
     c.add_argument("--fast", action="store_true",
                    help="the speed settings measured 2026-11-14: --liger plus the compiled concept grouping (E37 "
                         "arms); same loss function and same concepts, pair it with a larger --micro")
-    c.add_argument("--rows", type=int, help="speed checks only: rows per optimizer step instead of the size's")
+    c.add_argument("--rows", type=int, help="rows per optimizer step instead of the size's (speed checks; E40's "
+                                             "retrofit: 65,536 tokens per step)")
+    c.add_argument("--constant_lr", action="store_true", help="E40 retrofit: the rate held constant, no warm-up or decay")
+    c.add_argument("--depth_mix_lr", type=float, help="E40, Muon: the depth mixes' own AdamW rate (constant)")
     c.add_argument("--workers", type=int, default=6, help="dataloader worker processes per GPU")
     c.add_argument("--grad_ckpt", action="store_true", help="recompute each layer in the backward (less memory)")
+    c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
+    c.add_argument("--cut_max", type=int, default=4096, help="E37c split phase: longest gap between cuts, tokens (0 = no cuts: the "
+                   "control, the same rows, rate and seed without a cut)")
     a = ap.parse_args()
+    if a.what == "mixinfo":
+        f = Path(a.mix)
+        mix = json.loads((f / "mix.json" if f.is_dir() else f).read_text())
+        srcs = mix.get("sources", {})
+        print(f"mix {mix.get('name')}: {sum(float(v.get('tokens', 0)) for v in srcs.values()) / 1e9:.2f}B train tokens in "
+              f"{len(srcs)} sources; missing: {mix.get('missing') or 'none'}; external missing: "
+              f"{mix.get('external_missing') or 'none'}")
+        for name, r in mix_supply(mix).items():
+            passes = f"{r['passes']:.2f}" if r["passes"] else "n/a"
+            print(f"{name:6} rows of {r['seq_len']:>6}: budget {r['tokens'] / 1e9:.2f}B tokens, one pass "
+                  f"{r['tokens_per_pass'] / 1e9:.3f}B ({r['rows_per_pass']:,} rows, limited by {r['limited_by']}) "
+                  f"-> {passes} passes; empty: {r['empty'] or 'none'}; no eval rows: {r['eval_empty'] or 'none'}")
+            ph = mix["phases"][name]
+            for sup in ph.get("supply", []):
+                av, need = sup.get("rows_available"), sup.get("rows_needed")
+                flag = "  SHORT" if (av is not None and need and av < need) or not av else ""
+                print(f"         {sup['name']:15} {sup.get('rule', ''):6} rows {av if av is not None else 0:>9,} of {need:>9,} needed{flag}")
+        return
     if a.what == "cmd" and a.phase == "sft" and not (a.lr and a.init and a.sft_manifest):
         ap.error("--phase sft needs --lr (the pre-flight's pick), --init (a decay's final folder) and --sft_manifest")
+    if a.what == "sizes":   # total parameters per arm for the leaderboard sizes (the board counts everything, once)
+        for size in [k for k, z in SIZES.items() if z.get("tied")]:
+            V = int(SIZES[size].get("vocab", VOCAB))
+            for arm in ("e37a", "lsa", "catalogue_reuse_n4", "dense_rope", "window"):
+                args, n = fit(arm, size)
+                tot = count(args, non_embedding=False, vocab=V)
+                print(f"{size} {arm:20} body {n / 1e6:7.2f}M  total {tot / 1e6:7.2f}M  ffn {args['intermediate_size']}"
+                      f"  {'OK' if tot < 150e6 else 'OVER 150M'}")
+        return
     if a.what == "params":
         for size in ("s30", "m100", "l300"):
             for arm in ARMS:
@@ -466,7 +636,9 @@ def main() -> None:
                     tokens=a.tokens, micro=a.micro, wandb=a.wandb, eval_every=a.eval_every, backend=a.backend,
                     local=a.local, flow=a.flow, seed=a.seed, gpus=a.gpus, sft_manifest=a.sft_manifest,
                     grad_ckpt=a.grad_ckpt, compile=a.compile, liger=a.liger, rows=a.rows, workers=a.workers,
-                    fast=a.fast, mix=a.mix, save_every=a.save_every)
+                    fast=a.fast, mix=a.mix, save_every=a.save_every, mix_lenient=a.mix_lenient,
+                    optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
+                    cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr)
     print(shlex.join(cmd))
 
 

@@ -35,6 +35,8 @@
 #   FineWeb-Edu / LongDocs-lite shards: its tokenizer, sources, row lengths and tokens per phase (run_e33n.py --mix).
 # E33N_CKPT_S3=1 (AWS spot nodes): checkpoints go to S3 with the rest, and a relaunched node first pulls the run
 #   folder back, so an interrupted run resumes from its newest checkpoint instead of starting over.
+# E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
+#   later stages read another mix than its stage 1 did (E39, 2026-11-24).
 set -uo pipefail
 ARM="$1"; SIZE="$2"; LR="${3:-}"; TT="${4:-}"
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false HF_HUB_DISABLE_IMPLICIT_TOKEN=1 PYTHONUNBUFFERED=1
@@ -46,7 +48,8 @@ if [ -f /etc/mrcogito.env ]; then
 else
   D="${E33N_DATA:?set E33N_DATA}"; RUNS="${E33N_RUNS:?set E33N_RUNS}"; MC_BUCKET=""
 fi
-RUN="e33n_${SIZE}_${ARM}${LR:+_lr$LR}${TT:+_tok$TT}${E33N_SEED:+_seed$E33N_SEED}"
+# E33N_TAG: an extra word in the run name (e.g. muon0.01), so two recipes of one arm and size keep apart
+RUN="e33n_${SIZE}_${ARM}${E33N_TAG:+_$E33N_TAG}${LR:+_lr$LR}${TT:+_tok$TT}${E33N_SEED:+_seed$E33N_SEED}"
 EXP=$(echo "$EXPERIMENT_ID" | tr "[:upper:]" "[:lower:]")
 R="$RUNS/$RUN"; S3R="${MC_BUCKET:+s3://$MC_BUCKET/runs/$EXP/$RUN}"
 export WANDB_DIR="$R/wandb"
@@ -89,6 +92,12 @@ phase() {
   [ -n "$ck" ] && log "$name restarts from ${ck##*/}"
   while true; do
     ( export RUN_ID_SUFFIX="${ARM}_${SIZE}_${name}"   # arms launched in the same second get distinct W&B runs
+      # E33N_PLAIN (e.g. "150M concept memory, Muon"): the W&B display name in plain words, plus the stage
+      if [ -n "${E33N_PLAIN:-}" ]; then
+        late="${E33N_LATE_NOTE:+, $E33N_LATE_NOTE}"
+        case "$name" in trunk) st="stage 1 of 3";; decay) st="stage 2 of 3$late";; long) st="stage 3 of 3$late";; *) st="$name";; esac
+        export MC_WANDB_NAME="$E33N_PLAIN, $st"
+      fi
       eval "$cmd${E33N_BURST_H:+ --max_train_hours $E33N_BURST_H}${ck:+ --resume_from_checkpoint $ck}" ) \
       >> "$R/$name.log" 2>&1
     rc=$?
