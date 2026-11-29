@@ -157,9 +157,10 @@ with the distillation kept at a low weight (proposed 0.1) so the reader can lear
 the summaries decaying.
 
 Candidates screened against it, each the same rows and starting model: the same writer trained by the next-word
-loss on summaries-only rows (`tree_xl_sumstage`, NCM's nested dropout with the reader frozen); next, if the
-reading-layer target is not enough, KL on the final next-token distributions (KV-Distill / Cartridges' form; needs
-a second pass through the layers above the reading layer); a per-key mass bias on summaries (Attention Matching).
+loss on summaries-only rows (`tree_xl_sumstage`, NCM's nested dropout with the reader frozen); KL on the final
+next-token distributions (`tree_xl_sumkl`, `tree_kl_distill`: KV-Distill / Cartridges' form, a second forward with
+every tree read summaries-only, 0.6 forward + 0.4 reverse KL at 1,024 positions per row; about twice a step's cost;
+built 2026-11-29); later, a per-key mass bias on summaries (Attention Matching).
 
 ### Stage 4 — 256k and 512k rows (proposed changes)
 Rows of mixed length in one stage: 4k rows 30, 64k rows 20, maximum-length rows 50 (whole books, whole repositories,
@@ -181,7 +182,7 @@ walk down; the summary distillation from stage S on.
 
 | # | what | where, cost | decides | mark |
 |---|---|---|---|---|
-| A1 | the summary stage, two home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`) and distillation (`tree_xl_sumdistill`) | Odra, from 2026-11-29 ~12:30 UTC, free | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, 2026-11-29 ~11:30 UTC to ~02:00, free | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
 | A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, running, ~$70 | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
 | A2 | the winner of A1 at full scale: stage S on 256k rows (writer only), then run 8's stage with the writer kept | AWS, ~$40 + $70 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
 | B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70 | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |
