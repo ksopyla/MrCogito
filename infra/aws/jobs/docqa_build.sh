@@ -58,9 +58,13 @@ VENV="$DISK/vllm-env"
 if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c "import vllm" 2>/dev/null; then
   echo "[docqa] $(now) installing vllm==$VLLM_VERSION into $VENV"
   uv venv --python 3.12 "$VENV" || exit 2
-  uv pip install --python "$VENV/bin/python" --torch-backend=auto "vllm==$VLLM_VERSION" "tiktoken>=0.7" "requests>=2.31" \
-    || { echo "[docqa] !! vllm install FAILED"; exit 2; }
+  # transformers below 5: vllm 0.11's tokenizer cache reads `all_special_tokens_extended`, which 5.x removed
+  # (2026-11-29 10:30 UTC, the first launch: AttributeError on Qwen2Tokenizer)
+  uv pip install --python "$VENV/bin/python" --torch-backend=auto "vllm==$VLLM_VERSION" "transformers>=4.56,<5" \
+    "tiktoken>=0.7" "requests>=2.31" || { echo "[docqa] !! vllm install FAILED"; exit 2; }
 fi
+"$VENV/bin/python" -c "import transformers, sys; sys.exit(0 if int(transformers.__version__.split('.')[0]) < 5 else 1)" \
+  || { echo "[docqa] !! transformers >= 5 in $VENV (vllm 0.11 needs < 5)"; exit 2; }
 PY="$VENV/bin/python"
 "$PY" -c "import vllm, torch; print('[docqa] vllm', vllm.__version__, 'torch', torch.__version__, 'cuda', torch.cuda.is_available())"
 BUILD=("$PY" scripts/build_docqa_rows.py --out "$D" --backend vllm --model "$MODEL"
