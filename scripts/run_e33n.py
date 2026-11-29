@@ -229,6 +229,13 @@ ARMS["tree_xl_sumdistill"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1
 # with every tree read summaries-only, its next-token distribution pulled toward the normal forward's at 1,024
 # positions per row (0.6 forward + 0.4 reverse KL); about twice the step's cost
 ARMS["tree_xl_sumkl"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1.0,0.0", "tree_kl_distill": 1.0}
+# the three summary-stage arms shaped by reading alone (2026-11-29 17:45 UTC): they inherited run 10's next-concept
+# and route losses (0.1 each); with only the writer training, the next-concept term was ~1.5 of the screen's 3.1
+# total loss (it fell from 6.9 / 8.3 to 2.1 / 4.1 in 180 rows) and sum_wide lost 0.016 on the normal read against
+# the plain continuation (xl128_rc_open) and 0.038 on the summaries-only read against run 8. `_pure`: no predictor,
+# no route loss, so the writer's only signals are the next word (and the distillation term where the arm has one)
+for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
+    ARMS[_a + "_pure"] = {**ARMS[_a], "tree_next_concept": 0.0, "tree_route_loss": 0.0}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -277,6 +284,8 @@ TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
+for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
+    TINY_OPEN[_a + "_pure"] = TINY_OPEN["tree_noaux"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}
