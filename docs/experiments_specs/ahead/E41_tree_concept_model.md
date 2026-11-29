@@ -1459,6 +1459,33 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   ~31 s; card 1 at ~50 % use, one Python thread at 100 %, the CPU not shared out): ends ~22:45 UTC, left to run
   (its schedule is set for 360 steps). Marks for run 11 (set before): RULER 13-task mean at 16k and 32k at least
   0.02 above run 8's (0.399 / 0.374); release documents no worse than run 8 by more than 0.003 (2.2803 at 64k).
+- **2026-11-29 17:37-18:15 UTC, the first summary-stage screen misses, its two siblings are stopped and rerun
+  clean; run 11's twelve empty launches.** `sum_wide` (writer only, half the rows summaries-only, 180 rows of 128k
+  from run 8's final; tests 14:12-17:37 UTC) against run 8, its starting point: release documents 2.3020 vs 2.2803
+  at 64k (worse on all 55), 2.3972 vs 2.3744 at 128k; the summaries-only read worse by 0.038 at 64k (+0.259 over
+  its own normal read vs +0.242) and 0.027 at 128k; summaries off now costs 0.046 (run 8: 0.068), the memory off
+  0.272 (0.294). Both marks missed (summaries-only at least 0.020 better; normal read within 0.003). The 128k
+  home controls (xl128_rc_open / lr_open, 2.2864 / 2.2861) start from the recall run's final, not run 8's, so they
+  are not this screen's control. Cause found in the training log: the arm inherited run 10's next-concept and
+  route losses (0.1 each); with only the writer training, the next-concept term was ~1.5 of the step's 3.1 loss
+  and fell from 6.9 / 8.3 to 2.1 / 4.1 (coarse / fine) over the screen, so the writer was shaped mostly by
+  predicting the next concept, not by being read. The KL screen (started 17:37:45 UTC) and the distillation screen
+  (at step ~150 of 360, ~105 s a step) carried the same losses and were stopped at 17:41 UTC (process groups).
+  New arms `tree_xl_sumstage_pure` / `_sumdistill_pure` / `_sumkl_pure` (no predictor, no route loss; commit
+  `a5065b8a`), queued 17:43 UTC: `sum_wide_pure` on card 1, `sum_distill_pure` on card 2 after the Qwen
+  comparison, `sum_kl_pure` on card 0. The KL screen failed its first backward (17:49 UTC) with torch's
+  CheckpointError: its student pass counted as a forward (the tree read's step count moved on, its output store was
+  emptied), so the first pass's recomputation drew another bounded read (512 tokens opened, then 105); fixed by
+  `second_pass` in `_run_layers` (commit `b422de1e`, a six-step test with reads drawn per step that failed before),
+  rerun as `sum_kl_pure2` from 17:53 UTC. RULER's two 16k lookups for `sum_wide`: 0.63 / 0.48 (single_3 /
+  multikey_2) against run 8's release 0.30 / 0.29, but the screens run RULER with the generation cache and the
+  release protocol without it, so run 8 is now measured the screens' way first on card 1 (then the replay
+  screen). Run 11: its mix.json (written on the laptop with only the document-QA shards present) gave every
+  shared source `rows_available` null, `scripts/run_e33n.py` refused the long stage ("no row of 262144 tokens of
+  source books"), and `e33n_run.sh` logged "long done:" with no model; the keeper relaunched it every 10 minutes,
+  12 times (15:29-17:28 UTC, ~$24), then stopped. Fixed by copying m21mix_xl1's counts (same shards;
+  `Cache/ops/fix_docqa_supply.py`, the held-out rows checked equal to run 8's); relaunched 17:48 UTC. Guards
+  (commit `c692124a`): the mix builder exits 3 on such a mix.json, the runner fails on an empty phase command.
 
 ## Result
 <Filled in after, by experiment-track.>
