@@ -1367,6 +1367,32 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   24), window by window 8 of 8 at 512k and 4 of 8 at 1M (run 7 7 and 2). The laptop's AWS login lapsed again
   (the watcher of run 9 stopped at 21:14 UTC on "S3 unreadable 2 h"); run 9's node stops itself, its tests wait in
   S3 for the next login.
+- **2026-11-29 09:20 UTC, run 9 ended: fewer planted-fact rows do not bring the long value back at full scale**
+  (`e41-xllr`: node tests in S3 at 19:50 UTC on 28 Nov, the node gone by itself, $68.61; the laptop's AWS login
+  lapsed about 19:15 UTC and came back 09:17 UTC, so the watcher stopped at 21:14 and the results were read at 09:18;
+  files in the registry under `E41_run9_256k_fewer_planted_facts/`; per task by `Cache/ops/ruler_pair.py xlrro xllr`).
+  Node tests, the same code on every node:
+
+  | test | recall run | run 8 (planted-fact rows 0.25) | run 9 (0.05) |
+  |---|---|---|---|
+  | long documents 16k / 64k / 128k (nats per token) | 1.8899 / 1.8811 / 1.7746 | 1.8877 / 1.8783 / 1.7505 | 1.8865 / 1.8774 / 1.7502 |
+  | RULER 13-task mean 4k / 8k / 16k / 32k | .572 / .526 / .405 / .360 | .561 / .516 / **.414 / .396** | **.572 / .519** / .396 / .385 |
+  | `niah_single_3` (36-character value) | .97 / .91 / .44 / .59 | .98 / .95 / .28 / .63 | .99 / .98 / .30 / .60 |
+  | `niah_multikey_2` (one pair among many alike) | .73 / .62 / .25 / .13 | .64 / .45 / .37 / .37 | .70 / .45 / .39 / .40 |
+  | `ruler_fwe` (most frequent words) 16k / 32k | | .29 / .20 | .20 / .13 |
+  | `ruler_qa_squad` 16k / 32k | | .23 / .21 | .17 / .19 |
+  | LAMBADA perplexity | 50.27 | 51.13 | 49.98 |
+
+  Against the 10:54 marks: the long value at 16k 0.30 (mark 0.45) missed; 128k documents 1.7502 (mark 1.7575) met;
+  RULER at 32k 0.385 (mark 0.386) missed by 0.001. So the home screen's finding (the long value at 16k 0.22 to 0.61
+  with the share cut, on 180 rows of 128k from the recall run's final) does not carry to the 256k stage: at full
+  scale the share moves the long value by 0.02 and the pair among similar ones the other way (up, not down). Fewer
+  planted facts help at 4k (level with the recall run) and cost the counting and question tasks at 16k-32k. The
+  middle share (about 0.12) is dropped: at full scale the share moves the 13-task mean by at most 0.02 either way.
+  Run 8 stays the best model. The 16k dip of the long value (0.28-0.44 at 16k against 0.59-0.63 at 32k) is in
+  every model, the recall run too. Next, by this spec's rule for S3 missed: the rebuild signal and a wider value
+  per node. Run 9's release tests and planted numbers run on Odra (`Cache/ops/queue_run9.sh`, from 09:20 UTC).
+  E41's nodes sum to $593.30 (heartbeats `s3://.../spend/`).
 
 ## Result
 <Filled in after, by experiment-track.>
