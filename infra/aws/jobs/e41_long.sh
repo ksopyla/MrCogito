@@ -28,6 +28,8 @@ LTOK="${7:-}"
 [ -n "$LTOK" ] && export E33N_LONG_TOKENS="$LTOK"
 # the tests without the old decoding loop: hours for a top-down model (see e37_evals_long.sh)
 export E37_EVAL_NO_OLDLOOP=1
+# the home release tests' 64k documents with the summaries-only read, on the node (2026-11-29; e37_evals_long.sh)
+export E37_EVAL_REALDOCS=1
 DST="s3://$MC_BUCKET/runs/e41/e33n_m120t_${ARM}_muon${PEAK}-${RTAG}_tok8.0e9_seed42"
 for ph in trunk decay; do
   have=$(aws s3 ls --recursive "$DST/$ph/" 2>/dev/null || true)

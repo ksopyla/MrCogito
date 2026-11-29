@@ -49,6 +49,19 @@ fi
 # ITEM = NAME|KIND|LENGTH|TASKS|BATCH, longest first (the catalogue model, one L40S: loss 4k-128k ~3,000 s, core
 # ~1,500 s, RULER 4k with the old loop ~900 s; cached RULER: 16k group and 32k task a few hundred s each)
 ITEMS=("longdoc|longdoc|||" "core|core|||")
+# E37_EVAL_REALDOCS=1 (E41, 2026-11-29): the home release tests' own documents at 64k (evaluation/long_context_use.py
+# over the same retokenised cache, s3://BUCKET/data/longctx_release/, copied from Odra's; SmolLM2 tokenizer), read as
+# trained and with memory off, summaries off and summaries only, so a cloud run reports the summary stage's deciding
+# measure (the summaries-only read) itself. One item per source, first in the list (the longest: ~1.9 h for all five
+# on one RTX 3090). Merged into OUT_DIR/eval_realdocs64_long.json (long_context_use.py's layout); not required for
+# "tests done".
+if [ -n "${E37_EVAL_REALDOCS:-}" ]; then
+  [ -n "${MC_BUCKET:-}" ] || { [ -f /etc/mrcogito.env ] && source /etc/mrcogito.env; }
+  LCX="$D/longctx_release"
+  [ -f "$LCX/spans_64k.json.gz" ] || aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/longctx_release/" "$LCX/"
+  RD=(); for s in gutenberg arxiv doab usgpo hansard; do RD+=("realdocs64_$s|realdocs|65536|$s|"); done
+  ITEMS=("${RD[@]}" "${ITEMS[@]}")
+fi
 [ -z "${E37_EVAL_NO_OLDLOOP:-}" ] && ITEMS+=("check_ruler_4096_oldloop|ruler_old|4096|${ALL13}|8")
 for g in "${L16[@]}"; do ITEMS+=("ruler_16384_${g##*:}|ruler|16384|${g%%:*}|8"); done
 for t in "${L32[@]}"; do ITEMS+=("ruler_32768_${t}|ruler|32768|${t}|2"); done
@@ -66,6 +79,10 @@ run_item() {  # GPU ITEM
     longdoc) CUDA_VISIBLE_DEVICES=$g uv run python evaluation/long_doc_loss.py --checkpoint "$CK" \
              --data "$LDD" --lengths "$LD" --rows "$ROWS" --notes_off --open_off --gist_off ${E33N_LONGDOC_ARGS:-} \
              --out "$P/$name.json" > "$P/$name.log" 2>&1 ;;
+    realdocs) CUDA_VISIBLE_DEVICES=$g uv run python evaluation/long_context_use.py --checkpoint "$CK" \
+             --data "$LDD" --cache "$LCX" --sources "$tasks" --span "$L" --contexts 1024,4096,16384 --docs 16 \
+             --swap --modes off,nosum,sumonly > "$P/$name.json.part" 2> "$P/$name.log" \
+             && mv "$P/$name.json.part" "$P/$name.json" ;;
     core) CUDA_VISIBLE_DEVICES=$g uv run python evaluation/run_lsa_suite.py --checkpoint "$CK" \
              --tokenizer "$TOK" --suite core --limit "$CLIM" --batch "${E33N_CORE_BATCH:-32}" \
              --backend "${E33N_CORE_BACKEND:-sdpa}" --out "$P/$name.json" > "$P/$name.log" 2>&1 ;;
@@ -132,6 +149,16 @@ if chk.exists() and "4096" in res:
 (O / "eval_ruler_long.json").write_text(json.dumps(out, indent=2, default=str))
 if (P / "longdoc.json").exists():
     shutil.copy(P / "longdoc.json", O / "eval_longdoc_long.json")
+rd = {}
+for f in sorted(P.glob("realdocs64_*.json")):
+    r = json.loads(f.read_text())
+    for k in ("checkpoint", "span", "target", "args"):
+        rd.setdefault(k, r.get(k))
+    rd.setdefault("sources", {}).update(r.get("sources", {}))
+if rd:
+    rd["note"] = "e37_evals_long.sh: long_context_use.py one source per call, merged (the home release tests' layout)"
+    (O / "eval_realdocs64_long.json").write_text(json.dumps(rd, indent=2))
+    print(f"real documents at 64k: {len(rd['sources'])} of 5 sources", file=sys.stderr)
 need = ("4096", "8192") if QUICK else ("4096", "8192", "16384", "32768")
 full = all(out["tasks"].get(L) == 13 for L in need) and (P / "longdoc.json").exists() and (P / "core.json").exists()
 print(int(full))
@@ -147,7 +174,7 @@ else
 fi
 if [ -n "$S3D" ]; then
   aws s3 sync --only-show-errors "$P/" "$S3D/long_evals/" --exclude "claim/*" || true
-  for f in eval_longdoc_long.json eval_ruler_long.json eval_core_long.json events.log; do
+  for f in eval_longdoc_long.json eval_ruler_long.json eval_core_long.json eval_realdocs64_long.json events.log; do
     [ -f "$O/$f" ] && aws s3 cp --only-show-errors "$O/$f" "$S3D/$f"
   done
 fi
