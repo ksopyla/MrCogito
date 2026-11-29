@@ -1443,6 +1443,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (`Cache/e41/m21xl128_replay`) is built (its exit 1 is the builder's "short source" warning for the full
   recipe's token target, far above the screen's 24M tokens). Document-QA build on AWS: 8,512 of ~10,400 replies
   for `docqa_64k` at 12:16 UTC (5,080 summaries, 3,432 questions), about 95 a minute, both sets by ~14:30 UTC.
+- **2026-11-29 15:29 UTC, run 11 launched: run 8 with the document-QA rows** (training protocol v1, B2; branch
+  `e41-run11` = run 9's code, arm `tree_xl_scan_rr_open`, Muon peak 0.003, mix `m21mix_xl1_docqa`, recipe commit
+  `a4f7cb4a`; continues the recall run's 64k final as runs 8 and 10 do; spot g6e.12xlarge, keeper `e41-docqa`,
+  watcher cap $180). The document-QA sets were complete in S3 at 15:11 UTC (`docqa_256k` 179 + 8 rows, 2.3 h;
+  `docqa_64k` 756 + 16 rows, 2.3 h; Qwen3-8B through vLLM on one L40S, the node ended itself). Train rows hold
+  3,195 + 3,497 questions and 4,233 + 4,310 part summaries (26 and 72 rows summaries-only); one span per book in
+  each set, 49 books in both (other spans), no held-out book in training. Decoded rows read as meant: the span,
+  then "Summary of part k: ..." (2-3 sentences each, some parts dropped by validation), then "Question: ... /
+  Answer: ..." (short answers, e.g. "Three thousand ducats"); 13-15 padding tokens a row. The stage reads 45M of
+  `docqa_256k`'s 46.9M tokens (each row about once) and 15M of `docqa_64k`'s 49.5M. The first launch (15:18 UTC)
+  was refused with `MaxSpotInstanceCountExceeded` (the document-QA node was still shutting down and counted against
+  the 96-vCPU spot G quota); the keeper's next try got a node. Launcher family spend $4,378 of its $5,000 cap at
+  launch (E41's own: ~$690 of $2,000). The distillation screen runs at ~105 s a step (the summary-stage screen
+  ~31 s; card 1 at ~50 % use, one Python thread at 100 %, the CPU not shared out): ends ~22:45 UTC, left to run
+  (its schedule is set for 360 steps). Marks for run 11 (set before): RULER 13-task mean at 16k and 32k at least
+  0.02 above run 8's (0.399 / 0.374); release documents no worse than run 8 by more than 0.003 (2.2803 at 64k).
 
 ## Result
 <Filled in after, by experiment-track.>
