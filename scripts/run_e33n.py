@@ -204,6 +204,13 @@ ARMS["tree_xl_scan_rr"] = {**ARMS["tree_xl_scan"], "tree_rerank": 512}
 # a long value among distractors, the more the more cut rows they saw (run 2: 0.97 to 0.28 at 4k), and the re-rank
 # does not bring it back
 ARMS["tree_xl_scan_rr_open"] = {**ARMS["tree_xl_scan_rr"], "tree_row_mix": "0.0,1.0,0.0"}
+# run 10 (2026-11-29): run 8's read with the summaries learned again - the reasoner's key and value corrections and
+# the next-concept loss (the author's NCM / JEPA signals; route loss for the walk down), no plan, the extra losses
+# kept off the token layers (run 3 lost the normal read when they shaped the token layers at a full stage's rates);
+# zero-initialised outputs, so step 0 is run 8's start. The reasoner's own AdamW rate comes from the launcher.
+ARMS["tree_xl_learn"] = {**ARMS["tree_xl_scan_rr_open"], "tree_reasoner_layers": 2, "tree_reasoner_dim": 384,
+                         "tree_reasoner_heads": 6, "tree_reasoner_loops": 2, "tree_reasoner_keys": "true",
+                         "tree_next_concept": 0.1, "tree_route_loss": 0.1, "tree_aux_detach": "true"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -250,6 +257,7 @@ TINY_OPEN["tree_np"] = TINY_OPEN["tree_np_step"] = TINY_OPEN["tree_np_side"] = T
 TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}

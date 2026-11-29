@@ -35,7 +35,7 @@ if [ "${MEM:-0}" -ge 70000 ]; then MT=8; MD=2; else MT=4; MD=1; fi
 EXPT="${E38_EXPERIMENT:-E38}"; EXPL=$(echo "$EXPT" | tr "[:upper:]" "[:lower:]")
 export E33N_EXPERIMENT="$EXPT" E33N_SEED="$SEED" E33N_GPUS="$G" E33N_CKPT_S3=1 E33N_SKIP_EVAL=1 E33N_MIX="$MIX" \
   E33N_LONG=1 E33N_GRAD_CKPT=1 E33N_MICRO_TRUNK="${E38_MICRO_TRUNK:-$MT}" E33N_MICRO_DECAY="${E38_MICRO_DECAY:-$MD}" \
-  E33N_MICRO_LONG=1 E33N_CMD_EXTRA="--fast --save_every ${E38_SAVE_EVERY:-800} $OPT_FLAGS" E33N_TAG="$TAG"
+  E33N_MICRO_LONG=1 E33N_CMD_EXTRA="--fast --save_every ${E38_SAVE_EVERY:-800} $OPT_FLAGS ${E38_EXTRA_FLAGS:-}" E33N_TAG="$TAG"
 unset E33N_FLOW
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -57,6 +57,8 @@ for ARM in "$@"; do
     tree_wide) ARMP="tree read with wide summaries";; tree_xl) ARMP="tree concept model, top-down read";;
     tree_xl_wide) ARMP="tree concept model, top-down read, wide summaries";;
     tree_xl_scan) ARMP="tree concept model, top-down summaries, every concept scored for opening";;
+    tree_xl_scan_rr_open) ARMP="tree concept model, re-ranked opening, every row a bounded read";;
+    tree_xl_learn) ARMP="tree concept model, learned summaries and next-concept loss";;
     *) ARMP="$ARM";; esac
   export E33N_PLAIN="$SZP $ARMP${E38_PLAIN_NOTE:+ $E38_PLAIN_NOTE}, $OPTP"
   export MC_WANDB_TAGS="$EXPT,$SIZE,$MIX,$ARM,opt-$OPT,seed$SEED${E38_BOARD:+,leaderboard}"

@@ -956,3 +956,35 @@ def test_short_rows_run_and_keep_the_reasoner_in_the_graph():
     out.loss.backward()
     assert math.isfinite(float(out.loss))
     assert all(p.grad is not None for p in rs.parameters())
+
+
+def test_run10_learned_summaries_train_on_the_top_down_read():
+    """Run 10 (2026-11-29): run 8's read (top-down, every concept scored for opening, re-ranked, every row a bounded
+    read) with the reasoner's corrections and the next-concept and route losses, no plan, the next-concept loss off
+    the reasoned states (aux_detach). A fresh model is run 8's model; training reaches the reasoner's outputs and the
+    prediction heads; gradient checkpointing gives the same loss."""
+    import copy
+
+    base_kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+               "tree_train_follow": 2}
+    kw = {**base_kw, **REASON, **AUX, "tree_plan": False, "tree_aux_detach": True}
+    base = _model(**base_kw)
+    m = _model(**kw)
+    missing, unexpected = m.load_state_dict(base.state_dict(), strict=False)
+    assert not unexpected and all("tree_reasoner" in k for k in missing)
+    ids = _ids(S=224, B=3)
+    with torch.no_grad():
+        torch.testing.assert_close(m(ids).logits, base(ids).logits, atol=1e-5, rtol=1e-4)
+    rs = m.layers[m.config.global_layer_index].attn.tree_reasoner
+    m.train()
+    m2 = copy.deepcopy(m)
+    out = m(ids, labels=ids)
+    out.loss.backward()
+    st = m.pop_train_stats()
+    assert all(math.isfinite(v) for v in st.values()) and st["tree/next_concept_fine"] > 0
+    for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1, rs.head_c, rs.head_f):
+        assert lin.weight.grad is not None and float(lin.weight.grad.abs().sum()) > 0, lin
+    m2.gradient_checkpointing_enable()
+    out2 = m2(ids, labels=ids)
+    out2.loss.backward()
+    assert abs(float(out2.loss) - float(out.loss)) < 1e-5

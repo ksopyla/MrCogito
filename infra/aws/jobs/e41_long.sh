@@ -8,7 +8,7 @@
 # This is e33n_run.sh's `long` phase on another mix: the run's folder is seeded beforehand from the laptop (admin
 # profile: the node's role may not copy between S3 folders) with the model it continues, as BOTH trunk/<x>/final
 # and decay/<x>/final, so the runner finds stages 1 and 2 done and starts at `long` from decay's final weights.
-# Usage (launch.sh JOB words): infra/aws/jobs/e41_long.sh [ARM] [TAG] [PEAK] [NEEDLE] [MIX]
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_long.sh [ARM] [TAG] [PEAK] [NEEDLE] [MIX] [REASONER_LR]
 #   NEEDLE default 1: the planted-number test on the node after the tests; 0 leaves it to the home cards
 #   (scripts/e41_needle_battery.sh reads 1M window by window in 6 GB), so the node stops with its tests.
 #   ARM default tree_xl (also tree_xl_wide); TAG default xl: a word in the run name; PEAK default 0.01: the Muon
@@ -18,7 +18,9 @@
 # Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon<PEAK>-<TAG>_tok8.0e9_seed42/
 set -uo pipefail
 source /etc/mrcogito.env
-ARM="${1:-tree_xl}"; RTAG="${2:-xl}"; PEAK="${3:-0.01}"; NEEDLE="${4:-1}"; MIX="${5:-m21mix_xl1}"
+ARM="${1:-tree_xl}"; RTAG="${2:-xl}"; PEAK="${3:-0.01}"; NEEDLE="${4:-1}"; MIX="${5:-m21mix_xl1}"; RLR="${6:-}"
+# RLR (2026-11-29, run 10): the tree reasoner's own AdamW rate, constant (empty: it trains as the body does)
+[ -n "$RLR" ] && export E38_EXTRA_FLAGS="--tree_reasoner_lr $RLR"
 # the tests without the old decoding loop: hours for a top-down model (see e37_evals_long.sh)
 export E37_EVAL_NO_OLDLOOP=1
 DST="s3://$MC_BUCKET/runs/e41/e33n_m120t_${ARM}_muon${PEAK}-${RTAG}_tok8.0e9_seed42"
