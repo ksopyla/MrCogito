@@ -1508,6 +1508,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   32k limit) and Qwen3.5-0.8B-Base 0.712. RULER 13-task mean, Qwen3.5-0.8B 0.87 / 0.83 / 0.79 / 0.77 / 0.69 at
   4k-64k against run 8's release 0.56 / 0.51 / 0.40 / 0.37 at 4k-32k; Qwen3-0.6B 0.84 at 4k (longer lengths
   running). The 7 core tasks: Qwen3.5 62.5 %, Qwen3 60.5 %, SmolLM2 53.5 %, run 8 45.4 %.
+- **2026-11-29 20:51 UTC, run 12 launched: the summary stage at full scale by the next-token KL, ahead of its home
+  screen** (training protocol A2 for the best-supported objective; the author prefers trained 150M comparisons
+  over pre-run gates, and the home screens report from ~04:00 to ~12:00 UTC on 2026-11-30). Arm
+  `tree_xl_sumkl_pure` (only the writer trains: the reasoner's key and value corrections and the wide writer,
+  zero-initialised so step 0 is run 8; every row read as run 8 reads it, then again through summaries only, cut at
+  a drawn level; 0.6 forward + 0.4 reverse KL to the normal read at 1,024 positions per row, plus the normal read's
+  next-word loss; no next-concept or route loss), from run 8's final (seeded as `run8_final`), mix `m21mix_xl1`,
+  0.1B tokens (~95 steps of four 256k rows), the writer's AdamW 6e-4 constant (four times fewer, larger steps than
+  the home screen's 360 at 2e-4), branch `e41-run12` (commit `e14f7f5b`), S3
+  `runs/e41/e33n_m120t_tree_xl_sumkl_pure_muon0.003-sumkl_tok8.0e9_seed42`, spot g6e.12xlarge
+  `i-06e8e8431b0dac797` (us-east-1c), keeper `Cache/keepers/e41-sumkl*` at most 3 launches, watcher cap $180
+  (expected ~$45). Before the launch: a tiny-model check that every trainable writer weight gets a gradient in each
+  step for all three `_pure` arms with checkpointing (`Cache/ops/chk_unused_writer.py`: yes; the reasoner's inner
+  weights get zero gradients until its zero-initialised outputs move, as in run 10), so DDP does not stop at step
+  2; the doubled forward at 256k is the memory risk (the home KL screen holds 22.9 GB at 64k against 15.6 GB
+  without). New on the node (commit `e14f7f5b`): the home release tests' 55 documents at 64k with memory off,
+  summaries off and summaries only (`E37_EVAL_REALDOCS=1`, the retokenised cache copied to S3
+  `data/longctx_release/`), so the run reports its deciding number itself. Marks (as A1's): summaries-only at 64k
+  better than run 8 by at least 0.020 (run 8: +0.242 over its normal read 2.2803), the normal read within 0.003,
+  RULER's 13-task mean not lower by more than 0.010.
 
 ## Result
 <Filled in after, by experiment-track.>
