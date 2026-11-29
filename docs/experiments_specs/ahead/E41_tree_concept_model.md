@@ -1486,6 +1486,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   12 times (15:29-17:28 UTC, ~$24), then stopped. Fixed by copying m21mix_xl1's counts (same shards;
   `Cache/ops/fix_docqa_supply.py`, the held-out rows checked equal to run 8's); relaunched 17:48 UTC. Guards
   (commit `c692124a`): the mix builder exits 3 on such a mix.json, the runner fails on an empty phase command.
+- **2026-11-29 18:23-20:42 UTC, run 10 finished; run 11 at run 8's speed; run 10's release tests queued; the 150M
+  comparison.** Run 10 (`tree_xl_learn`): node tests done 18:22 UTC, node shut down, results in
+  `Cache/e41/aws/learn`; $72.47 (8.93 h). Node tests against run 8 (same code, same documents): long documents
+  1.8912 / 1.8809 / 1.7526 at 16k / 64k / 128k against 1.8877 / 1.8783 / 1.7505 (worse by 0.0035 / 0.0026 /
+  0.0021); RULER 13-task mean 0.565 / 0.530 / 0.418 / 0.396 at 4k-32k against 0.561 / 0.516 / 0.414 / 0.396 (level
+  or better). Both node marks met (the normal read within 0.003 at 64k and 128k; RULER not lower by more than
+  0.010 at any length); the deciding mark (summaries alone better by 0.020 on the release documents at 64k) needs
+  the release tests: weights on Odra 20:40 UTC (`Cache/e41/aws_models/learn_final`, through signed links), queued on
+  card 1 after the clean summary-stage screen and run 8's screen-protocol RULER (`Cache/ops/queue_replay2.sh`; the
+  replay screen after them; the earlier queue stopped by its process group while it waited). Run 11: first speed
+  report 20:36 UTC, median 11,210 tokens/s (run 8's), $29 of its $180 cap. The clean screens: `sum_wide_pure`
+  past checkpoint 150 of 360 at 20:37 UTC (~1.15 min a step, so training ends ~00:40 UTC), `sum_kl_pure2` at about
+  a quarter (~1.8 min a step: the second forward; ends ~04:45 UTC); `sum_distill_pure` waits for card 2 (the Qwen
+  RULER at 32k). Spend: E41 $695 of $2,000 (23 launches, run 11 running); the launchers' family $4,432 of $5,000.
+  The 150M comparison (an interactive page for the author, `Cache/ops/compare_150m.py` over the release result
+  files, E39a's from `origin/dev`): cross-model bits per byte on the 55 release documents, whole span: run 8 0.790,
+  the released model 0.795, topic index 0.797, E40 depth-mixed 0.797, Gemma 3 270M 0.805, catalogue 0.808,
+  E39a living concepts 0.810, full attention 0.812, SmolLM2-135M 0.832 (at its 8k limit from 16k), LFM2.5-350M
+  0.928, Pythia-160M 0.942; ahead of run 8: Granite 4.0 350M 0.776 (at its limit), Qwen3-0.6B-Base 0.732 (at its
+  32k limit) and Qwen3.5-0.8B-Base 0.712. RULER 13-task mean, Qwen3.5-0.8B 0.87 / 0.83 / 0.79 / 0.77 / 0.69 at
+  4k-64k against run 8's release 0.56 / 0.51 / 0.40 / 0.37 at 4k-32k; Qwen3-0.6B 0.84 at 4k (longer lengths
+  running). The 7 core tasks: Qwen3.5 62.5 %, Qwen3 60.5 %, SmolLM2 53.5 %, run 8 45.4 %.
 
 ## Result
 <Filled in after, by experiment-track.>
