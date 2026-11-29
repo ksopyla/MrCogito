@@ -89,6 +89,10 @@ budget_hit() { awk '/STARTING TRAINING/{f=0} /Wall-clock budget of/{f=1} END{exi
 # A relaunch after a failure also continues from this phase's newest checkpoint instead of starting over.
 phase() {
   local name=$1 cmd=$2 ck rc
+  # an empty command (scripts/run_e33n.py cmd failed; its error is on the job's stdout) is a failure, not a phase
+  # that ran: 2026-11-29 run 11 logged "long done:" with no model twelve times (a mix.json whose shared sources
+  # had no rows_available) and the keeper relaunched it every 10 minutes
+  [ -n "${cmd// /}" ] || { log "$name: no command (scripts/run_e33n.py cmd failed)"; return 1; }
   ck=$(newest_ck "$name")
   [ -n "$ck" ] && log "$name restarts from ${ck##*/}"
   while true; do

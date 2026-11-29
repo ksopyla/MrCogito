@@ -1134,6 +1134,15 @@ def run(args, tok=None, raw: Raw | None = None, gpt2_count=None) -> int:
         mix, missing = write_mix(recipe, out, args.scale)
         print_supply(mix)
         log(f"wrote {out / 'mix.json'}: {len(mix['sources'])} source(s)")
+        # a built source whose rows at a phase's length neither its done.json nor shards here give: run_e33n.py
+        # reads it as empty and refuses the phase (2026-11-29: run 11's mix was written on the laptop with only the
+        # new sets' shards present; twelve launches stopped at "long start")
+        unknown = sorted({r["name"] for p in mix["phases"].values() for r in p["supply"]
+                          if r["rows_available"] is None and r["name"] in mix["sources"]})
+        if unknown:
+            print(f"!! ROWS UNKNOWN: {', '.join(unknown)} - no count in the done.json and no shards in {out}; the "
+                  f"trainer reads such a source as empty (copy the shards here, or build the mix where they are)")
+            return 3
     if not args.mix_only:
         built = [s["name"] for s in todo if s["name"] not in failed]
         log(f"summary: {len(built)} of {len(todo)} source(s) built or already there: {', '.join(built) or '-'}")
