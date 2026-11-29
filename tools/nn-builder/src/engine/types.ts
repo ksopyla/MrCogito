@@ -114,7 +114,7 @@ export interface KvOutCell {
   entries: number; // keys/values per slot
   kv_heads: number;
   head_dim: number;
-  projections: number; // 2 = k, v; 4 = k, k_read, v, v_state (E33)
+  projections: number; // 0 = none (the slot states already are the keys/values, E37's weightless summaries); 2 = k, v; 4 = k, k_read, v, v_state (E33)
   in_norms: number;
   key_norm: boolean;
   layers?: number; // keys/values for this many reader layers (E36: every layer of the frozen reader)
@@ -131,7 +131,10 @@ export interface PoolCell {
 export interface LmHeadCell {
   type: "lm_head";
   vocab: number;
-  tied: boolean; // reuse the stack's embedding table (needs dim = width)
+  tied: boolean; // reuse the stack's embedding table (needs dim = width, unless factorized)
+  // with tied: reach the table through one projection, logits = (P·x)·Eᵀ with P [dim × width] the only new weights,
+  // so the table may be narrower than the stream (MrCogito's TiedFactorizedHead)
+  factorized?: boolean;
   bias: boolean;
   final_norm: NormKind;
   z_loss: number;

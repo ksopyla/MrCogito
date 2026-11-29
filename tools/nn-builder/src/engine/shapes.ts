@@ -108,7 +108,7 @@ export function cellTensorSteps(g: Graph, a: Analysis, cellId: string, b: number
       const notes = (seq.pages?.count ?? 1) * (seq.perPage ?? seq.P) * c.entries;
       const L = Math.max(1, c.layers ?? 1);
       const layer = L > 1 ? [dim("layers", L)] : [];
-      push(`${c.projections === 4 ? "4" : "2"} projections → keys / values`, [B, ...pos, dim("entries", c.entries), ...layer, dim("g", c.kv_heads), dim("dh", c.head_dim)]);
+      push(c.projections === 0 ? "no projections: the states are the keys / values" : `${c.projections === 4 ? "4" : "2"} projections → keys / values`, [B, ...pos, dim("entries", c.entries), ...layer, dim("g", c.kv_heads), dim("dh", c.head_dim)]);
       push(L > 1 ? `notes: ready keys / values for each of ${L} reader layers` : "notes: ready keys / values for a reader", [B, dim("notes", notes), ...layer, dim("g", c.kv_heads), dim("dh", c.head_dim)]);
       break;
     }
@@ -119,12 +119,16 @@ export function cellTensorSteps(g: Graph, a: Analysis, cellId: string, b: number
       push("one vector per page", X(out));
       break;
     }
-    case "lm_head":
+    case "lm_head": {
       push("input", X(d));
       if (c.final_norm !== "none") push("final norm", X(d));
+      const table = home.stack.rows.flatMap((r) => r.cells).find((x) => x.type === "embedding");
+      if (c.tied && c.factorized && table?.type === "embedding")
+        push("projection to the token table's width", [B, ...pos, dim("e", table.dim)], "then logits against the shared table [V, e]");
       push("logits", [B, ...pos, dim("V", c.vocab)], c.chunked ? "computed in chunks; never kept whole" : undefined);
       push("loss", [], "one number: mean cross-entropy against the next token");
       break;
+    }
     case "custom":
       push("input", X(d));
       push(c.note || "custom", X(out));

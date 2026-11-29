@@ -1,0 +1,67 @@
+{
+  "checkpoint": "/opt/dlami/nvme/runs/e33n_m120t_e37a_muon0.01_tok8.0e9_seed42/long/perceiver_ar_perceiver_H896L3g1s9N128_20261116_155301_e37a_m120t_long/final",
+  "suite": "core",
+  "lengths": null,
+  "limit": 0,
+  "notes_off": false,
+  "concept_sum_len": -1,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.2098976109215017,
+      "acc_stderr,none": "N/A",
+      "acc_norm,none": 0.2551194539249147,
+      "acc_norm_stderr,none": "N/A"
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.48737373737373735,
+      "acc_stderr,none": "N/A",
+      "acc_norm,none": 0.43223905723905726,
+      "acc_norm_stderr,none": "N/A"
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.29904401513642703,
+      "acc_stderr,none": "N/A",
+      "acc_norm,none": 0.336885082652858,
+      "acc_norm_stderr,none": "N/A"
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 48.78295969229128,
+      "perplexity_stderr,none": "N/A",
+      "acc,none": 0.33165146516592275,
+      "acc_stderr,none": "N/A"
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.6305767138193689,
+      "acc_stderr,none": "N/A",
+      "acc_norm,none": 0.6251360174102285,
+      "acc_norm_stderr,none": "N/A"
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.77,
+      "acc_stderr,none": "N/A",
+      "acc_norm,none": 0.715,
+      "acc_norm_stderr,none": "N/A"
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 35.5980370692873,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.9504033162228351,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.9637724840517776,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.5074980268350434,
+      "acc_stderr,none": "N/A"
+    }
+  },
+  "seconds": 151.0
+}

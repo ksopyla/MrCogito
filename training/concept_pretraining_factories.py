@@ -431,7 +431,9 @@ def _latent_memory_kwargs(model_args) -> dict:
             "lm_key_grad", "message_loop_name_lens", "message_loop_feedback", "message_loop_feedback_temp",
             "lm_writer_input", "lm_note_rank_gate", "lm_note_order_gate", "message_loop_control",
             "message_loop_control_window", "message_loop_control_dim", "message_loop_control_heads",
-            "message_loop_control_words", "lm_note_key", "lm_open", "lm_open_k", "lm_open_cap")
+            "message_loop_control_words", "lm_note_key", "lm_open", "lm_open_k", "lm_open_cap",
+            "lm_note_read", "lm_filing", "lm_filing_iters", "lm_filing_cap", "lm_open_score", "lm_open_new_per_pass",
+            "lm_open_levels", "lm_open_pages", "lm_sinks", "lm_index_loss", "lm_index_queries", "lm_index_negatives")
     out = {k: getattr(model_args, k) for k in keys}
     out["message_write"] = "latent_memory"
     return out
@@ -458,6 +460,17 @@ def _plain_loop_kwargs(model_args) -> dict:
                       "concept_reasoner_layers", "concept_reasoner_dim", "concept_reasoner_heads",
                       "concept_reasoner_loops"):
                 out[k] = getattr(model_args, k)
+        if str(model_args.par_global_read) == "living":  # E39: its own fields plus the concept read's shared ones
+            for k in ("concept_sinks", "concept_top_k", "concept_summaries", "concept_variance", "concept_sum_len",
+                      "living_stride", "living_span_max", "living_span_cap", "living_span_target",
+                      "living_found_target", "living_keep", "living_width", "living_levels", "living_search",
+                      "living_score", "living_servo", "living_theta", "living_lam", "living_servo_step"):
+                out[k] = getattr(model_args, k)
+    if str(getattr(model_args, "par_depth_mix", "none") or "none") != "none":  # E40
+        out["par_depth_mix"] = str(model_args.par_depth_mix)
+    if int(getattr(model_args, "par_cut_gap_max", 0) or 0) > 0:  # E37c: cut rows in training
+        for k in ("par_cut_gap_min", "par_cut_gap_max", "par_cut_prob"):
+            out[k] = getattr(model_args, k)
     return out
 
 
@@ -542,6 +555,7 @@ def _build_perceiver_ar_model(tokenizer, model_args, data_args):
 
     config = PerceiverARConfig(
         vocab_size=len(tokenizer),
+        lm_head_tied=bool(getattr(model_args, "lm_head_tied", False)),
         hidden_size=model_args.hidden_size,
         intermediate_size=model_args.intermediate_size,
         token_embedding_dim=model_args.token_embedding_dim,
@@ -620,6 +634,7 @@ def _build_perceiver_ar_model(tokenizer, model_args, data_args):
                           "keyread_",  # lm_key_grad=address: the key's own read (zero output projection)
                           "note_order_gate",  # E33i: the order switch starts nearly off
                           "loop_control.",  # E33c: the question control (its gate starts at 0)
+                          "depth_mix.",  # E40: the depth mixes start as the identity (b = 1, w = 0)
                           *skip)
         unexplained = [k for k in missing if not any(tag in k for tag in _ALLOWED_FRESH)]
         if unexpected or unexplained:
