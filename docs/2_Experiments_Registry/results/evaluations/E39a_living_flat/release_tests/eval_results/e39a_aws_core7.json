@@ -1,0 +1,142 @@
+{
+  "tag": "e39a_aws_core7",
+  "model_kind": "perceiver_ar",
+  "model": "/home/ksopyla/dev/MrCogito-usefix/Cache/aws_runs/e39a_long_final",
+  "tasks": [
+    "arc_challenge",
+    "arc_easy",
+    "hellaswag",
+    "lambada_openai",
+    "piqa",
+    "sciq",
+    "winogrande",
+    "wikitext"
+  ],
+  "num_fewshot": 0,
+  "limit": null,
+  "max_length": 2048,
+  "elapsed_s": 170.01462602615356,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.21245733788395904,
+      "acc_stderr,none": 0.011953482906582826,
+      "acc_norm,none": 0.24573378839590443,
+      "acc_norm_stderr,none": 0.012581033453730187
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.5033670033670034,
+      "acc_stderr,none": 0.010259550893799069,
+      "acc_norm,none": 0.4562289562289562,
+      "acc_norm_stderr,none": 0.0102203943837221
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.30033857797251545,
+      "acc_stderr,none": 0.004574683373821224,
+      "acc_norm,none": 0.3313085042820155,
+      "acc_norm_stderr,none": 0.004697217912462925
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 49.12199215474034,
+      "perplexity_stderr,none": 2.055645962513336,
+      "acc,none": 0.3299049097613041,
+      "acc_stderr,none": 0.006550503457796183
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.6278563656147987,
+      "acc_stderr,none": 0.011277968313592804,
+      "acc_norm,none": 0.6322089227421109,
+      "acc_norm_stderr,none": 0.011250616646678655
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.803,
+      "acc_stderr,none": 0.012583693787968196,
+      "acc_norm,none": 0.716,
+      "acc_norm_stderr,none": 0.014267009061031241
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 35.73316022556103,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.9517856479648186,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.9647946197047387,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.4940805051302289,
+      "acc_stderr,none": 0.014051500838485925
+    }
+  },
+  "versions": {
+    "arc_challenge": 1.0,
+    "arc_easy": 1.0,
+    "hellaswag": 1.0,
+    "lambada_openai": 1.0,
+    "piqa": 1.0,
+    "sciq": 1.0,
+    "wikitext": 2.0,
+    "winogrande": 1.0
+  },
+  "n_samples": {
+    "wikitext": {
+      "original": 62,
+      "effective": 62
+    },
+    "winogrande": {
+      "original": 1267,
+      "effective": 1267
+    },
+    "sciq": {
+      "original": 1000,
+      "effective": 1000
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "lambada_openai": {
+      "original": 5153,
+      "effective": 5153
+    },
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "lm_eval_config": {
+    "model": "/home/ksopyla/dev/MrCogito-usefix/Cache/aws_runs/e39a_long_final",
+    "model_args": null,
+    "model_num_parameters": 141506208,
+    "model_dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "model_sha": "",
+    "batch_size": null,
+    "batch_sizes": [
+      64
+    ],
+    "device": null,
+    "use_cache": null,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "gen_kwargs": null,
+    "random_seed": 1234,
+    "numpy_seed": 1234,
+    "torch_seed": 1234,
+    "fewshot_seed": 1234
+  }
+}
