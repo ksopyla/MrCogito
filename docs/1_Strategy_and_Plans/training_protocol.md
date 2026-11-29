@@ -206,21 +206,25 @@ at $4,432 of $5,000; it is raised only within E41's grant, and said so in the lo
 Our card's rivals: SmolLM2-135M, Pythia-160M, Gemma 3 270M, LFM2.5-350M-Base, Granite 4.0 350M. Added 2026-11-29:
 **Qwen3.5-0.8B-Base** (February 2026; 0.8B; hybrid Gated DeltaNet 3:1 with gated attention; 262,144 tokens native,
 up to about 1M) and **Qwen3-0.6B-Base** (April 2025; 0.6B; 36T tokens; 32k). DeepSeek has no language model under
-1B (its smallest text base model is deepseek-coder-1.3b). Both Qwen models are scored on our release protocol (measured 2026-11-29; Qwen3-0.6B's RULER past 4k
-running):
+1B (its smallest text base model is deepseek-coder-1.3b). Both Qwen models are scored on our release protocol (measured 2026-11-29 12:16–23:33 UTC on one Odra
+card, in their own precision; Qwen3-0.6B's RULER needs its shipped `max_new_tokens` 2048 cleared so the task's answer
+length governs, as for every other model: `Cache/e41/qwen_ref_scripts/hf_genfix.py` on Odra):
 
 | model | bits per byte, 55 documents of 64k (lower is better) | RULER 13-task mean 4k / 16k / 32k | 7 core tasks |
 |---|---|---|---|
 | tree run 8 (ours, 141.5M) | 0.790 | 0.56 / 0.40 / 0.37 | 45.4 % |
 | SmolLM2-135M | 0.832 (8k window) | 0.40 / — / — | 53.5 % |
 | Granite 4.0 350M | 0.776 | 0.62 / — / — | — |
-| Qwen3-0.6B-Base | 0.732 (32k window) | 0.84 / … / … | 60.5 % |
+| Qwen3-0.6B-Base | 0.732 (32k window) | 0.84 / 0.68 / 0.60 | 60.5 % |
 | Qwen3.5-0.8B-Base | 0.712 | 0.87 / 0.79 / 0.77 (0.69 at 64k) | 62.5 % |
 
 Run 8 reads long documents better than every rival under 300M weights (Gemma 3 270M 0.805, Pythia-160M 0.942,
 LFM2.5-350M 0.928) and behind the three larger ones. Of Qwen3.5's 0.078 lead on documents with the whole span,
 0.065 is there already when both read only the last 1k tokens (0.780 against 0.845), so most of it is the base
 model's short-text skill (trillions of tokens), not the memory; on lookups the gap is the memory's.
+From 4k to 32k on RULER, run 8 keeps 66 % of its score, Qwen3-0.6B (full attention, 32k window) 71 %, Qwen3.5-0.8B
+89 %: the hybrid's recurrent state holds lookups over length better than both. That share kept with length, not the
+4k level (the base model's skill), is what the summaries are meant to raise.
 
 Where we can and cannot win, stated before the numbers: Qwen3.5-0.8B has 5–6× our weights and trillions of tokens;
 on short tasks and up to its 262k window it is expected to lead. Our claims are per weight and per training token,

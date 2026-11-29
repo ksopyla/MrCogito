@@ -1528,6 +1528,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `data/longctx_release/`), so the run reports its deciding number itself. Marks (as A1's): summaries-only at 64k
   better than run 8 by at least 0.020 (run 8: +0.242 over its normal read 2.2803), the normal read within 0.003,
   RULER's 13-task mean not lower by more than 0.010.
+- **2026-11-29 23:40 UTC, progress.** Run 12 fits and trains: step 40 of 95 at 23:22 UTC, ~3.7 min a step (about
+  5,100 tokens a second over the four cards; the watcher writes no speed line for this stage, its log has it), the
+  KL to the normal read 0.19-0.38 over the first 40 steps (one row draw per logged step, noisy); training ends
+  ~02:45 UTC, then the node's tests; ~$8 an hour, $22 so far. Correction to the entry above: the home wide-row
+  summary screen (`sum_wide_pure`) finished training at 20:48:48 UTC (checkpoint-180), not ~00:40; its release
+  document tests started at once and report ~00:15 UTC. Qwen3-0.6B-Base's RULER finished (23:33 UTC, Odra card 2,
+  the shipped `max_new_tokens` 2048 cleared so the task's answer length governs): 13-task mean 0.835 / 0.725 /
+  0.679 / 0.597 at 4k / 8k / 16k / 32k (its window), the single needle 0.99-1.00 throughout, the two-key needle
+  0.85 → 0.53. Kept from 4k to 32k: run 8 66 %, Qwen3-0.6B 71 %, Qwen3.5-0.8B 89 %. Qwen3.5-0.8B's 128k RULER
+  skipped (4-5 h on one card). Scripts and results: Odra `Cache/e41/qwen_ref_scripts/`, `Cache/e41/release/ref_*`.
 
 ## Result
 <Filled in after, by experiment-track.>
