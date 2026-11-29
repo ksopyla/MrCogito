@@ -1,0 +1,51 @@
+{
+  "model": "Cache/e41/aws_models/xllr_final",
+  "new_tokens": 60,
+  "start_tokens": [
+    0
+  ],
+  "sample": {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "repetition_penalty": 1.1,
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "beam": {
+    "beams": 4,
+    "no_repeat_ngram": 3
+  },
+  "date_utc": "2026-11-29 12:15 UTC",
+  "prompts": [
+    {
+      "prompt": "The capital of France is",
+      "sample": {
+        "0": " Paris, the second largest city in the world, with a population of 3.5 million people. It is known for its rich history, culture, and art. It is also home to several museums, libraries, and cultural institutions.\n\nThe city is divided into four districts, each with",
+        "1": " Paris. It is one of the world's most important cities, and it has a population of 1.5 million people. The capital is located in the center of France, and it is the largest city in the world. It has a population of 3.3 million people and has a",
+        "2": " Paris, the most populous city in France. The capital is located in the central region of the country and is known for its economic and cultural importance.\n\nParis is a vibrant and dynamic city with a rich history and a thriving economy. It has been a popular destination for tourists and visitors for centuries"
+      },
+      "beam": " Paris. It is the largest city in the world, with a population of over 100 million people. Paris is known for its rich history, art, and culture, and it is home to some of the world's most famous artists, philosophers, and philosophers.\n\nThe city is"
+    },
+    {
+      "prompt": "In 1905, Albert Einstein published",
+      "sample": {
+        "0": " his famous work, The Universal Theory of Relativity, in which he proposed the basic principle of relativity. The statement that a massive object is accelerated by an object at rest must be true in general. Einstein's work had some positive consequences for physics, but it was not as influential as the theory of relativity",
+        "1": " a book called \"On the Origin and Nature of the Universe.\" The book was a masterpiece of scientific writing. It was one of the most important works in the history of science.\n\nThe book was written by Albert Einstein and published in 1905. It was a masterpiece of scientific",
+        "2": " the famous equation \"The Theory of Relativity\" (the \"Einstein's\" theory). This is a new way of thinking about the universe. It says that our universe was created by a series of super-heavy particles (the \"antimatter\") that were pushed apart by a massive force."
+      },
+      "beam": " his famous theory of general relativity, which states that the speed of light is constant and equal to the square of the distance traveled by an object in a given time.\n\nThis theory has had a profound impact on our understanding of space and time, and has been instrumental in the development of modern physics"
+    },
+    {
+      "prompt": "def fibonacci(n):",
+      "sample": {
+        "0": "\nreturn fibonacci(n-1) + fibonacci(n-2) + fibonacci(n-3)\n\nTutorial: Fibonacci numbers\n\nWe will use the Fibonacci numbers in our next tutorial.\n\nThis tutorial is designed to help students understand how to calculate",
+        "1": "\nreturn fib(n+1)\n\n# In the case of a prime number p, the formula for the nth Fibonacci number\ndef fibonacci(p):\nreturn fib(p+1)\n\n# The numbers from 1 to n-1 are called Fibonacci",
+        "2": "\ndef fibonacci(n):\nif n <= 0:\nreturn 0\nif n == 1:\nreturn 1\n\nIn the following code, we will create a class called fibonacci and define it in Java. The code is as follows:\n\nclass fib"
+      },
+      "beam": "\nfor i in range(1, n + 1):\nif n % i == 0:\nreturn i\nelse:\nfibonacci(i+1)\nend\n\nThe Fibonacci sequence is a series of numbers in which each number is the sum of the two preceding"
+    }
+  ]
+}

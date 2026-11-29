@@ -1431,6 +1431,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   planted-fact rows kept at 0.25), with the 7 core tasks for it and its control. Rivals added: Qwen3.5-0.8B-Base
   (262k native) and Qwen3-0.6B-Base, scored on the release protocol on Odra card 2 from about 12:30 UTC (DeepSeek
   has no language model under 1B).
+- **2026-11-29 12:20 UTC, run 9's release tests: a tie with run 8 on every test** (Odra cards 1-2, 09:20-12:18 UTC;
+  registry `E41_run9_256k_fewer_planted_facts/release_tests/`). Board 75.81 vs 75.97, 7 core tasks 45.40 % vs
+  45.41 %, release documents at 64k 2.2809 vs 2.2803 (both better than the released model by 0.012-0.013, 40-43
+  of 55 documents), at 128k 2.3734 vs 2.3744, the summaries-only read at 64k +0.241 vs +0.242, RULER 13-task mean
+  0.569 / 0.516 / 0.397 / 0.370 vs 0.564 / 0.514 / 0.399 / 0.374 at 4k / 8k / 16k / 32k. Fewer planted-fact rows
+  change nothing measurable; run 8 stays the reference. Run 10's first held-out loss (step 100): 2.4165 vs run 8's
+  2.4153 (a tie), 10,934 tokens/s vs 10,953. Home screens: `sum_wide` (writer only, half the rows summaries-only)
+  on card 0 since 11:05 UTC (it waited for run 9's 512k-1M stream test; the no-wide variant was not run), the
+  distillation screen on card 1 since 12:18 UTC, the KL screen after it; the replay mix
+  (`Cache/e41/m21xl128_replay`) is built (its exit 1 is the builder's "short source" warning for the full
+  recipe's token target, far above the screen's 24M tokens). Document-QA build on AWS: 8,512 of ~10,400 replies
+  for `docqa_64k` at 12:16 UTC (5,080 summaries, 3,432 questions), about 95 a minute, both sets by ~14:30 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
