@@ -988,3 +988,31 @@ def test_run10_learned_summaries_train_on_the_top_down_read():
     out2 = m2(ids, labels=ids)
     out2.loss.backward()
     assert abs(float(out2.loss) - float(out.loss)) < 1e-5
+
+
+@pytest.mark.parametrize("wide", [True, False], ids=["wide", "nowide"])
+def test_the_summary_stage_trains_only_the_writer(wide):
+    """The summary stage (2026-11-29): run 8's read, half the rows cut at a drawn level (summaries only), the reasoner
+    (and the wide writer) the only weights that train. Every frozen weight gets no gradient; the writer's outputs do."""
+    from training.train_concept_pretraining import freeze_all_but
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,0.5,0.5",
+          "tree_train_follow": 2, **REASON, **AUX, "tree_plan": False, "tree_aux_detach": True}
+    if wide:
+        kw.update(WIDE)
+    m = _model(**kw)
+    g = m.config.global_layer_index
+    keep = f"layers.{g}.attn.tree_reasoner." + (f",layers.{g}.attn.tree_writer." if wide else "")
+    freeze_all_but(m, keep)
+    m.train()
+    ids = _ids(S=224, B=4)
+    m(ids, labels=ids).loss.backward()
+    att = m.layers[g].attn
+    for n, p in m.named_parameters():
+        if not any(n.startswith(t) for t in keep.split(",")):
+            assert p.grad is None, n
+    rs = att.tree_reasoner
+    for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1):
+        assert lin.weight.grad is not None and float(lin.weight.grad.abs().sum()) > 0, lin
+    if wide:
+        assert att.tree_writer.weight.grad is not None and float(att.tree_writer.weight.grad.abs().sum()) > 0

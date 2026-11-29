@@ -211,6 +211,15 @@ ARMS["tree_xl_scan_rr_open"] = {**ARMS["tree_xl_scan_rr"], "tree_row_mix": "0.0,
 ARMS["tree_xl_learn"] = {**ARMS["tree_xl_scan_rr_open"], "tree_reasoner_layers": 2, "tree_reasoner_dim": 384,
                          "tree_reasoner_heads": 6, "tree_reasoner_loops": 2, "tree_reasoner_keys": "true",
                          "tree_next_concept": 0.1, "tree_route_loss": 0.1, "tree_aux_detach": "true"}
+# the summary stage (2026-11-29, NCM's frozen staging): only the summary writer trains - the reasoner and the wide
+# writer (a value per head from the node's mean state) - while every other weight stays as it was; half the rows
+# are read through summaries only, cut at a drawn level (NCM's nested dropout over the levels), half as run 8's
+# bounded read, so the summaries must carry the text without moving the reader. `_nowide`: the same without the
+# wide writer (is the summaries' room the limit?)
+ARMS["tree_xl_sumstage"] = {**ARMS["tree_xl_learn"], "tree_wide": "true", "tree_row_mix": "0.0,0.5,0.5",
+                            "train_only_params": "layers.3.attn.tree_reasoner.,layers.3.attn.tree_writer."}
+ARMS["tree_xl_sumstage_nowide"] = {**ARMS["tree_xl_sumstage"], "tree_wide": "false",
+                                   "train_only_params": "layers.3.attn.tree_reasoner."}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -257,7 +266,7 @@ TINY_OPEN["tree_np"] = TINY_OPEN["tree_np_step"] = TINY_OPEN["tree_np_side"] = T
 TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
-TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree"]
+TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}
