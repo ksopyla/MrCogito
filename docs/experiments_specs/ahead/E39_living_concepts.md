@@ -128,7 +128,8 @@
   [E39a](E39a_living_flat.md).** **E39a's answer (card protocol, 2026-11-27): no.** 64k documents 2.337 and 16k
   2.140 (recall run 2.291 and 2.125): about half of this run's gap closed, not all; single lookups back to the recall
   run's level (one number in an essay 0.99 at 16k, 0.91 at 32k). By E39a's rule this line closes; the author
-  confirms.
+  confirms. Result files: `docs/2_Experiments_Registry/results/evaluations/E39_living_concepts/` (node tests, the
+  card protocol, the flat-search check R2, the list exam).
 - **Serves:** the 10M-context goal (author, 2026-11-20: full attention is the ceiling up to 64k, the target is the
   lengths it cannot reach) and Vision priority 1 (reasoning in latent space: concepts that exist for the whole
   document are what a later reasoner would work on).

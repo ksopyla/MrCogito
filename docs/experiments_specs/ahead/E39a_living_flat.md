@@ -133,3 +133,7 @@ single lookups.** If it does not, the grouping itself costs long text and E39's 
   `Cache/results/e39a_release`. The queue's own processes on Polonez (the board job in a disk wait, the queue and the
   list-exam waiter) were left as they are: if the disk recovers, they finish the three remaining tests on card 1.
   Verdict above.
+- **2026-11-29** the node tests and the card protocol's JSON files kept in the registry:
+  `docs/2_Experiments_Registry/results/evaluations/E39a_living_flat/` (E39's, with the flat-search check R2, in
+  `E39_living_concepts/`). Weights stay in S3 (`runs/e39a/…/long/…/final`) and on Polonez
+  (`Cache/aws_runs/e39a_long_final`).

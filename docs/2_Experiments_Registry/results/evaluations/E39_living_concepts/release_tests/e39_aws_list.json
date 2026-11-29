@@ -1,0 +1,4052 @@
+{
+ "summary": {
+  "checkpoint": "/home/ksopyla/dev/MrCogito-usefix/Cache/aws_runs/e39_long_final",
+  "shard": "Cache/list_ft_data/list_rows/list_16k_val_000000.bin",
+  "rows": 48,
+  "single": {
+   "questions": 156,
+   "exact": 0.705,
+   "values_found": 0.705,
+   "all_values": 0.705,
+   "writes_a_value_twice": 0.0
+  },
+  "list": {
+   "questions": 78,
+   "exact": 0.038,
+   "values_found": 0.743,
+   "all_values": 0.346,
+   "writes_a_value_twice": 0.628
+  },
+  "multi": {
+   "questions": 65,
+   "exact": 0.277,
+   "values_found": 0.624,
+   "all_values": 0.277,
+   "writes_a_value_twice": 0.062
+  }
+ },
+ "rows": [
+  [
+   {
+    "kind": "multi",
+    "question": "Report the cabin number of Posihesh Venbiol, the founding year of the abbey of Jaithgarth, the date of the inspection of Hionclistax Parpilvend and the owner of the barrel called Tratrion, keeping this order.",
+    "answer": "6467, 1474, 24 October 1806, Groufev Theltresh",
+    "pred": "6467, 1474, 28 September 1732, Groufev Theltresh",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16268
+   },
+   {
+    "kind": "single",
+    "question": "Give the date of the examination of Homev Blestro.",
+    "answer": "28 September 1732",
+    "pred": "28 September 1732",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16317
+   },
+   {
+    "kind": "list",
+    "question": "What are all the serials used by the depot of Dyprith Prajax?",
+    "answer": "84E9J-DKPV, 69WP-S3KH, SBCXUAEM7D",
+    "pred": "69WP-S3KH, SBCXUAEM7D, 84E9J-DKPV",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16351
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Name the cabin number recorded for Hurfiock Weasash.",
+    "answer": "34999",
+    "pred": "34999",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16182
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the watchword of the Thaefras Circle and the founding year of the village of Froldgate.",
+    "answer": "\"candles greet young gardens\", 1602",
+    "pred": "\"candles greet young gardens\", 1602",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16223
+   },
+   {
+    "kind": "single",
+    "question": "What is Tregron Shulvyrsash's payroll number?",
+    "answer": "102",
+    "pred": "102",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16256
+   },
+   {
+    "kind": "list",
+    "question": "Give every serial that belongs to the depot of Niossteam Sisjobris.",
+    "answer": "LT735KV, 7KZ5EQ9GD",
+    "pred": "7KZ5EQ9GD, 7KZ5EQ9GD, 7KZ5EQ9",
+    "exact": false,
+    "found": [
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16284
+   },
+   {
+    "kind": "single",
+    "question": "Which colour does Prefrar Delbrirjun's basket have?",
+    "answer": "indigo",
+    "pred": "indigo",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16321
+   },
+   {
+    "kind": "single",
+    "question": "What is Stobax Lioblosh's ticket number?",
+    "answer": "5016",
+    "pred": "5016",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16341
+   },
+   {
+    "kind": "single",
+    "question": "What is the founding year of the colony of Jaickwold?",
+    "answer": "1819",
+    "pred": "1819",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16367
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "One after another, give the date of the wedding of Trydrild Staelgrour, the material of Wysprax Meashyv's carpet and the owner of the lantern called Skelskaeld.",
+    "answer": "18 December 1724, slate, Marstaiskaiv Nolclum",
+    "pred": "18 September 1626, silver, Marstaiskaiv Nolclum",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16086
+   },
+   {
+    "kind": "single",
+    "question": "What is the membership number of Brimorn Lontharn?",
+    "answer": "not stated in the text",
+    "pred": "404",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16127
+   },
+   {
+    "kind": "single",
+    "question": "Name the seat number recorded for Stobeck Bropreax.",
+    "answer": "33767",
+    "pred": "33767",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16153
+   },
+   {
+    "kind": "single",
+    "question": "Name the permit number recorded for Tege Thaisseald.",
+    "answer": "404",
+    "pred": "404",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16179
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the loom known as Talfraegreald?",
+    "answer": "Koudriprosh Skinpran",
+    "pred": "Broutheshourn Brokou",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16206
+   },
+   {
+    "kind": "list",
+    "question": "Which registration codes does the foundry of Wanborn Kerbrinvu use?",
+    "answer": "2MCJKR5J7, Y4ZDLDR3XC, 6M79XPY, 98T-6Z, QNLS76HCCW",
+    "pred": "6M79XPY, QNLS76HCCW, 98T-6Z, 6M79XPY",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16237
+   },
+   {
+    "kind": "single",
+    "question": "What is Truthyth Thaenusblan's candlestick made of?",
+    "answer": "not stated in the text",
+    "pred": "blue",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16305
+   },
+   {
+    "kind": "multi",
+    "question": "What are the value of muld-margin, the catalogue code of the crate addressed to Veahisvarn Clonhiogys and the colour of Truthyth Thaenusblan's candlestick? Answer in that order.",
+    "answer": "2206, VE937H, blue",
+    "pred": "2206, VE937H, blue",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16369
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "List the owner of the quilt called Prarwisho, the founding year of the parish of Sashovwold and the material of Shilvex Skefesfrear's barrel, in that order.",
+    "answer": "Blynbla Naegrus, 1565, marble",
+    "pred": "Clego Fenbrol, 1581, marble",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16244
+   },
+   {
+    "kind": "list",
+    "question": "List everything that Zounhom Narkix owns.",
+    "answer": "granite drum, turquoise goblet, maroon spade, blue saddle",
+    "pred": "turquoise goblet, maroon spade, turquoise goblet, brass spade, silver spade, granite goblet, indigo",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16277
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the flute called Prerkaish?",
+    "answer": "Clego Fenbrol",
+    "pred": "Clego Fenbrol",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16308
+   },
+   {
+    "kind": "single",
+    "question": "The farewell dinner of Paetaick Stytethean took place on what date?",
+    "answer": "16 March 1791",
+    "pred": "16 March 1791",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16337
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the goblet called Fistheth?",
+    "answer": "Tucu Dogrux",
+    "pred": "Skaeskouv Gryrzirn",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16364
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What is Zyrbri Stedesh's kettle made of?",
+    "answer": "wool",
+    "pred": "wool",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16131
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the date of the trial of Cojur Raistock and the material of Prennox Viokild's trunk.",
+    "answer": "16 November 1819, wool",
+    "pred": "16 November 1819, wool",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16171
+   },
+   {
+    "kind": "single",
+    "question": "What is Triothaern Kealfasbrash's lantern made of?",
+    "answer": "oak",
+    "pred": "oak",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16205
+   },
+   {
+    "kind": "list",
+    "question": "List everything that Shojiv Grufiock owns.",
+    "answer": "charcoal mirror, leather flute, russet satchel, turquoise loom",
+    "pred": "turquoise loom, russet satchel, turquoise lantern, russet satchel, maroon barrel, turquoise loom",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16224
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the lantern known as Sherpysh?",
+    "answer": "Grelarn Gasshior",
+    "pred": "Grelarn Gasshior",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16259
+   },
+   {
+    "kind": "list",
+    "question": "Which catalogue codes does the archive of Girav Vulhack use?",
+    "answer": "KLLV5C9A, FNN577Z",
+    "pred": "KLLV5C9A, FNN577Z, KLLV5C9A, FNN5",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16287
+   },
+   {
+    "kind": "single",
+    "question": "Which words did the Frorri Company take as its toast?",
+    "answer": "lanterns welcome young meadows",
+    "pred": "lanterns welcome candles",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16321
+   },
+   {
+    "kind": "single",
+    "question": "Which material is Wazox Thavund's goblet made of?",
+    "answer": "brass",
+    "pred": "brass",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16347
+   },
+   {
+    "kind": "single",
+    "question": "When was the market town of Jaeldreach founded?",
+    "answer": "1455",
+    "pred": "1455",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16367
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "List everything that Bemix Rapix owns.",
+    "answer": "turquoise ladle, maroon stool",
+    "pred": "turquoise ladle, iron loom",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16197
+   },
+   {
+    "kind": "single",
+    "question": "Which payroll number was issued to Bukem Cloblon?",
+    "answer": "54494",
+    "pred": "54494",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16223
+   },
+   {
+    "kind": "single",
+    "question": "What does the shelf mark on the ledger kept by Brurfruld Drealgram read?",
+    "answer": "KDSQ4N3VN",
+    "pred": "KDSQ4N3VN",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16256
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the material of Trenle Siolmold's trunk and the founding year of the village of Thithholm.",
+    "answer": "oak, 1081",
+    "pred": "oak, 1081",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16301
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the carpet known as Froulhes?",
+    "answer": "Sasvicax Bracleakond",
+    "pred": "Sasvicax Bracleakond",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16329
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Joudir Shalvon.",
+    "answer": "tin carpet, iron loom, green helmet",
+    "pred": "tin carpet, iron loom, maroon stool, iron loom, maroon stool, leather loom",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16358
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the slogan of the Skairstu Chapter, the material of Bouho Skahe's helmet and the founding year of the colony of Prernvale.",
+    "answer": "\"millers follow millers\", cedar, 1624",
+    "pred": "\"millers follow millers\", cedar, 1624",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16142
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the helmet known as Boune?",
+    "answer": "Fulfuth Tailgrepend",
+    "pred": "Claeskouck Vyskirn",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16175
+   },
+   {
+    "kind": "single",
+    "question": "What is the colour of the helmet that Saelshion Cuskaes owns?",
+    "answer": "ivory",
+    "pred": "ivory",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16206
+   },
+   {
+    "kind": "multi",
+    "question": "List the badge number of Jiosbriock Skankoth, the colour of Buputh Lesgisdrend's ladle and the founding year of the fort of Stormouth, in that order.",
+    "answer": "94138, russet, 1815",
+    "pred": "94138, russet, 1624",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16256
+   },
+   {
+    "kind": "list",
+    "question": "Which seat numbers does Prosver Skyhos hold?",
+    "answer": "7910, 491, 198959",
+    "pred": "7910, 491, 198959, 491, 76317",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16290
+   },
+   {
+    "kind": "single",
+    "question": "What is the colour of the helmet that Frosthish Skewund owns?",
+    "answer": "turquoise",
+    "pred": "turquoise",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16331
+   },
+   {
+    "kind": "list",
+    "question": "Give every docket number that was issued to Sibrand Fublorn.",
+    "answer": "2870, 5268558, 950, 76317",
+    "pred": "2870, 5268558, 950, 76317, 76317",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16355
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the slogan of the Wabrer Company, the value of leck_depth and the colour of Trasheld Sobav's flute.",
+    "answer": "\"humble ploughs remember weavers\", manual, violet",
+    "pred": "\"harbours greet candles\", 10.33, crimson",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16249
+   },
+   {
+    "kind": "single",
+    "question": "Give the stock code of the crate addressed to Nalclaifruck Riortror.",
+    "answer": "BTZ-6QY",
+    "pred": "BTZ-6QY",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16288
+   },
+   {
+    "kind": "list",
+    "question": "Name each seat number recorded for Sealbem Thounstum.",
+    "answer": "486164, 683908",
+    "pred": "683908, 486164",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16315
+   },
+   {
+    "kind": "multi",
+    "question": "Report the founding year of the colony of Taelfell and the value of gaind_threshold, keeping this order.",
+    "answer": "1868, 27.75",
+    "pred": "1868, manual",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16361
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "Give every permit number that was issued to Fradreax Rolfrush.",
+    "answer": "4492, 79638",
+    "pred": "4492, 79638, 4492",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16141
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the shelf mark of the wagon hired by Diorbrorkind Therfrolzux, the colour of Ceskaer Rosceck's cloak and the stock code of the crate addressed to Bliwar Prifir.",
+    "answer": "5GYX72949W, teal, K6SB9-6AG2",
+    "pred": "5GYX72949W, teal, K6SB9-6AG2",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16214
+   },
+   {
+    "kind": "single",
+    "question": "What membership number is on file for Shushairn Dulzeck?",
+    "answer": "6886",
+    "pred": "6886",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16258
+   },
+   {
+    "kind": "single",
+    "question": "Of what colour is the compass kept by Houstaeth Zezoum?",
+    "answer": "indigo",
+    "pred": "indigo",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16286
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the serial of the manuscript donated by Skygren Grornim, the value of cith-level, the shelf mark of the ledger kept by Lazyr Taespreal and the seat number of Purdind Milshick.",
+    "answer": "T9EZ73, 4998, K4H7E-A9QQ, 880",
+    "pred": "T9EZ73, 4998, 880, 6886",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16347
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What value is stored under the key gash.timeout?",
+    "answer": "56.39",
+    "pred": "50.30",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16076
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the mirror called Ceshold?",
+    "answer": "Vaivais Brealsum",
+    "pred": "Vaivais Breasdre",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16098
+   },
+   {
+    "kind": "single",
+    "question": "Under which catalogue code is the manuscript donated by Stonvouth Seneld listed?",
+    "answer": "697MDT",
+    "pred": "697MDT",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16128
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Kyskuck Grevund.",
+    "answer": "marble loom, oak satchel",
+    "pred": "marble loom, oak satchel, marble basket, marble basket",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16156
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the tag of the clock repaired for Gilemoush Cegeald and the material of Canfrio Drailrebix's trunk.",
+    "answer": "CANCRLBF23, brass",
+    "pred": "CANCRLBF23, brass",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16203
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the founding year of the village of Komemhaven, the tag of the ledger kept by Thoulov Cloutrax and the stock code of the clock repaired for Taishaeclald Syrlaild.",
+    "answer": "1580, GXZ2Z5J5, FF9DQ2N",
+    "pred": "1295, GXZ2Z5J5, FF9DQ2N",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16266
+   },
+   {
+    "kind": "single",
+    "question": "To what year does the founding of the colony of Nuthfell date?",
+    "answer": "1295",
+    "pred": "1295",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16311
+   },
+   {
+    "kind": "single",
+    "question": "In what year was the hamlet of Prackgate founded?",
+    "answer": "1718",
+    "pred": "1718",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16335
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "Give every account number that was issued to Skilbrar Shanshith.",
+    "answer": "61581, 2882, 118, 314080",
+    "pred": "61581, 84940, 2882, 118, 300",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16170
+   },
+   {
+    "kind": "single",
+    "question": "What is the refrain of the Lulclurn Lodge?",
+    "answer": "gardens feed lanterns",
+    "pred": "not stated in the text",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16214
+   },
+   {
+    "kind": "single",
+    "question": "What membership number is on file for Gawe Kizer?",
+    "answer": "589972",
+    "pred": "589972",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16236
+   },
+   {
+    "kind": "multi",
+    "question": "List the catalogue code of the trunk stored for Trelpouth Julsae, the founding year of the town of Lythmouth, the colour of Meclind Woltharn's cloak and the value of shiond_timeout, in that order.",
+    "answer": "F8PVBKE, 1832, orange, narrow",
+    "pred": "F8PVBKE, 1184, violet, paused",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16303
+   },
+   {
+    "kind": "list",
+    "question": "What are all the account numbers of Drulfrai Styjorn?",
+    "answer": "9828, 84940, 831020, 4901019, 300",
+    "pred": "9828, 84940, 300, 4901019, 300",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16340
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What permit number is on file for Thaerirfish Tuthakas?",
+    "answer": "32594",
+    "pred": "32594",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16137
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the material of Praistabov Brunfirn's stool, the shelf mark of the trunk stored for Skousnu Mantrum and the reference code of the ledger kept by Visjand Blahen.",
+    "answer": "marble, N37WXUS, 6MJN-7B4V",
+    "pred": "marble, N37WXUS, R5ZDZ7",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16199
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Vefryld Frarhean?",
+    "answer": "olive flute, marble spade, bronze basket",
+    "pred": "marble spade, marble kettle, marble spade",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16238
+   },
+   {
+    "kind": "single",
+    "question": "Which ticket number does Kutry Sovu hold?",
+    "answer": "902",
+    "pred": "902",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16265
+   },
+   {
+    "kind": "list",
+    "question": "What are all the voucher numbers of Volfrux Rogrus?",
+    "answer": "11399, 2940785, 601006, 3557384, 3022667",
+    "pred": "2940785, 3022667, 601006, 3597, 2940785",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16291
+   },
+   {
+    "kind": "single",
+    "question": "Under which tag is the clock repaired for Frosprarfosh Wunskax listed?",
+    "answer": "7F4N7Q3QB",
+    "pred": "7F4N7Q3QB",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16358
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "Name each ticket number recorded for Jycosh Voufack.",
+    "answer": "8090, 13617, 813",
+    "pred": "8090, 13617, 813, 1407, 813",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16254
+   },
+   {
+    "kind": "multi",
+    "question": "List the founding year of the city of Dreandgarth and the owner of the stool called Tojush, in that order.",
+    "answer": "1159, Kenrex Calblaenskim",
+    "pred": "1159, Kenrex Calblaens",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16306
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the cabin number of Rerond Lothyv, the colour of Greclol Trebeck's drum and the ticket number of Gropaim Huleald.",
+    "answer": "84433, charcoal, 23002",
+    "pred": "84433, indigo, 23002",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16365
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "When was Shurtoth Biti's trial held?",
+    "answer": "not stated in the text",
+    "pred": "13 April 1516",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16082
+   },
+   {
+    "kind": "single",
+    "question": "Of what colour is the chest kept by Miclen Delprend?",
+    "answer": "not stated in the text",
+    "pred": "iron",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16108
+   },
+   {
+    "kind": "multi",
+    "question": "Report the founding year of the market town of Thathwold, the material of Miclen Delprend's chest and the owner of the chest called Blocageand, keeping this order.",
+    "answer": "1625, iron, Vystrujea Sastash",
+    "pred": "1625, iron, Vystrujea Sastash",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16160
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Blurshal Fresje?",
+    "answer": "white bell, walnut kettle, glass barrel, copper saddle",
+    "pred": "copper saddle, copper saddle, copper saddle, copper saddle, copper saddle, copper saddle, copper saddle, copper saddle",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16194
+   },
+   {
+    "kind": "list",
+    "question": "Name each tag of the depot of Deshoum Mozaeck.",
+    "answer": "Q7F2QAAPS, PJD86V5M5, V3K6K8, 9D3-27",
+    "pred": "V3K6-Z5M5, PJD86V5M5, 9D3-27, VYM-8, 9D3-27, PV",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16226
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the candlestick called Vesdrand?",
+    "answer": "Visdaiv Rurmom",
+    "pred": "Vystrujea Sastash",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16274
+   },
+   {
+    "kind": "single",
+    "question": "From what material was the kettle belonging to Tudrel Brulfor fashioned?",
+    "answer": "walnut",
+    "pred": "walnut",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16302
+   },
+   {
+    "kind": "single",
+    "question": "In what material was Milgrae Kouziock's bell worked?",
+    "answer": "clay",
+    "pred": "not stated in the text",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16325
+   },
+   {
+    "kind": "single",
+    "question": "Give the date of the investiture of Larcith Graiwail.",
+    "answer": "13 June 1710",
+    "pred": "13 June 1710",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16348
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What is the stock code of the ledger kept by Hovi Cerleath?",
+    "answer": "HTK29UMCA3",
+    "pred": "HT3-5Q",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16093
+   },
+   {
+    "kind": "single",
+    "question": "The founding of the village of Brealdwold took place in which year?",
+    "answer": "1098",
+    "pred": "1283",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16123
+   },
+   {
+    "kind": "single",
+    "question": "What does the serial on the manuscript donated by Gyvur Zaigrav read?",
+    "answer": "2E8MED",
+    "pred": "2E8MED",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16153
+   },
+   {
+    "kind": "single",
+    "question": "What colour is Zuslend Hisbylbleth's saddle?",
+    "answer": "olive",
+    "pred": "blue",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16180
+   },
+   {
+    "kind": "single",
+    "question": "When was Mateck Pekan's examination held?",
+    "answer": "18 August 1712",
+    "pred": "18 August 1712",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16199
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Faefris Blunnuck.",
+    "answer": "amber flute, orange ladle, copper drum, charcoal helmet, copper kettle",
+    "pred": "copper drum, copper kettle, copper kettle, copper drum, copper kettle, copper drum, copper kettle, copper drum, copper kettle,",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16229
+   },
+   {
+    "kind": "list",
+    "question": "Name each seat number recorded for Classhold Prioveld.",
+    "answer": "617717, 8798",
+    "pred": "617717, 8798",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16264
+   },
+   {
+    "kind": "single",
+    "question": "To what year does the founding of the town of Taengate date?",
+    "answer": "1288",
+    "pred": "1845",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16299
+   },
+   {
+    "kind": "multi",
+    "question": "List the serial of the telescope ordered by Nazash Skasrund, the value of thild_gain and the date of the trial of Prokaiv Hysgrem, in that order.",
+    "answer": "DWBYY2, 24.81, 3 February 1882",
+    "pred": "2E8MED, 32.97, 18 August 1712",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16351
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What serial identifies the trunk stored for Tustald Skithior?",
+    "answer": "JW4DDSFKTC",
+    "pred": "JW4DDSFKTC",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16105
+   },
+   {
+    "kind": "list",
+    "question": "Name each voucher number recorded for Wirjir Jecloux.",
+    "answer": "343, 160312, 91400, 98636",
+    "pred": "343, 98636, 160312, 92099, 91400",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16134
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the value of trea_interval, the owner of the stool called Clenguv, the material of Brintel Tadriox's compass and the payroll number of Frulfres Blilha.",
+    "answer": "reversed, Grouveash Doutorn, oak, 92099",
+    "pred": "reversed, Grouveash Doutrirn, glass, 92099",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16214
+   },
+   {
+    "kind": "multi",
+    "question": "Report the owner of the saddle called Bleldur, the watchword of the Mulge Choir, the watchword of the Brumaeck Guild and the date of the trial of Caelhalgreal Kagripri, keeping this order.",
+    "answer": "Poukov Nihond, \"swift bridges mend humble towers\", \"lanterns praise gentle bridges\", 18 August 1679",
+    "pred": "Poukov Nihond, \"swift bridges mend humble towers\", \"northern lanterns feed lanterns\", 18 August 1679",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16291
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Sugrav Dreluck's docket numbers.",
+    "answer": "280547, 4005, 734395, 618",
+    "pred": "28054, 4005, 618, 98636, 92099, 98636",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16343
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "At what value was the parameter huth-margin fixed?",
+    "answer": "85.15",
+    "pred": "85.15",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16068
+   },
+   {
+    "kind": "single",
+    "question": "Give the date of the hearing of Trenjearn Riosturn.",
+    "answer": "18 August 1646",
+    "pred": "18 August 1646",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16097
+   },
+   {
+    "kind": "multi",
+    "question": "What are the value of stoth_window and the value of rish-window? Answer in that order.",
+    "answer": "7908, armed",
+    "pred": "79.15, 79.15",
+    "exact": false,
+    "found": [
+     false,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16136
+   },
+   {
+    "kind": "single",
+    "question": "What is the membership number of Zezaim Thonvivis?",
+    "answer": "34047",
+    "pred": "34047",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16165
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Blothafriol Febla's permit numbers.",
+    "answer": "9901, 3552538, 2208, 4756, 3551524",
+    "pred": "9901, 3552538, 4756, 2208, 3551524",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16194
+   },
+   {
+    "kind": "single",
+    "question": "Under which catalogue code is the manuscript donated by Grursuld Pounfos listed?",
+    "answer": "742-CT",
+    "pred": "742-CT",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16255
+   },
+   {
+    "kind": "list",
+    "question": "What are all the things Rourlack Dobeald owns?",
+    "answer": "linen goblet, linen cloak, brass compass, clay loom, charcoal compass",
+    "pred": "linen cloak, brass compass, clay loom, clay ladle, clay goblet, linen goblet, brass compass",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16282
+   },
+   {
+    "kind": "single",
+    "question": "To whom does the chest called Vuhan belong?",
+    "answer": "Bogriostorn Skiofund",
+    "pred": "Bogriostorn Skiofund",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16314
+   },
+   {
+    "kind": "single",
+    "question": "Which date is given for Ciclyn Posblai's wedding?",
+    "answer": "11 August 1538",
+    "pred": "11 August 1538",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16341
+   },
+   {
+    "kind": "single",
+    "question": "What is Skaelpiond Kingrin's helmet made of?",
+    "answer": "iron",
+    "pred": "iron",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16371
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "The farewell dinner of Telmeax Taencas took place on what date?",
+    "answer": "9 April 1565",
+    "pred": "9 April 1565",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16166
+   },
+   {
+    "kind": "single",
+    "question": "What colour is Zustash Faelkyl's helmet?",
+    "answer": "orange",
+    "pred": "orange",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16194
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Lezesh Cuhuth's seat numbers.",
+    "answer": "555, 303",
+    "pred": "555, 303, 555, 303,",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16216
+   },
+   {
+    "kind": "single",
+    "question": "With whom does ownership of the compass named Pusnaind rest?",
+    "answer": "Pesdrae Brailfrae",
+    "pred": "Pesdrae Braeskou",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16247
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the material of Zaeslus Styki's flute and the value of drom_timeout.",
+    "answer": "walnut, strict",
+    "pred": "walnut, 60.35",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16287
+   },
+   {
+    "kind": "single",
+    "question": "What tag identifies the telescope ordered by Cuskoum Viclaisdail?",
+    "answer": "T3QPS3",
+    "pred": "T3QPS3",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16314
+   },
+   {
+    "kind": "list",
+    "question": "Give every ticket number that was issued to Jiskun Zulfe.",
+    "answer": "623159, 96531, 7693, 270145",
+    "pred": "96531, 7693, 270145, 303, 96531",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16341
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What colour is Sudrainzald Groulzysh's drum?",
+    "answer": "amber",
+    "pred": "amber",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16035
+   },
+   {
+    "kind": "list",
+    "question": "What are all the locker numbers of Sebream Dinblil?",
+    "answer": "361, 5862923, 402157, 6457675, 5421",
+    "pred": "361, 402157, 5421, 6457675, 3WQ-HW, 402157",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16057
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the catalogue code of the manuscript donated by Trupraergror Fricov, the value of thaigar_limit and the refrain of the Giomox Choir.",
+    "answer": "7BTE-NGPR, locked, \"harbours greet orchards\"",
+    "pred": "7BTE-NGPR, locked, \"orchards greet orchards\", \"bakers greet ploughs\"",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16144
+   },
+   {
+    "kind": "single",
+    "question": "Give the refrain of the Jefras Choir word for word.",
+    "answer": "gardens outlast shepherds",
+    "pred": "mossy sparrows follow sparrows",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16182
+   },
+   {
+    "kind": "single",
+    "question": "Which colour does Fohun Coukond's satchel have?",
+    "answer": "grey",
+    "pred": "orange",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16207
+   },
+   {
+    "kind": "single",
+    "question": "Which registration code is stamped on the ledger kept by Drarcleld Kiosin?",
+    "answer": "AHA3PJ8Z",
+    "pred": "AHA3PJ8Z",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16233
+   },
+   {
+    "kind": "single",
+    "question": "When was Vewar Shorprouth's wedding held?",
+    "answer": "13 May 1760",
+    "pred": "13 May 1760",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16260
+   },
+   {
+    "kind": "list",
+    "question": "Name each registration code of the depot of Preatrosh Grousgrervash.",
+    "answer": "KUFC8JQ65S, 3WQ-HW, C7ASM4T5QZ, E42MFBV",
+    "pred": "KUFC8JQ65S, 3WQ-HW, C7ASM4T5QZ, E42MFBV",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16295
+   },
+   {
+    "kind": "single",
+    "question": "What payroll number is on file for Fetun Clifraeld?",
+    "answer": "66598",
+    "pred": "66598",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16351
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "Give every locker number that was issued to Frorvaepruth Waiketh.",
+    "answer": "439, 9139, 476303, 3972, 327",
+    "pred": "476303, 327, 9139, 3972, 36101",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16165
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Darwatral Vofisheth's ticket numbers.",
+    "answer": "659, 8768752, 974366, 8798048, 8520",
+    "pred": "657, 8768752, 8798048, 9139, 327, 3972, 9139",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16217
+   },
+   {
+    "kind": "single",
+    "question": "What is the ticket number of Diblash Nowearn?",
+    "answer": "not stated in the text",
+    "pred": "36101",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16273
+   },
+   {
+    "kind": "multi",
+    "question": "List the owner of the saddle called Counsta, the locker number of Diblash Nowearn, the value of jelgo-threshold and the material of Maldrael Woskyx's basket, in that order.",
+    "answer": "Shuwov Stasha, 36101, manual, tin",
+    "pred": "Shuwov Stasha, 36101, 476303, glass",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16333
+   },
+   {
+    "kind": "single",
+    "question": "What value does brund-ratio have in the configuration?",
+    "answer": "not stated in the text",
+    "pred": "9.30",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16368
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "At what value was the parameter grais-interval fixed?",
+    "answer": "locked",
+    "pred": "locked",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16004
+   },
+   {
+    "kind": "multi",
+    "question": "What are the stock code of the crate addressed to Brondrim Shege and the date of the trial of Preancom Wurkair? Answer in that order.",
+    "answer": "J7CB6X6, 22 September 1552",
+    "pred": "J7CB6X6, 22 September 1552",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16048
+   },
+   {
+    "kind": "single",
+    "question": "Which colour does Finskem Zounraish's bell have?",
+    "answer": "grey",
+    "pred": "grey",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16086
+   },
+   {
+    "kind": "single",
+    "question": "When was the village of Thamhaven founded?",
+    "answer": "1244",
+    "pred": "1244",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16104
+   },
+   {
+    "kind": "list",
+    "question": "List all the docket numbers of Steaspresska Tepour.",
+    "answer": "57111, 3403175, 422234, 982172, 7552",
+    "pred": "57111, 422234, 982172, 7552, 9000520",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16131
+   },
+   {
+    "kind": "single",
+    "question": "What stock code identifies the manuscript donated by Wunthegresh Hiskioth?",
+    "answer": "FC3TXJ4FT2",
+    "pred": "J7CB6X6",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16192
+   },
+   {
+    "kind": "multi",
+    "question": "What are the catalogue code of the clock repaired for Futurn Priofarn, the founding year of the town of Bishgate and the ticket number of Tudrex Frozind? Answer in that order.",
+    "answer": "N3NL-NUTE, 1503, 66433",
+    "pred": "N3NL-NUTE, 15252, 66433",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16248
+   },
+   {
+    "kind": "single",
+    "question": "Give the watchword of the Zoskeax Chapter word for word.",
+    "answer": "bright anchors outlast golden harbours",
+    "pred": "bright anchors outlast bright anchors",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16288
+   },
+   {
+    "kind": "list",
+    "question": "Which permit numbers does Kilshox Freko hold?",
+    "answer": "32113, 15252, 236565, 876, 9000520",
+    "pred": "32113, 15252, 9000520, 982172, 9000520",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16313
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "List everything that Lerhack Selprend owns.",
+    "answer": "green stool, charcoal mirror, iron cloak, charcoal goblet",
+    "pred": "green stool, charcoal mirror, iron cloak, green stool, iron cloak, charcoal goblet",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16233
+   },
+   {
+    "kind": "list",
+    "question": "Give every permit number that was issued to Kidan Hadond.",
+    "answer": "5070492, 318, 3856, 24879",
+    "pred": "5070492, 318, 249, 318, 319, 249, 250",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16265
+   },
+   {
+    "kind": "multi",
+    "question": "What are the ticket number of Skipro Wirgraraeld, the owner of the drum called Bloulvairn and the owner of the loom called Stiskurn? Answer in that order.",
+    "answer": "942078, Kartral Trorski, Mosurn Terzurn",
+    "pred": "942078, Kartral Trorski, Kartral Trorski",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16339
+   },
+   {
+    "kind": "single",
+    "question": "Give the value of the setting prand-rate.",
+    "answer": "43.22",
+    "pred": "43.22",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16377
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "One after another, give the date of the wedding of Skavesh Zasfrox, the date of the first lecture of Jiofiogax Gybrea, the owner of the trunk called Tasjish and the ticket number of Megrio Gitreax.",
+    "answer": "7 February 1830, 20 March 1624, Bainsturskiond Stulorn, 680304",
+    "pred": "20 March 1624, 12 August 1583, Bainsturskiond Stuldre, 680304",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16101
+   },
+   {
+    "kind": "single",
+    "question": "At what value was the parameter shal_timeout fixed?",
+    "answer": "idle",
+    "pred": "idle",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16157
+   },
+   {
+    "kind": "single",
+    "question": "Which material is Fioswe Claegiv's kettle made of?",
+    "answer": "marble",
+    "pred": "marble",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16180
+   },
+   {
+    "kind": "single",
+    "question": "At what value was the parameter moux_timeout fixed?",
+    "answer": "manual",
+    "pred": "manual",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16200
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the serial of the telescope ordered by Draelcla Skildesh and the cabin number of Thagrelbrar Preajeveld.",
+    "answer": "J6YLCX, 9679",
+    "pred": "J6YLCX, 2FH-8QQ",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16245
+   },
+   {
+    "kind": "single",
+    "question": "On what date did the first lecture of Fruvy Volhihind take place?",
+    "answer": "12 August 1583",
+    "pred": "12 August 1583",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16280
+   },
+   {
+    "kind": "list",
+    "question": "What are all the serials used by the warehouse of Resteam Burskentoush?",
+    "answer": "2FH-8QQ, AE6J43HA, GPAK4P8REK, LS7E-43N, Q4NW4DMN",
+    "pred": "2FH-8QQ, AE6J43HA, LS7E-43N, Q4NW4DMN, GPAK4P8REK",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16317
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Who is the owner of the satchel known as Paskiobrish?",
+    "answer": "Nugraes Tesim",
+    "pred": "Nugraes Tesve",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16189
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the colour of Pather Staestev's drum and the tag of the telescope ordered by Nesviox Frearmur.",
+    "answer": "teal, ZHU5SWLSJ",
+    "pred": "indigo, N6GR4UGE5",
+    "exact": false,
+    "found": [
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16234
+   },
+   {
+    "kind": "single",
+    "question": "On which date was the investiture of Shoskokaith Prerstio held?",
+    "answer": "17 December 1633",
+    "pred": "17 December 1633",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16269
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Wirloush Gingron's badge numbers.",
+    "answer": "408337, 300, 319838, 6224922",
+    "pred": "4083, 6224922, 31983, 31983, 6224922",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16300
+   },
+   {
+    "kind": "single",
+    "question": "What does the tag on the parcel sent to Skimurn Nasharn read?",
+    "answer": "N6GR4UGE5",
+    "pred": "N6GR4UGE5",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16352
+   },
+   {
+    "kind": "single",
+    "question": "What value does braesh-offset have in the configuration?",
+    "answer": "1527",
+    "pred": "1527",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16378
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the motto of the Claelci Chapter, the colour of Riskirheack Stisskobrild's chest and the payroll number of Braenbli Grardraer.",
+    "answer": "\"bridges cross bakers\", orange, 168400",
+    "pred": "\"orchards praise swift millers\", orange, 168400",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16286
+   },
+   {
+    "kind": "single",
+    "question": "What is the colour of the bell that Trine Lugix owns?",
+    "answer": "amber",
+    "pred": "amber",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16324
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Pouzir Waedrush?",
+    "answer": "crimson stool, olive quilt, bronze stool, violet carpet",
+    "pred": "violet carpet, bronze stool, olive quilt, bronze stool, violet carpet",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16344
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Who is the owner of the kettle known as Heaparn?",
+    "answer": "Drehourn Clulnock",
+    "pred": "Triswald Blaeskir",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16118
+   },
+   {
+    "kind": "list",
+    "question": "List all the voucher numbers of Seajiold Brifrus.",
+    "answer": "910223, 5678, 962, 969806, 619839",
+    "pred": "910223, 619839, 962, 969806, 619839",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16147
+   },
+   {
+    "kind": "multi",
+    "question": "What are the locker number of Daclur Siolzild, the value of zoun_rate, the colour of Ziver Ritriock's spade and the motto of the Prydex Chapter? Answer in that order.",
+    "answer": "477653, 42.37, indigo, \"lanterns mend gentle gardens\"",
+    "pred": "477653, 4156, indigo, \"orchards praise gardens\"",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16238
+   },
+   {
+    "kind": "single",
+    "question": "What colour is Briper Niobolsick's carpet?",
+    "answer": "green",
+    "pred": "green",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16281
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the value of brilix-width, the colour of Thokaiv Cinthyx's lantern, the colour of Froziospresh Frishe's satchel and the colour of Vuclun Wewys's bell.",
+    "answer": "4156, indigo, scarlet, crimson",
+    "pred": "4156, crimson, orange, indigo",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16343
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Webourgri Stycle?",
+    "answer": "orange barrel, slate basket, saffron trunk, copper quilt",
+    "pred": "saffron trunk, slate basket, copper quilt, ivory quilt, crimson quilt, silver quilt, saffron trunk",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16372
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "List all the stock codes of the depot of Nulmis Tilzeck.",
+    "answer": "RMGSP4, J33B9-L9Q5, 4E2Z2GH, Q6NLL-KR55, QKR4-BZZ",
+    "pred": "RMGSP4, QKR4-BZZ, 4E2Z2GH, J33B9-L9Q5, Q6NLL-KR55",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16206
+   },
+   {
+    "kind": "single",
+    "question": "What colour is Hiliov Negussten's drum?",
+    "answer": "olive",
+    "pred": "olive",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16266
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the colour of Trolbe Thionprelhix's candlestick, the watchword of the Geakith Company and the membership number of Brutand Skastandrou.",
+    "answer": "violet, \"silver towers guard lanterns\", 409435",
+    "pred": "olive, \"silver millers greet lanterns\", 40943",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16317
+   },
+   {
+    "kind": "list",
+    "question": "What are all the docket numbers of Kealheck Kiogom?",
+    "answer": "831, 646, 96854",
+    "pred": "96854, 646, 96854, 646",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16356
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "What are the material of Gusgrynd Frysgrynd's cloak, the payroll number of Kunfroul Fraizash, the founding year of the hamlet of Stoxmouth and the owner of the ladle called Trouri? Answer in that order.",
+    "answer": "clay, 1950, 1217, Vaeskabrosh Rasgrirn",
+    "pred": "clay, 1950, 1625, Vaeskabrosh Rasgrirn",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16125
+   },
+   {
+    "kind": "single",
+    "question": "What does the shelf mark on the clock repaired for Touzannym Brungond read?",
+    "answer": "SU6ARQ3D",
+    "pred": "SU6ARQ3D",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16175
+   },
+   {
+    "kind": "single",
+    "question": "What is the refrain of the Zionprom Guild?",
+    "answer": "golden bridges welcome rivers",
+    "pred": "golden bridges carry sparrows",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16198
+   },
+   {
+    "kind": "list",
+    "question": "List all the tags of the workshop of Kemu Zurgryl.",
+    "answer": "F4P-QZP, KA9RX5PV",
+    "pred": "KA9RX5PV, S7M7-GF9",
+    "exact": false,
+    "found": [
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16224
+   },
+   {
+    "kind": "single",
+    "question": "What is Hulhol Brorpeam's lantern made of?",
+    "answer": "glass",
+    "pred": "glass",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16258
+   },
+   {
+    "kind": "list",
+    "question": "Give every catalogue code that belongs to the depot of Coufrindaeth Frothu.",
+    "answer": "S7M7-GFZH, KN2NBQDC",
+    "pred": "S7M7-GF9, KN2NBQDC",
+    "exact": false,
+    "found": [
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16284
+   },
+   {
+    "kind": "single",
+    "question": "What is the registration code of the clock repaired for Sioncaes Gablair?",
+    "answer": "LY56D-96PS",
+    "pred": "LY56D-96PS",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16324
+   },
+   {
+    "kind": "single",
+    "question": "At what value was the parameter grim.limit fixed?",
+    "answer": "strict",
+    "pred": "5.90",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16351
+   },
+   {
+    "kind": "single",
+    "question": "What is the slogan of the Rasclain Society?",
+    "answer": "sparrows keep merry bakers",
+    "pred": "sparrows keep merry bakers",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16370
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "List the material of Triosgreand Kipril's goblet, the date of the trial of Fosvirn Giotroush and the colour of Kentruld Skaefrin's drum, in that order.",
+    "answer": "slate, 9 December 1564, green",
+    "pred": "slate, 9 December 1564, green",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16103
+   },
+   {
+    "kind": "single",
+    "question": "What is Wefrurn Shabrand's loom made of?",
+    "answer": "glass",
+    "pred": "glass",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16135
+   },
+   {
+    "kind": "single",
+    "question": "The inspection of Prirmebys Miorfas took place on what date?",
+    "answer": "2 February 1598",
+    "pred": "9 December 1564",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16161
+   },
+   {
+    "kind": "list",
+    "question": "List all the locker numbers of Bripyv Banfaern.",
+    "answer": "4561690, 5829, 6770150, 2821498, 2166",
+    "pred": "4561690, 6770150, 2821498, 5829",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16190
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the material of Prirje Grubraes's saddle, the permit number of Shetheas Skairtreshuth, the colour of Ziosfresh Grassti's compass and the colour of Shushi Prizem's teapot.",
+    "answer": "linen, 2829, green, white",
+    "pred": "linen, 2821498, green, blue",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16292
+   },
+   {
+    "kind": "single",
+    "question": "When was the city of Brarnport founded?",
+    "answer": "1629",
+    "pred": "1629",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16320
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Staltrarn Vejirniond?",
+    "answer": "clay basket, clay compass, violet satchel, wicker candlestick",
+    "pred": "clay basket, clay ladle, wicker candlestick, violet satchel",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16347
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What is the greeting of the Gurtaith Circle?",
+    "answer": "ploughs remember meadows",
+    "pred": "anchors remember bold anchors",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16115
+   },
+   {
+    "kind": "single",
+    "question": "Which colour does Kourtaehio Paheath's cloak have?",
+    "answer": "scarlet",
+    "pred": "scarlet",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16141
+   },
+   {
+    "kind": "single",
+    "question": "What is the configured value for the key breld.offset?",
+    "answer": "6342",
+    "pred": "6342",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16162
+   },
+   {
+    "kind": "single",
+    "question": "At which value was wuth.timeout kept?",
+    "answer": "6239",
+    "pred": "6239",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16184
+   },
+   {
+    "kind": "single",
+    "question": "What is the toast of the Jograev League?",
+    "answer": "anchors remember bold anchors",
+    "pred": "anchors remember bold anchors",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16208
+   },
+   {
+    "kind": "single",
+    "question": "In what material was Fruhand Tasnonel's compass worked?",
+    "answer": "wool",
+    "pred": "wool",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16233
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the trunk called Veprel?",
+    "answer": "Kaemith Celrolfroush",
+    "pred": "Kaemith Celrolfroush",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16250
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the date of the first lecture of Fafrul Dunclun, the date of the wedding of Caclail Thofrylpraind and the date of the inspection of Hinblynd Thadreack.",
+    "answer": "15 June 1529, 2 August 1750, 6 March 1784",
+    "pred": "2 August 1750, 2 August 1750, 2 August 1750",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16317
+   },
+   {
+    "kind": "list",
+    "question": "List all the reference codes of the foundry of Noulsasrairn Licith.",
+    "answer": "4SMJVXL, PPR-25A",
+    "pred": "4SMJVXL, PPR-25A, PPR-25A, 4Y-",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16370
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Which slogan belongs to the Stublail Assembly?",
+    "answer": "silver millers mend mossy sparrows",
+    "pred": "silver millers mend mossy sparrows",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16145
+   },
+   {
+    "kind": "single",
+    "question": "What is the founding year of the fort of Kuswiondfell?",
+    "answer": "1890",
+    "pred": "1890",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16176
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the locker number of Skoukox Herthioju, the founding year of the hamlet of Hickhaven, the value of zeth_window and the owner of the stool called Tasmi.",
+    "answer": "812, 1371, narrow, Sograiv Stionnaesstack",
+    "pred": "812, 1890, narrow, Clailfrush Vyzul",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16236
+   },
+   {
+    "kind": "list",
+    "question": "Name each of Nemea Frethaish's possessions.",
+    "answer": "brass stool, orange chest, pewter spade, glass trunk, brass kettle",
+    "pred": "brass kettle, pewter spade, glass trunk, glass trunk, brass stool",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16276
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the drum known as Shonfresweav?",
+    "answer": "Clailfrush Vublal",
+    "pred": "Clailfrush Vyzul",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16316
+   },
+   {
+    "kind": "list",
+    "question": "Give every stock code that belongs to the library of Monbru Stenfrush.",
+    "answer": "VCJN6UGZL, VFXP-45JE, GNVWF4CA3Q, QRAZNH5",
+    "pred": "VCJN6UGZL, GNVWF4CA3Q, QRA27, VFXP-45JE",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16349
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "In what year was the fort of Zundgarth founded?",
+    "answer": "1282",
+    "pred": "1282",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16081
+   },
+   {
+    "kind": "single",
+    "question": "What is the colour of the candlestick that Tanfrir Kouforn owns?",
+    "answer": "not stated in the text",
+    "pred": "pewter",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16112
+   },
+   {
+    "kind": "single",
+    "question": "Of what colour is the candlestick kept by Tanfrir Kouforn?",
+    "answer": "not stated in the text",
+    "pred": "not stated in the text",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16142
+   },
+   {
+    "kind": "list",
+    "question": "Name each of Laintaish Stani's possessions.",
+    "answer": "slate basket, yellow trunk",
+    "pred": "slate basket, yellow trunk, yellow saddle, tin ladle, walnut basket",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16166
+   },
+   {
+    "kind": "multi",
+    "question": "List the colour of Prouzae Shousmil's compass, the owner of the barrel called Hakal and the date of the examination of Frakoth Briwurn, in that order.",
+    "answer": "maroon, Wuljael Skuseal, 11 May 1635",
+    "pred": "maroon, Wuljael Skuseal, 11 May 1635",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16218
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the date of the hearing of Trabild Rutroum and the material of Tanfrir Kouforn's candlestick.",
+    "answer": "22 July 1629, pewter",
+    "pred": "22 July 1629, pewter",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16278
+   },
+   {
+    "kind": "list",
+    "question": "Give every catalogue code that belongs to the warehouse of Vopru Ninlis.",
+    "answer": "CTVV6BYP49, PZ3M7NQ, RNL-W2M, 2SHCYBHR3C, E8H-MUN",
+    "pred": "CTVV6BYP49, PZ3M7NQ, E8H-MUN, RNL-W2M, 2SHCYBHR3C",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16315
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Which colour does Lenkodaith Kiskejav's basket have?",
+    "answer": "maroon",
+    "pred": "turquoise",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16175
+   },
+   {
+    "kind": "single",
+    "question": "Who is the owner of the candlestick known as Jesirn?",
+    "answer": "Brezy Hytux",
+    "pred": "Brezy Hytux",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16199
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Reteth Tirnol?",
+    "answer": "leather spade, blue ladle, clay flute",
+    "pred": "leather spade, clay flute, blue ladle, clay mirror, clay flute",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16221
+   },
+   {
+    "kind": "single",
+    "question": "The wedding of Vyskum Wuskas took place on what date?",
+    "answer": "21 September 1622",
+    "pred": "21 September 1682",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16254
+   },
+   {
+    "kind": "multi",
+    "question": "Report the catalogue code of the ledger kept by Gragen Jentrash, the owner of the compass called Syjaix, the owner of the stool called Durvoth and the toast of the Baistom Brigade, keeping this order.",
+    "answer": "9QEX96BH4, Brokaelbern Bantolpra, Wihashi Maewond, \"silver shepherds greet ploughs\"",
+    "pred": "9QEX96BH, Wuskoum Wuskas, Brezy Hytux, \"silver shepherds greet ploughs\"",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16318
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the goblet called Gorjoth?",
+    "answer": "Gerjoth Stedrald",
+    "pred": "Gerjoth Stedre",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16368
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "What are all the reference codes used by the warehouse of Sherbaesh Mipyck?",
+    "answer": "KPPQP9GWQJ, HTT3-D7P, FCPU4NVSS3, 4FMUV3YY, QW66EVRMG3",
+    "pred": "KPPQP9GWQJ, 4FMUV3YY, FCPU4NVSS, QVY2HWY, 4FMUV3YY, 623HWY, HT4ZX,",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     false,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16135
+   },
+   {
+    "kind": "multi",
+    "question": "Report the value of jarn_limit, the date of the inspection of Skinbrav Brysdrai and the date of the first lecture of Sefaild Lanneand, keeping this order.",
+    "answer": "65.22, 27 January 1748, 3 October 1644",
+    "pred": "52.17, 3 October 1644, 27 January 1748",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16223
+   },
+   {
+    "kind": "single",
+    "question": "In what material was Tioslund Burmo's carpet worked?",
+    "answer": "walnut",
+    "pred": "walnut",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16269
+   },
+   {
+    "kind": "multi",
+    "question": "List the owner of the loom called Clowind, the value of prarn.timeout and the reference code of the ledger kept by Broband Blemold, in that order.",
+    "answer": "Rasinos Derclith, 1863, 5KYJDU",
+    "pred": "Tioslund Burmo, 1863, KPPQP9GWQJ",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16314
+   },
+   {
+    "kind": "list",
+    "question": "Which reference codes does the library of Trasmack Painmaev use?",
+    "answer": "S7EFQ7A, QVY2HWY, YRB2QZCT",
+    "pred": "S7EF-5H, QVY2HWY, 4FMUV3YY, FCPU4NVSS3, 4FMUV",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16355
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "What are all the things Daeskyld Pralux owns?",
+    "answer": "amber bell, russet satchel",
+    "pred": "russet barrel, russet barrel, russet barrel, amber bell",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16281
+   },
+   {
+    "kind": "single",
+    "question": "What is Shetril Brisfraijun's cloak made of?",
+    "answer": "bronze",
+    "pred": "bronze",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16310
+   },
+   {
+    "kind": "single",
+    "question": "Of what colour is the bell kept by Brofen Thoncleack?",
+    "answer": "amber",
+    "pred": "grey",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16333
+   },
+   {
+    "kind": "multi",
+    "question": "List the refrain of the Fraruck Company and the founding year of the port of Travvale, in that order.",
+    "answer": "\"anchors greet gardens\", 1875",
+    "pred": "\"anchors greet gardens\"",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16366
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "On which date was the wedding of Kasdran Cepraen held?",
+    "answer": "2 August 1832",
+    "pred": "2 August 1832",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16060
+   },
+   {
+    "kind": "list",
+    "question": "Name each seat number recorded for Clilbrond Blidrith.",
+    "answer": "913446, 455106, 2720102",
+    "pred": "2720102, 455106, 2720102, 455106",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16090
+   },
+   {
+    "kind": "single",
+    "question": "What is the motto of the Wiste Choir?",
+    "answer": "weavers guard bridges",
+    "pred": "weavers guard bridges",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16132
+   },
+   {
+    "kind": "single",
+    "question": "Which shelf mark does the crate addressed to Hityck Shirzand bear?",
+    "answer": "2Z5CNSTK6T",
+    "pred": "2Z5CNSTK6T",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16160
+   },
+   {
+    "kind": "single",
+    "question": "Quote the greeting of the Blilaith Chapter.",
+    "answer": "bright shepherds guard northern anchors",
+    "pred": "bright shepherds guard bridges",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16187
+   },
+   {
+    "kind": "single",
+    "question": "The wedding of Vithea Skishom took place on what date?",
+    "answer": "2 July 1690",
+    "pred": "2 July 1690",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16213
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the material of Shohail Stisas's flute, the founding year of the hamlet of Fraerprackgarth, the owner of the spade called Thaenmostourn and the reference code of the parcel sent to Manhick Frodourdux.",
+    "answer": "brass, 1264, Faelfra Drokaenfex, 88AATVS",
+    "pred": "tin, 1264, Faelfra Drokaenfex, 88AATVS",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16292
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Fraelu Hishick.",
+    "answer": "silver drum, wool cloak, maroon satchel",
+    "pred": "silver drum, wool cloak, maroon satchel, maroon satchel, maroon satchel",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16336
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What greeting do members of the Dricin Lodge use?",
+    "answer": "golden rivers keep swift weavers",
+    "pred": "not stated in the text",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16186
+   },
+   {
+    "kind": "list",
+    "question": "Give every tag that belongs to the depot of Raskear Grocive.",
+    "answer": "T7M-K2, JRWJS63U, YC9-8Q, HDYHH-4J8F",
+    "pred": "T7M-K2, JRWJS63U, YC9-8Q, HDYHH-4J8F, VUD-6AU",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16215
+   },
+   {
+    "kind": "multi",
+    "question": "List the membership number of Busvai Sudoul, the date of the investiture of Zoky Skothaend and the owner of the spade called Jototh, in that order.",
+    "answer": "114, 13 March 1597, Lesbrold Wasskux",
+    "pred": "114, 13 March 1597, Lesbrold Wasskux",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16293
+   },
+   {
+    "kind": "list",
+    "question": "Name each registration code of the depot of Vedante Praelfrarn.",
+    "answer": "Y7RN-GMM, VX6TEX, VUD-6AU",
+    "pred": "Y7RN-GMM, VX6TEX",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16337
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Which colour does Fusha Trersesh's satchel have?",
+    "answer": "black",
+    "pred": "scarlet",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16201
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the ticket number of Pousprun Clyclaend and the colour of Shavaeldrish Synskir's flute.",
+    "answer": "27050, scarlet",
+    "pred": "27050, scarlet",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16243
+   },
+   {
+    "kind": "single",
+    "question": "To what year does the founding of the fort of Rilneshreach date?",
+    "answer": "1801",
+    "pred": "1801",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16275
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Tritre Bumosh's account numbers.",
+    "answer": "2940005, 230, 1948, 278742",
+    "pred": "2940005, 230, 278742, 230",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16301
+   },
+   {
+    "kind": "single",
+    "question": "Which refrain belongs to the Vejur Assembly?",
+    "answer": "steady millers guard steady millers",
+    "pred": "steady millers guard steady millers",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16345
+   },
+   {
+    "kind": "list",
+    "question": "What are all the things Horsem Lithil owns?",
+    "answer": "indigo loom, walnut goblet, violet ladle",
+    "pred": "indigo loom, violet ladle, walnut ladle, walnut ladle, violet ladle, violet ladle",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16370
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "List all the badge numbers of Zyldrim Blungrourtrov.",
+    "answer": "733, 4601632, 5100004",
+    "pred": "733, 4601632, 4601632, 477, 46016",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16154
+   },
+   {
+    "kind": "list",
+    "question": "Name each of Woulliond Blortreck's possessions.",
+    "answer": "grey bell, crimson cloak, bronze satchel",
+    "pred": "crimson cloak, bronze satchel, crimson lantern, crimson stool, bronze saddle",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16198
+   },
+   {
+    "kind": "multi",
+    "question": "Give, in this order, the value of preal.depth, the seat number of Siolpin Sufre and the ticket number of Lulcorn Drealbliond.",
+    "answer": "muted, 3848, 2215",
+    "pred": "muted, 100, 100",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16252
+   },
+   {
+    "kind": "single",
+    "question": "What does the reference code on the wagon hired by Probrougen Tenwem read?",
+    "answer": "QB9G97",
+    "pred": "not stated in the text",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16291
+   },
+   {
+    "kind": "multi",
+    "question": "Report the date of the investiture of Tharthurn Firthercin, the ticket number of Shuriorn Vushix and the owner of the spade called Joprock, keeping this order.",
+    "answer": "20 April 1750, 42551, Falmould Fathorn",
+    "pred": "20 April 1750, 497, Falmould Fathorn",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16346
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What does the serial on the wagon hired by Froki Dubouv read?",
+    "answer": "RUK2WU",
+    "pred": "RUK2WU",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16200
+   },
+   {
+    "kind": "multi",
+    "question": "What are the tag of the trunk stored for Sturfeand Riofrold, the colour of Pilhur Frylpund's goblet, the permit number of Shenlern Grishov and the owner of the bell called Skolfiorn? Answer in that order.",
+    "answer": "7BFEE7N, violet, 76973, Beljio Sionhuth",
+    "pred": "7BFEE7N, blue, 76973, Beljio Sionhuth",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16269
+   },
+   {
+    "kind": "single",
+    "question": "Which slogan belongs to the Fosipu League?",
+    "answer": "harbours welcome bold lanterns",
+    "pred": "harbours welcome bold lanterns",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16310
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Lishefrus Dreaskaer.",
+    "answer": "amber flute, copper teapot, scarlet cloak",
+    "pred": "scarlet cloak, scarlet cloak, scarlet cloak, scarlet cloak, scarlet cloak, scarlet cloak, scarlet cloak, scarlet",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16338
+   },
+   {
+    "kind": "single",
+    "question": "What is the setting thold_count set to?",
+    "answer": "7848",
+    "pred": "78.10",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16366
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "List the colour of Daersko Resteand's ladle, the value of vulhind-window and the value of grunil_offset, in that order.",
+    "answer": "yellow, 35.21, 6912",
+    "pred": "scarlet, 35.21, 381",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16180
+   },
+   {
+    "kind": "single",
+    "question": "What is Casstoth Shyskusses's chest made of?",
+    "answer": "wicker",
+    "pred": "wicker",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16216
+   },
+   {
+    "kind": "list",
+    "question": "Which things belong to Lebrioth Grilmush?",
+    "answer": "green basket, marble kettle",
+    "pred": "green basket, marble kettle",
+    "exact": true,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16237
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Tenpi Skalcick's permit numbers.",
+    "answer": "2670211, 750888, 2972, 1594",
+    "pred": "2670211, 1594, 750888, 2972, 1594",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16263
+   },
+   {
+    "kind": "multi",
+    "question": "What are the material of Susgosblyv Prusgudrav's teapot, the date of the inspection of Dridresh Zartav, the slogan of the Rorraiv Choir and the founding year of the port of Clalvale? Answer in that order.",
+    "answer": "oak, 13 March 1815, \"bridges mend patient orchards\", 1861",
+    "pred": "oak, 13 March 1815, \"bridges praise bridges\", 1628",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16359
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "What are all the locker numbers of Vesku Lascern?",
+    "answer": "39572, 9665",
+    "pred": "39572, 39572",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16176
+   },
+   {
+    "kind": "single",
+    "question": "What was the date of Fristhe Wodio's hearing?",
+    "answer": "19 December 1709",
+    "pred": "11 February 1775",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16209
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the date of the investiture of Hejeas Baeholfov, the toast of the Hoskostosh Guild, the cabin number of Claenstiov Theannouck and the founding year of the city of Rioshcrest.",
+    "answer": "11 February 1775, \"bold candles praise swift lanterns\", 2785, 1213",
+    "pred": "11 February 1775, \"bold candles praise swift lanterns\", 2785, 1213",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16286
+   },
+   {
+    "kind": "multi",
+    "question": "State, in the order asked, the value of bluth-interval, the material of Freanjern Bliguv's spade and the watchword of the Clolbix Assembly.",
+    "answer": "9077, wicker, \"bridges cross silver meadows\"",
+    "pred": "9077, wicker, \"bridges cross silver meadows\"",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16361
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "One after another, give the greeting of the Vusstuth Society, the cabin number of Clerskil Shebyld, the owner of the goblet called Pratrux and the cabin number of Ralthux Venguck.",
+    "answer": "\"steady sparrows carry patient meadows\", 53654, Siskus Mistix, 9203",
+    "pred": "\"steady shepherds feed steady bakers\", 9203, Siskus Misti, 53654",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16261
+   },
+   {
+    "kind": "single",
+    "question": "Under which registration code is the wagon hired by Nuskuld Vaeweand listed?",
+    "answer": "M4L-9T",
+    "pred": "M4L-9T",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16314
+   },
+   {
+    "kind": "list",
+    "question": "What are all the reference codes used by the archive of Zotharn Minbleck?",
+    "answer": "6B2DW8BV3, BL3-BX, 7Q2-PDT",
+    "pred": "6B2D-3HJ, BL3-BX, 7Q2-PDT, 7Q2-PDT",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16345
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Which words did the Lucairn League take as its greeting?",
+    "answer": "swift bridges outlast quiet bridges",
+    "pred": "swift millers greet swift sparrows",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16086
+   },
+   {
+    "kind": "single",
+    "question": "What registration code identifies the telescope ordered by Droclion Shozourn?",
+    "answer": "ZQU535",
+    "pred": "ZQU535",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16115
+   },
+   {
+    "kind": "single",
+    "question": "What is the setting breath_width set to?",
+    "answer": "manual",
+    "pred": "manual",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16137
+   },
+   {
+    "kind": "list",
+    "question": "List all the seat numbers of Draisniv Daskan.",
+    "answer": "8031, 696, 1984, 5115, 504590",
+    "pred": "8031, 1984, 5115, 504590, 504591",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16158
+   },
+   {
+    "kind": "list",
+    "question": "Which badge numbers does Mousdri Hunsaeth hold?",
+    "answer": "1092, 81670",
+    "pred": "8031, 81670, 1092, 8167",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16209
+   },
+   {
+    "kind": "single",
+    "question": "Which shelf mark does the telescope ordered by Droclion Shozourn bear?",
+    "answer": "not stated in the text",
+    "pred": "not stated in the text",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16245
+   },
+   {
+    "kind": "multi",
+    "question": "What are the registration code of the parcel sent to Nahion Dopoulaern, the colour of Traisfrex Togash's ladle and the colour of Thodraend Tymoth's trunk? Answer in that order.",
+    "answer": "P2P55AN, white, yellow",
+    "pred": "ZQU535, blue, green",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16306
+   },
+   {
+    "kind": "single",
+    "question": "Give the value of the setting taith_delay.",
+    "answer": "2823",
+    "pred": "2823",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16334
+   }
+  ],
+  [
+   {
+    "kind": "list",
+    "question": "List everything that Trismain Hyshel owns.",
+    "answer": "amber flute, olive barrel, maroon trunk, granite chest",
+    "pred": "maroon trunk, maroon saddle, maroon helmet, maroon barrel, maroon barrel lantern, maroon barrel",
+    "exact": false,
+    "found": [
+     false,
+     false,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16198
+   },
+   {
+    "kind": "multi",
+    "question": "List the date of the inspection of Rinbla Filjeath, the motto of the Shulruck Lodge and the date of the hearing of Cluncurn Prosharn, in that order.",
+    "answer": "25 December 1518, \"candles cross quiet candles\", 20 March 1785",
+    "pred": "25 December 1518, \"candles cross quiet candles\", 20 March 1785",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16258
+   },
+   {
+    "kind": "list",
+    "question": "Which badge numbers does Cesblasath Hirsaem hold?",
+    "answer": "1357, 514, 903228, 8554",
+    "pred": "903228, 8554, 514, 903228",
+    "exact": false,
+    "found": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16306
+   },
+   {
+    "kind": "single",
+    "question": "What colour is Soviorn Duprai's spade?",
+    "answer": "green",
+    "pred": "grey",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16350
+   },
+   {
+    "kind": "single",
+    "question": "Who owns the helmet called Prursyl?",
+    "answer": "Thiskibio Hercax",
+    "pred": "Thiskibio Hercax",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16367
+   }
+  ],
+  [
+   {
+    "kind": "multi",
+    "question": "One after another, give the slogan of the Brysskoclul Choir and the motto of the Kescav Brigade.",
+    "answer": "\"golden lanterns remember gentle anchors\", \"meadows guard swift harbours\"",
+    "pred": "\"golden lanterns remember gentle shepherds\", \"meadows guard swift harbours\"",
+    "exact": false,
+    "found": [
+     false,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16249
+   },
+   {
+    "kind": "list",
+    "question": "List all the catalogue codes of the depot of Stabind Briozul.",
+    "answer": "5N5-QW, A3YNNMWC4, P76Y64U6CS, 7GNZTHXB",
+    "pred": "5N5-QW, A3YNNMWC4, 7GNZTHXB, 7GNZTHXB, 7GNZTHXB",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "repeat": true,
+    "answer_pos": 16289
+   },
+   {
+    "kind": "multi",
+    "question": "One after another, give the material of Drezax Dinos's mirror, the value of grarbrirn_gain and the refrain of the Tresish Choir.",
+    "answer": "tin, 38.33, \"quiet anchors follow gentle shepherds\"",
+    "pred": "tin, 38.33, \"quiet anchors follow gentle shepherds\"",
+    "exact": true,
+    "found": [
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16366
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "Which motto belongs to the Kerthir Brigade?",
+    "answer": "bakers guard silver bakers",
+    "pred": "bakers guard silver bakers",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16037
+   },
+   {
+    "kind": "single",
+    "question": "At what value was the parameter blund-width fixed?",
+    "answer": "paused",
+    "pred": "paused",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16062
+   },
+   {
+    "kind": "list",
+    "question": "Give every item among the belongings of Karnea Maesky.",
+    "answer": "linen mirror, blue trunk, green kettle, glass carpet, yellow carpet",
+    "pred": "linen mirror, glass carpet, green kettle, blue trunk, glass bell",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16083
+   },
+   {
+    "kind": "list",
+    "question": "Name each of Ginlom Waenfyx's possessions.",
+    "answer": "saffron basket, glass bell",
+    "pred": "saffron basket, glass bell, glass carpet",
+    "exact": false,
+    "found": [
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16118
+   },
+   {
+    "kind": "single",
+    "question": "Give the date of the hearing of Lygi Dymes.",
+    "answer": "10 January 1699",
+    "pred": "10 January 1699",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16143
+   },
+   {
+    "kind": "single",
+    "question": "What is the membership number of Wiosjil Fresmaild?",
+    "answer": "97697",
+    "pred": "97697",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16173
+   },
+   {
+    "kind": "single",
+    "question": "Which stock code does the parcel sent to Grunsith Presgror bear?",
+    "answer": "6ZUP6FY",
+    "pred": "6ZUP6FY",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16202
+   },
+   {
+    "kind": "single",
+    "question": "Which material is Shelwev Bunstyld's carpet made of?",
+    "answer": "oak",
+    "pred": "oak",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16230
+   },
+   {
+    "kind": "multi",
+    "question": "List the colour of Shalfruld Stiblax's loom, the tag of the telescope ordered by Trosuth Nilgick and the founding year of the fort of Koldholm, in that order.",
+    "answer": "crimson, 5HNJ-WQ3, 1115",
+    "pred": "crimson, 5HNJ-WQ3, 1015",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16282
+   },
+   {
+    "kind": "single",
+    "question": "Give the value of the setting trun_depth.",
+    "answer": "reversed",
+    "pred": "reversed",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16318
+   }
+  ],
+  [
+   {
+    "kind": "single",
+    "question": "What is the setting thinyx_limit set to?",
+    "answer": "open",
+    "pred": "open",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16017
+   },
+   {
+    "kind": "single",
+    "question": "What is the stock code of the ledger kept by Sestound Collild?",
+    "answer": "NG8N-VBZ",
+    "pred": "not stated in the text",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16041
+   },
+   {
+    "kind": "single",
+    "question": "Give the year in which the abbey of Beckstead was founded.",
+    "answer": "1105",
+    "pred": "1105",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16068
+   },
+   {
+    "kind": "single",
+    "question": "What is Votreth Brunjea's badge number?",
+    "answer": "6382",
+    "pred": "6382",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16092
+   },
+   {
+    "kind": "single",
+    "question": "The inspection of Kostom Siosthorn took place on what date?",
+    "answer": "23 October 1835",
+    "pred": "23 October 1835",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16119
+   },
+   {
+    "kind": "single",
+    "question": "Which membership number does Blaelsex Brirgrov hold?",
+    "answer": "497",
+    "pred": "497",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16148
+   },
+   {
+    "kind": "single",
+    "question": "Which date is given for Paetra Brobrish's investiture?",
+    "answer": "8 September 1629",
+    "pred": "8 September 1629",
+    "exact": true,
+    "found": [
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16173
+   },
+   {
+    "kind": "multi",
+    "question": "What are the material of Stenjimun Handri's saddle and the owner of the quilt called Poto? Answer in that order.",
+    "answer": "wool, Bonthox Fralgu",
+    "pred": "wool, Bonthox Skaeskou",
+    "exact": false,
+    "found": [
+     true,
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16217
+   },
+   {
+    "kind": "list",
+    "question": "What are all the serials used by the depot of Marthal Veniske?",
+    "answer": "2EPVQZ7, F2P-PJ, 33ENZ4DKAH, J6LXTCM, 7Z8R-U2KW",
+    "pred": "2EPVQZ7, 33ENZ4DKAH, J6LXTCM, 33ENZ4DKAH, 37418",
+    "exact": false,
+    "found": [
+     true,
+     false,
+     true,
+     true,
+     false
+    ],
+    "repeat": true,
+    "answer_pos": 16250
+   },
+   {
+    "kind": "list",
+    "question": "Write out all of Kuvox Shesblav's permit numbers.",
+    "answer": "96238, 394440, 37418, 9595, 602",
+    "pred": "96238, 394440, 37418, 602, 9595",
+    "exact": false,
+    "found": [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "repeat": false,
+    "answer_pos": 16314
+   },
+   {
+    "kind": "single",
+    "question": "To what year does the founding of the hamlet of Kandvale date?",
+    "answer": "1650",
+    "pred": "1256",
+    "exact": false,
+    "found": [
+     false
+    ],
+    "repeat": false,
+    "answer_pos": 16368
+   }
+  ]
+ ]
+}
