@@ -1407,6 +1407,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   S3's measure) better by at least 0.020; on the node, the normal read not worse by more than 0.003 at 64k and
   128k, RULER's 13-task mean not lower by more than 0.010 at any length. A loss of the normal read with no gain on
   the summaries closes the reasoner at this scale.
+- **2026-11-29 09:45-10:05 UTC, the author's goal and the summary stage.** Goal set by the author (09:40 UTC):
+  "To beat our 150M models and all the listed competitors add also smallest recent Qwen model or deepseek model
+  (less than 1B), we need to figure out how to train the summaries ... Write the best training protocol, use the
+  best data available, try to utilise the available data in creative ways, and check how SOTA models do this."
+  Three research notes (SOTA recipes; how others make summaries carry content; open data) are condensed in
+  `docs/1_Strategy_and_Plans/training_protocol.md` (commit `65a4ff3c`), which holds the v1 protocol and the
+  experiments that decide it. The finding that sets the next step: the best-supported way to make compressed
+  memory carry content is to train the cheap read to imitate the expensive read with only the writer learning
+  (DeepSeek-V3.2's indexer warm-up, the Compressive Transformer's attention-reconstruction loss beating
+  autoencoding, KV-Distill / Cartridges / Still / xRAG's KL to the full context). Built (commits `3f89d98e`,
+  `479135ba`): `train_only_params` arms that train only the reasoner and the wide writer, and `tree_sum_distill`
+  (every training row also read through summaries only, cut at a drawn level, no token opened; its reading-layer
+  output regresses the normal read's, stop-gradient, relative squared error at positions with a far past; logged
+  as `tree/sum_distill`); 117 tree tests and 681 model tests pass. Home screens from run 8's final, 180 rows of 128k
+  (`Cache/ops/queue_sumstage.sh`, `queue_sumdistill.sh`): card 0 `tree_xl_sumstage` (writer only, half the rows
+  summaries-only, next-word loss), card 1 `tree_xl_sumdistill` (writer only, every row bounded, distillation weight
+  1.0; in place of the no-wide screen, stopped by PID while it waited), both with the writer's AdamW rate 2e-4, each
+  after run 9's tests; then the release documents at 64k / 128k with the memory off, summaries off and summaries
+  only, and RULER's two 16k lookups. Marks (protocol page, A1): summaries-only at 64k better than run 8's +0.242 by
+  at least 0.020, the normal read within 0.003 of 2.2803, the two lookups within 0.05. Card 0 then runs B1 at home
+  (`queue_replay.sh`: `xl128_rc_open` with recipe `m21_mix_xl128_replay`, short replay 0.40 in the long stage, the
+  planted-fact rows kept at 0.25), with the 7 core tasks for it and its control. Rivals added: Qwen3.5-0.8B-Base
+  (262k native) and Qwen3-0.6B-Base, scored on the release protocol on Odra card 2 from about 12:30 UTC (DeepSeek
+  has no language model under 1B).
 
 ## Result
 <Filled in after, by experiment-track.>
