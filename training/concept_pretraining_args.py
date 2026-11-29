@@ -557,6 +557,13 @@ class ModelArguments:
                 "normal read's output (stop-gradient; relative squared error at positions with a far past). With the "
                 "body frozen it trains only the summary writer, as DeepSeek-V3.2's indexer warm-up trains the cheap "
                 "read to imitate the full one. Top-down (tree_sparse) read only."})
+    tree_kl_distill: float = field(default=0.0, metadata={
+        "help": "E41 summary distillation by the next-token distribution (2026-11-29, KV-Distill / Cartridges): weight "
+                "of a second forward of every training row with every tree read summaries-only (cut at a drawn level, "
+                "no token opened); at tree_kl_positions positions with a far past its next-token distribution is "
+                "pulled toward the normal forward's (stop-gradient; 0.6 forward + 0.4 reverse KL). About doubles the "
+                "step's cost."})
+    tree_kl_positions: int = field(default=1024, metadata={"help": "E41: positions per row the KL distillation scores."})
     par_depth_mix: str = field(default="none", metadata={
         "help": "E40 (nn/depth_mix.py): none | read (GRN-v3 query/key/value depth mixes on the reading layer's runs) "
                 "| dca2 (2-DCA on every layer run). Identity at initialisation, so a warm start is unchanged."})

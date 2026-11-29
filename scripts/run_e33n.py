@@ -225,6 +225,10 @@ ARMS["tree_xl_sumstage_nowide"] = {**ARMS["tree_xl_sumstage"], "tree_wide": "fal
 # summaries only, cut at a drawn level (the student), whose reading-layer output regresses the teacher's; only the
 # writer trains, so the reader and the normal read's tokens stay as they were
 ARMS["tree_xl_sumdistill"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1.0,0.0", "tree_sum_distill": 1.0}
+# the same by the next-token distribution (KV-Distill / Cartridges' form, the best-supported): a second forward
+# with every tree read summaries-only, its next-token distribution pulled toward the normal forward's at 1,024
+# positions per row (0.6 forward + 0.4 reverse KL); about twice the step's cost
+ARMS["tree_xl_sumkl"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1.0,0.0", "tree_kl_distill": 1.0}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -272,7 +276,7 @@ TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
-TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree"]
+TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}

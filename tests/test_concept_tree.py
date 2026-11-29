@@ -1067,3 +1067,59 @@ def test_summary_distillation_trains_the_writer_toward_the_full_read(ckpt):
         first = sd if first is None else first
         last = sd
     assert last < first * 0.95, (first, last)                                         # 0.083 → 0.077 here
+
+
+def test_kl_distillation_trains_the_writer_and_checkpointing_recomputes_the_closed_read():
+    """tree_kl_distill (2026-11-29): a second forward with every tree read summaries-only; its next-token
+    distribution at sampled positions is pulled toward the normal forward's. Only the writer learns with the body
+    frozen; the loss and the writer's gradients are the same with gradient checkpointing (each layer is recomputed
+    from the arguments it was called with, so the recomputation reads summaries-only too); the KL falls when the
+    writer trains."""
+    import copy
+
+    from training.train_concept_pretraining import freeze_all_but
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, **WIDE, "tree_kl_distill": 1.0,
+          "tree_kl_positions": 64}
+    m = _model(**kw)
+    g = m.config.global_layer_index
+    keep = f"layers.{g}.attn.tree_reasoner.,layers.{g}.attn.tree_writer."
+    freeze_all_but(m, keep)
+    _warm_writer(m)
+    rs = m.layers[g].attn.tree_reasoner
+    for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1):
+        lin.weight.data.normal_(0, 0.05)
+    ids = _ids(S=224, B=3)
+    m.train()
+    m2 = copy.deepcopy(m)
+    out = m(ids, labels=ids)
+    out.loss.backward()
+    st = m.pop_train_stats()
+    assert math.isfinite(st["tree/kl_distill"]) and st["tree/kl_distill"] > 0
+    for n, p in m.named_parameters():
+        if not any(n.startswith(t) for t in keep.split(",")):
+            assert p.grad is None, n
+    g_ref = {n: p.grad.clone() for n, p in m.named_parameters() if p.grad is not None}
+    m2.gradient_checkpointing_enable()
+    out2 = m2(ids, labels=ids)
+    out2.loss.backward()
+    assert abs(float(out2.loss) - float(out.loss)) < 1e-5
+    worst = max(float((p.grad - g_ref[n]).abs().max() / g_ref[n].abs().max().clamp_min(1e-8))
+                for n, p in m2.named_parameters() if n in g_ref)
+    assert worst < 2e-3, worst
+    m3 = copy.deepcopy(m)
+    m3.config.tree_kl_distill = 3000.0                                                  # the KL dominates the step (it is ~2e-4 here)
+    opt = torch.optim.Adam([p for p in m3.parameters() if p.requires_grad], lr=3e-3)
+    first = last = None
+    for _ in range(25):
+        opt.zero_grad()
+        m3(ids, labels=ids).loss.backward()
+        opt.step()
+        kl = m3.pop_train_stats()["tree/kl_distill"]
+        first = kl if first is None else first
+        last = kl
+    assert last < first, (first, last)
+    m3.eval()
+    with torch.no_grad():
+        assert torch.isfinite(m3(ids).logits).all()

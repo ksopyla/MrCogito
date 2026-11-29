@@ -338,6 +338,8 @@ class PerceiverARConfig(PretrainedConfig):
         tree_route_loss: float = 0.0,     # E41: weight of "a node's own estimate = its concepts' summed estimate"
         tree_route_queries: int = 256,    # E41: queries per row that loss samples
         tree_sum_distill: float = 0.0,    # E41: weight of the summaries-only read regressing the normal read's output
+        tree_kl_distill: float = 0.0,     # E41: weight of the summaries-only forward's next-token KL to the normal one
+        tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -566,6 +568,8 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_route_loss = float(tree_route_loss or 0.0)
         self.tree_route_queries = int(tree_route_queries)
         self.tree_sum_distill = float(tree_sum_distill or 0.0)
+        self.tree_kl_distill = float(tree_kl_distill or 0.0)
+        self.tree_kl_positions = int(tree_kl_positions or 1024)
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -880,7 +884,8 @@ class PerceiverARConfig(PretrainedConfig):
             if self.tree_sum_distill > 0 and not getattr(self, "tree_sparse", False):
                 raise ValueError("tree_sum_distill needs the top-down read (tree_sparse)")
         elif (self.tree_reasoner_layers or self.tree_row_mix or self.tree_follow or self.tree_plan
-              or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0):
+              or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0
+              or self.tree_kl_distill > 0):
             raise ValueError("tree_* options need concept_tree=True")
         if self.par_depth_mix not in ("none", "read", "dca2"):
             raise ValueError(f"par_depth_mix must be none | read | dca2, got {self.par_depth_mix!r}")
@@ -3344,6 +3349,15 @@ class Attention(nn.Module):
         else:
             reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                                 cut=int(t.get("cut", 0)))
+        closed = bool(getattr(ids, "_tree_closed", False))
+        if closed:  # the next-token distillation's student pass (_tree_kl_loss): summaries only, no token opened
+            if ids is not None:
+                reads = row_reads(ids, tree.levels, mix=(0.0, 0.0, 1.0), follow=t["train_follow"], top_k=c["top_k"],
+                                  block=c["block"], step=None, top_down=bool(t.get("sparse")))
+            else:
+                reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device, cut=1)
+            reads.cap = torch.zeros_like(reads.cap)
+            sd_on = False
         if aux_on:
             self._tree_aux = aux
         # the top-down read: a bounded read by a node's own estimate costs the same per query at any row length
@@ -3355,7 +3369,7 @@ class Attention(nn.Module):
             key, done = None, None
             if self.training and torch.is_grad_enabled():
                 qf = q.detach().float()
-                key = (tuple(q.shape), float(qf.abs().sum()), float(qf[:, ::max(S // 257, 1)].sum()))
+                key = (tuple(q.shape), float(qf.abs().sum()), float(qf[:, ::max(S // 257, 1)].sum()), closed)
                 done = self._sparse_seen.pop(key, None)
             out = tree_read_sparse(q, k, v, tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=c["sinks"],
                                    key_valid=key_valid, top_k=c["top_k"], width=c["width"],
@@ -4223,6 +4237,10 @@ class PerceiverARLM(PreTrainedModel):
                         "tree/next_concept_fine": float(acc[2]) / n, "tree/route": float(acc[3]) / n,
                         "tree/sum_distill": float(acc[4]) / n})
             acc.zero_()
+        kacc = getattr(self, "_tree_kl_acc", None)
+        if kacc is not None and float(kacc[1]) > 0:
+            out["tree/kl_distill"] = float(kacc[0]) / float(kacc[1])
+            kacc.zero_()
         for layer in self.layers:
             if getattr(layer.attn, "living", None) is not None:
                 out.update(layer.attn.pop_living_stats())
@@ -5010,8 +5028,57 @@ class PerceiverARLM(PreTrainedModel):
             mctx.read_losses, mctx.read_targets = None, None
             mctx.index_losses, mctx.open_seen = None, None
         self._read_targets = None
+        w_kl = float(getattr(cfg, "tree_kl_distill", 0.0) or 0.0)
+        if w_kl > 0 and self.training and prefix_embeds is None and message_kv is None:
+            loss = loss + w_kl * self._tree_kl_loss(h, input_ids, attention_mask, labels, doc_ids, cu_seqlens,
+                                                    cut_ids, S_orig).to(loss.dtype)
         loss = self._maybe_add_prefix_ae(loss, input_ids)
         return CausalLMOutput(loss=loss, logits=(logits if return_logits else None))
+
+    def _tree_kl_loss(self, h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig):
+        """E41 summary distillation by the next-token distribution (2026-11-29, KV-Distill / Cartridges' form): the
+        same rows run again with every tree read made summaries-only (cut at a level each row draws, no token
+        opened); at `tree_kl_positions` positions per row that have a far past, the student's next-token
+        distribution is pulled toward the normal forward's (stop-gradient): 0.6 forward KL + 0.4 reverse KL. The
+        second pass's own auxiliary losses are discarded. With the body frozen only the summary writer learns."""
+        cfg = self.config
+        reading = [b for b in self.layers if getattr(b.attn, "tree", None) is not None]
+        S = input_ids.shape[1]
+        lo, hi = 2 * int(cfg.concept_block), int(S_orig) - 1
+        n = int(getattr(cfg, "tree_kl_positions", 1024) or 1024)
+        if not reading or hi - lo <= 0:
+            return h_t.sum() * 0.0
+        g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1))
+        pos = (torch.randperm(hi - lo, generator=g)[:n].sort().values + lo).to(input_ids.device)
+        # the student pass is marked on its own view of the ids, not on the modules: under gradient checkpointing
+        # each layer is recomputed in the backward from the arguments it was called with, so the mark travels with
+        # them (a module flag would already be off by then and the recomputation would read as normal)
+        ids_s = input_ids.view_as(input_ids)
+        ids_s._tree_closed = True
+        try:
+            self._tree_aux = []
+            x_s = self._run_layers(ids_s, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids)
+        finally:
+            self._tree_aux = []
+        head_w, head_in = self._head_parts()
+        with torch.no_grad():
+            lt = F.linear(head_in(h_t[:, pos].detach()), head_w).float()
+        ls = F.linear(head_in(self.final_norm(x_s)[:, pos]), head_w).float()
+        if cfg.logit_softcap:
+            lt = cfg.logit_softcap * torch.tanh(lt / cfg.logit_softcap)
+            ls = cfg.logit_softcap * torch.tanh(ls / cfg.logit_softcap)
+        lpt, lps = F.log_softmax(lt, -1), F.log_softmax(ls, -1)
+        fkl = (lpt.exp() * (lpt - lps)).sum(-1)                                              # KL(teacher ‖ student)
+        rkl = (lps.exp() * (lps - lpt)).sum(-1)                                              # KL(student ‖ teacher)
+        valid = labels[:, pos + 1] != -100 if labels is not None else torch.ones_like(fkl, dtype=torch.bool)
+        kl = ((0.6 * fkl + 0.4 * rkl) * valid).sum() / valid.sum().clamp_min(1)
+        with torch.no_grad():
+            acc = getattr(self, "_tree_kl_acc", None)
+            if acc is None:
+                acc = self._tree_kl_acc = torch.zeros(2)
+            acc[0] += float(kl)
+            acc[1] += 1
+        return kl
 
     def _count_loss(self, read_targets: torch.Tensor) -> torch.Tensor:
         """E33k: at each count question's decision position (a quad with round == COUNT_ROUND marks it) every count
