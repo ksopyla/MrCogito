@@ -53,7 +53,12 @@ to hand its tree to another.
 - **Writer-only summary stage, first round** (2026-11-29, home screens): the arms inherited run 10's next-concept
   and route losses, which made ~1.5 of the 3.1 step loss when only the writer trains, so the writer learned to
   predict the next concept rather than to be read: summaries-only 0.038 worse than run 8, the normal read 0.022
-  worse. Rerun without them (the `_pure` arms), results from 2026-11-30 ~04:00 UTC.
+  worse. Rerun without them (the `_pure` arms): the next-word arm missed again (2026-11-30 00:12 UTC:
+  summaries-only 0.032 worse, the normal read 0.022 worse, in every source), so the cause is the objective, not
+  the extra losses. Run 8's 256k stage already trained these reads with every weight learning; through a frozen
+  reader the next word gives the writer little signal (summaries alone are worth 0.052 of the far read's 0.294).
+  KL and reading-layer distillation pending; an oracle ceiling (summaries tuned per document) decides whether the
+  format or the writer is the limit.
 - **Wide summaries** (a value per head): home screen, no harm and no gain in 230 steps.
 - **Data:** planted-fact share 0.25 against 0.05 moves single lookups by ≤ 0.02 at full scale (runs 8, 9).
 
@@ -188,7 +193,7 @@ walk down; the summary distillation from stage S on.
 
 | # | what | where, cost | decides | mark |
 |---|---|---|---|---|
-| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC, results 2026-11-30 ~04:00-12:00 UTC | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL and distillation pending; an oracle ceiling (summaries tuned per document) queued | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
 | A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, done 2026-11-29 18:23 UTC, $72; node marks met (documents within 0.003, RULER level); summaries-only on Odra next | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
 | A2 | the winner of A1 at full scale: stage S on 256k rows (writer only), then run 8's stage with the writer kept | AWS, ~$40 + $70 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
 | B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70 | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |

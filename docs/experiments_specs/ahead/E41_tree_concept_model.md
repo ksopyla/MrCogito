@@ -1538,6 +1538,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   0.679 / 0.597 at 4k / 8k / 16k / 32k (its window), the single needle 0.99-1.00 throughout, the two-key needle
   0.85 → 0.53. Kept from 4k to 32k: run 8 66 %, Qwen3-0.6B 71 %, Qwen3.5-0.8B 89 %. Qwen3.5-0.8B's 128k RULER
   skipped (4-5 h on one card). Scripts and results: Odra `Cache/e41/qwen_ref_scripts/`, `Cache/e41/release/ref_*`.
+- **2026-11-30 00:12 UTC, the clean next-word summary screen (`sum_wide_pure`, writer only, no next-concept or
+  route loss) missed both marks, as the contaminated one had.** The release tests' 55 documents at 64k (nats per
+  token on the last 4,096, against run 8): the normal read +0.022 worse [+0.019, +0.026] (mark: within 0.003), the
+  summaries-only read +0.032 worse [+0.027, +0.036] (mark: 0.020 better); at 128k (15 documents) +0.029 and +0.019
+  worse. Memory off is identical to run 8 on every document (only the writer moved), and the harm is in every
+  source (summaries-only +0.020 gutenberg to +0.046 usgpo). The contaminated round: +0.022 and +0.038. So the
+  next-concept loss was not the cause; the next-word loss through a frozen reader moves the writer away from what
+  the reader was trained with. Run 8's 256k stage already trained these bounded and cut reads with every weight
+  learning, and the summaries' whole value for a summaries-only read is small (memory off +0.294, summaries only
+  +0.242 over the normal read: 0.052 of the far read's 0.294), so the writer's gradient through the next word is
+  mostly noise. Training curve: one evaluation (step 120), no step-0 reference; losses per logged step 1.5-2.6
+  (one row each). RULER of the screen (two 16k lookups): `Cache/e41/evals/ruler_home/answers_sum_wide_pure.json`,
+  compared when run 8's screen-protocol RULER lands.
+- **2026-11-30 01:05 UTC, an oracle ceiling queued: how much can the summaries carry for run 8's reader at all?**
+  Before more writer objectives: per document, free corrections to every summary entry (key and value; a second
+  variant adds a value per query head, the wide writer's format) tuned by Adam (40 steps, rate 0.1 in units of the
+  entries' spread, cosine) on the summaries-only next-word loss over the document's predictions 8,192 … L − 4,096;
+  the last 4,096 tokens never enter the loss and are scored as the release tests score them (entries first
+  readable by a test position get no gradient: checked). `scripts/e41_oracle_summaries.py` with two switches off by
+  default (`tree_oracle` hook, `checkpoint_in_eval`; commit `e71e57cd`, test in `tests/test_concept_tree.py`). Run 8,
+  the first 64k document of each source, Odra card 0 after the KL screen's tests (`Cache/ops/queue_oracle.sh`,
+  results `Cache/e41/oracle/run8_oracle.json`). Reading: tuned summaries-only close to the normal read (2.28 on the
+  55) means the format can carry the text and the writer is what falls short (stronger objectives, a bigger writer);
+  barely below the writer's 2.52 means the format or the reader is the limit (more room per node, the reader
+  trained on richer summaries, everything learning).
 
 ## Result
 <Filled in after, by experiment-track.>
