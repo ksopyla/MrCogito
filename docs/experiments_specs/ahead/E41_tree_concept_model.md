@@ -1563,6 +1563,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   55) means the format can carry the text and the writer is what falls short (stronger objectives, a bigger writer);
   barely below the writer's 2.52 means the format or the reader is the limit (more room per node, the reader
   trained on richer summaries, everything learning).
+- **2026-11-30 02:55 UTC, the KL screen misses worse than the next-word one; run 10 ties run 8 on the summaries; run
+  11 a small lift everywhere, under its RULER mark.** `sum_kl_pure2` (writer only, the summaries-only read pulled to
+  the normal read's next-word distribution, 360 steps of 64k from run 8's final; tests 23:32-02:37 UTC) against run
+  8 on the release tests' 55 documents at 64k: the normal read +0.019 worse [+0.016, +0.024], worse on all 55; the
+  summaries-only read +0.042 worse [+0.037, +0.047] (the next-word screen: +0.032); at 128k +0.031 and +0.028. The
+  harm is in every source (summaries-only +0.029 gutenberg to +0.054 usgpo); memory off identical. Run 10 (`learn`,
+  release document tests 00:23-01:10 UTC): normal +0.0023 [+0.0013, +0.0032], summaries-only −0.0003
+  [−0.0022, +0.0018] at 64k: a tie with run 8, as on the node tests. The distillation screen (`sum_distill_pure`,
+  card 2, 180 steps of 128k, ~118 s a step, ends ~05:30 UTC): its own loss has not fallen in 100 steps (0.098 at
+  the first logged step, 0.112-0.126 since). Three writer-only objectives through a frozen reader (next word, KL to
+  the full read, hidden-state distillation) all fail to improve the summaries. Run 11 (document-QA rows, node
+  tests 02:43 UTC; node ended itself), against run 8's node tests: RULER 13-task mean 0.580 / 0.531 / 0.433 / 0.408
+  vs 0.561 / 0.516 / 0.414 / 0.396 at 4k / 8k / 16k / 32k (+0.019 and +0.012 at 16k and 32k; the mark asked +0.02 on
+  the release protocol, whose run 8 figures are 0.399 / 0.374), the gains in the multi-key, multi-query and
+  multi-value needles; the node's long documents −0.0006 at 64k and −0.0009 at 128k; the core tasks level (SciQ
+  0.795 vs 0.775). The release document tests with summaries only queued on Odra card 2 (`Cache/ops/
+  queue_run11_docs.sh`, results `Cache/e41/release/run11`), the model fetched to `Cache/e41/aws_models/docqa_final`.
 
 ## Result
 <Filled in after, by experiment-track.>
