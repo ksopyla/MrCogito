@@ -2907,7 +2907,8 @@ class Attention(nn.Module):
         self._tree_plan = None       # this call's plan per token [B, S, H], or None
         self.tree_stats = None       # last forward's read statistics when armed (dict), for probes
         self.tree_writer = None      # wide summaries: Linear(hidden → heads · head_dim) on a node's mean state
-        self._tree_step = 0          # training forwards so far (the per-step draw's number; the same on every card)
+        self.tree_oracle = None      # test time only: fn(tree) adding tuned corrections to the summaries (E41 oracle)
+        self._tree_step = 0         # training forwards so far (the per-step draw's number; the same on every card)
         self._sparse_seen = {}       # this forward's top-down read outputs, for the layer's checkpoint recomputation
         self.stream = None           # streamed reading (`PerceiverARLM.hidden_states_streamed`): the row's memory
         if self.concept is not None and bool(getattr(cfg, "concept_tree", False)):
@@ -3342,6 +3343,8 @@ class Attention(nn.Module):
                 rl = (route_loss(q, tree, dk, doc, queries=t["route_queries"], variance=c["variance"])
                       if t["route_loss"] > 0 else torch.zeros((), device=q.device) + 0.0 * dk.sum().float())
                 aux = torch.cat([nc.float(), rl.float()[None], torch.zeros(1, device=q.device)])  # [4]: sd last
+        if self.tree_oracle is not None:  # summaries tuned on one document at test time (scripts/e41_oracle_summaries.py)
+            self.tree_oracle(tree)
         if self.training and t["row_mix"] is not None and ids is not None:
             reads = row_reads(ids, tree.levels, mix=t["row_mix"], follow=t["train_follow"], top_k=c["top_k"],
                               block=c["block"], step=self._tree_step if t.get("row_draw") == "step" else None,
@@ -4041,6 +4044,7 @@ class PerceiverARLM(PreTrainedModel):
         self._loop_states: Optional[list] = None
         self._collect_loop_states = False
         self.gradient_checkpointing = False
+        self.checkpoint_in_eval = False  # also checkpoint blocks in eval mode (test-time tuning with grads, E41 oracle)
         self._flce = None
         self._tree_aux = []                 # E41: this forward's auxiliary losses of the tree read
         self._tree_acc = torch.zeros(6)     # E41: running sums for the training log (loss, 4 aux, count)
@@ -4671,7 +4675,7 @@ class PerceiverARLM(PreTrainedModel):
                 else:
                     x, aux = fn(x, x0, skip)
                 self._tree_aux.append(aux)
-            elif self.gradient_checkpointing and self.training:
+            elif self.gradient_checkpointing and (self.training or (self.checkpoint_in_eval and torch.is_grad_enabled())):
                 fn = partial(_call_block, layer, **kwargs)
                 if kwargs["message"] is not None:
                     fn = _replay_message_state(fn, kwargs["message"])

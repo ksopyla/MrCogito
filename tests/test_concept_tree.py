@@ -1162,3 +1162,43 @@ def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
         worst = max(float((p2.grad - p.grad).abs().max() / p.grad.abs().max().clamp_min(1e-8))
                     for (n, p), (_, p2) in zip(m.named_parameters(), m2.named_parameters()) if p.grad is not None)
         assert worst < 2e-3, (step, worst)
+
+
+def test_the_oracle_hook_adds_tuned_corrections_and_checkpoints_in_eval():
+    """E41 oracle summaries (scripts/e41_oracle_summaries.py): `tree_oracle` adds corrections to the summaries at
+    test time; zero corrections change nothing; with `checkpoint_in_eval` the eval-mode loss has a gradient for them,
+    the same as without checkpointing; an entry first readable past the last labelled prediction gets none."""
+    from evaluation.long_context_use import memory_mode
+
+    m = _model(**TREE, **SPARSE, tree_scan=True, tree_rerank=16)
+    for p in m.parameters():
+        p.requires_grad_(False)
+    att = m.layers[m.config.global_layer_index].attn
+    x = _ids(S=448, B=1)
+    lab = torch.full_like(x, -100)
+    lab[:, 65:381] = x[:, 65:381]
+    dk = {}
+
+    def hook(tree):
+        if "p" not in dk:
+            dk["p"] = torch.zeros_like(tree.key, requires_grad=True)
+            dk["frm"] = tree.frm.clone()
+        tree.key = tree.key + dk["p"]
+
+    with memory_mode(m, "sumonly"):
+        base = m(input_ids=x, labels=lab, doc_ids=torch.zeros_like(x)).loss
+        grads = []
+        for ckpt in (False, True):
+            m.gradient_checkpointing = ckpt
+            m.checkpoint_in_eval = ckpt
+            dk.clear()
+            att.tree_oracle = hook
+            loss = m(input_ids=x, labels=lab, doc_ids=torch.zeros_like(x)).loss
+            assert abs(float(loss) - float(base)) < 1e-6
+            loss.backward()
+            grads.append(dk["p"].grad.clone())
+            att.tree_oracle = None
+    assert float(grads[0].abs().sum()) > 0
+    assert torch.allclose(grads[0], grads[1], rtol=1e-4, atol=1e-7)
+    late = dk["frm"][0] >= 380
+    assert bool(late.any()) and float(grads[0][0][late].abs().sum()) == 0.0
