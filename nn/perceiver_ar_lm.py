@@ -340,6 +340,7 @@ class PerceiverARConfig(PretrainedConfig):
         tree_sum_distill: float = 0.0,    # E41: weight of the summaries-only read regressing the normal read's output
         tree_kl_distill: float = 0.0,     # E41: weight of the summaries-only forward's next-token KL to the normal one
         tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
+        tree_closed_read: str = "drawn",  # E41: the summaries-only training pass's read: drawn | sumonly (the tests')
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -570,6 +571,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_sum_distill = float(tree_sum_distill or 0.0)
         self.tree_kl_distill = float(tree_kl_distill or 0.0)
         self.tree_kl_positions = int(tree_kl_positions or 1024)
+        self.tree_closed_read = str(tree_closed_read or "drawn")
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -883,6 +885,8 @@ class PerceiverARConfig(PretrainedConfig):
                     raise ValueError("tree_row_mix = 'normal,bounded,cut' shares that sum to 1")
             if self.tree_sum_distill > 0 and not getattr(self, "tree_sparse", False):
                 raise ValueError("tree_sum_distill needs the top-down read (tree_sparse)")
+            if self.tree_closed_read not in ("drawn", "sumonly"):
+                raise ValueError(f"tree_closed_read must be drawn | sumonly, got {self.tree_closed_read!r}")
         elif (self.tree_reasoner_layers or self.tree_row_mix or self.tree_follow or self.tree_plan
               or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0
               or self.tree_kl_distill > 0):
@@ -2923,7 +2927,8 @@ class Attention(nn.Module):
                              rerank=int(getattr(cfg, "tree_rerank", 0) or 0),
                              token_update=bool(cfg.tree_token_update), next_concept=float(cfg.tree_next_concept),
                              route_loss=float(cfg.tree_route_loss), route_queries=int(cfg.tree_route_queries),
-                             sum_distill=float(getattr(cfg, "tree_sum_distill", 0.0) or 0.0))
+                             sum_distill=float(getattr(cfg, "tree_sum_distill", 0.0) or 0.0),
+                             closed_read=str(getattr(cfg, "tree_closed_read", "drawn") or "drawn"))
             if bool(getattr(cfg, "tree_wide", False)):
                 self.tree_writer = nn.Linear(cfg.hidden_size, self.h * dh, bias=False)
             if int(cfg.tree_reasoner_layers) > 0:
@@ -3353,13 +3358,23 @@ class Attention(nn.Module):
             reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                                 cut=int(t.get("cut", 0)))
         closed = bool(getattr(ids, "_tree_closed", False))
+        # "sumonly" (2026-11-30): the summaries-only training passes read as the release tests' summaries-only read
+        # does (long_context_use.memory_mode 'sumonly': every level, `tree_follow` nodes, nothing opened). "drawn"
+        # (as runs 8-12 and the summary screens): a cut level m drawn per row, and with it the bound (m = 1, the
+        # only cut that reads every level, always follows train_follow / 4 nodes), so no row trained that read.
+        closed_sumonly = t.get("closed_read", "drawn") == "sumonly"
+        open_tok = bool(c.get("open", True))
         if closed:  # the next-token distillation's student pass (_tree_kl_loss): summaries only, no token opened
-            if ids is not None:
+            if ids is not None and not closed_sumonly:
                 reads = row_reads(ids, tree.levels, mix=(0.0, 0.0, 1.0), follow=t["train_follow"], top_k=c["top_k"],
                                   block=c["block"], step=None, top_down=bool(t.get("sparse")))
+            elif closed_sumonly:
+                reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device)
+                open_tok = False
             else:
                 reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device, cut=1)
-            reads.cap = torch.zeros_like(reads.cap)
+            if not closed_sumonly:
+                reads.cap = torch.zeros_like(reads.cap)
             sd_on = False
         if aux_on:
             self._tree_aux = aux
@@ -3377,22 +3392,27 @@ class Attention(nn.Module):
             out = tree_read_sparse(q, k, v, tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=c["sinks"],
                                    key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                    variance=c["variance"], summaries=c["summaries"],
-                                   open_tokens=bool(c.get("open", True)), dv_tok=dv_tok,
+                                   open_tokens=open_tok, dv_tok=dv_tok,
                                    sum_len=c.get("sum_len", 0), reuse=done, scan=bool(t.get("scan")),
                                    span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0))
             if key is not None and done is None:
                 self._sparse_seen[key] = out.detach()
             if sd_on:  # the summary distillation: the same row read through summaries only, regressing `out`
-                rd = row_reads(ids, tree.levels, mix=(0.0, 0.0, 1.0), follow=t["train_follow"], top_k=c["top_k"],
-                               block=c["block"], step=None, top_down=True)
-                rd.cap = torch.zeros_like(rd.cap)                                     # no token opened at all
+                if closed_sumonly:  # the release tests' summaries-only read (open_tokens=False below)
+                    rd = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device)
+                else:
+                    rd = row_reads(ids, tree.levels, mix=(0.0, 0.0, 1.0), follow=t["train_follow"],
+                                   top_k=c["top_k"], block=c["block"], step=None, top_down=True)
+                    rd.cap = torch.zeros_like(rd.cap)                                 # no token opened at all
                 ks = None if key is None else key + ("sum_distill",)
                 done_s = self._sparse_seen.pop(ks, None) if ks is not None else None
                 out_s = tree_read_sparse(q, k, v, tree=tree, reads=rd, doc=doc, ds=ds, n_sinks=c["sinks"],
                                          key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                          variance=c["variance"], summaries=c["summaries"], open_tokens=False,
                                          dv_tok=dv_tok, sum_len=c.get("sum_len", 0), reuse=done_s,
-                                         scan=bool(t.get("scan")), span=0, rerank=0)
+                                         scan=bool(t.get("scan")),
+                                         span=int(t.get("span", 0)) if closed_sumonly else 0,
+                                         rerank=int(t.get("rerank", 0) or 0) if closed_sumonly else 0)
                 if ks is not None and done_s is None:
                     self._sparse_seen[ks] = out_s.detach()
                 far = ((torch.arange(S, device=q.device)[None] - ds) >= 2 * int(c["block"])) & (doc >= 0)  # [B, S]
@@ -3409,10 +3429,10 @@ class Attention(nn.Module):
             return tree_read_stream(q, k, v, tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=c["sinks"],
                                     key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                     variance=c["variance"], route=t["route"], summaries=c["summaries"],
-                                    open_tokens=bool(c.get("open", True)), dv_tok=dv_tok,
+                                    open_tokens=open_tok, dv_tok=dv_tok,
                                     sum_len=c.get("sum_len", 0), scan=bool(t.get("scan")))
         opened, X = tree_choice(q, tree, doc, reads, top_k=c["top_k"], width=c["width"], variance=c["variance"],
-                                route=t["route"], open_tokens=bool(c.get("open", True)), scan=bool(t.get("scan")))
+                                route=t["route"], open_tokens=open_tok, scan=bool(t.get("scan")))
         if self.tree_stats is not None:
             from nn.concept_tree import read_stats
 

@@ -236,6 +236,10 @@ ARMS["tree_xl_sumkl"] = {**ARMS["tree_xl_sumstage"], "tree_row_mix": "0.0,1.0,0.
 # no route loss, so the writer's only signals are the next word (and the distillation term where the arm has one)
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
     ARMS[_a + "_pure"] = {**ARMS[_a], "tree_next_concept": 0.0, "tree_route_loss": 0.0}
+# 2026-11-30: the KL screen with its student reading as the release tests' summaries-only read does (every level,
+# tree_follow nodes, nothing opened). The drawn student cut at a level m ∈ 1 … 4 per row and tied the bound to m, so
+# the every-level read always followed tree_train_follow / 4 = 4 nodes: no row trained the read the tests score
+ARMS["tree_xl_sumkl_pure_testread"] = {**ARMS["tree_xl_sumkl_pure"], "tree_closed_read": "sumonly"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -286,6 +290,7 @@ TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
     TINY_OPEN[_a + "_pure"] = TINY_OPEN["tree_noaux"]
+TINY_OPEN["tree_xl_sumkl_pure_testread"] = TINY_OPEN["tree_noaux"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}

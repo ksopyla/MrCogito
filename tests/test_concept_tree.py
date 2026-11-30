@@ -1125,6 +1125,94 @@ def test_kl_distillation_trains_the_writer_and_checkpointing_recomputes_the_clos
         assert torch.isfinite(m3(ids).logits).all()
 
 
+def test_closed_read_sumonly_trains_the_read_the_release_tests_score():
+    """tree_closed_read "sumonly" (2026-11-30): the KL student pass reads as long_context_use.memory_mode('sumonly')
+    does (every level, tree_follow nodes, nothing opened), so its next-token distribution in training equals the
+    release tests' summaries-only read on the same rows; "drawn" (a cut level per row, its bound tied to it) does
+    not. The KL still trains only the writer and still falls."""
+    import copy
+
+    import torch.nn.functional as F
+
+    from evaluation.long_context_use import memory_mode
+    from training.train_concept_pretraining import freeze_all_but
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, **WIDE, "tree_kl_distill": 1.0,
+          "tree_kl_positions": 64, "tree_follow": 3}
+    ids = _ids(S=448, B=3)
+
+    def student_logits(m):
+        seen = {}
+        run = m._run_layers
+
+        def spy(x, *a, **k):
+            out = run(x, *a, **k)
+            if getattr(x, "_tree_closed", False):
+                seen["x"] = out
+            return out
+
+        m._run_layers = spy
+        try:
+            with torch.no_grad():
+                m(ids, labels=ids)
+        finally:
+            m._run_layers = run
+        hw, hi = m._head_parts()
+        lg = F.linear(hi(m.final_norm(seen["x"])), hw).float()
+        if m.config.logit_softcap:
+            lg = m.config.logit_softcap * torch.tanh(lg / m.config.logit_softcap)
+        return lg
+
+    gaps = {}
+    for mode in ("sumonly", "drawn"):
+        m = _model(**{**kw, "tree_closed_read": mode})
+        _warm_writer(m)
+        m.train()
+        ls = student_logits(m)
+        m.eval()
+        with torch.no_grad(), memory_mode(m, "sumonly"):
+            le = m(ids).logits.float()
+        far = slice(2 * m.config.concept_block, None)
+        gaps[mode] = float((ls[:, far] - le[:, far]).abs().max().detach())
+    print("student vs the tests' summaries-only logits, largest gap:", gaps)
+    assert gaps["sumonly"] < 1e-4, gaps
+    assert gaps["drawn"] > 1e-3, gaps
+    m = _model(**{**kw, "tree_closed_read": "sumonly"})
+    g = m.config.global_layer_index
+    keep = f"layers.{g}.attn.tree_reasoner.,layers.{g}.attn.tree_writer."
+    freeze_all_but(m, keep)
+    _warm_writer(m)
+    rs = m.layers[g].attn.tree_reasoner
+    for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1):
+        lin.weight.data.normal_(0, 0.05)
+    m.train()
+    m2 = copy.deepcopy(m)
+    m(ids, labels=ids).loss.backward()
+    g_ref = {n: p.grad.clone() for n, p in m.named_parameters() if p.grad is not None}
+    m2.gradient_checkpointing_enable()
+    m2(ids, labels=ids).loss.backward()
+    worst = max(float((p.grad - g_ref[n]).abs().max() / g_ref[n].abs().max().clamp_min(1e-8))
+                for n, p in m2.named_parameters() if n in g_ref)
+    assert worst < 2e-3, worst
+    m.config.tree_kl_distill = 3000.0
+    opt = torch.optim.Adam([p for p in m.parameters() if p.requires_grad], lr=3e-3)
+    first = last = None
+    for _ in range(25):
+        opt.zero_grad()
+        m(ids, labels=ids).loss.backward()
+        for n, p in m.named_parameters():
+            if not any(n.startswith(t) for t in keep.split(",")):
+                assert p.grad is None, n
+        opt.step()
+        kl = m.pop_train_stats()["tree/kl_distill"]
+        first = kl if first is None else first
+        last = kl
+    assert last < first, (first, last)
+    with pytest.raises(ValueError, match="tree_closed_read"):
+        _model(**{**kw, "tree_closed_read": "cut"})
+
+
 def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
     """2026-11-29 (the home KL screen, tree_row_draw "step"): the student pass ran the layers a second time inside
     the step, which counted as a forward - the tree read's step count moved on and its store of outputs was
