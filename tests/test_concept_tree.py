@@ -1213,6 +1213,65 @@ def test_closed_read_sumonly_trains_the_read_the_release_tests_score():
         _model(**{**kw, "tree_closed_read": "cut"})
 
 
+def test_closed_read_sumonly_makes_the_cut_rows_the_tests_summaries_only_read():
+    """tree_closed_read "sumonly" (2026-11-30) also sets the training batch's cut rows (tree_row_mix's third share,
+    the end-to-end closed-book rows): every level, tree_follow nodes, no token opened, row by row in a batch that
+    holds bounded rows too. A cut row's logits then equal the release tests' summaries-only read of that row
+    (long_context_use.memory_mode 'sumonly'); with "drawn" (a cut level drawn per row, its bound tied to it) they
+    do not. The bounded rows' reads are unchanged by the switch."""
+    import torch.nn.functional as F
+
+    from evaluation.long_context_use import memory_mode
+    from nn.concept_tree import _row_uniform
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,0.5,0.5",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, **WIDE, "tree_follow": 3}
+    ids = _ids(S=448, B=6, seed=11)
+
+    def train_logits(m):
+        seen = {}
+        run = m._run_layers
+
+        def spy(x, *a, **k):
+            out = run(x, *a, **k)
+            seen.setdefault("x", out)
+            return out
+
+        m._run_layers = spy
+        try:
+            with torch.no_grad():
+                m(ids, labels=ids)
+        finally:
+            m._run_layers = run
+        hw, hi = m._head_parts()
+        lg = F.linear(hi(m.final_norm(seen["x"])), hw).float()
+        if m.config.logit_softcap:
+            lg = m.config.logit_softcap * torch.tanh(lg / m.config.logit_softcap)
+        return lg
+
+    out = {}
+    for mode in ("sumonly", "drawn"):
+        m = _model(**{**kw, "tree_closed_read": mode})
+        _warm_writer(m)
+        m.train()
+        lt = train_logits(m)
+        m.eval()
+        with torch.no_grad(), memory_mode(m, "sumonly"):
+            le = m(ids).logits.float()
+        out[mode] = (lt, le)
+    # which rows are cut: row_reads' draw, a function of the row's first tokens (the same in both modes)
+    cut = (_row_uniform(ids, 1, min(256, 2 * int(m.config.concept_block))) >= 0.5).cpu()
+    assert bool(cut.any()) and bool((~cut).any()), cut
+    far = slice(2 * m.config.concept_block, None)
+    gaps = {mode: float((lt[cut][:, far] - le[cut][:, far]).abs().max()) for mode, (lt, le) in out.items()}
+    bounded = float((out["sumonly"][0][~cut] - out["drawn"][0][~cut]).abs().max())
+    print("cut rows vs the tests' summaries-only logits, largest gap:", gaps, "| bounded rows, sumonly vs drawn:",
+          bounded)
+    assert gaps["sumonly"] < 1e-4, gaps
+    assert gaps["drawn"] > 1e-3, gaps
+    assert bounded < 1e-5, bounded
+
+
 def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
     """2026-11-29 (the home KL screen, tree_row_draw "step"): the student pass ran the layers a second time inside
     the step, which counted as a forward - the tree read's step count moved on and its store of outputs was

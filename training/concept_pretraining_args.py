@@ -565,8 +565,8 @@ class ModelArguments:
                 "step's cost."})
     tree_kl_positions: int = field(default=1024, metadata={"help": "E41: positions per row the KL distillation scores."})
     tree_closed_read: str = field(default="drawn", metadata={
-        "help": "E41 (2026-11-30): the read of the summaries-only training passes (tree_kl_distill's student, "
-                "tree_sum_distill's second read). drawn: a cut level drawn per row, with its bound tied to it (the "
+        "help": "E41 (2026-11-30): the read of the summaries-only training reads (tree_row_mix's cut rows, "
+                "tree_kl_distill's student, tree_sum_distill's second read). drawn: a cut level drawn per row, with its bound tied to it (the "
                 "every-level cut always follows tree_train_follow / 4 nodes); sumonly: the release tests' "
                 "summaries-only read (every level, tree_follow nodes, no token opened)."})
     par_depth_mix: str = field(default="none", metadata={

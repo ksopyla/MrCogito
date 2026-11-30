@@ -284,7 +284,8 @@ def _row_uniform(ids: torch.Tensor, salt: int, n: int) -> torch.Tensor:
 
 
 def row_reads(ids: torch.Tensor, levels: int, *, mix: tuple, follow: int, top_k: int, small: int = 64,
-              block: int = 512, step: Optional[int] = None, top_down: bool = False) -> RowReads:
+              block: int = 512, step: Optional[int] = None, top_down: bool = False, cut_read: str = "drawn",
+              test_follow: int = 0) -> RowReads:
     """The closed-book rows (training): each row draws its read. `mix` = (as normal, bounded, cut) shares.
     As normal: every node followed, `top_k` tokens. Bounded: a budget drawn evenly from `follow` / 4, / 2, × 1, × 4
     nodes per level, `top_k` tokens; half of the bounded rows choose by `descent` (a node's own estimate), half by
@@ -300,7 +301,12 @@ def row_reads(ids: torch.Tensor, levels: int, *, mix: tuple, follow: int, top_k:
     (run 1: 0.75 × the recall run's speed); drawn per step, cut steps are fast on every card.
 
     `top_down` (rows of any length, `tree_read_sparse`): no row follows every node. An as-normal row follows
-    4 × `follow` per level, a cut row keeps its drawn bound above the cut, and every row chooses by `descent`."""
+    4 × `follow` per level, a cut row keeps its drawn bound above the cut, and every row chooses by `descent`.
+
+    `cut_read` "sumonly" (2026-11-30): every cut row reads as the release tests' summaries-only read does
+    (`fixed_reads(follow=test_follow)` with no token opened: every level, `test_follow` nodes at each). "drawn"
+    (the default, runs 1-12) draws m and the bound from the same number, so the one cut that reads every level
+    (m = 1) always follows `follow` / 4 nodes, and no row trains the read the tests score."""
     B = ids.shape[0]
     dev = ids.device
     nh = min(256, 2 * int(block))
@@ -324,6 +330,12 @@ def row_reads(ids: torch.Tensor, levels: int, *, mix: tuple, follow: int, top_k:
     f = torch.where(cut[:, None] & (lv <= m[:, None]) & (lv >= 2), torch.zeros_like(f), f)
     cap = torch.where(cut, torch.where((m == 1) & (u3 < 0.5), torch.full_like(cap, int(small)),
                                        torch.zeros_like(cap)), cap)
+    if cut_read == "sumonly":
+        tf = int(test_follow) if int(test_follow) > 0 else ALL
+        f = torch.where(cut[:, None], torch.full_like(f, tf), f)
+        cap = torch.where(cut, torch.zeros_like(cap), cap)
+    elif cut_read != "drawn":
+        raise ValueError(f"cut_read must be drawn | sumonly, got {cut_read!r}")
     return RowReads(follow=f, cap=cap, descent=torch.ones_like(bounded) if top_down else bounded & (u3 < 0.5))
 
 

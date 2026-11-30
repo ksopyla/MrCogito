@@ -340,7 +340,7 @@ class PerceiverARConfig(PretrainedConfig):
         tree_sum_distill: float = 0.0,    # E41: weight of the summaries-only read regressing the normal read's output
         tree_kl_distill: float = 0.0,     # E41: weight of the summaries-only forward's next-token KL to the normal one
         tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
-        tree_closed_read: str = "drawn",  # E41: the summaries-only training pass's read: drawn | sumonly (the tests')
+        tree_closed_read: str = "drawn",  # E41: summaries-only training reads (cut rows, KL student): drawn | sumonly
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -3353,7 +3353,8 @@ class Attention(nn.Module):
         if self.training and t["row_mix"] is not None and ids is not None:
             reads = row_reads(ids, tree.levels, mix=t["row_mix"], follow=t["train_follow"], top_k=c["top_k"],
                               block=c["block"], step=self._tree_step if t.get("row_draw") == "step" else None,
-                              top_down=bool(t.get("sparse")))
+                              top_down=bool(t.get("sparse")), cut_read=t.get("closed_read", "drawn"),
+                              test_follow=t["follow"])
         else:
             reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                                 cut=int(t.get("cut", 0)))
