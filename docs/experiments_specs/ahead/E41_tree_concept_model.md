@@ -1648,6 +1648,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   start an answer (' the uuid of the special magic that is hidden…'). Single 3 differences between E41 models say
   whether the model starts answering, not what the memory holds; multikey 2 (every reply attempted) is the lookup
   measure (`Cache/ops/ruler_answers_pair.py`).
+- **2026-11-30 18:50 UTC, the end-to-end screen with the fixed read is the first summary recipe that helps without
+  harm.** `e2e_testread` (arm `tree_xl_scan_rr_testread`, every weight trains, a fifth of the rows read
+  summaries-only as the tests read; from run 8's final, 360 rows of 64k, card 1 15:22-17:19 UTC, 1.96 h - one
+  forward a step and no reasoner or wide writer; documents 17:20-18:07, RULER 18:17) against run 8: 64k (55
+  documents) normal 2.2816 vs 2.2803 (+0.0013 [+0.0001, +0.0024], within the 0.003 mark), summaries-only −0.0161
+  [−0.0188, −0.0137] (the 0.020 mark missed by 0.004), summaries off +0.073 vs +0.068 (the normal read leans on
+  the summaries more), memory off unchanged; 128k (15) normal +0.0044 [+0.0022, +0.0065], summaries-only −0.0162
+  [−0.0202, −0.0125]; summaries-only better on every source (arxiv −0.030, usgpo −0.023, doab −0.022, gutenberg
+  −0.012, hansard −0.009), normal −0.002 to +0.004. RULER 16k multikey 2: 0.38 vs 0.31 (no harm; single 3 0.59, a
+  format change). Training the reader and token layers with the read the tests use does what the writer alone
+  could not. Queued (`Cache/ops/queue_e2e_pair.sh`, Odra 18:46 UTC): `rc8_open` on card 0 after `sum_kl_reader`'s
+  RULER (run 8's own arm continued, no cut rows - how much of the change is the continuation) and `e2e_testread40`
+  on card 2 after `sum_kl_testread`'s RULER (arm `tree_xl_scan_rr_testread40`, commit `4e15eead`, two fifths of the
+  rows). Card 1 is another session's (the kernel key measure). Run 13 prepared: run 8's cloud stage with only the
+  arm changed (`PEAK=0.003 NEEDLE=0 bash Cache/ops/start_long.sh seed|keeper|watcher e41-xlrrt
+  tree_xl_scan_rr_testread e41-run13`, from the recall run's final like run 8; branch `e41-run13` at `4e15eead`;
+  run 8 cost $67.6); it waits for the AWS login, which expired.
 
 ## Result
 <Filled in after, by experiment-track.>
