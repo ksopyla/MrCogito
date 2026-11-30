@@ -1641,7 +1641,13 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the tests read; the only difference from `tree_xl_scan_rr`, whose drawn cut rows cost RULER's copy among
   distractors); checked: a cut step's training logits equal the tests' summaries-only read (gap 0.0, drawn 0.170).
   Screen `e2e_testread` from run 8's final at the plain continuation's settings, queued on card 1 after
-  `sum_wide_testread`'s RULER (`Cache/ops/queue_e2e_testread.sh`), then its documents and RULER.
+  `sum_wide_testread`'s RULER (`Cache/ops/queue_e2e_testread.sh`), then its documents and RULER (training from
+  15:22 UTC). `sum_wide_testread`'s 16k RULER (screen protocol): multikey 2 0.36 vs run 8's 0.31 (a tie), single 3
+  0.86 vs 0.28 - but single 3 is a format test at this size: a reply that starts with ':' holds the right uuid in
+  every case (run 8 26 / 26, `sum_kl_pure2` 40 / 40, `sum_wide_testread` 86 / 88); the misses are replies that never
+  start an answer (' the uuid of the special magic that is hidden…'). Single 3 differences between E41 models say
+  whether the model starts answering, not what the memory holds; multikey 2 (every reply attempted) is the lookup
+  measure (`Cache/ops/ruler_answers_pair.py`).
 
 ## Result
 <Filled in after, by experiment-track.>
