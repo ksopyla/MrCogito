@@ -1624,6 +1624,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   batch's cut rows (commit `23c8582a`: a cut row's logits equal the tests' summaries-only read, gap 0.0 against
   0.165 drawn, bounded rows unchanged; 122 tests pass), for an end-to-end recipe. E41's AWS spend: $811 of $2,000
   (05:07 UTC); every node $4,548 of the launchers' $5,000 stop.
+- **2026-11-30 15:20 UTC, the fixed read helps the summaries-only read but the writer alone cannot beat run 8; an
+  end-to-end screen queued.** The KL upper bound (all five sources, done 05:59 UTC): the KL fell ~70 % per document,
+  the held-out summaries-only gain was transient (mean −0.032 at step 5, +0.022 at step 40): free per-document
+  corrections overfit any objective, so they are no ceiling (training protocol §3). The next-word screen with the
+  tests' read (`sum_wide_testread`, arm `tree_xl_sumstage_pure_testread`, card 1, 05:59-11:52 UTC; documents 11:52-
+  15:00 UTC) against run 8 on the 55 documents at 64k: normal 2.3011 vs 2.2803 (+0.0207 [+0.0174, +0.0245], worse
+  on all 55), summaries-only +0.0057 [+0.0017, +0.0094] worse, memory off identical (token layers frozen); every
+  source alike (normal +0.018 to +0.035, summaries-only −0.005 to +0.010). Against its drawn twin (`sum_wide_pure`)
+  the fixed read gains 0.026 on the summaries-only read ([−0.032, −0.020]) at the same normal read (−0.0014): the
+  mismatch was real, but the writer alone, by next word, only reaches run 8's summaries-only read and moves the
+  normal read's routing. Fails both marks. The two KL screens with the fixed read run about twice as slow as the
+  drawn one (the tests' read follows tree_follow nodes on every level; card 2 also pauses for heat, ~800 five-second
+  pauses today): ~220 of 360 steps at 12:00 UTC, documents ~20:00 UTC. New: arm `tree_xl_scan_rr_testread` (commit
+  `3828c2ed`, the end-to-end form: every weight trains, a fifth of the rows, drawn per step, read summaries-only as
+  the tests read; the only difference from `tree_xl_scan_rr`, whose drawn cut rows cost RULER's copy among
+  distractors); checked: a cut step's training logits equal the tests' summaries-only read (gap 0.0, drawn 0.170).
+  Screen `e2e_testread` from run 8's final at the plain continuation's settings, queued on card 1 after
+  `sum_wide_testread`'s RULER (`Cache/ops/queue_e2e_testread.sh`), then its documents and RULER.
 
 ## Result
 <Filled in after, by experiment-track.>
