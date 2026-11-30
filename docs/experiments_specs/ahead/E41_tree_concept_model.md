@@ -1674,6 +1674,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   read 0.013-0.021 at screen size, whatever the objective; the end-to-end recipe costs 0.001 and gains more (−0.016).
   The training protocol's stage S is rewritten to it (summaries-only rows read as the tests read, inside every long
   stage, everything training).
+- **2026-11-30 23:10 UTC, the control confirms the end-to-end gain; two fifths of the rows pass both document
+  marks.** `rc8_open` (run 8's own arm continued, no cut rows, card 0 19:34-21:3x UTC) against run 8: normal +0.0003
+  [−0.0009, +0.0014], summaries-only −0.0011 (ties): the continuation alone changes nothing. Against it, 64k / 128k:
+  `e2e_testread` (a fifth) normal +0.0010 [+0.0006, +0.0015] / +0.0026, summaries-only −0.0150 [−0.0174, −0.0129] /
+  −0.0160; `e2e_testread40` (two fifths, card 2, trained 19:5x-21:58 UTC, documents 22:45) normal +0.0025 [+0.0019,
+  +0.0032] / +0.0041, summaries-only **−0.0222** [−0.0261, −0.0187] / −0.0233 (against run 8 itself: normal +0.0028,
+  summaries-only −0.023). The second fifth adds 0.007 on summaries-only for 0.0015 on the normal read. RULER 16k
+  multikey 2: run 8 0.31, control 0.39, a fifth 0.38, two fifths 0.34 (one 100-item task; ±0.09). Branch `e41-run14`
+  (= `e41-run13`, `4e15eead`, both arms) for the two-fifths run at full scale.
 
 ## Result
 <Filled in after, by experiment-track.>

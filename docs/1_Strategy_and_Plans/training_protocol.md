@@ -187,9 +187,11 @@ Not a separate stage: in every long stage (64k and longer) **a share of the rows
 only, exactly as the tests read them** (every level, 64 nodes each, nothing opened; `tree_closed_read sumonly`),
 the rest as run 8 reads them (bounded), and **every weight trains** by next word, one forward a step. At a fifth
 of the rows (`tree_xl_scan_rr_testread`) a 360-row screen gained 0.016 on the summaries-only read over run 8 at
-the normal read's +0.001 (section 3). Open: the share (two fifths screened next), whether the gain grows with a full
-stage (run 13, the 256k stage with this one change against run 8), and whether the KL term or the wide writer adds
-to it once everything trains.
+the normal read's +0.001 (section 3). Against run 8 continued without these rows (the control, which changed
+nothing): a fifth −0.015 / +0.001, **two fifths −0.022 / +0.0025** (summaries-only / normal at 64k; 128k alike) —
+two fifths pass both document marks. Proposed share: two fifths. Open: whether the gain grows with a full stage
+(runs 13 and 14, the 256k stage with a fifth and two fifths against run 8), the share past two fifths, and whether
+the KL term or the wide writer adds to it once everything trains.
 
 Dropped by measurement: a writer-only summary stage, by next word, KL or reading-layer distillation (DeepSeek-V3.2's
 warm-up, NCM's frozen staging, KV-Distill / Cartridges' objective) — it cost the normal read 0.013–0.033 at screen
