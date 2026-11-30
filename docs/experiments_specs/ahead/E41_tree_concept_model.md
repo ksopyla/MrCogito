@@ -1580,6 +1580,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   multi-value needles; the node's long documents −0.0006 at 64k and −0.0009 at 128k; the core tasks level (SciQ
   0.795 vs 0.775). The release document tests with summaries only queued on Odra card 2 (`Cache/ops/
   queue_run11_docs.sh`, results `Cache/e41/release/run11`), the model fetched to `Cache/e41/aws_models/docqa_final`.
+- **2026-11-30 03:05 UTC, a read mismatch found: no training row ever read the way the summaries-only test reads.**
+  The summaries-only training passes (the KL student, the distillation's second read, and the cut rows of every
+  run) draw a cut level m ∈ 1 … L per row (L = 4 at 64k and 128k: concepts, block nodes, two container levels)
+  and, through the same uniform number, the bound: m = 1 (the only cut that reads every level, as the test does)
+  always follows `tree_train_follow` / 4 = 4 nodes per level, m = 4 follows 64 but reads only the top level. The
+  release tests' summaries-only read (`memory_mode('sumonly')`) reads every level with `tree_follow` = 64 nodes
+  and nothing opened. So the writer-only screens spent three rows in four training coarse-only reads (whose losses
+  are the largest, so their gradients lead the shared writer) and the fourth on a 4-node read; the read they were
+  judged on was never trained, here or in runs 8-12. New switch `tree_closed_read` (`drawn` = as before, the
+  default; `sumonly` = the tests' read; commit `6a54cdf0`; test: the student's logits equal the tests'
+  summaries-only logits, largest gap 0.0 against 0.17 for `drawn`; gradients equal with checkpointing; 121 tests
+  pass). Arm `tree_xl_sumkl_pure_testread` = `sum_kl_pure2`'s arm with that one change, queued on Odra card 2
+  after run 11's document tests (`Cache/ops/queue_sumkl_testread.sh`, screen `sum_kl_testread`, ~5 h + tests).
+  The distillation screen (the same tied read, its loss flat) was stopped by its process group at 02:59 UTC.
+  Not changed: the bounded rows' draw (independent of any cut) and the tie inside `row_reads` for end-to-end cut
+  rows (a later run that wants every cut level at every bound needs its own switch).
 
 ## Result
 <Filled in after, by experiment-track.>
