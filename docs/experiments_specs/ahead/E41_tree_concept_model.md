@@ -1665,6 +1665,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   arm changed (`PEAK=0.003 NEEDLE=0 bash Cache/ops/start_long.sh seed|keeper|watcher e41-xlrrt
   tree_xl_scan_rr_testread e41-run13`, from the recall run's final like run 8; branch `e41-run13` at `4e15eead`;
   run 8 cost $67.6); it waits for the AWS login, which expired.
+- **2026-11-30 19:00 UTC, both KL screens with the fixed read fail the normal mark; writer-only staging is
+  closed.** 64k documents against run 8 (training ended 16:28 / 16:07 UTC; 64k tests 1.9 h each, 128k after):
+  `sum_kl_testread` (writer only) normal +0.0143 [+0.0121, +0.0166], summaries-only −0.0075 [−0.0159, +0.0003];
+  `sum_kl_reader` (the whole reading layer trains too) normal +0.0131 [+0.0110, +0.0154], summaries-only −0.0110
+  [−0.0186, −0.0039]. Against the drawn-read KL screen (`sum_kl_pure2`) the fixed read gains 0.049 on summaries-only
+  ([−0.059, −0.041]) and 0.005 on the normal read. Every writer-only (or writer + reader) recipe costs the normal
+  read 0.013-0.021 at screen size, whatever the objective; the end-to-end recipe costs 0.001 and gains more (−0.016).
+  The training protocol's stage S is rewritten to it (summaries-only rows read as the tests read, inside every long
+  stage, everything training).
 
 ## Result
 <Filled in after, by experiment-track.>
