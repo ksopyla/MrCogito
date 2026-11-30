@@ -87,17 +87,71 @@ def fit_loss(model, ids: np.ndarray, lo: int, hi: int, device) -> torch.Tensor:
         model.config.z_loss = z
 
 
+def final_states(model, ids: np.ndarray, device) -> torch.Tensor:
+    """The forward's final hidden states [1, S, H], normed, with their graph (the labels path, so no full logits
+    are built; its own loss is discarded)."""
+    x = torch.from_numpy(ids)[None].to(device)
+    seen = {}
+    run = model._run_layers
+
+    def spy(h, *a, **k):
+        out = run(h, *a, **k)
+        seen.setdefault("x", out)
+        return out
+
+    lab = torch.full_like(x, -100)
+    lab[:, -1] = x[:, -1]
+    model._run_layers = spy
+    try:
+        model(input_ids=x, labels=lab, doc_ids=torch.zeros_like(x))
+    finally:
+        model._run_layers = run
+    return model.final_norm(seen["x"])
+
+
+def head_logp(model, h: torch.Tensor) -> torch.Tensor:
+    """Next-token log-probabilities from normed final states [..., H] (the model's head and soft cap), fp32."""
+    import torch.nn.functional as F
+
+    hw, hi = model._head_parts()
+    lg = F.linear(hi(h), hw).float()
+    if model.config.logit_softcap:
+        lg = model.config.logit_softcap * torch.tanh(lg / model.config.logit_softcap)
+    return F.log_softmax(lg, -1)
+
+
+def kl_fit_loss(model, ids: np.ndarray, pos: torch.Tensor, teacher: torch.Tensor, device) -> torch.Tensor:
+    """The KL summary objective (tree_kl_distill's form, Cartridges' per-corpus training): the summaries-only read's
+    next-token distribution at `pos` pulled toward the normal read's (`teacher`, computed once without the
+    corrections), 0.6 forward + 0.4 reverse KL. The teacher at a position knows only the document's prefix, so the
+    corrections cannot learn the later words themselves, only what the normal read takes from the earlier text."""
+    lps = head_logp(model, final_states(model, ids, device)[0, pos])
+    fkl = (teacher.exp() * (teacher - lps)).sum(-1)
+    rkl = (lps.exp() * (lps - teacher)).sum(-1)
+    return (0.6 * fkl + 0.4 * rkl).mean()
+
+
 def tune_doc(model, row: np.ndarray, *, target: int, fit_from: int, steps: int, lr: float, evals: list,
-             per_head: bool, device) -> dict:
-    """Tune one document's summary corrections; the test losses at the steps in `evals` (0 = the writer's)."""
+             per_head: bool, device, objective: str = "next", kl_positions: int = 2048) -> dict:
+    """Tune one document's summary corrections; the test losses at the steps in `evals` (0 = the writer's).
+    objective "next": the summaries-only read's next-token loss over the fit range; "kl": its distribution matched
+    to the normal read's at `kl_positions` evenly spaced fit-range positions."""
     from evaluation.long_context_use import memory_mode, per_token
 
+    if objective not in ("next", "kl"):
+        raise ValueError(f"objective must be next | kl, got {objective!r}")
     att = reading_attn(model)
-    orc = Oracle(att.h, att.dh, per_head)
-    att.tree_oracle = orc
     T, n = target, len(row) - 1                      # per[t] predicts row[t + 1]; n predicted tokens
     lo, hi = fit_from, n - T
-    out = {"fit_range": [lo, hi], "steps": [], "per_head": per_head}
+    teacher = pos = None
+    if objective == "kl":
+        att.tree_oracle = None
+        pos = torch.linspace(lo, hi - 1, min(int(kl_positions), hi - lo), device=device).round().long().unique()
+        with torch.no_grad(), memory_mode(model, "on"):
+            teacher = head_logp(model, final_states(model, row, device)[0, pos])
+    orc = Oracle(att.h, att.dh, per_head)
+    att.tree_oracle = orc
+    out = {"fit_range": [lo, hi], "steps": [], "per_head": per_head, "objective": objective}
     opt, t0 = None, time.time()
     try:
         for s in range(steps + 1):
@@ -114,7 +168,8 @@ def tune_doc(model, row: np.ndarray, *, target: int, fit_from: int, steps: int, 
             if s == steps:
                 break
             with memory_mode(model, "sumonly"):
-                loss = fit_loss(model, row, lo, hi, device)
+                loss = (fit_loss(model, row, lo, hi, device) if objective == "next"
+                        else kl_fit_loss(model, row, pos, teacher, device))
             if opt is None:
                 opt = torch.optim.Adam(orc.params(), lr=lr)
                 # causality check: entries first readable at or after the test's first predicted position
@@ -153,6 +208,9 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=0.1, help="Adam rate, in units of the entries' spread")
     ap.add_argument("--evals", default="0,5,10,20,40")
     ap.add_argument("--variants", default="kv,kvh", help="kv: key and value corrections; kvh: + a value per head")
+    ap.add_argument("--objective", default="next", choices=["next", "kl"],
+                    help="next: the summaries-only next-token loss; kl: matched to the normal read (no later words)")
+    ap.add_argument("--kl_positions", type=int, default=2048)
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="cuda")
     a = ap.parse_args()
@@ -184,7 +242,8 @@ def main() -> None:
                 torch.cuda.empty_cache()
                 try:
                     rec[v] = tune_doc(model, row, target=a.target, fit_from=a.fit_from, steps=a.steps, lr=a.lr,
-                                      evals=evals, per_head=v == "kvh", device=a.device)
+                                      evals=evals, per_head=v == "kvh", device=a.device, objective=a.objective,
+                                      kl_positions=a.kl_positions)
                 except (torch.cuda.OutOfMemoryError, RuntimeError, FloatingPointError) as e:
                     torch.cuda.empty_cache()
                     rec[v] = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
