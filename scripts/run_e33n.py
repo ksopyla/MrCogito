@@ -248,6 +248,12 @@ ARMS["tree_xl_sumkl_testread_reader"] = {**ARMS["tree_xl_sumkl_pure_testread"], 
 # summaries-only rows read as the tests read (tree_closed_read now sets the batch's cut rows, commit 23c8582a): the
 # cheapest objective (one forward a step) with the read fixed; the only difference from tree_xl_sumstage_pure
 ARMS["tree_xl_sumstage_pure_testread"] = {**ARMS["tree_xl_sumstage_pure"], "tree_closed_read": "sumonly"}
+# the end-to-end form (2026-11-30 15:15 UTC): every weight trains, a fifth of the rows read summaries-only as the tests
+# read, the rest bounded (tree_xl_scan_rr's mix; its drawn cut rows cost RULER's copy among distractors). The
+# writer-only next-word screen with the fixed read gained 0.026 on the summaries-only read over its drawn twin but only
+# matched run 8 there and lost 0.021 on the normal read: can the reader and token layers learn to use the summaries
+# when they train too? The only difference from tree_xl_scan_rr is the cut rows' read
+ARMS["tree_xl_scan_rr_testread"] = {**ARMS["tree_xl_scan_rr"], "tree_closed_read": "sumonly"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -293,7 +299,7 @@ TINY_OPEN["tree_vp"] = TINY_OPEN["tree_kv"] = TINY_OPEN["tree_noaux"]
 TINY_OPEN["tree_np"] = TINY_OPEN["tree_np_step"] = TINY_OPEN["tree_np_side"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
-TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_xl_scan_rr_testread"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
