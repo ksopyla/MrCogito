@@ -257,6 +257,9 @@ ARMS["tree_xl_scan_rr_testread"] = {**ARMS["tree_xl_scan_rr"], "tree_closed_read
 # its dose (2026-11-30 19:00 UTC): the screen at a fifth of the rows gained 0.016 on the summaries-only read over
 # run 8 (every source, 64k and 128k) at the normal read's +0.001; two fifths of the rows read summaries-only
 ARMS["tree_xl_scan_rr_testread40"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.6,0.4"}
+# and three fifths (2026-11-30 23:15 UTC): two fifths gained 0.022 on the summaries-only read over the continuation
+# control at the normal read's +0.0025, the second fifth adding 0.007 for 0.0015; does the curve keep rising?
+ARMS["tree_xl_scan_rr_testread60"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.4,0.6"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -303,7 +306,7 @@ TINY_OPEN["tree_np"] = TINY_OPEN["tree_np_step"] = TINY_OPEN["tree_np_side"] = T
 TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_xl_scan_rr_testread"] = TINY_OPEN["tree_read"]
-TINY_OPEN["tree_xl_scan_rr_testread40"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_testread40"] = TINY_OPEN["tree_xl_scan_rr_testread60"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
