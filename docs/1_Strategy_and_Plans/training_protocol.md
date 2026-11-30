@@ -133,6 +133,18 @@ the expensive read, with only the summary writer learning.** Reconstruction loss
 Two cautions: none of these measures content at 64–512 tokens per node, and all distillation results are with
 frozen 4–8B readers, not a 150M model.
 
+**Measured on our tree, 2026-11-30.** (1) *Train the read you test.* Every summaries-only training read in runs
+1–12 and the summary screens drew a cut level and a bound from one number, so the read the release tests score
+(every level, 64 nodes each, nothing opened) was never trained; writer-only training on the drawn read damaged
+both reads, more the longer it ran (home screen: normal +0.019, summaries-only +0.042 nats; run 12 at full scale:
++0.033 and +0.107, RULER 0.396 → 0.365). The switch `tree_closed_read sumonly` makes every summaries-only training
+read the tests' read. (2) *Per-document tuning of the summaries is not a ceiling.* Free corrections to one
+document's summaries, tuned on its middle and scored on its held-out last 4,096 tokens: by next word they
+memorise the tuned stretch (gutenberg: tuned −0.35, held-out +0.08 worse by step 40), as Cartridges found; matched
+to the normal read (KL) the loss falls 70 % but the held-out gain is transient (−0.032 at step 5, +0.022 at step
+40, mean of five sources). The corrections have far more freedom than one document constrains; only an amortised
+writer (shared over documents) can generalise.
+
 ---
 
 ## 4. The protocol, v1
@@ -167,7 +179,8 @@ tokens at 128k–256k rows (the screens use 23.6M). Then the writer stays and th
 with the distillation kept at a low weight (proposed 0.1) so the reader can learn to use richer summaries without
 the summaries decaying.
 
-Candidates screened against it, each the same rows and starting model: the same writer trained by the next-word
+Whatever the objective, the summaries-only reads in training are the tests' read (`tree_closed_read sumonly`,
+2026-11-30; see section 3's measured note). Candidates screened against it, each the same rows and starting model: the same writer trained by the next-word
 loss on summaries-only rows (`tree_xl_sumstage`, NCM's nested dropout with the reader frozen); KL on the final
 next-token distributions (`tree_xl_sumkl`, `tree_kl_distill`: KV-Distill / Cartridges' form, a second forward with
 every tree read summaries-only, 0.6 forward + 0.4 reverse KL at 1,024 positions per row; about twice a step's cost;
@@ -193,16 +206,16 @@ walk down; the summary distillation from stage S on.
 
 | # | what | where, cost | decides | mark |
 |---|---|---|---|---|
-| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL and distillation pending; an oracle ceiling (summaries tuned per document) queued | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL missed worse (+0.019 / +0.042), distillation's loss flat (stopped); cause found 03:05 UTC: the drawn summaries-only read never trained the tests' read. Corrected round from 04:18 UTC, all writer-only unless said: KL (`sum_kl_testread`, card 2), KL with the reading layer learning too (`sum_kl_reader`, card 0), next word (`sum_wide_testread`, card 1, from 05:59); results ~10:00–11:00 UTC. The per-document upper bound is no ceiling (section 3) | stage S's objective | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
 | A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, done 2026-11-29 18:23 UTC, $72; node marks met (documents within 0.003, RULER level); summaries-only on Odra next | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
-| A2 | the winner of A1 at full scale: stage S on 256k rows (writer only), then run 8's stage with the writer kept | AWS, ~$40 + $70 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
-| B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70 | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |
-| B2 | document-QA rows built from our long documents (lesson 1) in stage 4 | data build + AWS ~$70 | synthetic long tasks | RULER 13-task mean at 16k / 32k ≥ +0.02 over B1 |
+| A2 | the winner of A1 at full scale: stage S on 256k rows (writer only), then run 8's stage with the writer kept | AWS, ~$40 + $70; run 12 (KL, drawn read, launched before the mismatch was found) failed 2026-11-30 05:05 UTC: normal +0.033, summaries-only +0.107, RULER 0.365 vs 0.396, $67 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
+| B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70; home screen 2026-11-30 (180 rows of 128k with short web replay, from the recall run's final): 7 core tasks 46.07 vs 45.99 % for the same screen without replay (a tie), documents +0.007 worse at 128k: not worth a cloud run at this share | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |
+| B2 | document-QA rows built from our long documents (lesson 1) in stage 4 | data build + AWS ~$70; run 11 (2026-11-30, $79): RULER +0.019 / +0.012 at 16k / 32k (multi-key, multi-query, multi-value needles), documents level with run 8 (summaries-only too), core level | synthetic long tasks | RULER 13-task mean at 16k / 32k ≥ +0.02 over B1 |
 | C | the full protocol: stages 2–4 + S from the recall run's stage-1 trunk | AWS, ~$250 | the protocol as a whole | beats run 8 on documents and RULER; no-harm on core |
 | D | the protocol on our other 150M models (concept memory, topic index) | later | transfer | — |
 
-E41's AWS spend is $695 of $2,000 (2026-11-29 20:42 UTC, run 11 running: B2's document-QA rows on run 8's stage). The launchers' family stop (heartbeats of every research node) is
-at $4,432 of $5,000; it is raised only within E41's grant, and said so in the log.
+E41's AWS spend is $811 of $2,000 (2026-11-30 05:07 UTC; runs 11 and 12 done, nothing running in the cloud). The launchers' family stop (heartbeats of every research node) is
+at $4,548 of $5,000; it is raised only within E41's grant, and said so in the log.
 
 ---
 
