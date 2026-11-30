@@ -1596,6 +1596,34 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   The distillation screen (the same tied read, its loss flat) was stopped by its process group at 02:59 UTC.
   Not changed: the bounded rows' draw (independent of any cut) and the tie inside `row_reads` for end-to-end cut
   rows (a later run that wants every cut level at every bound needs its own switch).
+- **2026-11-30 05:10 UTC, run 12 fails at full scale; the upper bound overfits with next-word tuning; replay ties;
+  run 11 ties on documents; two corrected screens training.** Run 12 (`sumkl`, the KL writer stage at full scale
+  with the drawn read; node DONE 05:05 UTC, shut itself down; $66.9) against run 8 on the 55 documents at 64k:
+  normal +0.033 [+0.029, +0.037], worse on all 55; summaries-only +0.107 [+0.098, +0.118]; RULER 13-task mean
+  0.365 vs 0.396. The harm grows with training (home screen +0.019 / +0.042, full scale +0.033 / +0.107), as the
+  read mismatch predicts. Run 11's release document tests (02:59-04:17 UTC): run 8's figures to the fourth place
+  (normal −0.0002, summaries-only −0.0003 at 64k). The upper bound (summaries tuned per document by next word,
+  key + value corrections, Adam 0.1 of the entries' spread, cosine over 40 steps): gutenberg doc 0 test
+  summaries-only 3.156 → 3.149 (step 10) → 3.237 (step 40) while the tuned stretch fell 3.156 → 2.811 and the
+  normal read rose 3.052 → 3.125; the per-head variant overfit faster (3.610 at step 40, 68 min a document);
+  arxiv doc 58: 0.775 → 0.708 / 0.713 / 0.696 at steps 10 / 20 / 40 (−0.079), the normal read 0.487 → 0.521.
+  Next-word tuning memorises the later words of the tuned stretch (Cartridges' finding: next-token training on
+  the corpus loses to context distillation); the first run was stopped at 04:40 UTC (process group) to free card
+  0. New objective `--objective kl` (commit `944a87be`: corrections matched to the normal read's next-token
+  distribution at 2,048 fit-range positions, the teacher computed once without corrections, so nothing of the
+  later words can be learned); all five sources on card 1 from 04:42 UTC (`Cache/ops/queue_oracle_kv3.sh`, results
+  `Cache/e41/oracle/run8_oracle_kl.json`), then next-word on the three sources left. First numbers, gutenberg:
+  test summaries-only 3.156 → 3.131 at step 5 (−0.025, three times next-word's best) with the tuned stretch
+  nearly unmoved (3.156 → 3.142). The replay screen (`xl128_replay`, short web replay in the 128k stage, from the
+  recall run's final, 180 rows) against its control (`xl128_rc_open`, same start and rows): 7 core tasks 46.07 vs
+  45.99 % (a tie; LAMBADA +1.4, ARC-Challenge −0.9), documents +0.0014 at 64k and +0.0071 at 128k worse: replay
+  at this size buys nothing (training protocol B1). New: arm `tree_xl_sumkl_testread_reader` (commit `0839c650`,
+  the corrected KL screen with the whole reading layer training, 7.45M weights against the writer's 5.73M),
+  training on card 0 from 04:41 UTC (`Cache/ops/queue_sumkl_reader.sh`, screen `sum_kl_reader`); `sum_kl_testread`
+  (writer only) on card 2 from 04:18 UTC; both ~5 h + tests. `tree_closed_read sumonly` now also sets the training
+  batch's cut rows (commit `23c8582a`: a cut row's logits equal the tests' summaries-only read, gap 0.0 against
+  0.165 drawn, bounded rows unchanged; 122 tests pass), for an end-to-end recipe. E41's AWS spend: $811 of $2,000
+  (05:07 UTC); every node $4,548 of the launchers' $5,000 stop.
 
 ## Result
 <Filled in after, by experiment-track.>
