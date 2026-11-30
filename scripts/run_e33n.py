@@ -244,6 +244,10 @@ ARMS["tree_xl_sumkl_pure_testread"] = {**ARMS["tree_xl_sumkl_pure"], "tree_close
 # with the writer), so the KL can also teach the reader to use the summaries; the token layers stay frozen and the
 # normal forward's next-word loss holds the normal read. Is the reader, not the writer, the summaries' limit?
 ARMS["tree_xl_sumkl_testread_reader"] = {**ARMS["tree_xl_sumkl_pure_testread"], "train_only_params": "layers.3.attn."}
+# the next-word summary screen (sum_wide_pure: half the rows bounded, half summaries-only, writer only) with its
+# summaries-only rows read as the tests read (tree_closed_read now sets the batch's cut rows, commit 23c8582a): the
+# cheapest objective (one forward a step) with the read fixed; the only difference from tree_xl_sumstage_pure
+ARMS["tree_xl_sumstage_pure_testread"] = {**ARMS["tree_xl_sumstage_pure"], "tree_closed_read": "sumonly"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -295,6 +299,7 @@ TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
     TINY_OPEN[_a + "_pure"] = TINY_OPEN["tree_noaux"]
 TINY_OPEN["tree_xl_sumkl_pure_testread"] = TINY_OPEN["tree_xl_sumkl_testread_reader"] = TINY_OPEN["tree_noaux"]
+TINY_OPEN["tree_xl_sumstage_pure_testread"] = TINY_OPEN["tree_xl_sumstage"]
 TINY_OPEN["catalogue_reuse"] = TINY_OPEN["catalogue"]
 TINY_OPEN["catalogue_reuse_n4"] = {**TINY_OPEN["catalogue"], "lm_latents": 16}               # tiny pages are 64
 TINY_OPEN["catalogue_reuse_n16"] = {**TINY_OPEN["catalogue"], "lm_latents": 4}
