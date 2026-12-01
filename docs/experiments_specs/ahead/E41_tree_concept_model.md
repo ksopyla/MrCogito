@@ -1699,6 +1699,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   up (`tree_xl_scan_rr_kl`) and on top of two fifths (`tree_xl_scan_rr_testread40_kl`); both passes at once did not
   fit a 64k row on a 24 GB card, so the student pass now backpropagates after the normal one (`tree_kl_split`, same
   gradients by test).
+- **2026-12-01 12:40 UTC, the KL teacher end to end fails: the same summaries-only gain as next word at four times
+  the normal cost.** The split student pass first ran out of memory too: called around accelerate's
+  mixed-precision wrapper it ran in fp32 (0.44 GiB per layer against the normal pass's 0.23; `E41_MEMLOG`); with the
+  trainer's autocast its backward peaks at 17.4 GiB (the normal pass 17.2). Trained 07:46-11:17 UTC (about 1.75 ×
+  the plain screen's time), documents and RULER by 12:14. Against the control, 64k / 128k: `e2e_kl` (every row
+  normal next word + the summaries-only pass pulled to the normal pass's next-token distribution, every weight)
+  summaries-only −0.0215 [−0.0259, −0.0174] / −0.023, normal **+0.0101** [+0.0086, +0.0116] / +0.012, worse on all
+  55 documents; `e2e_testread40_kl` (the same on two fifths) summaries-only −0.028 / −0.030, normal +0.0117 /
+  +0.016; against two fifths alone summaries-only −0.006, normal +0.009. RULER 16k multikey 2: 0.30 and 0.34 (run 8
+  0.31). The dense teacher signal moves shared weights toward the summaries-only read on every row; next word on
+  two fifths of the rows gets the same gain for +0.0025. Closed: the KL objective, writer-only or end to end.
+  Next, the same screens' settings: the wide writer end to end at two and three fifths (`_wide` arms, writer AdamW
+  2e-4): if a summary's single shared value is torn between routing the normal read and carrying the text for the
+  summaries-only read, per-head values should cut the normal cost.
 
 ## Result
 <Filled in after, by experiment-track.>

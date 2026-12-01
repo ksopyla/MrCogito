@@ -275,6 +275,15 @@ ARMS["tree_xl_scan_rr_kl"] = {**ARMS["tree_xl_scan_rr_open"], "tree_closed_read"
                               "tree_kl_split": "true"}
 ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_kl_distill": 1.0,
                                          "tree_kl_split": "true"}
+# the KL teacher failed (2026-12-01 12:30 UTC; vs the control at 64k): alone summaries-only -0.022 at normal +0.010,
+# on two fifths -0.028 at +0.012 - the same summaries-only gain as next word, four times the normal cost. Why do
+# summaries-only rows cost the normal read at all? A summary does two jobs: its key routes the normal read (which
+# nodes to open) and its value carries the text for the summaries-only read; one 64-number value shared by every
+# head holds both. `_wide`: the wide writer (a zero-initialised map from a node's mean state to a value per head,
+# its own AdamW rate) gives the content its own room, end to end; at two fifths and three fifths (did the third fifth
+# fail for want of room?)
+ARMS["tree_xl_scan_rr_testread40_wide"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_wide": "true"}
+ARMS["tree_xl_scan_rr_testread60_wide"] = {**ARMS["tree_xl_scan_rr_testread60"], "tree_wide": "true"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -323,6 +332,7 @@ TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_xl_scan_rr_testread"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_testread40"] = TINY_OPEN["tree_xl_scan_rr_testread60"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_kl"] = TINY_OPEN["tree_xl_scan_rr_testread40_kl"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_testread40_wide"] = TINY_OPEN["tree_xl_scan_rr_testread60_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):

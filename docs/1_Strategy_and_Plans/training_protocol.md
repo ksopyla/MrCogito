@@ -203,14 +203,19 @@ The share curve bends at two fifths, and length keeps paying (2026-12-01, same s
 The third fifth buys 0.006 for 0.003 of normal read, half the second fifth's rate; doubling the rows buys the same
 0.006 at half the normal cost. The gain tracks the summaries-only rows seen, the cost tracks the share. **Share:
 two fifths, held through the whole long stage; let length do the rest.** Open: the full-stage size of the gain
-(runs 13 and 14, the 256k stage with a fifth and two fifths against run 8), and whether the summaries-only read
-taught by the normal read (next-token KL, every weight training, every row keeping its normal next word) adds to
-it or replaces the summaries-only rows (Odra screens, 2026-12-01).
+(runs 13 and 14, the 256k stage with a fifth and two fifths against run 8), and whether per-head summary values
+(the wide writer, end to end) cut the normal read's cost so a larger share passes (Odra screens, 2026-12-01).
+
+The summaries-only read taught by the normal read (next-token KL, every weight training) does not help: with every
+row keeping its normal next word it gained −0.022 on summaries-only at +0.010 on the normal read; on top of two
+fifths −0.028 at +0.012 (2026-12-01) — next word's gain at four times the cost, and 1.75 × the step time.
 
 Dropped by measurement: a writer-only summary stage, by next word, KL or reading-layer distillation (DeepSeek-V3.2's
 warm-up, NCM's frozen staging, KV-Distill / Cartridges' objective) — it cost the normal read 0.013–0.033 at screen
-and full size; and any summaries-only training read other than the tests' read (the drawn read: −0.026 to −0.049
-worse than the tests' read in matched pairs).
+and full size; the same KL end to end (every weight, every row keeping its normal next word: +0.010 on the normal
+read for next word's summaries-only gain); a share of summaries-only rows past two fifths (three fifths: +0.0056);
+and any summaries-only training read other than the tests' read (the drawn read: −0.026 to −0.049 worse than the
+tests' read in matched pairs).
 
 ### Stage 4 — 256k and 512k rows (proposed changes)
 Rows of mixed length in one stage: 4k rows 30, 64k rows 20, maximum-length rows 50 (whole books, whole repositories,
