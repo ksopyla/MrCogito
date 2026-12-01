@@ -605,7 +605,9 @@ class PerceiverDenoiseTrainer(Trainer):
             raise RuntimeError("tree_kl_split runs on one process only (its second backward bypasses DDP)")
         if memlog:
             torch.cuda.reset_peak_memory_stats()
-        with self.compute_loss_context_manager():
+        # the model's forward runs under accelerate's mixed-precision wrapper; this call goes around it, so it takes
+        # the same autocast itself (without it the student pass ran in fp32: twice the activations, 2026-12-01)
+        with self.compute_loss_context_manager(), self.accelerator.autocast():
             kl = base.tree_kl_pending_loss()
         if memlog:
             print(f"[memlog] student forward peak {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held "
