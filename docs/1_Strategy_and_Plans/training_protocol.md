@@ -189,9 +189,23 @@ the rest as run 8 reads them (bounded), and **every weight trains** by next word
 of the rows (`tree_xl_scan_rr_testread`) a 360-row screen gained 0.016 on the summaries-only read over run 8 at
 the normal read's +0.001 (section 3). Against run 8 continued without these rows (the control, which changed
 nothing): a fifth −0.015 / +0.001, **two fifths −0.022 / +0.0025** (summaries-only / normal at 64k; 128k alike) —
-two fifths pass both document marks. Proposed share: two fifths. Open: whether the gain grows with a full stage
-(runs 13 and 14, the 256k stage with a fifth and two fifths against run 8), the share past two fifths, and whether
-the KL term or the wide writer adds to it once everything trains.
+two fifths pass both document marks.
+
+The share curve bends at two fifths, and length keeps paying (2026-12-01, same screens, against the control):
+
+| summaries-only rows | rows trained | summaries-only read | normal read |
+|---|---|---|---|
+| a fifth | 360 | −0.015 | +0.001 |
+| two fifths | 360 | −0.022 | +0.0025 |
+| three fifths | 360 | −0.028 | **+0.0056** (fails 0.003) |
+| two fifths | 720 | −0.029 (vs run 8) | +0.004 (vs run 8; no 720-row control) |
+
+The third fifth buys 0.006 for 0.003 of normal read, half the second fifth's rate; doubling the rows buys the same
+0.006 at half the normal cost. The gain tracks the summaries-only rows seen, the cost tracks the share. **Share:
+two fifths, held through the whole long stage; let length do the rest.** Open: the full-stage size of the gain
+(runs 13 and 14, the 256k stage with a fifth and two fifths against run 8), and whether the summaries-only read
+taught by the normal read (next-token KL, every weight training, every row keeping its normal next word) adds to
+it or replaces the summaries-only rows (Odra screens, 2026-12-01).
 
 Dropped by measurement: a writer-only summary stage, by next word, KL or reading-layer distillation (DeepSeek-V3.2's
 warm-up, NCM's frozen staging, KV-Distill / Cartridges' objective) — it cost the normal read 0.013–0.033 at screen
@@ -218,7 +232,7 @@ walk down; next word on the summaries-only rows (stage S) in every long stage.
 
 | # | what | where, cost | decides | mark |
 |---|---|---|---|---|
-| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL missed worse (+0.019 / +0.042), distillation's loss flat (stopped); cause found 03:05 UTC: the drawn summaries-only read never trained the tests' read. Corrected round with the tests' read (360 rows of 64k), 2026-11-30: writer-only next word +0.021 / +0.006, writer-only KL +0.014 / −0.008, writer + reader KL +0.013 / −0.011 (normal / summaries-only) all fail the normal mark; **everything training with a fifth of the rows summaries-only: +0.001 / −0.016**, the first recipe that helps without harm (just short of 0.020). Next: its control (run 8 continued alone) and two fifths of the rows, Odra 2026-11-30 evening. The per-document upper bound is no ceiling (section 3) | stage S's recipe | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL missed worse (+0.019 / +0.042), distillation's loss flat (stopped); cause found 03:05 UTC: the drawn summaries-only read never trained the tests' read. Corrected round with the tests' read (360 rows of 64k), 2026-11-30: writer-only next word +0.021 / +0.006, writer-only KL +0.014 / −0.008, writer + reader KL +0.013 / −0.011 (normal / summaries-only) all fail the normal mark; **everything training with a fifth of the rows summaries-only: +0.001 / −0.016**, the first recipe that helps without harm (just short of 0.020). Control (run 8 continued alone) changed nothing; two fifths −0.022 / +0.0025 passes both marks; three fifths fails the normal mark (+0.0056); two fifths for twice the rows −0.029 / +0.004 vs run 8 (2026-12-01). Next: the KL-taught summaries-only read with every weight training. The per-document upper bound is no ceiling (section 3) | stage S's recipe | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
 | A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, done 2026-11-29 18:23 UTC, $72; node marks met (documents within 0.003, RULER level); summaries-only on Odra next | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
 | A2 | the winner of A1 at full scale: run 13, run 8's 256k stage from the same start with a fifth of the rows summaries-only as the tests read (`tree_xl_scan_rr_testread`, branch `e41-run13`) | AWS, ~$68; prepared 2026-11-30 18:50 UTC, waits for the AWS login. Run 12 (writer-only KL, drawn read) failed 2026-11-30 05:05 UTC: normal +0.033, summaries-only +0.107, RULER 0.365 vs 0.396, $67 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
 | B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70; home screen 2026-11-30 (180 rows of 128k with short web replay, from the recall run's final): 7 core tasks 46.07 vs 45.99 % for the same screen without replay (a tie), documents +0.007 worse at 128k: not worth a cloud run at this share | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |

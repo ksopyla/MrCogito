@@ -1683,6 +1683,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   summaries-only −0.023). The second fifth adds 0.007 on summaries-only for 0.0015 on the normal read. RULER 16k
   multikey 2: run 8 0.31, control 0.39, a fifth 0.38, two fifths 0.34 (one 100-item task; ±0.09). Branch `e41-run14`
   (= `e41-run13`, `4e15eead`, both arms) for the two-fifths run at full scale.
+- **2026-12-01 06:40 UTC, the share curve bends at two fifths; the gain keeps growing with training.** Night screens
+  on Odra from 23:46 UTC, the pair's settings. `e2e_testread60` (three fifths of the rows summaries-only, 360 rows,
+  card 0, trained to 01:33, documents 02:20) against the control, 64k / 128k: normal **+0.0056** [+0.0045, +0.0067] /
+  +0.0098, summaries-only −0.0282 [−0.0336, −0.0234] / −0.0288: it fails the normal mark (0.003). The third fifth
+  bought 0.006 on summaries-only for 0.003 on the normal read, half the second fifth's rate (0.007 for 0.0015). Share
+  curve against the control (summaries-only / normal, 64k): a fifth −0.015 / +0.001, two fifths −0.022 / +0.0025,
+  three fifths −0.028 / +0.0056. `e2e_testread40_720` (two fifths for 720 rows, card 2, documents 04:15) against the
+  360-row screen: summaries-only −0.0055 [−0.0074, −0.0039] / −0.0063, normal +0.0014 [+0.0008, +0.0021] / +0.0009;
+  against run 8: summaries-only −0.029, normal +0.0042 (no 720-row control; the 360-row one moved the normal read
+  +0.0003). Doubling the rows bought what the third fifth bought, at half its normal cost: the summaries-only gain
+  tracks the summaries-only rows seen, the normal cost tracks the share. So the full-scale stage keeps two fifths and
+  lets length do the rest. RULER 16k multikey 2: three fifths 0.35, two fifths ×2 rows 0.40 (run 8 0.31). Next on
+  Odra: the summaries-only read taught by the normal read (next-token KL, every weight training) with no row given
+  up (`tree_xl_scan_rr_kl`) and on top of two fifths (`tree_xl_scan_rr_testread40_kl`); both passes at once did not
+  fit a 64k row on a 24 GB card, so the student pass now backpropagates after the normal one (`tree_kl_split`, same
+  gradients by test).
 
 ## Result
 <Filled in after, by experiment-track.>
