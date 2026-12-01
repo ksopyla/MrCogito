@@ -564,6 +564,10 @@ class ModelArguments:
                 "pulled toward the normal forward's (stop-gradient; 0.6 forward + 0.4 reverse KL). About doubles the "
                 "step's cost."})
     tree_kl_positions: int = field(default=1024, metadata={"help": "E41: positions per row the KL distillation scores."})
+    tree_kl_split: bool = field(default=False, metadata={
+        "help": "E41 (2026-12-01): the KL student pass runs and backpropagates after the normal pass's backward "
+                "(the trainer's second backward), so the two passes' activations never coexist; one GPU only. "
+                "Every weight training with both passes at once did not fit 64k rows on a 24 GB card."})
     tree_closed_read: str = field(default="drawn", metadata={
         "help": "E41 (2026-11-30): the read of the summaries-only training reads (tree_row_mix's cut rows, "
                 "tree_kl_distill's student, tree_sum_distill's second read). drawn: a cut level drawn per row, with its bound tied to it (the "

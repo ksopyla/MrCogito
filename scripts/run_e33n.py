@@ -268,9 +268,13 @@ ARMS["tree_xl_scan_rr_testread60"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_
 # forward + 0.4 reverse KL) with every weight training - the dense teacher signal small models are distilled with
 # (Qwen3's strong-to-weak, Gemma), here the model's own full read teaching its summaries-only read. The writer-only KL
 # screens moved only the writer and lost the normal read; this one moves everything. `_testread40_kl`: the same KL on
-# top of the two-fifths mix
-ARMS["tree_xl_scan_rr_kl"] = {**ARMS["tree_xl_scan_rr_open"], "tree_closed_read": "sumonly", "tree_kl_distill": 1.0}
-ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_kl_distill": 1.0}
+# top of the two-fifths mix. Both passes at once with every weight training did not fit a row of 64k on Odra's 24 GB
+# cards (2026-12-01 04:28 UTC), so the student pass backpropagates after the normal one (tree_kl_split, one GPU; the
+# same gradients)
+ARMS["tree_xl_scan_rr_kl"] = {**ARMS["tree_xl_scan_rr_open"], "tree_closed_read": "sumonly", "tree_kl_distill": 1.0,
+                              "tree_kl_split": "true"}
+ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_kl_distill": 1.0,
+                                         "tree_kl_split": "true"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes

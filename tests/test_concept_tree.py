@@ -1349,3 +1349,43 @@ def test_the_oracle_hook_adds_tuned_corrections_and_checkpoints_in_eval():
     assert torch.allclose(grads[0], grads[1], rtol=1e-4, atol=1e-7)
     late = dk["frm"][0] >= 380
     assert bool(late.any()) and float(grads[0][0][late].abs().sum()) == 0.0
+
+
+def test_kl_split_matches_the_joint_kl_with_every_weight_training():
+    """tree_kl_split (2026-12-01): the normal forward keeps only the teacher's logits at the scored positions and the
+    summaries-only student pass runs and backpropagates after the normal backward (the trainer's second backward),
+    so the passes' activations never coexist. With every weight training (the end-to-end KL arm), the summed
+    gradients equal the joint loss's, with and without gradient checkpointing, and nothing is left pending."""
+    import copy
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, **WIDE, "tree_kl_distill": 1.0,
+          "tree_kl_positions": 64, "tree_closed_read": "sumonly", "tree_follow": 3}
+    m = _model(**kw)
+    _warm_writer(m)
+    ids = _ids(S=224, B=3)
+    m.train()
+    m_split, m_ck = copy.deepcopy(m), copy.deepcopy(m)
+    out = m(ids, labels=ids)
+    out.loss.backward()
+    assert m._tree_kl_pending is None
+    g_ref = {n: p.grad.clone() for n, p in m.named_parameters() if p.grad is not None}
+    assert len(g_ref) > 10
+    for mm, ck in ((m_split, False), (m_ck, True)):
+        mm.config.tree_kl_split = True
+        if ck:
+            mm.gradient_checkpointing_enable()
+        o = mm(ids, labels=ids)
+        assert mm._tree_kl_pending is not None
+        o.loss.backward()
+        kl = mm.tree_kl_pending_loss()
+        assert mm._tree_kl_pending is None and float(kl) > 0
+        kl.backward()
+        assert abs(float(o.loss) + float(kl) - float(out.loss)) < 1e-4
+        worst = max(float((p.grad - g_ref[n]).abs().max() / g_ref[n].abs().max().clamp_min(1e-8))
+                    for n, p in mm.named_parameters() if n in g_ref)
+        assert worst < 2e-3, (ck, worst)
+    m_split.eval()
+    with torch.no_grad():
+        m_split(ids, labels=ids)
+    assert m_split._tree_kl_pending is None

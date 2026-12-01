@@ -585,6 +585,22 @@ class PerceiverDenoiseTrainer(Trainer):
             num_items = n
         return batch_samples, num_items
 
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        """E41 tree_kl_split: after the normal forward's backward, the KL's summaries-only student pass of the same
+        row runs and backpropagates on its own (scaled as the Trainer scales the loss), so the two passes'
+        activations never coexist. One process only: under DDP the second backward would not be all-reduced."""
+        loss = super().training_step(model, inputs, num_items_in_batch)
+        base = model.module if hasattr(model, "module") else model
+        if getattr(base, "_tree_kl_pending", None) is None:
+            return loss
+        if self.accelerator.num_processes > 1:
+            raise RuntimeError("tree_kl_split runs on one process only (its second backward bypasses DDP)")
+        with self.compute_loss_context_manager():
+            kl = base.tree_kl_pending_loss()
+        kl = kl / self.current_gradient_accumulation_steps
+        self.accelerator.backward(kl)
+        return loss + kl.detach()
+
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         if self.step_token_mean and model.training and num_items_in_batch is not None:
             # this micro-batch's CE sum / (step targets per micro-batch per process): the Trainer then divides by

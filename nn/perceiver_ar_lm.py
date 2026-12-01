@@ -340,6 +340,7 @@ class PerceiverARConfig(PretrainedConfig):
         tree_sum_distill: float = 0.0,    # E41: weight of the summaries-only read regressing the normal read's output
         tree_kl_distill: float = 0.0,     # E41: weight of the summaries-only forward's next-token KL to the normal one
         tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
+        tree_kl_split: bool = False,      # E41: the KL student pass backpropagates after the normal pass (one GPU)
         tree_closed_read: str = "drawn",  # E41: summaries-only training reads (cut rows, KL student): drawn | sumonly
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
@@ -571,6 +572,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_sum_distill = float(tree_sum_distill or 0.0)
         self.tree_kl_distill = float(tree_kl_distill or 0.0)
         self.tree_kl_positions = int(tree_kl_positions or 1024)
+        self.tree_kl_split = bool(tree_kl_split)
         self.tree_closed_read = str(tree_closed_read or "drawn")
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
@@ -5062,9 +5064,16 @@ class PerceiverARLM(PreTrainedModel):
             mctx.index_losses, mctx.open_seen = None, None
         self._read_targets = None
         w_kl = float(getattr(cfg, "tree_kl_distill", 0.0) or 0.0)
+        self._tree_kl_pending = None
         if w_kl > 0 and self.training and prefix_embeds is None and message_kv is None:
-            loss = loss + w_kl * self._tree_kl_loss(h, input_ids, attention_mask, labels, doc_ids, cu_seqlens,
-                                                    cut_ids, S_orig).to(loss.dtype)
+            if getattr(cfg, "tree_kl_split", False):
+                # the student pass waits for the trainer's second backward (tree_kl_pending_loss), so the two
+                # passes' activations never coexist; only the teacher's logits at the scored positions are kept
+                self._tree_kl_pending = self._tree_kl_teacher(h, input_ids, attention_mask, labels, doc_ids,
+                                                              cu_seqlens, cut_ids, S_orig)
+            else:
+                loss = loss + w_kl * self._tree_kl_loss(h, input_ids, attention_mask, labels, doc_ids, cu_seqlens,
+                                                        cut_ids, S_orig).to(loss.dtype)
         loss = self._maybe_add_prefix_ae(loss, input_ids)
         return CausalLMOutput(loss=loss, logits=(logits if return_logits else None))
 
@@ -5074,15 +5083,35 @@ class PerceiverARLM(PreTrainedModel):
         opened); at `tree_kl_positions` positions per row that have a far past, the student's next-token
         distribution is pulled toward the normal forward's (stop-gradient): 0.6 forward KL + 0.4 reverse KL. The
         second pass's own auxiliary losses are discarded. With the body frozen only the summary writer learns."""
+        t = self._tree_kl_teacher(h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig)
+        return h_t.sum() * 0.0 if t is None else self._tree_kl_student(*t)
+
+    def _tree_kl_teacher(self, h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig):
+        """The KL's scored positions and the normal forward's logits there (no gradient), with what the student pass
+        needs; None when the model has no reading layer or the row no far past."""
         cfg = self.config
         reading = [b for b in self.layers if getattr(b.attn, "tree", None) is not None]
-        S = input_ids.shape[1]
         lo, hi = 2 * int(cfg.concept_block), int(S_orig) - 1
         n = int(getattr(cfg, "tree_kl_positions", 1024) or 1024)
         if not reading or hi - lo <= 0:
-            return h_t.sum() * 0.0
+            return None
         g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1))
         pos = (torch.randperm(hi - lo, generator=g)[:n].sort().values + lo).to(input_ids.device)
+        head_w, head_in = self._head_parts()
+        with torch.no_grad():
+            lt = F.linear(head_in(h_t[:, pos].detach()), head_w).float()
+        return lt, pos, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids
+
+    def tree_kl_pending_loss(self):
+        """tree_kl_split: the student pass of the row the last training forward ran (its weighted KL, to be
+        backpropagated on its own), or None. Clears the pending row."""
+        t, self._tree_kl_pending = getattr(self, "_tree_kl_pending", None), None
+        if t is None:
+            return None
+        return float(self.config.tree_kl_distill) * self._tree_kl_student(*t)
+
+    def _tree_kl_student(self, lt, pos, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids):
+        cfg = self.config
         # the student pass is marked on its own view of the ids, not on the modules: under gradient checkpointing
         # each layer is recomputed in the backward from the arguments it was called with, so the mark travels with
         # them (a module flag would already be off by then and the recomputation would read as normal)
@@ -5094,8 +5123,6 @@ class PerceiverARLM(PreTrainedModel):
         finally:
             self._tree_aux = []
         head_w, head_in = self._head_parts()
-        with torch.no_grad():
-            lt = F.linear(head_in(h_t[:, pos].detach()), head_w).float()
         ls = F.linear(head_in(self.final_norm(x_s)[:, pos]), head_w).float()
         if cfg.logit_softcap:
             lt = cfg.logit_softcap * torch.tanh(lt / cfg.logit_softcap)
