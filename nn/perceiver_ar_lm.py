@@ -85,6 +85,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import math
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -98,6 +99,13 @@ from transformers import PretrainedConfig, PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutput
 
 from nn.latent_memory import LM_CONTEXTS, LatentMemoryWriter, lm_geometry, window_pick
+
+
+def _memlog(tag: str) -> None:
+    """E41 (2026-12-01): with E41_MEMLOG set, the CUDA memory held and the peak so far, at a named point."""
+    if os.environ.get("E41_MEMLOG") and torch.cuda.is_available():
+        print(f"[memlog] {tag}: held {torch.cuda.memory_allocated() / 2**30:.2f} GiB, peak "
+              f"{torch.cuda.max_memory_allocated() / 2**30:.2f} GiB", flush=True)
 
 logger = logging.getLogger(__name__)
 
@@ -4705,6 +4713,8 @@ class PerceiverARLM(PreTrainedModel):
                 x = torch_checkpoint(fn, x, x0, skip, use_reentrant=False)
             else:
                 x = layer(x, x0, skip, **kwargs)
+            if self.training and torch.is_grad_enabled():
+                _memlog(f"layer {i} done")
             if layer.flow is not None:
                 layer.flow.residual(i, x)
             if i < n_skip:
@@ -5075,6 +5085,8 @@ class PerceiverARLM(PreTrainedModel):
                 loss = loss + w_kl * self._tree_kl_loss(h, input_ids, attention_mask, labels, doc_ids, cu_seqlens,
                                                         cut_ids, S_orig).to(loss.dtype)
         loss = self._maybe_add_prefix_ae(loss, input_ids)
+        if self.training:
+            _memlog("normal forward end")
         return CausalLMOutput(loss=loss, logits=(logits if return_logits else None))
 
     def _tree_kl_loss(self, h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig):
@@ -5117,11 +5129,13 @@ class PerceiverARLM(PreTrainedModel):
         # them (a module flag would already be off by then and the recomputation would read as normal)
         ids_s = input_ids.view_as(input_ids)
         ids_s._tree_closed = True
+        _memlog("student start")
         try:
             self._tree_aux = []
             x_s = self._run_layers(ids_s, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids, second_pass=True)
         finally:
             self._tree_aux = []
+        _memlog("student layers done")
         head_w, head_in = self._head_parts()
         ls = F.linear(head_in(self.final_norm(x_s)[:, pos]), head_w).float()
         if cfg.logit_softcap:
