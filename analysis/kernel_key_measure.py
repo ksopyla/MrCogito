@@ -23,7 +23,10 @@ the far part of that smoother needs:
 Two key versions per head: "rope" (keys and queries as the model uses them, rotated by position) and "content"
 (before rotation). A model whose native context is shorter than the span (SmolLM2: 8k) is run window by window;
 then only "content" crosses windows (positions restart in each window), and "rope" is measured inside the first
-window only.
+window only. A layer the model runs without positions (SmolLM3: every fourth layer, NoPE) has only "content", which
+is then its real read (rows carry model_rope=False). Rotations come from the model's own rotary table (Qwen3 and
+SmolLM3 thetas, any rope scaling); Qwen3's keys are taken after its per-head norm. --per_head clusters for each query
+head in its own metric instead of once per KV head (our 140M model shares one KV head among 14 query heads).
 
 Capture check: for each measured layer the script recomputes the attention output of the query block from the
 captured queries, keys and values and compares it with the module's own (relative error printed and stored;
@@ -70,8 +73,9 @@ def rope(x: torch.Tensor, pos: torch.Tensor, theta: float) -> torch.Tensor:
 
 
 class Capture:
-    """Forward hooks that keep the last call's q, k, v [S, heads, dh] (float32) of chosen layers, the attention
-    module's own output before its output projection (for the capture check), and residual-stream inputs."""
+    """Forward hooks that keep the last call's q, k, v [S, heads, dh] of chosen layers (in the model's own dtype: a
+    3B model's 13 layers at 64k in float32 would not fit a 24 GB card), the attention module's own output before its
+    output projection (last `tail` positions only, for the capture check), and residual-stream inputs."""
 
     def __init__(self):
         self.store: dict = {}
@@ -80,13 +84,14 @@ class Capture:
     def hook_out(self, module, name, shape_fn=None):
         def fn(_m, _inp, out):
             t = out.detach()
-            self.store[name] = (shape_fn(t) if shape_fn else t)[0].float()
+            self.store[name] = (shape_fn(t) if shape_fn else t)[0]
         self.handles.append(module.register_forward_hook(fn))
 
-    def hook_in(self, module, name, shape_fn=None):
+    def hook_in(self, module, name, shape_fn=None, tail=None):
         def fn(_m, args, kwargs):
             t = (args[0] if args else next(iter(kwargs.values()))).detach()
-            self.store[name] = (shape_fn(t) if shape_fn else t)[0].float()
+            t = (shape_fn(t) if shape_fn else t)[0]
+            self.store[name] = t[-tail:].clone() if tail else t
         self.handles.append(module.register_forward_pre_hook(fn, with_kwargs=True))
 
     def close(self):
@@ -113,10 +118,12 @@ def load(name: str, device: str, dtype: torch.dtype):
         model = load_perceiver_ar_for_eval(str(folder), device=device, dtype=dtype, attn_backend=backend)
         c = model.config
         g = list(c.resolved_global_positions)  # the full-attention (reading) layer(s); the rest are 128-token windows
+        theta = float(c.rope_theta)
         spec = dict(model=model, family="perceiver_ar", layers=g, H=c.num_attention_heads, G=c.num_kv_heads,
-                    dh=c.head_dim, theta=float(c.rope_theta), native=int(c.max_sequence_length),
+                    dh=c.head_dim, theta=theta, native=int(c.max_sequence_length),
                     lead=[int(c.eos_token_id)], hidden_layers=[g[0], len(model.layers) - 1], n_layers=len(model.layers),
-                    rope_layers={i: bool(model.layers[i].attn.use_rope) for i in g})
+                    rope_layers={i: bool(model.layers[i].attn.use_rope) for i in g},
+                    rope=lambda x, p: rope(x, p, theta))
         return spec, tok
     from transformers import AutoModelForCausalLM
 
@@ -126,9 +133,19 @@ def load(name: str, device: str, dtype: torch.dtype):
     dh = getattr(c, "head_dim", None) or c.hidden_size // H
     theta = getattr(c, "rope_theta", None) or (getattr(c, "rope_parameters", None) or {}).get("rope_theta", 10000.0)
     n = c.num_hidden_layers
+    # SmolLM3: no_rope_layers[i] == 0 marks a layer that reads without positions (NoPE)
+    nope = getattr(c, "no_rope_layers", None) or [1] * n
+    rot = model.model.rotary_emb  # the model's own rotary table (Qwen3 / SmolLM3 thetas, any rope scaling)
+
+    def hf_rope(x: torch.Tensor, p: torch.Tensor) -> torch.Tensor:
+        cos, sin = rot(x, p[None].long())  # [1, S, dh]
+        cos, sin = cos[0, :, None, :].float(), sin[0, :, None, :].float()
+        x1, x2 = x[..., : dh // 2], x[..., dh // 2:]
+        return x * cos + torch.cat([-x2, x1], -1) * sin
+
     spec = dict(model=model, family="hf_llama", layers=list(range(n)), H=H, G=G, dh=dh, theta=float(theta),
                 native=int(c.max_position_embeddings), lead=[], hidden_layers=[n // 4, n - 1], n_layers=n,
-                rope_layers={i: True for i in range(n)})
+                rope_layers={i: bool(nope[i]) for i in range(n)}, rope=hf_rope)
     return spec, tok
 
 
@@ -140,17 +157,21 @@ def attach(spec, cap: Capture):
             cap.hook_out(a.q_norm, f"q{i}")                                       # [B,S,H,dh] after q_norm
             cap.hook_out(a.k_norm, f"k{i}")                                       # [B,S,G,dh] after k_norm
             cap.hook_out(a.wv, f"v{i}", lambda t: t.view(t.shape[0], t.shape[1], G, dh))
-            cap.hook_in(a.wo, f"o{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh))
+            cap.hook_in(a.wo, f"o{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh), tail=256)
         for i in spec["hidden_layers"]:
             cap.hook_in(m.layers[i], f"h{i}")
         return
     layers = m.model.layers
     for i in spec["layers"]:
         a = layers[i].self_attn
-        cap.hook_out(a.q_proj, f"q{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh))
-        cap.hook_out(a.k_proj, f"k{i}", lambda t: t.view(t.shape[0], t.shape[1], G, dh))
+        if hasattr(a, "q_norm"):  # Qwen3: per-head RMS norm after the projection, before rotary
+            cap.hook_out(a.q_norm, f"q{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh))
+            cap.hook_out(a.k_norm, f"k{i}", lambda t: t.view(t.shape[0], t.shape[1], G, dh))
+        else:
+            cap.hook_out(a.q_proj, f"q{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh))
+            cap.hook_out(a.k_proj, f"k{i}", lambda t: t.view(t.shape[0], t.shape[1], G, dh))
         cap.hook_out(a.v_proj, f"v{i}", lambda t: t.view(t.shape[0], t.shape[1], G, dh))
-        cap.hook_in(a.o_proj, f"o{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh))
+        cap.hook_in(a.o_proj, f"o{i}", lambda t: t.view(t.shape[0], t.shape[1], H, dh), tail=256)
     for i in spec["hidden_layers"]:
         cap.hook_in(layers[i], f"h{i}")
 
@@ -201,7 +222,7 @@ def capture_check(spec, cap, pos, win, checks) -> dict:
         q, k, v = (cap[f"{c}{i}"][sel].float() for c in "qkv")
         p = pos[sel]
         if spec["rope_layers"][i]:
-            q, k = rope(q, p, spec["theta"]), rope(k, p, spec["theta"])
+            q, k = spec["rope"](q, p), spec["rope"](k, p)
         qb = q[-256:]
         S = k.shape[0]
         z = torch.einsum("thd,shd->hts", qb, k.repeat_interleave(H // G, dim=1)) / math.sqrt(dh)
@@ -343,11 +364,38 @@ def split_read(z: torch.Tensor, v: torch.Tensor, top: int, degree: int) -> torch
 
 
 # --------------------------------------------------------------------------------------------- bet 1+3 per layer
-def measure_head_group(q_grp, k, v, sink, starts, local, Tq, dh, ladder, order2_max, iters, gen, restarts=2, top=64):
+def whiten(qp: torch.Tensor, kf: torch.Tensor, scale: float) -> torch.Tensor:
+    """Keys mapped so that Euclidean distance² = mean squared logit difference over the past queries qp [n, dh]."""
+    M = (scale ** 2) * (qp.T @ qp) / qp.shape[0]
+    ev, U = torch.linalg.eigh(M)
+    return kf @ (U * ev.clamp_min(0).sqrt()[None])
+
+
+def ladder_curves(kw, kf, vf, heads, rungs, order2_max, iters, gen, restarts, scale, vbar):
+    """Read error of each head in `heads` from C cluster summaries, for every C in rungs (one k-means per rung on the
+    whitened keys kw, shared by those heads). Returns (order-0 curves, order-2 curves), one list per head."""
+    c0 = [[] for _ in heads]
+    c2 = [[] for _ in heads]
+    seeds = [seed_order(kw, max(rungs), gen) for _ in range(restarts)] if rungs else None
+    for C in rungs:
+        lab = kmeans(kw, C, iters, gen, seeds)
+        o2 = C <= order2_max
+        s = summaries(kf, vf, lab, C, o2)
+        s0 = {k_: s[k_] for k_ in ("cnt", "mu", "vb")}
+        for j, hd in enumerate(heads):
+            c0[j].append((C, read_error(hd["o"], read_summaries(hd["q"], s0, scale), vbar)))
+            if o2:
+                c2[j].append((C, read_error(hd["o"], read_summaries(hd["q"], s, scale), vbar)))
+    return c0, c2
+
+
+def measure_head_group(q_grp, k, v, sink, starts, local, Tq, dh, ladder, order2_max, iters, gen, restarts=2, top=64,
+                       per_head=False):
     """One KV head and its query heads. q_grp [S, h_g, dh], k [S, dh], v [S, dv], sink [S] bool (the first tokens
     of each window, kept exact). For each query-block start P: far keys = [0, P - local) without the sinks, queries
-    [P, P + Tq); the exact part is the sinks plus [P - local, P + Tq) (causal). Clusters are shared by the group
-    (the KV cache is per KV head); the metric is the group's past queries' second moment."""
+    [P, P + Tq); the exact part is the sinks plus [P - local, P + Tq) (causal). By default clusters are shared by the
+    group (the KV cache is per KV head) and the metric is the group's past queries' second moment; per_head=True
+    clusters separately for each query head in its own metric (a per-head memory: h_g times the summaries)."""
     scale = 1.0 / math.sqrt(dh)
     rows = []
     for P in starts:
@@ -358,11 +406,6 @@ def measure_head_group(q_grp, k, v, sink, starts, local, Tq, dh, ladder, order2_
         snk = torch.nonzero(sink[:Nf0]).flatten()
         kf, vf = k[far], v[far]
         Nf = kf.shape[0]
-        qp = q_grp[:P].reshape(-1, dh)  # past queries (available at write time)
-        M = (scale ** 2) * (qp.T @ qp) / qp.shape[0]
-        ev, U = torch.linalg.eigh(M)
-        Lw = U * ev.clamp_min(0).sqrt()[None]
-        kw = kf @ Lw  # whitened: Euclidean distance² = mean squared logit difference over past queries
         qb = q_grp[P:P + Tq]  # [Tq, h_g, dh]
         loc_k = k[Nf0:P + Tq]
         vbar = vf.mean(0)
@@ -389,19 +432,17 @@ def measure_head_group(q_grp, k, v, sink, starts, local, Tq, dh, ladder, order2_
                               top64_share=topshare,
                               split2=read_error(o, split_read(z, vf, top, 2), vbar),
                               split4=read_error(o, split_read(z, vf, top, 4), vbar)))
-        curves0 = [[] for _ in heads]
-        curves2 = [[] for _ in heads]
         rungs = [C for C in ladder if C <= Nf // 2]
-        seeds = [seed_order(kw, max(rungs), gen) for _ in range(restarts)] if rungs else None
-        for C in rungs:
-            lab = kmeans(kw, C, iters, gen, seeds)
-            o2 = C <= order2_max
-            s = summaries(kf, vf, lab, C, o2)
-            s0 = {k_: s[k_] for k_ in ("cnt", "mu", "vb")}
+        if per_head:
+            curves0, curves2 = [], []
             for j, hd in enumerate(heads):
-                curves0[j].append((C, read_error(hd["o"], read_summaries(hd["q"], s0, scale), vbar)))
-                if o2:
-                    curves2[j].append((C, read_error(hd["o"], read_summaries(hd["q"], s, scale), vbar)))
+                a0, a2 = ladder_curves(whiten(q_grp[:P, j], kf, scale), kf, vf, [hd], rungs, order2_max, iters, gen,
+                                       restarts, scale, vbar)
+                curves0.append(a0[0])
+                curves2.append(a2[0])
+        else:  # past queries of the whole group (available at write time)
+            curves0, curves2 = ladder_curves(whiten(q_grp[:P].reshape(-1, dh), kf, scale), kf, vf, heads, rungs,
+                                             order2_max, iters, gen, restarts, scale, vbar)
         for j, hd in enumerate(heads):
             r = dict(P=P, n_far=Nf, head_in_group=j, far_share=hd["far_share"], bulk_spread=hd["bulk_spread"],
                      top64_share=hd["top64_share"], split2_err=hd["split2"], split4_err=hd["split4"],
@@ -478,6 +519,9 @@ def main(argv=None) -> None:
     ap.add_argument("--iters", type=int, default=10, help="k-means iterations")
     ap.add_argument("--restarts", type=int, default=2, help="k-means seedings per rung; the lowest objective is kept")
     ap.add_argument("--sinks", type=int, default=4, help="first positions of every window kept exact (sinks)")
+    ap.add_argument("--per_head", action="store_true",
+                    help="cluster for each query head in its own metric (default: one clustering per KV head, shared "
+                         "by its query heads)")
     ap.add_argument("--betas", default="3,5,10,20",
                     help="mean-shift kernel widths (bet 2; laptop check: 3 gives 2-3 modes, 10 mostly singletons on "
                          "1k tokens); empty = skip")
@@ -528,17 +572,18 @@ def main(argv=None) -> None:
             if spec["rope_layers"][i]:
                 # rotated keys only inside the first window (positions restart in each window)
                 lim = int((win == 0).sum())
-                qr = rope(q[:lim], pos[:lim], spec["theta"])
-                kr = rope(k[:lim], pos[:lim], spec["theta"])
+                qr = spec["rope"](q[:lim], pos[:lim])
+                kr = spec["rope"](k[:lim], pos[:lim])
                 versions.insert(0, ("rope", qr, kr, [P for P in starts if P + a.queries <= lim]))
             for vname, qq, kk, st in versions:
                 for g in range(G):
                     rows = measure_head_group(qq[:, g * hg:(g + 1) * hg], kk[:, g], v[: kk.shape[0], g],
                                               sink[: kk.shape[0]], st, a.local, a.queries, dh, ladder, a.order2_max,
-                                              a.iters, gen, a.restarts)
+                                              a.iters, gen, a.restarts, per_head=a.per_head)
                     for r in rows:
+                        # model_rope False: the layer reads without positions (SmolLM3 NoPE), so "content" is its read
                         r.update(source=d["source"], doc=d["doc"], layer=i, kv_head=g, head=g * hg + r["head_in_group"],
-                                 keys=vname)
+                                 keys=vname, model_rope=spec["rope_layers"][i])
                         res["keys"].append(r)
             log(f"  layer {i}: keys measured ({time.time() - t0:.1f} s)")
         betas = [float(b) for b in a.betas.split(",") if b]
