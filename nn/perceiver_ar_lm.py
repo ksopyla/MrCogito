@@ -350,6 +350,8 @@ class PerceiverARConfig(PretrainedConfig):
         tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
         tree_kl_split: bool = False,      # E41: the KL student pass backpropagates after the normal pass (one GPU)
         tree_closed_read: str = "drawn",  # E41: summaries-only training reads (cut rows, KL student): drawn | sumonly
+        tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
+                                          # the shares move linearly from tree_row_mix at the first step to this
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -582,6 +584,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_kl_positions = int(tree_kl_positions or 1024)
         self.tree_kl_split = bool(tree_kl_split)
         self.tree_closed_read = str(tree_closed_read or "drawn")
+        self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -893,6 +896,10 @@ class PerceiverARConfig(PretrainedConfig):
                 mix = [float(t) for t in self.tree_row_mix.split(",")]
                 if len(mix) != 3 or min(mix) < 0 or abs(sum(mix) - 1.0) > 1e-6:
                     raise ValueError("tree_row_mix = 'normal,bounded,cut' shares that sum to 1")
+            if self.tree_row_mix_end:
+                mix = [float(t) for t in self.tree_row_mix_end.split(",")]
+                if not self.tree_row_mix or len(mix) != 3 or min(mix) < 0 or abs(sum(mix) - 1.0) > 1e-6:
+                    raise ValueError("tree_row_mix_end = 'normal,bounded,cut' shares that sum to 1, with tree_row_mix")
             if self.tree_sum_distill > 0 and not getattr(self, "tree_sparse", False):
                 raise ValueError("tree_sum_distill needs the top-down read (tree_sparse)")
             if self.tree_closed_read not in ("drawn", "sumonly"):
@@ -2923,6 +2930,7 @@ class Attention(nn.Module):
         self.tree_writer = None      # wide summaries: Linear(hidden → heads · head_dim) on a node's mean state
         self.tree_oracle = None      # test time only: fn(tree) adding tuned corrections to the summaries (E41 oracle)
         self._tree_step = 0         # training forwards so far (the per-step draw's number; the same on every card)
+        self._tree_progress = None   # the trainer's global step / max steps (set each forward), for tree_row_mix_end
         self._sparse_seen = {}       # this forward's top-down read outputs, for the layer's checkpoint recomputation
         self.stream = None           # streamed reading (`PerceiverARLM.hidden_states_streamed`): the row's memory
         if self.concept is not None and bool(getattr(cfg, "concept_tree", False)):
@@ -2938,7 +2946,9 @@ class Attention(nn.Module):
                              token_update=bool(cfg.tree_token_update), next_concept=float(cfg.tree_next_concept),
                              route_loss=float(cfg.tree_route_loss), route_queries=int(cfg.tree_route_queries),
                              sum_distill=float(getattr(cfg, "tree_sum_distill", 0.0) or 0.0),
-                             closed_read=str(getattr(cfg, "tree_closed_read", "drawn") or "drawn"))
+                             closed_read=str(getattr(cfg, "tree_closed_read", "drawn") or "drawn"),
+                             row_mix_end=(tuple(float(t) for t in str(cfg.tree_row_mix_end).split(","))
+                                          if str(getattr(cfg, "tree_row_mix_end", "") or "") else None))
             if bool(getattr(cfg, "tree_wide", False)):
                 self.tree_writer = nn.Linear(cfg.hidden_size, self.h * dh, bias=False)
             if int(cfg.tree_reasoner_layers) > 0:
@@ -3315,7 +3325,8 @@ class Attention(nn.Module):
         members ‖ the readable summaries of every level (nn/concept_tree.py)."""
         from nn.concept_memory import attend_concepts, build_concepts
         from nn.concept_tree import (attend_tree, build_tree, fixed_reads, plan_tokens, reads_top_down, route_loss,
-                                     row_reads, token_update, tree_choice, tree_read_sparse, tree_read_stream)
+                                     row_reads, scheduled_mix, token_update, tree_choice, tree_read_sparse,
+                                     tree_read_stream)
         from nn.exact_read import _FLEX_MAX_NUMEL
 
         B, S = q.shape[:2]
@@ -3361,7 +3372,8 @@ class Attention(nn.Module):
         if self.tree_oracle is not None:  # summaries tuned on one document at test time (scripts/e41_oracle_summaries.py)
             self.tree_oracle(tree)
         if self.training and t["row_mix"] is not None and ids is not None:
-            reads = row_reads(ids, tree.levels, mix=t["row_mix"], follow=t["train_follow"], top_k=c["top_k"],
+            mix = scheduled_mix(t["row_mix"], t.get("row_mix_end"), self._tree_progress)
+            reads = row_reads(ids, tree.levels, mix=mix, follow=t["train_follow"], top_k=c["top_k"],
                               block=c["block"], step=self._tree_step if t.get("row_draw") == "step" else None,
                               top_down=bool(t.get("sparse")), cut_read=t.get("closed_read", "drawn"),
                               test_follow=t["follow"])
@@ -4581,6 +4593,7 @@ class PerceiverARLM(PreTrainedModel):
                 break
             if getattr(layer.attn, "tree", None) is not None and self.training:
                 layer.attn._tree_step += 1  # once per forward (a checkpoint recomputation does not pass here)
+                layer.attn._tree_progress = getattr(self, "_train_progress", None)
                 layer.attn._sparse_seen = {}
             if getattr(layer.attn, "tree_reasoner", None) is not None:
                 layer.attn._tree_aux, layer.attn._tree_plan = None, None

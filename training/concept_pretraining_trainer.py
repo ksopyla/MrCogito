@@ -593,8 +593,9 @@ class PerceiverDenoiseTrainer(Trainer):
         memlog = bool(os.environ.get("E41_MEMLOG")) and torch.cuda.is_available()
         if memlog:
             torch.cuda.reset_peak_memory_stats()
-        loss = super().training_step(model, inputs, num_items_in_batch)
         base = model.module if hasattr(model, "module") else model
+        base._train_progress = self.state.global_step / max(int(self.state.max_steps or 0), 1)  # tree_row_mix_end
+        loss = super().training_step(model, inputs, num_items_in_batch)
         if memlog:
             print(f"[memlog] step {self.state.global_step}: normal pass peak "
                   f"{torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held after its backward "

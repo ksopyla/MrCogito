@@ -284,6 +284,16 @@ ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "
 # fail for want of room?)
 ARMS["tree_xl_scan_rr_testread40_wide"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_wide": "true"}
 ARMS["tree_xl_scan_rr_testread60_wide"] = {**ARMS["tree_xl_scan_rr_testread60"], "tree_wide": "true"}
+# the wide writer fails (2026-12-01 23:10 UTC: two fifths +0.012 summaries-only / +0.015 normal vs run 8 at 64k,
+# three fifths +0.002 / +0.017; both reads worse than without it). The share's schedule instead: across the screens
+# the gain tracked the summaries-only rows seen (two fifths for 720 rows ~ three fifths for 360) and the normal cost
+# the share. If the cost follows the share near the end, many summaries-only rows early and few late keep the gain
+# for less cost. `_anneal62`: three fifths falling linearly to one fifth (two fifths on average, the rows of
+# testread40); `_anneal102`: every row at the start falling to one fifth (three fifths on average, testread60's rows)
+ARMS["tree_xl_scan_rr_testread_anneal62"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.4,0.6",
+                                             "tree_row_mix_end": "0.0,0.8,0.2"}
+ARMS["tree_xl_scan_rr_testread_anneal102"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.0,1.0",
+                                              "tree_row_mix_end": "0.0,0.8,0.2"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -333,6 +343,7 @@ TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_xl_scan_rr_testread"] = TINY
 TINY_OPEN["tree_xl_scan_rr_testread40"] = TINY_OPEN["tree_xl_scan_rr_testread60"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_kl"] = TINY_OPEN["tree_xl_scan_rr_testread40_kl"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_testread40_wide"] = TINY_OPEN["tree_xl_scan_rr_testread60_wide"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_testread_anneal62"] = TINY_OPEN["tree_xl_scan_rr_testread_anneal102"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):

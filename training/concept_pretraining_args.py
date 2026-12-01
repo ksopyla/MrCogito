@@ -508,6 +508,9 @@ class ModelArguments:
         "help": "E41: the choice's score: lookahead (a node's summed concept mass) | descent (its own estimate)."})
     tree_row_mix: str = field(default="", metadata={
         "help": "E41: shares of training rows read 'as normal,bounded,cut' (e.g. 0.4,0.2,0.4); empty = all normal."})
+    tree_row_mix_end: str = field(default="", metadata={
+        "help": "E41 (2026-12-01): the row mix at the last training step; the shares move linearly from "
+                "tree_row_mix at the first step (empty = tree_row_mix throughout)."})
     tree_row_draw: str = field(default="row", metadata={
         "help": "E41: the read is drawn per row, or per step (the same on every row and card: steps of cut rows "
                 "are then fast on every card)."})

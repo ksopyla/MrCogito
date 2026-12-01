@@ -283,6 +283,16 @@ def _row_uniform(ids: torch.Tensor, salt: int, n: int) -> torch.Tensor:
     return x - torch.floor(x)
 
 
+def scheduled_mix(start: tuple, end: Optional[tuple], progress: Optional[float]) -> tuple:
+    """The training rows' read shares at this point of training (E41, 2026-12-01): `start` at the first step, `end`
+    at the last, linear between (progress = the trainer's global step / max steps). No `end`, or no progress known
+    (outside the Trainer), gives `start`."""
+    if end is None or progress is None:
+        return tuple(start)
+    p = min(max(float(progress), 0.0), 1.0)
+    return tuple(a + p * (b - a) for a, b in zip(start, end))
+
+
 def row_reads(ids: torch.Tensor, levels: int, *, mix: tuple, follow: int, top_k: int, small: int = 64,
               block: int = 512, step: Optional[int] = None, top_down: bool = False, cut_read: str = "drawn",
               test_follow: int = 0) -> RowReads:

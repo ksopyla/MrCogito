@@ -534,6 +534,28 @@ def test_a_draw_per_step_is_the_same_for_every_row_and_changes_with_the_step():
     assert att._tree_step == 2                                                           # evaluation does not count
 
 
+def test_the_scheduled_mix_moves_linearly_and_the_model_draws_from_it():
+    from nn.concept_tree import scheduled_mix
+    start, end = (0.0, 0.0, 1.0), (0.0, 0.8, 0.2)
+    assert scheduled_mix(start, None, 0.5) == start and scheduled_mix(start, end, None) == start
+    for p, want in ((0.0, start), (0.5, (0.0, 0.4, 0.6)), (1.0, end), (2.0, end)):
+        assert all(abs(a - b) < 1e-9 for a, b in zip(scheduled_mix(start, end, p), want))
+    with pytest.raises(ValueError):
+        _model(**{**TREE, "tree_row_mix_end": "0.0,0.8,0.2"})                          # an end needs a start
+    ids = _ids(S=224, B=4)
+    m = _model(**{**TREE, **REASON, **AUX, "tree_row_mix": "0.0,0.0,1.0", "tree_row_mix_end": "0.0,1.0,0.0",
+                  "tree_row_draw": "step"})
+    att = m.layers[m.config.global_layer_index].attn
+    m.train()
+    cut_kinds = []
+    for prog in (0.0, 1.0):
+        m._train_progress = prog
+        m(ids, labels=ids).loss.backward()
+        assert att._tree_progress == prog
+        cut_kinds.append(scheduled_mix(att.tree["row_mix"], att.tree["row_mix_end"], prog))
+    assert cut_kinds == [(0.0, 0.0, 1.0), (0.0, 1.0, 0.0)]
+
+
 def test_training_rows_draw_depends_on_the_row_only():
     """The draw must not change between a forward and its recomputation, nor between loop passes."""
     ids = _ids(S=224, B=6)
