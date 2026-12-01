@@ -284,7 +284,7 @@ ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "
 # fail for want of room?)
 ARMS["tree_xl_scan_rr_testread40_wide"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_wide": "true"}
 ARMS["tree_xl_scan_rr_testread60_wide"] = {**ARMS["tree_xl_scan_rr_testread60"], "tree_wide": "true"}
-# the wide writer fails (2026-12-01 23:10 UTC: two fifths +0.012 summaries-only / +0.015 normal vs run 8 at 64k,
+# the wide writer fails (2026-12-01 22:05 UTC: two fifths +0.012 summaries-only / +0.015 normal vs run 8 at 64k,
 # three fifths +0.002 / +0.017; both reads worse than without it). The share's schedule instead: across the screens
 # the gain tracked the summaries-only rows seen (two fifths for 720 rows ~ three fifths for 360) and the normal cost
 # the share. If the cost follows the share near the end, many summaries-only rows early and few late keep the gain

@@ -1713,6 +1713,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Next, the same screens' settings: the wide writer end to end at two and three fifths (`_wide` arms, writer AdamW
   2e-4): if a summary's single shared value is torn between routing the normal read and carrying the text for the
   summaries-only read, per-head values should cut the normal cost.
+- **2026-12-01 22:05 UTC, the wide writer end to end fails: both reads worse than run 8.** Trained 13:18-19:23 UTC
+  (about 2.75 × the plain screen's time); documents at 64k by 21:19 UTC. Against run 8, 64k (55 documents):
+  `e2e_testread40_wide` normal **+0.0151** [+0.0128, +0.0174], summaries-only **+0.012** [+0.0055, +0.0182] (128k,
+  15 documents: +0.019 / +0.013); `e2e_testread60_wide` normal +0.017 [+0.0142, +0.0196], summaries-only +0.0019
+  [−0.0047, +0.0082]. Without the writer the same shares gave −0.023 / +0.0028 and −0.029 / +0.0058. The
+  zero-initialised per-head values, at their own AdamW 2e-4 for 180 steps, pull the summaries away from what the
+  reading layer learned, and the gain is lost along with the normal read; the writer-only screen with it (A1,
+  2026-11-30) hurt too. Closed for this stage: the wide writer (stopped the remaining 128k test and both RULER runs
+  at 22:05 UTC). Next, on cards 0 and 2 from 22:06 UTC: the share's schedule (`tree_row_mix_end`, the mix moving
+  linearly from the first step to the last). The screens showed the gain following the summaries-only rows seen and
+  the normal cost following the share; if the cost follows the share near the end, many summaries-only rows early
+  and few late should keep the gain for less cost. `_anneal62`: three fifths falling to one fifth (two fifths on
+  average, testread40's rows); `_anneal102`: every row falling to one fifth (three fifths on average). Pass: beat
+  two fifths' summaries-only gain at a normal cost within 0.003. Same day, 22:00 UTC: run 14 (two fifths, the 256k
+  cloud stage) launched on a g6e.12xlarge spot machine after an hour without capacity.
 
 ## Result
 <Filled in after, by experiment-track.>
