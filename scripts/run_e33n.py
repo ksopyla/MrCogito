@@ -260,6 +260,17 @@ ARMS["tree_xl_scan_rr_testread40"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_
 # and three fifths (2026-11-30 23:15 UTC): two fifths gained 0.022 on the summaries-only read over the continuation
 # control at the normal read's +0.0025, the second fifth adding 0.007 for 0.0015; does the curve keep rising?
 ARMS["tree_xl_scan_rr_testread60"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.4,0.6"}
+# the share curve bends (2026-12-01 02:45 UTC): against the continuation control a fifth of the rows read summaries-only
+# gained 0.015 on that read for +0.001 on the normal read, two fifths 0.022 for +0.0025, three fifths 0.028 for +0.0056
+# (fails the normal mark) - each summaries-only row is a row the normal read does not train on. `_kl`: no row given up;
+# every row trains the normal read on the next word, and a second pass of the same row read summaries-only as the tests
+# read is pulled toward the normal pass's next-token distribution (stop-gradient teacher, 1,024 positions per row, 0.6
+# forward + 0.4 reverse KL) with every weight training - the dense teacher signal small models are distilled with
+# (Qwen3's strong-to-weak, Gemma), here the model's own full read teaching its summaries-only read. The writer-only KL
+# screens moved only the writer and lost the normal read; this one moves everything. `_testread40_kl`: the same KL on
+# top of the two-fifths mix
+ARMS["tree_xl_scan_rr_kl"] = {**ARMS["tree_xl_scan_rr_open"], "tree_closed_read": "sumonly", "tree_kl_distill": 1.0}
+ARMS["tree_xl_scan_rr_testread40_kl"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_kl_distill": 1.0}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -307,6 +318,7 @@ TINY_OPEN["tree_wide"] = TINY_OPEN["tree_xl"] = TINY_OPEN["tree_xl_wide"] = TINY
 TINY_OPEN["tree_xl_scan"] = TINY_OPEN["tree_xl_scan_read"] = TINY_OPEN["tree_xl_scan_rr"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_open"] = TINY_OPEN["tree_xl_scan_rr_testread"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_testread40"] = TINY_OPEN["tree_xl_scan_rr_testread60"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_kl"] = TINY_OPEN["tree_xl_scan_rr_testread40_kl"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):
