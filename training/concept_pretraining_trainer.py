@@ -1,5 +1,6 @@
 """Custom Trainer behavior shared by concept-pretraining model families."""
 
+import os
 import time
 from typing import Optional
 
@@ -589,16 +590,30 @@ class PerceiverDenoiseTrainer(Trainer):
         """E41 tree_kl_split: after the normal forward's backward, the KL's summaries-only student pass of the same
         row runs and backpropagates on its own (scaled as the Trainer scales the loss), so the two passes'
         activations never coexist. One process only: under DDP the second backward would not be all-reduced."""
+        memlog = bool(os.environ.get("E41_MEMLOG")) and torch.cuda.is_available()
+        if memlog:
+            torch.cuda.reset_peak_memory_stats()
         loss = super().training_step(model, inputs, num_items_in_batch)
         base = model.module if hasattr(model, "module") else model
+        if memlog:
+            print(f"[memlog] step {self.state.global_step}: normal pass peak "
+                  f"{torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held after its backward "
+                  f"{torch.cuda.memory_allocated() / 2**30:.2f} GiB", flush=True)
         if getattr(base, "_tree_kl_pending", None) is None:
             return loss
         if self.accelerator.num_processes > 1:
             raise RuntimeError("tree_kl_split runs on one process only (its second backward bypasses DDP)")
+        if memlog:
+            torch.cuda.reset_peak_memory_stats()
         with self.compute_loss_context_manager():
             kl = base.tree_kl_pending_loss()
+        if memlog:
+            print(f"[memlog] student forward peak {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held "
+                  f"{torch.cuda.memory_allocated() / 2**30:.2f} GiB", flush=True)
         kl = kl / self.current_gradient_accumulation_steps
         self.accelerator.backward(kl)
+        if memlog:
+            print(f"[memlog] student backward peak {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB", flush=True)
         return loss + kl.detach()
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
