@@ -1864,6 +1864,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   natural 70 % blend at 128k and its RULER, RULER of the 1,080-row screen, then `e2e_nat60_720` (natural documents,
   three fifths, 720 rows: with no unanswerable rows, does a larger summaries-only share now pay?) and its 70 % blend.
   Watch: the natural screen's RULER (floor 0.26) is still running.
+- **2026-12-02 17:00 UTC, lookups hold without the synthetic rows; the 85 % natural blend nearly free.** RULER 16k
+  (100 each, multikey / single_3): natural screen 0.37 / 0.61, its 70 % blend 0.36 / 0.57 (run 8 0.31; the old-mix
+  720-row screen 0.40 / 0.64, its 70 % blend 0.38 / 0.59) — dropping the synthetic retrieval rows did not weaken
+  lookups; 1,080 rows on the old mix 0.42 / 0.57. The 70 % natural blend at 128k (15 documents): −0.0290 / +0.0014
+  (old-mix 70 % blend −0.0257 / +0.0020; paired summaries-only −0.0033 [−0.0053, −0.0015], normal −0.0006 [−0.0026,
+  +0.0011]); recovered share 23.9 % at 128k (run 8 14.5 %). The 85 % natural blend (64k): **−0.0298 / +0.0003**,
+  recovered share 27.0 %; paired against the 85 % blend of 1,080 old-mix rows (−0.0317 / +0.0030): normal −0.0027
+  [−0.0038, −0.0016], summaries-only +0.0019 [+0.0009, +0.0029]. So the natural blends sit on a better line: 85 %
+  natural costs a tenth of what 85 % old-mix costs on the normal read, for most of its summary gain. Its 128k test and
+  RULER queued on card 0 after the natural 1,080-row queue (`Cache/ops/queue_nat85.sh`). Both natural blends pass
+  every mark at 64k; the 70 % one also at 128k.
 
 ## Result
 <Filled in after, by experiment-track.>
