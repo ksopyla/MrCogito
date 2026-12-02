@@ -1746,6 +1746,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   summaries-only loss minus the tests' normal read's (a no-grad second pass of the same rows), weights scaled to
   mean 1. Screens from 00:53 UTC: `_gap40` (two fifths, card 2) and `_gap20` (one fifth, card 0). Pass: beat two
   fifths' summaries-only gain at a normal cost within 0.003, or match it at one fifth's cost.
+- **2026-12-02 04:20 UTC, the weighting moves along the same trade-off; the normal-read cost is a local-text cost on
+  tokens the far past cannot supply.** Against run 8 at 64k (summaries-only / normal): `_gap40` −0.0256 / +0.0052
+  (two fifths unweighted −0.0233 / +0.0028), `_gap20` −0.0175 / +0.0020 (one fifth −0.0161 / +0.0013). Both buy
+  more gain for proportionally more cost and sit below the line of the share itself (two to three fifths gives about
+  −0.028 at +0.0052; one to two fifths about −0.0195 at +0.0020); closed. At 128k −0.0253 / +0.0101 and −0.0179 /
+  +0.0053. RULER 16k multikey 0.37 and 0.35 (single 0.65, 0.62), within noise of the unweighted 0.34 and 0.38.
+  Where the cost sits (`Cache/ops/read_decomp.py`, same documents, every read in the test minus run 8's): for every
+  everything-trains recipe the normal-read cost is the same with 1k, 4k or 16k of recent text and no far past (two
+  fifths +0.0025 / +0.0026 / +0.0023, full read +0.0028; three fifths +0.0052 / +0.0055 / +0.0052 / +0.0058;
+  `_gap40` +0.0063 at 1k, the weighting doubled the local cost), while the writer-only recipes' cost grows with the
+  context (+0.003 at 1k to +0.021 at 64k, the frozen reader misreading changed summaries). So the everything-trains
+  cost is in the local text path. By model-free token class (`Cache/ops/gap_cost_copy.py`: the token's bigram seen in
+  the far past, more than 2,048 tokens back, and/or in the last 2,048; three fifths vs run 8, the control beside):
+  new bigrams (34 % of tokens) +0.0109 (control +0.0034), recent-window-only copies (5.5 %) +0.0147 (−0.0038), far-only
+  copies (21 %) −0.0013 (−0.0004), both (39 %) +0.0038 (−0.0025). Summaries-only training shifts the normal read
+  toward far-past guesses: a little better where the far past has the answer, worse on everything it does not
+  (cf. Gekhman et al. 2024, arXiv 2405.05904: training on facts the model cannot know teaches it to guess). Next,
+  two tests: (1) weight interpolation between run 8 and the trained screens, no training (WiSE-FT, arXiv
+  2109.01903): `interp_e60_50` (half way to three fifths) and `interp_e40x2_70` (70 % of the way to two fifths at
+  720 rows), tests on cards 0 and 2 from 04:08 UTC; (2) `tree_anchor_kl` (Learning without Forgetting's KL, arXiv
+  1606.09282): rows not read summaries-only add KL(start ‖ model) of the next-token distributions at 1,024 positions
+  per row, the start a frozen copy of run 8's final read the tests' normal way; `_anchor1` / `_anchor3` (three
+  fifths, KL weight 1 / 3) queued on cards 0 and 2 after the interpolation tests. Pass for both: a summaries-only gain
+  beyond two fifths' −0.0233 at a normal cost within 0.003, i.e. above the share's line.
 
 ## Result
 <Filled in after, by experiment-track.>
