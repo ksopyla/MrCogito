@@ -1820,6 +1820,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   on the release documents. Run 8: 17.4 % at 64k [14.4, 21.0], 14.5 % at 128k; the control 18.2 %; two fifths
   26.0 %; 720 rows 27.8 %; the 70 % blend 25.5 % (23.1 % at 128k); the 85 % blend 26.7 %; run 14 30.1 %; run 8 +
   run 14 half each 24.8 %. The best recipe raises it from about a sixth to about a quarter.
+- **2026-12-02 10:40 UTC, the 85 % blend at 128k and RULER; soups land on the same line.** The 85 % blend toward the
+  720-row two-fifths screen at 128k (15 documents): −0.0285 / +0.0036 (the 70 % blend −0.0257 / +0.0020); recovered
+  share at 128k 24.5 % (run 8 14.5 %); RULER 16k multikey 0.37, single_3 0.63 (the 70 % blend 0.38 / 0.59, run 8
+  0.31). So 70 % is the safe recipe (within 0.003 at 64k and 128k), 85 % the gain-heavy one (within at 64k only). Soups
+  (`Cache/ops/soup_blend.py`; OLMo 2's soups of annealing runs) of five screens from run 8 (two fifths at 360 and 720
+  rows, three fifths, every row falling to one fifth, two fifths gap-weighted): the soup's delta from run 8 is 2.78,
+  about the size of each screen's (2.68–3.99): the screens moved in nearly the same direction (one data order, one
+  seed), so averaging cancels little. Soup alone −0.0284 / +0.0031, soup blended 80 % −0.0254 / +0.0014 — on the
+  plain blend's line (70 % toward 720 rows −0.0246 / +0.0012), no gain. Soups need diverse runs (other seeds or data
+  orders) to help. The twice-the-rate screen failed at launch (the launcher refuses a Muon rate equal to the size's
+  AdamW rate, 6e-4); relaunched at 5.99e-4 on card 2, 10:29 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
