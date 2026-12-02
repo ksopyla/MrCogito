@@ -1770,6 +1770,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   per row, the start a frozen copy of run 8's final read the tests' normal way; `_anchor1` / `_anchor3` (three
   fifths, KL weight 1 / 3) queued on cards 0 and 2 after the interpolation tests. Pass for both: a summaries-only gain
   beyond two fifths' −0.0233 at a normal cost within 0.003, i.e. above the share's line.
+- **2026-12-02 05:00 UTC, weight interpolation breaks the trade-off: the best recipe so far.** Against run 8 at 64k
+  (summaries-only / normal): `interp_e40x2_70` (every weight 0.3 · run 8 + 0.7 · the two-fifths screen trained on
+  720 rows, no further training) −0.0246 / +0.0012, passes both marks; paired against two fifths (−0.0233 / +0.0028)
+  it is better on both reads: normal −0.0016 [−0.0023, −0.0009], summaries-only −0.0013 [−0.0022, −0.0004], 95 %
+  intervals over documents. At 128k −0.0257 / +0.0020. `interp_e60_50` (half way to three fifths) −0.0197 /
+  +0.0002, better than one fifth (−0.0161 / +0.0013) on both. The local-text cost vanishes: 1k / 4k / 16k reads
+  −0.0002 / −0.0002 / −0.0003 and +0.0001 / −0.0001 / −0.0004 (the trained endpoints +0.0025 and +0.0052). Read:
+  run 8 sits at a minimum of the normal read's loss, so moving away costs it to second order, while the summaries-only
+  read is far from its minimum and gains to first order (70 % of the way keeps 85 % of the gain for 29 % of the cost;
+  50 % keeps 67 % for 3 %). The recipe becomes: train the summaries hard (more summaries-only rows, more of them),
+  then blend back toward the start. The KL-weight-3 anchor screen was dropped for a blend sweep on card 2 (05:00 UTC:
+  85 % toward two fifths at 720 rows, 70 % toward three fifths, toward every row falling to one fifth, toward two
+  fifths gap-weighted; 64k documents then RULER); the KL-weight-1 anchor screen (the training-time form of the same
+  idea) stays on card 0.
 
 ## Result
 <Filled in after, by experiment-track.>
