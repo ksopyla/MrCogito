@@ -1784,6 +1784,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   85 % toward two fifths at 720 rows, 70 % toward three fifths, toward every row falling to one fifth, toward two
   fifths gap-weighted; 64k documents then RULER); the KL-weight-1 anchor screen (the training-time form of the same
   idea) stays on card 0.
+- **2026-12-02 06:10 UTC, run 14 (the 256k cloud stage with two fifths summaries-only): the largest summaries-only
+  gain, over the normal mark; blends of it next.** Run 14 (`e41-xlrrt40`, g6e.12xlarge spot, 22:00–05:55 UTC, 7.9 h,
+  $61.27; node stopped itself) against run 8 on the cloud machine's own 64k document tests (the same 55 documents,
+  release cache): summaries-only −0.0361, normal +0.0062 (fails the 0.003 mark); 1k / 4k / 16k reads +0.0015 /
+  +0.0018 / +0.0025, so at full scale part of the cost is in the far read (it grows with the context), unlike the
+  screens. Memory off −0.0010. RULER on the node: 16k multikey 0.50 vs run 8's 0.37 there, 16k single_3 0.44 vs
+  0.28; mean of 13 tasks at 32k 0.398 vs 0.396 (level). The blend sweep so far: 85 % toward two fifths at 720 rows
+  −0.0270 / +0.0024 (passes; the most gain within the mark), 70 % toward three fifths −0.0244 / +0.0018 (passes;
+  the 720-row two-fifths endpoint blends better than the higher share). Run 14 blends with run 8 (siblings from the
+  same stage-3 start, a model soup; arXiv 2203.05482): halves and 70 %, 64k tests on card 2 from about 06:55 UTC; the
+  sweep's RULER phase skipped to make room, the Fisher-weighted blends follow.
 
 ## Result
 <Filled in after, by experiment-track.>
