@@ -1808,6 +1808,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the job for free). Next: how hard to train before blending — `e2e_testread40_1080` (two fifths, 1,080 rows, 0.9 of
   the mix, card 0 from about 08:10 UTC, about 6.5 h) and `e2e_testread40_720_lr2` (720 rows at twice the Muon rate,
   card 2 after the Fisher blends and the 85 % blend's 128k / RULER tests), each blended at 70 % (and 85 %).
+- **2026-12-02 09:10 UTC, Fisher-weighted blends: a hair better than the uniform blend; the summaries now recover
+  half again as much of the far past.** Fisher-weighted averaging (arXiv 2111.09832; `Cache/ops/fisher_diag.py`,
+  `fisher_merge.py`: diagonal empirical Fishers on 22 held-out rows of 16k from the screen mix's validation shards,
+  run 8 under the normal read, the 720-row two-fifths screen under the summaries-only read, each scaled to mean 1,
+  floor 0.05) at λ 0.3 (mean per-weight blend 0.668): −0.0252 / +0.0012 vs the uniform 70 % −0.0246 / +0.0012,
+  paired summaries-only −0.0006 [−0.0011, −0.0000], normal +0.0000; at λ 0.15 (0.829): −0.0274 / +0.0024 vs the
+  uniform 85 % −0.0270 / +0.0024, paired −0.0004 [−0.0009, +0.0001]. The uniform blend stays the recipe; Fisher
+  weighting is an optional refinement worth about 0.0005. New summary measure (`Cache/ops/recovered_share.py`): the
+  share of the far past's value the summaries alone recover, (window-only − summaries-only) / (window-only − normal),
+  on the release documents. Run 8: 17.4 % at 64k [14.4, 21.0], 14.5 % at 128k; the control 18.2 %; two fifths
+  26.0 %; 720 rows 27.8 %; the 70 % blend 25.5 % (23.1 % at 128k); the 85 % blend 26.7 %; run 14 30.1 %; run 8 +
+  run 14 half each 24.8 %. The best recipe raises it from about a sixth to about a quarter.
 
 ## Result
 <Filled in after, by experiment-track.>
