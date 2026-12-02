@@ -1795,6 +1795,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 720-row two-fifths endpoint blends better than the higher share). Run 14 blends with run 8 (siblings from the
   same stage-3 start, a model soup; arXiv 2203.05482): halves and 70 %, 64k tests on card 2 from about 06:55 UTC; the
   sweep's RULER phase skipped to make room, the Fisher-weighted blends follow.
+- **2026-12-02 08:05 UTC, blends of run 14 do not beat the screen blends; the anchor KL does nothing; train harder
+  next.** Against run 8 at 64k (summaries-only / normal): run 8 + run 14 half each −0.0222 / +0.0022, 70 % toward
+  run 14 −0.0284 / +0.0034 (over the mark). Their local cost goes (1k–16k within ±0.0006) but the far-read part
+  stays (full read +0.0022 at half): run 14's cost is not drift from run 8 but a 256k stage that trained the normal
+  read on three fifths of its rows, so blending only half recovers it. The rest of the sweep at 70 %: toward three
+  fifths −0.0244 / +0.0018, toward every row falling to one fifth −0.0218 / +0.0013, toward two fifths gap-weighted
+  −0.0224 / +0.0014; the two-fifths 720-row screen stays the best source (70 % −0.0246 / +0.0012, 85 % −0.0270 /
+  +0.0024). `_anchor1` (three fifths, KL weight 1 to the frozen start on the other rows): −0.0286 / +0.0055 vs three
+  fifths alone −0.0294 / +0.0058, local cost +0.0047 vs +0.0052 — no effect; its KL sat at 0.013–0.017 from the
+  first step, the gap between the training read and the tests' normal read rather than drift. Closed (blending does
+  the job for free). Next: how hard to train before blending — `e2e_testread40_1080` (two fifths, 1,080 rows, 0.9 of
+  the mix, card 0 from about 08:10 UTC, about 6.5 h) and `e2e_testread40_720_lr2` (720 rows at twice the Muon rate,
+  card 2 after the Fisher blends and the 85 % blend's 128k / RULER tests), each blended at 70 % (and 85 %).
 
 ## Result
 <Filled in after, by experiment-track.>
