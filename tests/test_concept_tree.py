@@ -1294,6 +1294,79 @@ def test_closed_read_sumonly_makes_the_cut_rows_the_tests_summaries_only_read():
     assert bounded < 1e-5, bounded
 
 
+def test_gap_weight_reweights_the_cut_rows_by_the_normal_reads_gap():
+    """tree_gap_weight (2026-12-02): on a forward whose rows read summaries-only, each target's loss is weighted by
+    min(exp(gap), cap), gap = its summaries-only loss minus the tests' normal read's loss of the same row (a no-grad
+    second pass), the weights scaled to mean 1. A forward with no cut row is the plain loss and runs no second
+    pass. The second pass leaves the read's step count alone, so the backward's recomputation (gradient
+    checkpointing) draws the same read and the gradients agree."""
+    from evaluation.long_context_use import memory_mode
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,0.0,1.0",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, "tree_follow": 3, "tree_closed_read": "sumonly",
+          "tree_row_draw": "step"}
+    ids = _ids(S=448, B=2, seed=11)
+    cap = 5.0
+    m = _model(**{**kw, "tree_gap_weight": cap})
+    att = m.layers[m.config.global_layer_index].attn
+    m.eval()
+    with torch.no_grad():
+        with memory_mode(m, "sumonly"):
+            _, c_s, _ = m(ids, labels=ids, return_per_token_loss=True)
+        _, c_t, _ = m(ids, labels=ids, return_per_token_loss=True)
+    gap = c_s - c_t
+    assert float(gap.abs().max()) > 1e-3                                                 # the two reads differ
+    w = gap.clamp(max=math.log(cap)).exp()
+    w = w * w.numel() / w.sum()
+    m.train()
+    m2 = copy.deepcopy(m)
+    calls = []
+    run = m._run_layers
+
+    def spy(*a, **k):
+        calls.append(k.get("second_pass", False))
+        return run(*a, **k)
+
+    m._run_layers = spy
+    step0 = att._tree_step
+    out = m(ids, labels=ids)
+    m._run_layers = run
+    assert calls == [False, True] and att._tree_step == step0 + 1
+    out.loss.backward()
+    st = m.pop_train_stats()
+    assert abs(st["tree/gap_mean"] - float(gap.mean())) < 1e-4, (st, float(gap.mean()))
+    want = float((w * c_s).sum() / c_s.numel())
+    assert abs(float(out.loss) - want) < 1e-4, (float(out.loss), want, float(c_s.mean()))
+    g_ref = {n: p.grad.clone() for n, p in m.named_parameters() if p.grad is not None}
+    m2.gradient_checkpointing_enable()
+    out2 = m2(ids, labels=ids)
+    out2.loss.backward()
+    assert abs(float(out2.loss) - float(out.loss)) < 1e-5
+    worst = max(float((p.grad - g_ref[n]).abs().max() / g_ref[n].abs().max().clamp_min(1e-8))
+                for n, p in m2.named_parameters() if n in g_ref)
+    assert worst < 2e-3, worst
+    # no cut row: the plain loss, no second pass
+    m3 = _model(**{**kw, "tree_row_mix": "0.0,1.0,0.0", "tree_gap_weight": cap})
+    m4 = copy.deepcopy(m3)
+    m4.config.tree_gap_weight = 0.0
+    m3.train()
+    m4.train()
+    calls.clear()
+    run3 = m3._run_layers
+
+    def spy3(*a, **k):
+        calls.append(k.get("second_pass", False))
+        return run3(*a, **k)
+
+    m3._run_layers = spy3
+    l3 = float(m3(ids, labels=ids).loss)
+    m3._run_layers = run3
+    assert calls == [False] and abs(l3 - float(m4(ids, labels=ids).loss)) < 1e-6
+    for bad in ({"tree_gap_weight": 0.5}, {"tree_gap_weight": cap, "tree_closed_read": "drawn"}):
+        with pytest.raises(ValueError, match="tree_gap_weight"):
+            _model(**{**kw, **bad})
+
+
 def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
     """2026-11-29 (the home KL screen, tree_row_draw "step"): the student pass ran the layers a second time inside
     the step, which counted as a forward - the tree read's step count moved on and its store of outputs was

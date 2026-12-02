@@ -511,6 +511,10 @@ class ModelArguments:
     tree_row_mix_end: str = field(default="", metadata={
         "help": "E41 (2026-12-01): the row mix at the last training step; the shares move linearly from "
                 "tree_row_mix at the first step (empty = tree_row_mix throughout)."})
+    tree_gap_weight: float = field(default=0.0, metadata={
+        "help": "E41 (2026-12-02): the summaries-only (cut) rows' next-token loss weighted per token by "
+                "min(exp(gap), this cap), gap = the token's summaries-only loss minus the normal read's (a no-grad "
+                "second pass); the weights are scaled to mean 1 (0 = off)."})
     tree_row_draw: str = field(default="row", metadata={
         "help": "E41: the read is drawn per row, or per step (the same on every row and card: steps of cut rows "
                 "are then fast on every card)."})

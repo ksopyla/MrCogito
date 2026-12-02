@@ -352,6 +352,9 @@ class PerceiverARConfig(PretrainedConfig):
         tree_closed_read: str = "drawn",  # E41: summaries-only training reads (cut rows, KL student): drawn | sumonly
         tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
                                           # the shares move linearly from tree_row_mix at the first step to this
+        tree_gap_weight: float = 0.0,     # E41: summaries-only rows' next-token loss weighted per token by
+                                          # min(exp(gap), this), gap = its summaries-only loss - the normal read's
+                                          # (a no-grad second pass); weights scaled to mean 1; 0 = off
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -585,6 +588,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_kl_split = bool(tree_kl_split)
         self.tree_closed_read = str(tree_closed_read or "drawn")
         self.tree_row_mix_end = str(tree_row_mix_end or "")
+        self.tree_gap_weight = float(tree_gap_weight or 0.0)
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -904,6 +908,10 @@ class PerceiverARConfig(PretrainedConfig):
                 raise ValueError("tree_sum_distill needs the top-down read (tree_sparse)")
             if self.tree_closed_read not in ("drawn", "sumonly"):
                 raise ValueError(f"tree_closed_read must be drawn | sumonly, got {self.tree_closed_read!r}")
+            if self.tree_gap_weight and (self.tree_gap_weight < 1.0 or not self.tree_row_mix
+                                         or self.tree_closed_read != "sumonly"):
+                raise ValueError("tree_gap_weight (a cap >= 1) weights the cut rows: it needs tree_row_mix and "
+                                 "tree_closed_read 'sumonly'")
         elif (self.tree_reasoner_layers or self.tree_row_mix or self.tree_follow or self.tree_plan
               or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0
               or self.tree_kl_distill > 0):
@@ -2931,6 +2939,7 @@ class Attention(nn.Module):
         self.tree_oracle = None      # test time only: fn(tree) adding tuned corrections to the summaries (E41 oracle)
         self._tree_step = 0         # training forwards so far (the per-step draw's number; the same on every card)
         self._tree_progress = None   # the trainer's global step / max steps (set each forward), for tree_row_mix_end
+        self._tree_cut_rows = None   # tree_gap_weight: [B] bool, the rows this training forward read summaries-only
         self._sparse_seen = {}       # this forward's top-down read outputs, for the layer's checkpoint recomputation
         self.stream = None           # streamed reading (`PerceiverARLM.hidden_states_streamed`): the row's memory
         if self.concept is not None and bool(getattr(cfg, "concept_tree", False)):
@@ -3399,6 +3408,11 @@ class Attention(nn.Module):
             if not closed_sumonly:
                 reads.cap = torch.zeros_like(reads.cap)
             sd_on = False
+        elif bool(getattr(ids, "_tree_normal", False)):  # tree_gap_weight's no-grad pass: the tests' normal read
+            reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device)
+            sd_on = False
+        elif self.training and t["row_mix"] is not None and ids is not None:
+            self._tree_cut_rows = reads.cap == 0   # tree_gap_weight: the rows this forward reads summaries-only
         if aux_on:
             self._tree_aux = aux
         # the top-down read: a bounded read by a node's own estimate costs the same per query at any row length
@@ -3863,8 +3877,25 @@ def _chunk_ce(hidden, weight, labels, softcap, z_coef):
     return ce, z, valid.sum()
 
 
-def chunked_softcap_ce(hidden, weight, labels, block_size, softcap, z_coef):
-    """Sum-CE, sum-z-loss and count over chunks; chunks are re-computed in backward."""
+def _chunk_ce_w(hidden, weight, labels, tok_w, softcap, z_coef):
+    """_chunk_ce with each position's CE scaled by tok_w (no gradient through the weights)."""
+    logits = F.linear(hidden, weight).float()
+    if softcap and softcap > 0:
+        logits = softcap * torch.tanh(logits / softcap)
+    V = logits.shape[-1]
+    flat, lab = logits.reshape(-1, V), labels.reshape(-1)
+    ce = (F.cross_entropy(flat, lab, ignore_index=-100, reduction="none") * tok_w.reshape(-1)).sum()
+    valid = lab != -100
+    if z_coef and z_coef > 0:
+        z = (torch.logsumexp(flat, dim=-1).square() * valid).sum() * z_coef
+    else:
+        z = ce.new_zeros(())
+    return ce, z, valid.sum()
+
+
+def chunked_softcap_ce(hidden, weight, labels, block_size, softcap, z_coef, tok_w=None):
+    """Sum-CE, sum-z-loss and count over chunks; chunks are re-computed in backward. `tok_w` [B, S] (E41
+    tree_gap_weight): each position's CE scaled by it (the z-loss is not)."""
     B, S, H = hidden.shape
     ce_tot = hidden.new_zeros((), dtype=torch.float32)
     z_tot = hidden.new_zeros((), dtype=torch.float32)
@@ -3873,7 +3904,13 @@ def chunked_softcap_ce(hidden, weight, labels, block_size, softcap, z_coef):
     for s in range(0, S, bs):
         e = min(s + bs, S)
         hb, lb = hidden[:, s:e], labels[:, s:e]
-        if hidden.requires_grad or weight.requires_grad:
+        if tok_w is not None:
+            wb = tok_w[:, s:e].detach().float()
+            if hidden.requires_grad or weight.requires_grad:
+                ce, z, n = torch_checkpoint(_chunk_ce_w, hb, weight, lb, wb, softcap, z_coef, use_reentrant=False)
+            else:
+                ce, z, n = _chunk_ce_w(hb, weight, lb, wb, softcap, z_coef)
+        elif hidden.requires_grad or weight.requires_grad:
             ce, z, n = torch_checkpoint(_chunk_ce, hb, weight, lb, softcap, z_coef, use_reentrant=False)
         else:
             ce, z, n = _chunk_ce(hb, weight, lb, softcap, z_coef)
@@ -4288,6 +4325,12 @@ class PerceiverARLM(PreTrainedModel):
         if kacc is not None and float(kacc[1]) > 0:
             out["tree/kl_distill"] = float(kacc[0]) / float(kacc[1])
             kacc.zero_()
+        gacc = getattr(self, "_tree_gap_acc", None)
+        if gacc is not None and float(gacc[3]) > 0:  # tree_gap_weight: means over the weighted forwards
+            out["tree/gap_mean"] = float(gacc[0]) / float(gacc[3])          # summaries-only loss - normal read's
+            out["tree/gap_w_over_1.5"] = float(gacc[1]) / float(gacc[3])    # share of tokens weighted > 1.5 (raw)
+            out["tree/gap_w_at_cap"] = float(gacc[2]) / float(gacc[3])      # share of tokens at the cap
+            gacc.zero_()
         for layer in self.layers:
             if getattr(layer.attn, "living", None) is not None:
                 out.update(layer.attn.pop_living_stats())
@@ -4595,6 +4638,7 @@ class PerceiverARLM(PreTrainedModel):
                 layer.attn._tree_step += 1  # once per forward (a checkpoint recomputation does not pass here)
                 layer.attn._tree_progress = getattr(self, "_train_progress", None)
                 layer.attn._sparse_seen = {}
+                layer.attn._tree_cut_rows = None
             if getattr(layer.attn, "tree_reasoner", None) is not None:
                 layer.attn._tree_aux, layer.attn._tree_plan = None, None
                 layer.attn.tree_reasoner.begin_forward(self.training)
@@ -5021,14 +5065,19 @@ class PerceiverARLM(PreTrainedModel):
         # Liger's fused loss returns CE + z-loss as one sum with its gradient built in, so the two cannot be scaled
         # apart. With ce_norm (the step's token mean for the CE, the z-loss kept per micro-batch) the chunked path
         # below is used instead, so both paths give ce / ce_norm + z / n (review of 2026-11-14).
-        flce = self._get_flce() if (cfg.use_liger and hid.is_cuda and ce_norm is None) else None
+        tok_w = None
+        if (self.training and float(getattr(cfg, "tree_gap_weight", 0.0) or 0.0) > 0 and prefix_embeds is None
+                and message_kv is None):
+            tok_w = self._tree_gap_weights(hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids, tgt)
+        flce = (self._get_flce() if (cfg.use_liger and hid.is_cuda and ce_norm is None and tok_w is None)
+                else None)
         if flce is not None:
             n = (tgt != -100).sum().clamp(min=1)
             hin = head_in(hid)
             loss = flce(head_w, hin.reshape(-1, hin.shape[-1]), tgt.reshape(-1)) / n
         else:
             ce, z, n = chunked_softcap_ce(
-                head_in(hid), head_w, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap, cfg.z_loss
+                head_in(hid), head_w, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap, cfg.z_loss, tok_w=tok_w
             )
             if ce_norm is None:
                 loss = (ce + z) / n.clamp(min=1)
@@ -5110,6 +5159,50 @@ class PerceiverARLM(PreTrainedModel):
         second pass's own auxiliary losses are discarded. With the body frozen only the summary writer learns."""
         t = self._tree_kl_teacher(h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig)
         return h_t.sum() * 0.0 if t is None else self._tree_kl_student(*t)
+
+    @torch.no_grad()
+    def _tree_gap_weights(self, hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids, tgt):
+        """E41 tree_gap_weight (2026-12-02; LongCE, arXiv 2410.23771, and the gist study's log p(full)/p(segment)
+        weights, arXiv 2412.17483): the rows this forward read summaries-only (the cut rows) weight each target by
+        min(exp(gap), cap), gap = the token's summaries-only loss (this forward, detached) minus its loss under the
+        tests' normal read (the same rows again, no gradient, through `_run_layers(second_pass=True)`), the cut rows'
+        weights scaled to mean 1 over their targets; other rows weigh 1. On run 8 (15 documents of 64k), 5 % of
+        the tokens hold 89 % of the net gap (rare names and terms the normal read copies): the plain loss spends
+        most of a summaries-only row's signal on tokens the summaries already match. Returns [B, S - 1] or None
+        (no cut row in this forward)."""
+        cfg = self.config
+        rows = next((b.attn._tree_cut_rows for b in self.layers
+                     if getattr(b.attn, "_tree_cut_rows", None) is not None), None)
+        if rows is None or not bool(rows.any()):
+            return None
+        head_w, head_in = self._head_parts()
+        valid = tgt != -100
+        c_s = per_token_ce_chunked(head_in(hid.detach()), head_w, tgt, cfg.chunked_ce_block_size, cfg.logit_softcap)
+        ids_t = input_ids.view_as(input_ids)
+        ids_t._tree_normal = True
+        aux = self._tree_aux
+        try:
+            x_t = self._run_layers(ids_t, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids, second_pass=True)
+        finally:
+            self._tree_aux = aux
+        c_t = per_token_ce_chunked(head_in(self.final_norm(x_t)[:, :-1]), head_w, tgt, cfg.chunked_ce_block_size,
+                                   cfg.logit_softcap)
+        cap = float(cfg.tree_gap_weight)
+        gap = c_s - c_t
+        raw = gap.clamp(max=math.log(cap)).exp()
+        cut_t = rows[:, None].to(valid.device) & valid                                # [B, S - 1]
+        n_cut = cut_t.sum()
+        w = torch.where(cut_t, raw, valid.float())
+        w = torch.where(cut_t, w * n_cut / (raw * cut_t).sum().clamp_min(1e-6), w)
+        acc = getattr(self, "_tree_gap_acc", None)
+        if acc is None:
+            acc = self._tree_gap_acc = torch.zeros(4)
+        k = n_cut.clamp_min(1).float()
+        acc[0] += float((gap * cut_t).sum() / k)
+        acc[1] += float(((raw > 1.5) & cut_t).sum() / k)
+        acc[2] += float(((gap >= math.log(cap)) & cut_t).sum() / k)
+        acc[3] += 1
+        return w
 
     def _tree_kl_teacher(self, h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig):
         """The KL's scored positions and the normal forward's logits there (no gradient), with what the student pass
