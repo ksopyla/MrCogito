@@ -1888,6 +1888,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   RULER (moved from card 0; `queue_nat85.sh` stopped), then `e2e_nat40_1440` (natural documents, two fifths, 1,440
   rows: the next rung of the row ladder, within the 1,760-row pass), its tests, blends at 70 % and 85 %, RULER; ends
   about 07:30 UTC.
+- **2026-12-02 23:35 UTC, both changes together: natural documents for 1,080 rows, blended — the best line so far.**
+  `e2e_nat40_1080` (ended 21:24, tests 22:11): −0.0381 / +0.0044, 128k −0.0415 / +0.0063; recovered share 30.7 %;
+  RULER 16k multikey 0.36, single_3 0.60. Paired against natural 720 rows: summaries-only −0.0061 [−0.0080, −0.0043],
+  normal +0.0024 [+0.0016, +0.0031]; against 1,080 old-mix rows: summaries-only −0.0041 [−0.0057, −0.0026], normal
+  −0.0006 [−0.0016, +0.0005]. Nearly three fifths' gain (−0.0389) at two thirds of its cost (+0.0067), with lookups
+  intact. Blends (64k): **70 % −0.0314 / +0.0005** (recovered share 27.4 %), **85 % −0.0354 / +0.0021** (29.1 %).
+  The 70 % blend against the 85 % blend of 720 natural rows (−0.0298 / +0.0003): summaries-only −0.0016 [−0.0023,
+  −0.0010], normal +0.0002 [−0.0005, +0.0009] — strictly better; the 85 % blend against the 85 % blend of 1,080
+  old-mix rows: summaries-only −0.0037 [−0.0052, −0.0022], normal −0.0010 [−0.0019, +0.0001]. The 85 % natural blend
+  of 720 rows at 128k: −0.0323 / +0.0028 (inside the 0.003 mark), RULER 0.36 / 0.57. The blend line keeps improving
+  with rows; every natural blend passes every mark measured so far. Card 0 night queue (`Cache/ops/queue_nat4.sh`,
+  from 23:30 UTC): the two 1,080-row natural blends at 128k and their RULER; then `e2e_nat40_1080_s2`, the same recipe
+  with trainer seed 43 and long-phase manifest seed 5043 (`Cache/ops/make_seed_mix.py`; `scripts/e40_train.sh` now
+  passes `SEED`, default 42 unchanged): the seed spread of the screen and of its 70 % blend, and a soup of the two
+  runs blended at 70 % and 85 % (soups of different data orders, as OLMo 2 does; our one-order soups cancelled
+  little); ends about 08:30 UTC. Card 2: natural 1,440 rows from 22:30 UTC, results about 07:45 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
