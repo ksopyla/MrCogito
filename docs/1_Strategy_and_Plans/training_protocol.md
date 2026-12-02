@@ -203,10 +203,18 @@ The share curve bends at two fifths, and length keeps paying (2026-12-01, same s
 The third fifth buys 0.006 for 0.003 of normal read, half the second fifth's rate; doubling the rows buys the same
 0.006 at half the normal cost. The gain tracks the summaries-only rows seen, the cost tracks the share. **Share:
 two fifths, held through the whole long stage; let length do the rest.** Open: the full-stage size of the gain
-(run 14, the 256k stage with two fifths against run 8, from 2026-12-01 22:00 UTC), and whether a schedule (many
-summaries-only rows early, a fifth at the end) keeps the gain for less normal cost (Odra screens, 2026-12-01). The
-wide writer (per-head summary values, end to end) does not help: both reads ended worse than run 8 (two fifths:
-+0.015 normal, +0.012 summaries-only).
+(run 14, the 256k stage with two fifths against run 8, from 2026-12-01 22:00 UTC). The wide writer (per-head
+summary values, end to end) does not help: both reads ended worse than run 8 (two fifths: +0.015 normal, +0.012
+summaries-only). The share's schedule does not matter (2026-12-02): three fifths falling to one fifth gave
+−0.0236 / +0.0025 against run 8, the constant two fifths −0.0233 / +0.0028; gain and cost follow the average share.
+
+**Where the summaries fall short is a few tokens** (2026-12-02, run 8, 15 of the test documents at 64k): the far
+past lowers the loss by 0.232 nats per token and the summaries recover 0.058 of it (25 %). 5 % of the tokens hold
+89 % of the summaries-only read's gap to the normal read, mostly rare names and terms the normal read copies; the
+three-fifths model's gain lands on those tokens (it recovers 38 %). Plain next word spreads a summaries-only row's
+signal evenly over tokens the summaries already match, so the open step is **per-token weighting** of the
+summaries-only rows (`tree_gap_weight`: weight min(exp(gap), 5), gap = the token's summaries-only loss minus the
+normal read's, LongCE's form), screened at two fifths and one fifth from 2026-12-02 00:53 UTC.
 
 The summaries-only read taught by the normal read (next-token KL, every weight training) does not help: with every
 row keeping its normal next word it gained −0.022 on summaries-only at +0.010 on the normal read; on top of two
@@ -216,7 +224,8 @@ Dropped by measurement: a writer-only summary stage, by next word, KL or reading
 warm-up, NCM's frozen staging, KV-Distill / Cartridges' objective) — it cost the normal read 0.013–0.033 at screen
 and full size; the same KL end to end (every weight, every row keeping its normal next word: +0.010 on the normal
 read for next word's summaries-only gain); a share of summaries-only rows past two fifths (three fifths: +0.0056);
-per-head summary values (the wide writer) end to end (both reads worse than run 8);
+per-head summary values (the wide writer) end to end (both reads worse than run 8); a schedule of the share
+(gain and cost follow its average);
 and any summaries-only training read other than the tests' read (the drawn read: −0.026 to −0.049 worse than the
 tests' read in matched pairs).
 
@@ -240,7 +249,7 @@ walk down; next word on the summaries-only rows (stage S) in every long stage.
 
 | # | what | where, cost | decides | mark |
 |---|---|---|---|---|
-| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL missed worse (+0.019 / +0.042), distillation's loss flat (stopped); cause found 03:05 UTC: the drawn summaries-only read never trained the tests' read. Corrected round with the tests' read (360 rows of 64k), 2026-11-30: writer-only next word +0.021 / +0.006, writer-only KL +0.014 / −0.008, writer + reader KL +0.013 / −0.011 (normal / summaries-only) all fail the normal mark; **everything training with a fifth of the rows summaries-only: +0.001 / −0.016**, the first recipe that helps without harm (just short of 0.020). Control (run 8 continued alone) changed nothing; two fifths −0.022 / +0.0025 passes both marks; three fifths fails the normal mark (+0.0056); two fifths for twice the rows −0.029 / +0.004 vs run 8 (2026-12-01). KL end to end failed (+0.010 normal); the wide writer end to end failed (both reads worse than run 8); next (2026-12-01 22:06 UTC): the share's schedule, many summaries-only rows early and a fifth at the end. The per-document upper bound is no ceiling (section 3) | stage S's recipe | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
+| A1 | the summary stage, three home screens from run 8's final, 180 rows of 128k: next-word loss on summaries-only rows (`tree_xl_sumstage`, card 0), reading-layer distillation (`tree_xl_sumdistill`, card 1), next-token KL distillation (`tree_xl_sumkl`, card 1 after it) | Odra, free; first round 2026-11-29 (sum_wide: missed both marks, the next-concept loss shaped the writer), clean rerun (`_pure` arms) from 17:43 UTC; the clean next-word screen missed both marks too (2026-11-30 00:12 UTC: normal +0.022, summaries-only +0.032 worse; every source), KL missed worse (+0.019 / +0.042), distillation's loss flat (stopped); cause found 03:05 UTC: the drawn summaries-only read never trained the tests' read. Corrected round with the tests' read (360 rows of 64k), 2026-11-30: writer-only next word +0.021 / +0.006, writer-only KL +0.014 / −0.008, writer + reader KL +0.013 / −0.011 (normal / summaries-only) all fail the normal mark; **everything training with a fifth of the rows summaries-only: +0.001 / −0.016**, the first recipe that helps without harm (just short of 0.020). Control (run 8 continued alone) changed nothing; two fifths −0.022 / +0.0025 passes both marks; three fifths fails the normal mark (+0.0056); two fifths for twice the rows −0.029 / +0.004 vs run 8 (2026-12-01). KL end to end failed (+0.010 normal); the wide writer end to end failed (both reads worse than run 8); the share's schedule changed nothing (2026-12-02: three fifths falling to one fifth −0.024 / +0.0025); next (00:53 UTC): per-token weighting of the summaries-only rows by the normal read's gap (`tree_gap_weight`, two fifths and one fifth). The per-document upper bound is no ceiling (section 3) | stage S's recipe | summaries-only at 64k better than run 8 by ≥ 0.020 (and toward the last-1k line), the normal read within 0.003, RULER's two 16k lookups within 0.05 |
 | A0 | run 10: learned summaries and the next-concept loss on the 256k stage, everything training | AWS, done 2026-11-29 18:23 UTC, $72; node marks met (documents within 0.003, RULER level); summaries-only on Odra next | whether the writer and the next-concept loss pay with all weights training | normal read within 0.003 of run 8; summaries-only better by ≥ 0.020 |
 | A2 | the winner of A1 at full scale: run 13, run 8's 256k stage from the same start with a fifth of the rows summaries-only as the tests read (`tree_xl_scan_rr_testread`, branch `e41-run13`) | AWS, ~$68; prepared 2026-11-30 18:50 UTC, waits for the AWS login. Run 12 (writer-only KL, drawn read) failed 2026-11-30 05:05 UTC: normal +0.033, summaries-only +0.107, RULER 0.365 vs 0.396, $67 | stage S at full scale | S3's mark (summaries alone better than the last-1k cut by 0.03) is the goal; ≥ 0.05 closer than run 8 is the bar to continue |
 | B1 | stage 4 with short replay and mixed row lengths (lessons 2–3), the rest run 8's | AWS, ~$70; home screen 2026-11-30 (180 rows of 128k with short web replay, from the recall run's final): 7 core tasks 46.07 vs 45.99 % for the same screen without replay (a tie), documents +0.007 worse at 128k: not worth a cloud run at this share | the long-stage mix | core tasks back to ≥ 45.7 with the 128k documents within 0.003 |

@@ -1728,6 +1728,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   average, testread40's rows); `_anneal102`: every row falling to one fifth (three fifths on average). Pass: beat
   two fifths' summaries-only gain at a normal cost within 0.003. Same day, 22:00 UTC: run 14 (two fifths, the 256k
   cloud stage) launched on a g6e.12xlarge spot machine after an hour without capacity.
+- **2026-12-02 00:55 UTC, the share's schedule changes nothing; the summaries-only gap sits on few tokens.**
+  Against run 8 at 64k (55 documents, summaries-only / normal, nats per token): `_anneal62` (three fifths falling to
+  one fifth) −0.0236 / +0.0025, the constant two fifths −0.0233 / +0.0028; `_anneal102` (every row falling to one
+  fifth) −0.0261 / +0.0044, between the constant two (−0.0233 / +0.0028) and three fifths (−0.0294 / +0.0058). At
+  128k: −0.024 / +0.0076 and −0.028 / +0.0103. Both gain and cost follow the average share, not its timing; closed.
+  RULER 16k (both tasks, mean): `_anneal102` 0.455. Diagnostic (`Cache/ops/gap_tokens.py`, 15 of the release
+  documents, positions ≥ 2,048, run 8): the far past lowers the loss by 0.232 nats per token (window-only 2.445 vs
+  normal 2.214); summaries-only (2.388) recovers 0.058 of it, 25 %. The gap summaries-only − normal is
+  concentrated: 5 % of the tokens hold 89 % of the net gap, 10 % hold all of it (40 % of the tokens are better
+  summaries-only, by little); the largest gaps are rare names and terms the normal read copies ("Goginava",
+  "Stanton", macro names). Three fifths' model (`e2e_testread60`): summaries recover 37.6 % of its far gain; its
+  summaries-only gain over run 8 lands on run 8's high-gap tokens (top 5 %: 71 % of the gain, closing 12 % of
+  their gap; tokens run 8 read better summaries-only got worse, −0.059 nats each on 19 % of tokens), part of it
+  regression to the mean, measured next on the control (`rc8_open`). Next (`tree_gap_weight`, LongCE arXiv
+  2410.23771 and the gist study arXiv 2412.17483): the cut rows weight each token by min(exp(gap), 5), gap = its
+  summaries-only loss minus the tests' normal read's (a no-grad second pass of the same rows), weights scaled to
+  mean 1. Screens from 00:53 UTC: `_gap40` (two fifths, card 2) and `_gap20` (one fifth, card 0). Pass: beat two
+  fifths' summaries-only gain at a normal cost within 0.003, or match it at one fifth's cost.
 
 ## Result
 <Filled in after, by experiment-track.>
