@@ -233,6 +233,25 @@ gave only −0.0222 / +0.0022, because run 14's normal read lost training rows r
 frozen start during training (`tree_anchor_kl`, weight 1) changed nothing. Open (2026-12-02): how hard to train
 before blending — 1,080 rows, or 720 rows at twice the rate.
 
+**What frontier labs do** (sources read 2026-12-02, primary reports): blending back toward the start is common
+practice, though never measured on a memory path. Gemma 2/3's preference stage (WARP, [2406.16768](https://arxiv.org/abs/2406.16768))
+ends by interpolating the merged policy toward its initialisation "to recover features from pre-training"; LongRecipe
+([2409.00509](https://arxiv.org/abs/2409.00509)) blends half the short-context model with half the long-context one
+and recovers short skills (Llama3-8B at 80k: GSM8K 50.9 → 57.9); SmolLM3 merges a soup 0.9 with a long-context
+checkpoint 0.1 to recover RULER after reasoning mid-training ([blog](https://huggingface.co/blog/smollm3)). Soups and
+checkpoint averages: Llama 3 averages checkpoints during its final anneal and averages post-training runs
+([2407.21783](https://arxiv.org/abs/2407.21783) §3.4.3, §4.1.5); OLMo 2/3 soup several annealing runs (MMLU 61.2 →
+62.0 at 7B, one mix worse) and average the last three long-context checkpoints ([2501.00656](https://arxiv.org/abs/2501.00656),
+[2512.13961](https://arxiv.org/abs/2512.13961)); ByteDance's PMA averages pre-training checkpoints to match an annealed
+model ([2505.12082](https://arxiv.org/abs/2505.12082)). Long stages keep short data to protect the short read: Qwen2.5-1M
+75 % at the stage's length / 25 % shorter, ProLong 60 % long / 40 % short (100 % long hurts), OLMo 3 34 % long, MiniMax-01
+30/30/40 at 1M ([2501.15383](https://arxiv.org/abs/2501.15383), [2410.02660](https://arxiv.org/abs/2410.02660),
+[2501.08313](https://arxiv.org/abs/2501.08313)) — our two fifths of summaries-only rows is the same kind of share.
+Compressor pathways either freeze the base (Activation Beacon: about −1 MMLU; Cartridges; KV-Distill's LoRA) or train
+it (AutoCompressors, gist study); none blends back, so "train the summaries end to end, then blend" is new. Next from
+this: a soup of our summary-trained screens blended back (2026-12-02, card 2), and checkpoint averaging over a
+screen's last checkpoints.
+
 The summaries-only read taught by the normal read (next-token KL, every weight training) does not help: with every
 row keeping its normal next word it gained −0.022 on summaries-only at +0.010 on the normal read; on top of two
 fifths −0.028 at +0.012 (2026-12-01) — next word's gain at four times the cost, and 1.75 × the step time.
