@@ -243,8 +243,9 @@ and the 1,080-row model blends better than the 720-row one at the same weight (�
 tie). So stage S is: two fifths summaries-only on natural long documents, as many rows as the stage allows, then a
 70 % blend back. Keep synthetic retrieval rows on normal rows only, if anywhere. 16k lookups held without the synthetic
 rows (0.37, blended 0.36; run 8 0.31), and the 70 % natural blend stays inside the marks at 128k (−0.0290 / +0.0014).
-The 85 % natural blend gives −0.0298 / +0.0003 at 64k: most of the gain for almost no cost. Open: both changes
-together (1,080 natural rows), three fifths on natural documents.
+The 85 % natural blend gives −0.0298 / +0.0003 at 64k: most of the gain for almost no cost. Three fifths on natural
+documents gains more (−0.0389) but costs +0.0067 and weakens lookups (0.28); blended 70 % it sits on a steeper
+cost line than two fifths blended 85 %, so two fifths stays the share. Open: 1,080 and 1,440 natural rows.
 
 **What frontier labs do** (sources read 2026-12-02, primary reports): blending back toward the start is common
 practice, though never measured on a memory path. Gemma 2/3's preference stage (WARP, [2406.16768](https://arxiv.org/abs/2406.16768))

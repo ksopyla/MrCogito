@@ -1875,6 +1875,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   natural costs a tenth of what 85 % old-mix costs on the normal read, for most of its summary gain. Its 128k test and
   RULER queued on card 0 after the natural 1,080-row queue (`Cache/ops/queue_nat85.sh`). Both natural blends pass
   every mark at 64k; the 70 % one also at 128k.
+- **2026-12-02 22:05 UTC, three fifths on natural documents: the largest summary gain, on a worse line; two fifths
+  stays.** `e2e_nat60_720` (natural documents, three fifths, 720 rows; ended 20:21, tests 21:08): −0.0389 / +0.0067,
+  128k −0.0399 / +0.0117; recovered share 31.4 % (64k); RULER 16k multikey 0.28, single_3 0.58 — down from 0.37 at two
+  fifths, just above the 0.26 floor. Paired against two fifths natural: summaries-only −0.0069 [−0.0089, −0.0050],
+  normal +0.0047 [+0.0040, +0.0053]; against three fifths on the old mix (360 rows): summaries-only −0.0095, normal
+  +0.0008 [−0.0005, +0.0021]. Its 70 % blend: −0.0319 / +0.0020 (passes at 64k; recovered share 27.8 %), but against
+  the two-fifths 85 % natural blend (−0.0298 / +0.0003) it buys 0.0021 more summaries-only for 0.0016 more normal
+  [+0.0011, +0.0022] — 0.76 normal per unit gained, where two fifths from 70 % to 85 % bought 0.0032 for 0.0010
+  (0.31). A larger summaries-only share moves along a steeper cost line and weakens lookups; two fifths stays the
+  share. Card 2 overnight (`Cache/ops/queue_nat3.sh`, from 22:02 UTC): the 85 % natural blend's 128k documents and
+  RULER (moved from card 0; `queue_nat85.sh` stopped), then `e2e_nat40_1440` (natural documents, two fifths, 1,440
+  rows: the next rung of the row ladder, within the 1,760-row pass), its tests, blends at 70 % and 85 %, RULER; ends
+  about 07:30 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
