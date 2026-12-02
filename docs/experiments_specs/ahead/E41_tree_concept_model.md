@@ -1843,6 +1843,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   0 already tests "train harder"). Then 64k/128k documents, blends at 70 % and 85 %, RULER. Pass: a larger
   summaries-only gain than the 720-row screen (−0.0289) or a better blend at the same normal cost (70 %: −0.0246 at
   +0.0012). Watch RULER: without synthetic rows the stage may weaken lookups (floor 0.26).
+- **2026-12-02 16:20 UTC, natural documents win on both reads; 1,080 rows win on summaries-only.** Release documents
+  vs run 8 (summaries-only / normal, nats per token on the last 4,096; 64k then 128k):
+  `e2e_nat40_720` (natural documents, two fifths, 720 rows; ended 14:16, tests 15:03) −0.0320 / +0.0020, 128k
+  −0.0336 / +0.0064 — passes the 64k marks on its own; paired against the same recipe on the mix with synthetic rows
+  (`e2e_testread40_720`, −0.0289 / +0.0042): summaries-only −0.0031 [−0.0043, −0.0019], normal −0.0022 [−0.0034,
+  −0.0011] — better on both, intervals clear of zero, from a data change alone. In the old mix the synthetic sources
+  were also short (recall_128k 153 rows for 287 needed at 1,200 rows a pass, multihop 55 for 81, lookup 27 for 46),
+  so they repeated. `e2e_testread40_1080` (two fifths, 1,080 rows, old mix; ended 13:37) −0.0340 / +0.0050, 128k
+  −0.0365 / +0.0076; paired against 720 rows: summaries-only −0.0051 [−0.0064, −0.0038], normal +0.0008 [+0.0001,
+  +0.0015]. The row ladder 360 → 720 → 1,080: summaries-only −0.0233 → −0.0289 → −0.0340, normal +0.0028 → +0.0042
+  → +0.0050 — still paying. Blends (64k): 1,080 rows at 70 % −0.0285 / +0.0016, at 85 % −0.0317 / +0.0030 (paired
+  against the 720-row blends at the same weight: summaries-only −0.0039 and −0.0047, normal +0.0004 [−0.0002,
+  +0.0010] and +0.0007); the natural screen at 70 % **−0.0266 [−0.0309, −0.0225] / −0.0007 [−0.0018, +0.0004]** —
+  the normal read a tie with run 8 (leaning better; 1k −0.0014, 4k −0.0012, 16k −0.0015, window-only −0.0031),
+  paired against the old 70 % blend summaries-only −0.0020 and normal −0.0019 [−0.0028, −0.0010]. Recovered share
+  (64k): natural screen 28.2 %, its 70 % blend 25.6 %, 1,080 rows 29.6 %, its blends 26.8 % / 28.3 % (run 8 17.4 %).
+  Next, queued 15:58 UTC (`Cache/ops/queue_nat2.sh`, `queue_nat2b.sh`): card 0 `e2e_nat40_1080` (natural documents,
+  1,080 rows; both winning changes at once; ends about 21:30), its tests, blends at 70 % and 85 %, RULER; card 2 the
+  natural 70 % blend at 128k and its RULER, RULER of the 1,080-row screen, then `e2e_nat60_720` (natural documents,
+  three fifths, 720 rows: with no unanswerable rows, does a larger summaries-only share now pay?) and its 70 % blend.
+  Watch: the natural screen's RULER (floor 0.26) is still running.
 
 ## Result
 <Filled in after, by experiment-track.>
