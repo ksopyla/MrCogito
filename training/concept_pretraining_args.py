@@ -515,6 +515,12 @@ class ModelArguments:
         "help": "E41 (2026-12-02): the summaries-only (cut) rows' next-token loss weighted per token by "
                 "min(exp(gap), this cap), gap = the token's summaries-only loss minus the normal read's (a no-grad "
                 "second pass); the weights are scaled to mean 1 (0 = off)."})
+    tree_anchor_kl: float = field(default=0.0, metadata={
+        "help": "E41 (2026-12-02): weight of the next-token KL from a frozen copy of the starting model (read the "
+                "tests' normal way) to the rows not read summaries-only, at tree_anchor_positions positions per row "
+                "(0 = off)."})
+    tree_anchor_positions: int = field(default=1024, metadata={
+        "help": "E41: positions per row the tree_anchor_kl KL is taken at."})
     tree_row_draw: str = field(default="row", metadata={
         "help": "E41: the read is drawn per row, or per step (the same on every row and card: steps of cut rows "
                 "are then fast on every card)."})

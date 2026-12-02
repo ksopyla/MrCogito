@@ -304,6 +304,15 @@ ARMS["tree_xl_scan_rr_testread_anneal102"] = {**ARMS["tree_xl_scan_rr_testread"]
 ARMS["tree_xl_scan_rr_testread40_gap"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_gap_weight": "5.0"}
 ARMS["tree_xl_scan_rr_testread20_gap"] = {**ARMS["tree_xl_scan_rr_testread"], "tree_row_mix": "0.0,0.8,0.2",
                                           "tree_gap_weight": "5.0"}
+# the weighting moves along the same trade-off, less well (2026-12-02 03:58 UTC: two fifths weighted -0.0256 / +0.0052,
+# one fifth weighted -0.0175 / +0.0020; the share line gives -0.028 at +0.0052). Where the normal-read cost sits:
+# the same at 1k, 4k and 16k of context as at 64k (the local text path, not the far read), and on the three-fifths
+# screen on tokens the far past cannot supply (new bigrams +0.011, recent-window copies +0.015 nats per token) while
+# far-past copies improve (-0.001): the shared layers drift toward far-past guesses. tree_anchor_kl holds the rows
+# not read summaries-only to a frozen copy of the start (Learning without Forgetting's KL): `_anchor1` / `_anchor3`,
+# three fifths summaries-only with KL weight 1 / 3, against testread60 (-0.0294 / +0.0058)
+ARMS["tree_xl_scan_rr_testread60_anchor1"] = {**ARMS["tree_xl_scan_rr_testread60"], "tree_anchor_kl": "1.0"}
+ARMS["tree_xl_scan_rr_testread60_anchor3"] = {**ARMS["tree_xl_scan_rr_testread60"], "tree_anchor_kl": "3.0"}
 # run 3: tree_np with the read drawn per step (several cards), next to run 2's tree_read_step
 ARMS["tree_np_step"] = {**ARMS["tree_np"], "tree_row_draw": "step"}
 ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages": 16}  # pages first, then notes
@@ -355,6 +364,7 @@ TINY_OPEN["tree_xl_scan_rr_kl"] = TINY_OPEN["tree_xl_scan_rr_testread40_kl"] = T
 TINY_OPEN["tree_xl_scan_rr_testread40_wide"] = TINY_OPEN["tree_xl_scan_rr_testread60_wide"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_testread_anneal62"] = TINY_OPEN["tree_xl_scan_rr_testread_anneal102"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_scan_rr_testread40_gap"] = TINY_OPEN["tree_xl_scan_rr_testread20_gap"] = TINY_OPEN["tree_read"]
+TINY_OPEN["tree_xl_scan_rr_testread60_anchor1"] = TINY_OPEN["tree_xl_scan_rr_testread60_anchor3"] = TINY_OPEN["tree_read"]
 TINY_OPEN["tree_xl_learn"] = TINY_OPEN["tree_xl_sumstage"] = TINY_OPEN["tree_xl_sumstage_nowide"] = TINY_OPEN["tree"]
 TINY_OPEN["tree_xl_sumdistill"] = TINY_OPEN["tree_xl_sumkl"] = TINY_OPEN["tree"]
 for _a in ("tree_xl_sumstage", "tree_xl_sumdistill", "tree_xl_sumkl"):

@@ -1367,6 +1367,73 @@ def test_gap_weight_reweights_the_cut_rows_by_the_normal_reads_gap():
             _model(**{**kw, **bad})
 
 
+def test_anchor_kl_holds_the_uncut_rows_to_the_frozen_start():
+    """tree_anchor_kl (2026-12-02): rows not read summaries-only add KL(start || model) of the next-token
+    distributions, the start being a frozen copy made at the first training forward and read the tests' normal way.
+    Before any step that KL is the one between the training read and the tests' normal read of the same weights; the
+    copy is outside the module tree (not trained, not saved) and stays put while the model moves; a forward whose
+    rows are all cut adds nothing; gradient checkpointing gives the same gradients."""
+    import copy
+
+    kw = {**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "tree_row_mix": "0.0,1.0,0.0",
+          "tree_train_follow": 2, **REASON, "tree_plan": False, "tree_follow": 3, "tree_closed_read": "sumonly",
+          "tree_row_draw": "step", "tree_anchor_positions": 10 ** 6}
+    ids = _ids(S=448, B=2, seed=11)
+    m = _model(**{**kw, "tree_anchor_kl": 1.0})
+    w0 = {n: p.detach().clone() for n, p in m.named_parameters()}
+    m.train()
+    m(ids, labels=ids)                                                       # the first training forward: the copy
+    ref = m._anchor_ref[0]
+    assert all(torch.equal(p, w0[n]) for n, p in ref.named_parameters())
+    assert not any(n.startswith("_anchor") for n in m.state_dict())
+    assert {id(p) for p in ref.parameters()}.isdisjoint({id(p) for p in m.parameters()})
+    assert not ref.training and not any(p.requires_grad for p in ref.parameters())
+    torch.manual_seed(3)
+    with torch.no_grad():                                                    # the model moves away from its start
+        for p in m.parameters():
+            p.add_(0.02 * torch.randn_like(p))
+    plain = copy.deepcopy(m)
+    plain.config = copy.deepcopy(m.config)
+    plain.config.tree_anchor_kl = 0.0
+    m2 = copy.deepcopy(m)
+    m.pop_train_stats()                                                      # clears the first forward's
+    with torch.no_grad():
+        lt = ref(ids).logits[:, :-1].float()                                 # the start, the tests' normal read
+    out = m(ids, labels=ids, return_logits=True)
+    base = plain(ids, labels=ids)
+    with torch.no_grad():
+        lpt, lps = F.log_softmax(lt, -1), F.log_softmax(out.logits[:, :-1].float(), -1)
+        want = float((lpt.exp() * (lpt - lps)).sum(-1).mean())
+    assert want > 1e-4, want
+    assert abs(float(out.loss) - float(base.loss) - want) < 1e-4, (float(out.loss), float(base.loss), want)
+    out.loss.backward()
+    st = m.pop_train_stats()
+    assert abs(st["tree/anchor_kl"] - want) < 1e-4
+    g_ref = {n: p.grad.clone() for n, p in m.named_parameters() if p.grad is not None}
+    m2.gradient_checkpointing_enable()
+    out2 = m2(ids, labels=ids)
+    out2.loss.backward()
+    assert abs(float(out2.loss) - float(out.loss)) < 1e-5
+    worst = max(float((p.grad - g_ref[n]).abs().max() / g_ref[n].abs().max().clamp_min(1e-8))
+                for n, p in m2.named_parameters() if n in g_ref)
+    assert worst < 2e-3, worst
+    before = {n: p.detach().clone() for n, p in ref.named_parameters()}
+    with torch.no_grad():
+        for p in m.parameters():
+            p.add_(0.01 * torch.randn_like(p))
+    m(ids, labels=ids)
+    assert m._anchor_ref[0] is ref and all(torch.equal(p, before[n]) for n, p in ref.named_parameters())
+    # every row cut: nothing added
+    c = _model(**{**kw, "tree_row_mix": "0.0,0.0,1.0", "tree_anchor_kl": 1.0})
+    c0 = copy.deepcopy(c)
+    c0.config.tree_anchor_kl = 0.0
+    c.train()
+    c0.train()
+    assert abs(float(c(ids, labels=ids).loss) - float(c0(ids, labels=ids).loss)) < 1e-6
+    with pytest.raises(ValueError, match="tree_anchor_kl"):
+        _model(**{**kw, "tree_anchor_kl": -1.0})
+
+
 def test_kl_distillation_with_reads_drawn_per_step_recomputes_the_first_pass():
     """2026-11-29 (the home KL screen, tree_row_draw "step"): the student pass ran the layers a second time inside
     the step, which counted as a forward - the tree read's step count moved on and its store of outputs was

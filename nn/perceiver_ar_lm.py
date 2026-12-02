@@ -355,6 +355,9 @@ class PerceiverARConfig(PretrainedConfig):
         tree_gap_weight: float = 0.0,     # E41: summaries-only rows' next-token loss weighted per token by
                                           # min(exp(gap), this), gap = its summaries-only loss - the normal read's
                                           # (a no-grad second pass); weights scaled to mean 1; 0 = off
+        tree_anchor_kl: float = 0.0,      # E41: weight of the rows not read summaries-only's next-token KL to a frozen
+                                          # copy of the model at its first training step (tests' normal read); 0 = off
+        tree_anchor_positions: int = 1024,  # E41: positions per row that anchor KL is taken at
         # E40 (docs/experiments_specs/done_failed/E40_depth_mixed_read.md, nn/depth_mix.py): DeepCrossAttention's GRN-v3
         # mixes over the stream's depth increments for a layer's query, key and value inputs. "read" = the reading
         # layer's runs only (every loop pass), "dca2" = 2-DCA on every layer run. Exact identity at initialisation.
@@ -589,6 +592,8 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_closed_read = str(tree_closed_read or "drawn")
         self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.tree_gap_weight = float(tree_gap_weight or 0.0)
+        self.tree_anchor_kl = float(tree_anchor_kl or 0.0)
+        self.tree_anchor_positions = int(tree_anchor_positions or 1024)
         self.par_depth_mix = str(par_depth_mix or "none")
         self.living_stride = int(living_stride)
         self.living_span_max = int(living_span_max)
@@ -912,6 +917,8 @@ class PerceiverARConfig(PretrainedConfig):
                                          or self.tree_closed_read != "sumonly"):
                 raise ValueError("tree_gap_weight (a cap >= 1) weights the cut rows: it needs tree_row_mix and "
                                  "tree_closed_read 'sumonly'")
+            if self.tree_anchor_kl < 0 or self.tree_anchor_positions < 1:
+                raise ValueError("tree_anchor_kl must be >= 0 and tree_anchor_positions >= 1")
         elif (self.tree_reasoner_layers or self.tree_row_mix or self.tree_follow or self.tree_plan
               or self.tree_next_concept > 0 or self.tree_route_loss > 0 or self.tree_sum_distill > 0
               or self.tree_kl_distill > 0):
@@ -4331,6 +4338,10 @@ class PerceiverARLM(PreTrainedModel):
             out["tree/gap_w_over_1.5"] = float(gacc[1]) / float(gacc[3])    # share of tokens weighted > 1.5 (raw)
             out["tree/gap_w_at_cap"] = float(gacc[2]) / float(gacc[3])      # share of tokens at the cap
             gacc.zero_()
+        aacc = getattr(self, "_tree_anchor_acc", None)
+        if aacc is not None and float(aacc[1]) > 0:  # tree_anchor_kl: mean KL to the frozen start, anchored forwards
+            out["tree/anchor_kl"] = float(aacc[0]) / float(aacc[1])
+            aacc.zero_()
         for layer in self.layers:
             if getattr(layer.attn, "living", None) is not None:
                 out.update(layer.attn.pop_living_stats())
@@ -5020,6 +5031,9 @@ class PerceiverARLM(PreTrainedModel):
                 labels = torch.cat([labels.new_full((B0, P), -100), labels], 1)
             if doc_ids is not None:
                 doc_ids = torch.cat([doc_ids[:, :1].expand(B0, P), doc_ids], 1)
+        if (self.training and float(getattr(cfg, "tree_anchor_kl", 0.0) or 0.0) > 0
+                and getattr(self, "_anchor_ref", None) is None):
+            self._anchor_ref = (self._make_anchor(),)  # before this forward: no step has moved the weights yet
         if cut_ids is None and self.training and cfg.par_cut_gap_max > 0:
             cut_ids = draw_cuts(input_ids.shape[0], input_ids.shape[1], cfg.par_cut_gap_min, cfg.par_cut_gap_max,
                                 cfg.par_cut_prob, input_ids.device)
@@ -5146,6 +5160,10 @@ class PerceiverARLM(PreTrainedModel):
             else:
                 loss = loss + w_kl * self._tree_kl_loss(h, input_ids, attention_mask, labels, doc_ids, cu_seqlens,
                                                         cut_ids, S_orig).to(loss.dtype)
+        w_an = float(getattr(cfg, "tree_anchor_kl", 0.0) or 0.0)
+        if w_an > 0 and self.training and prefix_embeds is None and message_kv is None:
+            loss = loss + w_an * self._tree_anchor_loss(hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids,
+                                                        tgt).to(loss.dtype)
         loss = self._maybe_add_prefix_ae(loss, input_ids)
         if self.training:
             _memlog("normal forward end")
@@ -5159,6 +5177,61 @@ class PerceiverARLM(PreTrainedModel):
         second pass's own auxiliary losses are discarded. With the body frozen only the summary writer learns."""
         t = self._tree_kl_teacher(h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig)
         return h_t.sum() * 0.0 if t is None else self._tree_kl_student(*t)
+
+    def _make_anchor(self):
+        """tree_anchor_kl's reference: a fresh model of the same config holding this model's current weights,
+        frozen, in evaluation mode (so it reads the tests' normal way), kept outside the module tree (no parameters
+        of it are trained or saved). Made at the first training forward, i.e. it is the starting checkpoint; a run
+        resumed mid-way would anchor to the resumed weights."""
+        ref = type(self)(self.config)
+        ref.load_state_dict(self.state_dict())
+        p = next(self.parameters())
+        return ref.to(device=p.device).eval().requires_grad_(False)
+
+    def _tree_anchor_loss(self, hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids, tgt):
+        """E41 tree_anchor_kl (2026-12-02; Learning without Forgetting, arXiv 1606.09282; the reference-model KL of
+        RLHF): the rows this forward did not read summaries-only keep their next-token distribution near the frozen
+        starting model's, read the tests' normal way: KL(reference || model) at `tree_anchor_positions` positions
+        per row drawn from the row's ids (the same on a gradient-checkpointing recomputation), mean over them.
+        Why: summary training's normal-read cost (screens of 2026-12-01/02) is as large at 1k of context as at
+        64k and sits on tokens the far past cannot supply (new bigrams +0.011, recent-window copies +0.015, far
+        copies -0.001 nats per token on the three-fifths screen): the shared layers drift toward far-past guesses.
+        The anchor holds the normal read's output while the summaries-only rows train the summaries. Returns 0
+        (with a graph) when every row was cut."""
+        cfg = self.config
+        rows = next((b.attn._tree_cut_rows for b in self.layers
+                     if getattr(b.attn, "_tree_cut_rows", None) is not None), None)
+        keep = (torch.ones(hid.shape[0], dtype=torch.bool, device=hid.device) if rows is None
+                else ~rows.to(hid.device))
+        if not bool(keep.any()):
+            return hid.sum() * 0.0
+        T = hid.shape[1]
+        n = min(int(getattr(cfg, "tree_anchor_positions", 1024) or 1024), T)
+        g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1) + 7)
+        pos = torch.randperm(T, generator=g)[:n].sort().values.to(hid.device)
+        ref = self._anchor_ref[0]
+        ids_r = input_ids.view_as(input_ids)
+        ids_r._tree_normal = True
+        with torch.no_grad():
+            x_r = ref._run_layers(ids_r, attention_mask, doc_ids, cu_seqlens, cut_ids=cut_ids)
+            hw_r, hin_r = ref._head_parts()
+            lt = F.linear(hin_r(ref.final_norm(x_r)[:, :-1][:, pos]), hw_r).float()
+        head_w, head_in = self._head_parts()
+        ls = F.linear(head_in(hid[:, pos]), head_w).float()
+        if cfg.logit_softcap:
+            lt = cfg.logit_softcap * torch.tanh(lt / cfg.logit_softcap)
+            ls = cfg.logit_softcap * torch.tanh(ls / cfg.logit_softcap)
+        lpt, lps = F.log_softmax(lt, -1), F.log_softmax(ls, -1)
+        kl = (lpt.exp() * (lpt - lps)).sum(-1)                                                 # [B, n]
+        valid = (tgt[:, pos] != -100) & keep[:, None]
+        out = (kl * valid).sum() / valid.sum().clamp_min(1)
+        with torch.no_grad():
+            acc = getattr(self, "_tree_anchor_acc", None)
+            if acc is None:
+                acc = self._tree_anchor_acc = torch.zeros(2)
+            acc[0] += float(out)
+            acc[1] += 1
+        return out
 
     @torch.no_grad()
     def _tree_gap_weights(self, hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids, tgt):
