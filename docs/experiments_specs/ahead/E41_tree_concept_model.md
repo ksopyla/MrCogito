@@ -1831,6 +1831,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   plain blend's line (70 % toward 720 rows −0.0246 / +0.0012), no gain. Soups need diverse runs (other seeds or data
   orders) to help. The twice-the-rate screen failed at launch (the launcher refuses a Muon rate equal to the size's
   AdamW rate, 6e-4); relaunched at 5.99e-4 on card 2, 10:29 UTC.
+- **2026-12-02 10:35 UTC, the data of the summary stage: natural documents only.** The screens' long phase
+  (m21xl128_home) draws 36 % of its rows from synthetic retrieval sources (recall_128k 25 %, multihop_64k 7 %,
+  lookup_64k 4 %) whose answers are exact random values; on summaries-only rows they cannot be recovered from
+  summaries and only teach guessing — the pressure the normal-read cost was traced to (new bigrams and recent copies
+  worse, far copies better; gap weighting, which leans harder on unrecoverable tokens, doubled the local cost).
+  `e2e_nat40_720`: the best blend source's recipe (two fifths, 720 rows, Muon 3e-4, from run 8's final) on
+  m21xl128_nat_home (`Cache/ops/make_nat_mix.py`: the same shards without those three sources, the rest scaled to
+  sum to 1: books 0.34, pdfs 0.20, usgpo 0.16, doab 0.125, code 0.125, arxiv 0.05; 1,760 rows a pass, no repeat),
+  card 2 from 10:34 UTC (the twice-the-rate screen stopped after 4 minutes to make room; the 1,080-row screen on card
+  0 already tests "train harder"). Then 64k/128k documents, blends at 70 % and 85 %, RULER. Pass: a larger
+  summaries-only gain than the 720-row screen (−0.0289) or a better blend at the same normal cost (70 %: −0.0246 at
+  +0.0012). Watch RULER: without synthetic rows the stage may weaken lookups (floor 0.26).
 
 ## Result
 <Filled in after, by experiment-track.>
