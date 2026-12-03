@@ -1904,6 +1904,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   passes `SEED`, default 42 unchanged): the seed spread of the screen and of its 70 % blend, and a soup of the two
   runs blended at 70 % and 85 % (soups of different data orders, as OLMo 2 does; our one-order soups cancelled
   little); ends about 08:30 UTC. Card 2: natural 1,440 rows from 22:30 UTC, results about 07:45 UTC.
+- **2026-12-03 08:10 UTC, 1,440 natural rows: better than run 8 on both reads; the seed spread; soups of two seeds
+  help.** (Correction: each training row is 131,072 tokens; the natural pool holds 1,758 of them — "Token-shard rows:
+  train=1,758" in the screen's log — so 1,440 rows is 82 % of one pass, no repeats.) `e2e_nat40_1440` (ended 05:50,
+  tests 06:38): −0.0409 [−0.0493, −0.0329] / +0.0018 [+0.0001, +0.0035], 128k −0.0415 / +0.0054; window-only read
+  −0.0017, summaries-off read +0.0002; recovered share 31.2 % (64k), 29.0 % (128k); RULER 16k 0.39 / 0.64 — passes
+  every 64k mark without blending. Paired against 1,080 rows: normal −0.0026 [−0.0034, −0.0018], summaries-only −0.0028
+  [−0.0040, −0.0017]: longer training lowered the normal cost too (the decay's low-rate tail is longer and the run
+  covers more of the pool). **Seed spread**: `e2e_nat40_1080_s2` (trainer seed 43, manifest seed 5043) −0.0369 /
+  +0.0032 against seed 42's −0.0381 / +0.0044 (paired normal −0.0012 [−0.0022, −0.0002], summaries-only +0.0012
+  [−0.0003, +0.0027]; 128k both inside zero): one run of a recipe moves about 0.001 on each read by chance, so single
+  differences under about 0.0015 are not findings. Blends of 1,440 rows (64k): **70 % −0.0326 [−0.0384, −0.0271] /
+  −0.0015 [−0.0027, −0.0003]** — the first model better than run 8 on both reads with both intervals clear of zero
+  (1k −0.0026, 4k −0.0026, 16k −0.0026, window-only −0.0040); **85 % −0.0372 [−0.0442, −0.0307] / −0.0004 [−0.0018,
+  +0.0010]**; paired 70 % against the 70 % blend of 1,080 rows: normal −0.0020 [−0.0027, −0.0013], summaries-only
+  −0.0011. **Soups of two seeds** (`soup_blend.py`, the two 1,080-row runs; the soup's delta from run 8 is 4.17
+  against 5.08 and 5.0 for the runs, so the two moved in partly different directions): 70 % −0.0323 / −0.0008, 85 %
+  −0.0366 / +0.0000; paired against seed 42's own blend at the same weight: 70 % normal −0.0013 [−0.0018, −0.0008],
+  summaries-only −0.0008; 85 % normal −0.0021 [−0.0027, −0.0015], summaries-only −0.0012 [−0.0021, −0.0004]. Soups
+  of runs in different orders help on both reads (unlike the one-order soups of 2026-12-02); but one 1,440-row run
+  blended (1,440 rows of compute) matches the soup of two 1,080-row runs (2,160 rows): longer beats wider at this
+  budget. The 1,080-row natural blends at 128k: 70 % −0.0341 / +0.0020, 85 % −0.0380 / +0.0039; RULER 0.33 / 0.58
+  and 0.36 / 0.57. Queued: card 2 (`Cache/ops/queue_nat5.sh`, from 07:48 UTC) one full pass, `e2e_nat40_1758`, with
+  blends; card 0 (`queue_nat6.sh`, after the second seed's blend and the 1,080 soup's RULER) the 1,440-row blends at
+  128k and RULER, then `e2e_nat40_1758_s2` (seed 43, same rows, other order) and a soup of the two full passes blended
+  at 70 % and 85 %; both full passes end about 17:00–18:30 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
