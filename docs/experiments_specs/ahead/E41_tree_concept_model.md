@@ -1929,6 +1929,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   blends; card 0 (`queue_nat6.sh`, after the second seed's blend and the 1,080 soup's RULER) the 1,440-row blends at
   128k and RULER, then `e2e_nat40_1758_s2` (seed 43, same rows, other order) and a soup of the two full passes blended
   at 70 % and 85 %; both full passes end about 17:00–18:30 UTC.
+- **2026-12-03 20:10 UTC, one full natural pass, and the soup of two: the release candidate.** `e2e_nat40_1758`
+  (all 1,758 rows of the natural pool; ended 17:01, tests 17:51): −0.0438 [−0.0532, −0.0351] / +0.0020 [+0.0002,
+  +0.0037], 128k −0.0453 / +0.0030; recovered share 32.2 % (64k), 29.7 % (128k); RULER 16k 0.34 / 0.60. Paired against
+  1,440 rows: summaries-only −0.0029 [−0.0040, −0.0019], normal +0.0002 [−0.0004, +0.0008] — the ladder pays to the
+  end of the pool. Second seed (`e2e_nat40_1758_s2`, the same rows in another order; tests 18:59): −0.0444 / +0.0030
+  (paired normal +0.0010 [−0.0002, +0.0021], summaries-only −0.0005: inside the seed spread). Blends: 70 % −0.0350 /
+  −0.0015 [−0.0028, −0.0002], 85 % **−0.0404 / −0.0001**; against the 1,440-row blends at the same weight the
+  summaries-only read gains −0.0024 and −0.0031, the normal read ties. **Soup of the two full passes** (delta 5.84
+  against 6.75 and 6.7 for the passes): 70 % **−0.0368 [−0.0434, −0.0306] / −0.0022 [−0.0034, −0.0011]**, 85 %
+  **−0.0420 [−0.0499, −0.0346] / −0.0013 [−0.0027, +0.0001]**; paired against one pass's blend at the same weight:
+  70 % normal −0.0007 [−0.0012, −0.0003], summaries-only −0.0018 [−0.0024, −0.0013]; 85 % normal −0.0011 [−0.0018,
+  −0.0005], summaries-only −0.0016 [−0.0025, −0.0008]. Recovered share of the 85 % soup 30.4 % (run 8 17.4 %). The
+  85 % soup is the release candidate: the full model-release suite (`scripts/release_evals.sh`, every job: long
+  documents 16k/64k/128k, the cross-model long-document test, RULER 4k–32k, core 7, the board tier, samples) on card
+  0 from about 20:05 UTC (`Cache/ops/queue_cand.sh`), about 5 h. **Data, next rung:** a pool of single long
+  documents only (`data/mix_recipes/m21_mix_xl128_docs.json`: Gutenberg books, US government documents, open-access
+  books at full scale, 4,572 rows, built at home in 30 minutes, `Cache/ops/build_docs_pool.sh`; no packed streams,
+  repository packs or synthetic rows — the release documents are all single long documents, and on a packed row the
+  far past is another document). `e2e_docs40_1758`: the full-pass recipe on it (1,758 of its 4,335 trainable rows),
+  card 2 from 19:18 UTC (`Cache/ops/queue_docs1.sh`), tests about 05:00 UTC, blends and RULER after.
 
 ## Result
 <Filled in after, by experiment-track.>
