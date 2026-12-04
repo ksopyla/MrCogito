@@ -1949,6 +1949,25 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   repository packs or synthetic rows — the release documents are all single long documents, and on a packed row the
   far past is another document). `e2e_docs40_1758`: the full-pass recipe on it (1,758 of its 4,335 trainable rows),
   card 2 from 19:18 UTC (`Cache/ops/queue_docs1.sh`), tests about 05:00 UTC, blends and RULER after.
+- **2026-12-04 02:50 UTC, the candidate's full release suite: better than run 8 on long-context use, level on short
+  tasks, short of Qwen.** `cand_soup1758_85` (the soup of two full natural passes blended 85 %; `scripts/release_evals.sh`,
+  every job, Odra card 0, 20:06–01:19 UTC; results in `Cache/e41/release_pull/cand_soup1758_85`). Against run 8 (same
+  tests): RULER 13-task mean 4k / 8k / 16k / 32k **0.578 / 0.533 / 0.436 / 0.402** against 0.564 / 0.514 / 0.399 /
+  0.374 — better at every length; the best of our 150M models at 4k and 32k (topic index 0.541 / 0.540 / 0.439 /
+  0.390). Real documents (nats per token, last 4,096): 16k 2.1196 against 2.1228, 64k 2.2791 against 2.2803, 128k
+  2.3736 against 2.3744 — a hair better; the summaries-only read's excess over the normal read 0.169 / 0.202 / 0.187
+  against 0.204 / 0.242 / 0.231 (a sixth smaller). Cross-model bits per byte (64k spans, whole span) 0.7899 against
+  0.7903. Board tier 76.11 against 75.97 (BLiMP 80.11 / 79.99, ARC-Easy 49.07 / 48.78); core 7 45.20 against 45.41
+  (LAMBADA 31.3 against 32.2 %, its perplexity 54.1 against 51.1 — the one cost; WinoGrande 50.9 / 51.9; the rest
+  within 0.2). Outside models (the comparison builder `Cache/ops/compare_150m.py`, the candidate added as `treesum`):
+  bits per byte — Qwen3.5-0.8B 0.712, Qwen3-0.6B 0.732, Granite 4.0 350M 0.776, then the candidate 0.790, ahead of
+  Gemma 3 270M 0.805, SmolLM2-135M 0.832, LFM2.5-350M 0.928, Pythia-160M 0.942; RULER at 32k Qwen3-0.6B 0.597,
+  Qwen3.5-0.8B 0.766; core 7 Qwen3 60.5, Qwen3.5 62.5, SmolLM2 53.5. Summary training moves our model in its own lane
+  (the summaries-only read, lookups) and costs nothing measurable elsewhere except a little LAMBADA; it does not close
+  the in-window gap to models 4–6 times larger trained on far more text — the vision's comparison is past their
+  windows. Next for that: the planted-number battery (`scripts/e41_needle_battery.sh`: 32 numbers at 64k / 128k /
+  256k in one forward, 8 at 512k and 1M window by window) for the candidate and run 8 on the same home card
+  (`Cache/ops/queue_needle.sh`, card 0 from 02:34 UTC). The comparison page carries the candidate (version 15).
 
 ## Result
 <Filled in after, by experiment-track.>
