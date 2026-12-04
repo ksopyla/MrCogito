@@ -1994,6 +1994,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   full natural pass at Muon 3e-4, then blends back toward the released weights at 70 % and 85 %), read against the
   released model's own release tests (normal, far read off, summaries off) and RULER 16k (the released model's RULER
   rerun first on this card). Both about 16:00–17:30 UTC.
+- **2026-12-04 18:40 UTC, the mixed pool is the best data; the transfer was too slow and stopped; the final recipe
+  is training.** `e2e_mixdocs40_1758` (the mixed pool, 1,758 rows; ended 15:55, tests 16:45): **−0.0446 [−0.0530,
+  −0.0362] / +0.0000 [−0.0016, +0.0017]** unblended (1k −0.0013, 4k −0.0010, 16k −0.0009, window-only −0.0031), 128k
+  −0.0460 / +0.0023; recovered share 31.9 %; RULER 16k 0.36 multikey, 0.50 ID copy (natural about 0.60, single
+  documents 0.45). Paired against the natural full pass: normal −0.0020 [−0.0032, −0.0007], summaries-only −0.0007
+  [−0.0024, +0.0010]; by source the normal read is level or better on every kind (Gutenberg −0.0036, parliament
+  −0.0021, government −0.0020, arXiv −0.0004, open-access −0.0004). Against single documents only: level overall;
+  arXiv back (normal −0.0078, summaries-only −0.0227) and parliament −0.0027, the three in-domain kinds give back
+  0.001–0.004. Blends: 70 % −0.0359 / −0.0029 [−0.0042, −0.0017], 85 % −0.0405 / −0.0015 [−0.0029, −0.0000]; against
+  the two-pass natural soup's blends: normal level, summaries-only +0.0009 / +0.0015 — one mixed run does nearly what
+  two natural runs souped do. **Transfer stopped**: the released concept memory (arm e37a) on 128k rows trains at
+  about 1,960 tokens a second (its flat read scores every summary for every query; the tree's sparse read about
+  7,000), 510 of 1,758 rows in 11 h 16 min, about 32 h in all; stopped by process group at 18:28 UTC to free card 2
+  (no result; the released model's RULER on this card: multikey 0.64, ID copy 0.06). To rerun at a size that fits
+  (rows of 64k, its own stage length, or about 400 rows). **The final recipe** (`Cache/ops/queue_final.sh`): two runs
+  of 3,000 rows (66 % of the mixed pool's 4,562-row pass) in different orders — `e2e_mixdocs40_3000` card 0 from 18:11
+  UTC (seed 42), `e2e_mixdocs40_3000_s2` card 2 from 18:29 UTC (seed 43, manifest seed 5043,
+  m21xl128_mixdocs_s2_home) — each tested at 64k / 128k with RULER, then their soup blended at 70 % and 85 % and the
+  full release suite on the 85 % soup (`cand_mix3000_85`); training ends about 10:00–10:30 UTC on 2026-12-05, the
+  suite about 17:00 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
