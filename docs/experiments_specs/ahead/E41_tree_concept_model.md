@@ -1968,6 +1968,32 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   windows. Next for that: the planted-number battery (`scripts/e41_needle_battery.sh`: 32 numbers at 64k / 128k /
   256k in one forward, 8 at 512k and 1M window by window) for the candidate and run 8 on the same home card
   (`Cache/ops/queue_needle.sh`, card 0 from 02:34 UTC). The comparison page carries the candidate (version 15).
+- **2026-12-04 07:15 UTC, far reads unchanged; single long documents tie the candidate with one run and trade
+  domains; next: the mixed pool, and the first transfer to the released model.** Planted-number battery, same home card
+  and code (`Cache/ops/needle_table.py`; rest of the number after its first digit / whole number, of 32 at 64k–256k
+  in one forward and of 8 at 512k and 1M window by window): candidate 30 / 12, 25 / 17, 26 / **22**, 7 / 7, 4 / 1;
+  run 8 30 / 10, 24 / 15, 26 / 13, 8 / 6, 4 / 2 — a tie on the page's measure at every length to 1M, and the whole
+  number (first digit included) more often at 256k (22 against 13 of 32). Summary training costs nothing far out.
+  `e2e_docs40_1758` (single long documents only, 1,758 rows; ended 04:39, tests 05:27): **−0.0438 [−0.0526, −0.0353] /
+  −0.0003 [−0.0026, +0.0019]**, 128k **−0.0512 / −0.0050 [−0.0115, −0.0006]** — no normal-read cost at all without
+  blending, better than run 8 at 128k; summaries-off read −0.0084 / −0.0277; recovered share 32.3 %; RULER 16k 0.36
+  multikey, but copying a 36-character ID 0.45 (natural runs about 0.60). Paired against the natural full pass: normal
+  −0.0023 [−0.0040, −0.0007] (128k −0.0080 [−0.0134, −0.0040]), summaries-only −0.0000 [−0.0035, +0.0037]. By source
+  (`Cache/ops/pair_by_source.py`, 64k): about −0.005 on both reads on the three kinds it trained on (open-access books,
+  Gutenberg, government documents), +0.0074 normal / +0.034 summaries-only on arXiv papers (n 4) and level on
+  parliament records (n 16), the two kinds it never saw — part of its win is domain match (35 of 55 test documents
+  at 64k, 14 of 15 at 128k are of its kinds). Blends: 70 % −0.0361 / −0.0031 [−0.0048, −0.0015], 85 % −0.0403 /
+  −0.0020 [−0.0041, −0.0001]; paired against the candidate soup's blends at the same weight: ties on both reads (70 %
+  normal −0.0008 [−0.0019, +0.0002]; 85 % normal −0.0007, summaries-only +0.0016 [−0.0012, +0.0045]) — one
+  single-documents run does what two natural runs souped do. Next, card 0 (`Cache/ops/queue_mix1.sh`, from 06:44 UTC):
+  `e2e_mixdocs40_1758` on the mixed pool (`Cache/ops/make_mixdocs.py`, m21xl128_mixdocs_home: the full-scale single
+  documents 80 % — books 0.45, government 0.20, open-access 0.15 — plus pdfs 0.10, code 0.07, arxiv 0.03 from the
+  natural pool; 4,562 rows) to keep the in-domain gain without the arXiv and ID-copy losses. Card 2
+  (`Cache/ops/queue_transfer.sh`, from 07:06 UTC): **the first transfer** of the protocol to the released concept
+  memory (arm e37a, from its released weights; the summaries-only rows are tree code, so this carries the rest: one
+  full natural pass at Muon 3e-4, then blends back toward the released weights at 70 % and 85 %), read against the
+  released model's own release tests (normal, far read off, summaries off) and RULER 16k (the released model's RULER
+  rerun first on this card). Both about 16:00–17:30 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
