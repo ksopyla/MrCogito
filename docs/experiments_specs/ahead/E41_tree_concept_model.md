@@ -2041,6 +2041,81 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   its plain-soup queue (`Cache/ops/queue_beyond.sh qwen`, from about 14:00 UTC); our final model on card 0 after its
   release suite (`queue_beyond.sh ours CK TAG`), BABILong then the battery. The continued pre-training run is
   prepared, not launched (training protocol, stage C).
+- **2026-12-05 12:30 UTC, merged to dev; release session started; continued pre-training approved at $3,000 and
+  starting.** Author: "commit and merge to dev ... I'm accepting the 3000$ costs. But keep evaluating the checkpoint
+  after each 10b tokens, starting from 30b. Please spin another agent to eval our concept tree model and publish to
+  meridian huggingface". (1) `origin/dev` merged into tree-concept (adjacent additions only: tree and living-concept
+  fields, the decode test list, CHANGELOG; tests 247 + 52 pass) and dev fast-forwarded to it (6bc938f9). (2) A
+  separate session ("Publish the tree concept model on Hugging Face") evaluates and publishes the tree model to the
+  Meridian21 org (private first; public on the author's word). (3) Stage C at the new budget: m21mix_v5
+  (`data/mix_recipes/m21_mix_v5.json`, `Cache/ops/make_v5_recipe.py`): a 100B-token trunk from files the base never
+  read (Nemotron-CC high-quality 36B from 93 new parts of 843, its diverse QA 18B from 84 new parts, DCLM-edu 14.3B,
+  FineWeb-Edu 10.6B, Stack-Edu 9.5B from about six times v4's files per language, Nemotron-CC math 7.4B from 43 of
+  46 parts, rewritten Wikipedia 4.2B, rqa 4.2B, math textbooks 3.2B; synthetic QA, math and textbooks 31 %), then
+  v4's decay and long phases with their sources copied from the v4 build (done 12:20 UTC). Data build on spot
+  c7i.16xlarge `m21v5-data` from 12:13 UTC (`infra/aws/jobs/m21v5_data_build.sh`, 7 threads per source, 800 GB, 10 h
+  cap ≈ $13). Run job `infra/aws/jobs/e41_cpt.sh` (from the summary-trained weights in
+  `runs/e41/cpt_init/<name>/`, arm `tree_xl_scan_rr_open` as run 8, Muon peak 0.003 held after a 1 % warm-up, saves
+  every 954 steps so each 10B tokens lands on a checkpoint at a multiple of 19,080 steps; trunk 190,735 steps of
+  524,288 tokens); `infra/aws/jobs/e33n_run.sh` gained `E33N_TRUNK_INIT` (the trunk may start from given weights;
+  unset = unchanged). Pipeline check on spot g6e.12xlarge `e41-cptsmoke` from 11:15 UTC (2 h cap ≈ $17): tiny
+  trunk, decay and long phases on m21mix_v4 from the 3,000-row model (`cpt_init/e2e_mixdocs40_3000`). Spot prices at
+  12:25 UTC: g6e.48xlarge (8 × L40S) $3.75/h in us-east-1, g6e.12xlarge $5.33–7.56/h, p5.48xlarge $20–26/h, so the
+  run goes on g6e.48xlarge where there is capacity (100B ≈ 6–7 days if speed scales to 8 cards). Budget guard
+  `MC_BUDGET_USD` raised from $5,000 to $7,700 (spend $4,609 + $3,000 + margin). Checkpoint tests: the laptop's
+  `Cache/ops/e41_cpt_evals.sh` copies the 30B … 90B and final (100B) checkpoints aside in S3 (`runs/e41/cpt_keep/`)
+  and starts `Cache/e41/cpt_eval_one.sh` on Odra (real documents 64k / 128k, RULER 16k, core 7, board on the first
+  free card of 0 and 2). BABILong on our 3,000-row model (0k / 4k, 50 questions per task): qa1 0.40 / 0.14, qa2
+  0.22 / 0.20, qa3 0.20 / 0.16 (chance 0.17) — the model barely does the task even with no filler (Qwen3-0.6B 9 / 10
+  at 0k on the check), the language-skill gap again; at 16k it ran out of memory (rows of many lengths rebuilt the
+  compiled attention until it fell back to materialised scores); fixed by padding each length group to one length as
+  a separate document (`evaluation/babilong_eval.py --pad_to`), 16k–128k rerunning on card 0.
+- **2026-12-05 11:35 UTC, $8,000 total; the bill; the node check's trunk passes; the run's keeper is waiting for the
+  data.** Author: "Raise budget to 8000$ total aws spending, check the current cost so far and credits left", and
+  the continued model "should support the 2M context at least, with all the training additional tricks". Guard
+  `MC_BUDGET_USD` $8,000. The bill (Cost Explorer, record types): usage $4,396.78 (November $4,334.28, December so far
+  $62.51, a day behind), credits applied −$4,396.78, net $0; our node tracker says $4,609 (peak spot prices). The
+  remaining credit balance is not in any API this account answers (Cost Explorer has no balance; the free-plan API
+  has no data for the account): the Billing console's Credits page shows it. The 2M path (training protocol, stage
+  C): C1 language (100B at 4k + decay + long), C2 a 256k summary stage on natural long documents (1B tokens, two
+  fifths summaries-only), C3 stage S at home (mixed pool, two runs, soup, blend), tests to 2M
+  (`scripts/e41_needle_battery.sh` gained `NEEDLE_LONG_LENGTHS`; our side of the beyond-window test on the final
+  candidate now reads 512k / 1M / 2M). Node check (`e41-cptsmoke`): the trunk warm-started with nothing missing
+  ("missing=[]"), loss 2.53 at the first log line on 4k rows of m21mix_v4, 31.0–31.5k tokens/s per L40S (the
+  concept-memory model's 30.3k), so about 110–120k on four cards and twice that on eight: 100B ≈ 10–11 days on
+  g6e.12xlarge, 5–6 on g6e.48xlarge. Keeper `Cache/keepers/e41-cpt.sh` (frozen copy of `infra/aws/keep_running.sh`,
+  PID in `e41-cpt.pid`, log `e41-cpt.log`) started 11:32 UTC: waits for `data/m21mix_v5/mix.json`, then spot
+  g6e.48xlarge (g6e.12xlarge when there is no capacity), 96 h per node, up to 30 launches, done when the run's
+  `eval_core_long.json` is in S3; it starts from the 3,000-row model (`cpt_init/e2e_mixdocs40_3000`; the soup and
+  blend are redone in C3). Watcher `Cache/ops/e41_cpt_evals.sh` started 11:32 UTC.
+- **2026-12-05 13:15 UTC, the plain soup of the two 3,000-row mixed runs is the model to publish; the node check's
+  16k and 64k stages pass.** `e2e_mixdocs40_3000_s2` (seed 43, manifest 5043; ended 11:10, tests 11:58): −0.0566 /
+  −0.0024 (128k −0.0588 / −0.0054); against seed 42: normal −0.0011 [−0.0020, −0.0001], summaries-only −0.0024
+  [−0.0040, −0.0008]. **The plain soup** (`soup_mixdocs40_3000x2_10`, no blend; tests 12:57): **−0.0580 / −0.0047**
+  at 64k (1k −0.0062, 4k −0.0055, 16k −0.0054, window-only −0.0087), **−0.0615 / −0.0079** at 128k; recovered share
+  34.7 % (64k), 32.2 % (128k); against the first run alone: normal −0.0034 [−0.0039, −0.0029] on 96 % of the
+  documents, summaries-only −0.0038 [−0.0047, −0.0030] on 93 % (128k −0.0044 / −0.0045). By source against run 8
+  (64k): open-access −0.0130 / −0.0851, government −0.0108 / −0.1155, Gutenberg −0.0049 / −0.0354, arXiv −0.0005 /
+  −0.0872, parliament +0.0042 / −0.0198 (normal / summaries-only) — parliament records the one kind the normal read
+  gives back on. Run 8 is now worse on both reads, so the blend toward it can only give gain away: the 70 % / 85 %
+  soups' tests and the suite on the 85 % soup (`queue_final.sh` card 0) stopped by process group; the full release
+  suite runs on the plain soup on card 2 (`Cache/ops/queue_cand10.sh`, `cand_mix3000_10`, after its RULER), then the
+  beyond-window test (`queue_beyond2.sh`: Qwen on card 2, ours — BABILong and the battery to 2M — on card 0 with the
+  plain soup). The release session was told to publish this one model. Node check: decay 11:29–11:50, long
+  11:50–12:01 UTC, both done; the node's end-of-run tests (the keeper's done-marker) running to its cap.
+- **2026-12-05 13:50 UTC, BABILong at chance from 4k; the 256k summary stage's data ready; protocol v2 written.**
+  The node check reached its 2 h cap inside its end-of-run tests (RULER at 4k–32k ran clean until 13:04 UTC; no
+  done-marker); `e41_cpt.sh` now sets `E37_EVAL_NO_OLDLOOP=1 E37_EVAL_REALDOCS=1` as `e41_long.sh` does (the old
+  decoding loop's check takes hours on a top-down model). BABILong on the 3,000-row model (50 per task; qa1 / qa2 /
+  qa3): 0k 0.40 / 0.22 / 0.20, 4k 0.14 / 0.20 / 0.16, 16k 0.10 / 0.22 / 0.22, 32k 0.18 / 0.22 / 0.14, 64k 0.16 /
+  0.18 / 0.10, 128k 0.16 / 0.12 / 0.08 (chance 0.17; the padding fix held, no out-of-memory) — the model does not do
+  the task in any length; the gap is reasoning over stated facts, not reach. Stage C2's data:
+  `s3://…/data/m21mix_xl1_nat/` (`Cache/ops/make_xl1_nat.py`, `Cache/ops/copy_xl1_nat.sh`): m21mix_xl1's shards of
+  books, US government documents, open-access books (single documents, 60 %: 1,038 rows of 262,144, about 1.3 passes)
+  and pdfs, code repositories, arXiv (40 %), no synthetic recall, multihop or lookup rows, 0.6B tokens (2,288 rows).
+  Data build: four of nine new sources done by 13:09 UTC (FineWeb-Edu 10.06B, diverse QA 18.0B, DCLM-edu 14.3B,
+  code); the 36B high-quality web source still tokenising at about 2.5M tokens/s. Protocol v2 on one page (training
+  protocol, section 0).
 
 ## Result
 <Filled in after, by experiment-track.>

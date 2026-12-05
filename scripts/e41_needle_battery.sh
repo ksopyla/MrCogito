@@ -5,7 +5,8 @@
 #   bash scripts/e41_needle_battery.sh MODEL_DIR OUT_DIR GPU [EXTRA...]
 # EXTRA goes to the needle script as is (e.g. --scan: tokens opened from the best concepts of the whole row,
 # whatever the model's config says). NEEDLE_MIX: the built mix whose held-out books make the texts (default: the
-# home copy the checkpoint evaluator uses). NEEDLE_LONG=0 skips the 512k and 1M part.
+# home copy the checkpoint evaluator uses). NEEDLE_LONG=0 skips the 512k and 1M part. NEEDLE_LONG_LENGTHS: that part's
+# lengths (default 524288,1048576; E41 2026-12-05: 524288,1048576,2097152 for the 2M target, a 2M row in about 12 GB).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.local/bin:$PATH"
@@ -20,8 +21,8 @@ CUDA_VISIBLE_DEVICES="$GPU" uv run python scripts/e41_long_needle.py --checkpoin
 say "one forward (64k, 128k, 256k; 32 numbers): exit $?"
 if [ "${NEEDLE_LONG:-1}" = 1 ]; then
   CUDA_VISIBLE_DEVICES="$GPU" uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$MIX" \
-    --lengths 524288,1048576 --depths 8 --modes on --top_down --stream_from 524288 "$@" \
+    --lengths "${NEEDLE_LONG_LENGTHS:-524288,1048576}" --depths 8 --modes on --top_down --stream_from 524288 "$@" \
     --out "$OUT/stream_long.json" > "$OUT/stream_long.log" 2>&1
-  say "window by window (512k, 1M; 8 numbers): exit $?"
+  say "window by window (${NEEDLE_LONG_LENGTHS:-524288,1048576}; 8 numbers): exit $?"
 fi
 say "done"

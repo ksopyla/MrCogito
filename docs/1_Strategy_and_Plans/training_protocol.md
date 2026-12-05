@@ -1,4 +1,4 @@
-# The training protocol for our 150M memory models (v1, 2026-11-29)
+# The training protocol for our 150M memory models (v2, 2026-12-05; v1 2026-11-29)
 
 The recipe we train our long-memory models with: stages, data, objectives and the order of experiments that
 decides each open choice. Written for the tree concept model (E41) first, then for our other 150M models
@@ -9,6 +9,59 @@ Status keys: **measured** (our runs), **published** (others' evidence, linked), 
 Sources: three research notes made for this page on 2026-11-29 (SOTA training recipes; how others make summaries
 carry content; open data and creative uses), our E37f / E39 / E41 records in `docs/experiments_specs/`, and
 NCM (arXiv 2610.14162). Every external number below has its link.
+
+---
+
+## 0. The protocol, v2, on one page (2026-12-05)
+
+Numbers are against run 8 on the release documents at 64k (nats per token on the last 4,096; summaries-only read /
+normal read; lower is better); one run of a recipe moves each read about 0.001 by chance (second seeds). The rest of
+this page and the E41 log hold the evidence behind every line.
+
+**A. Language base (stages 1–3).** Pre-train on high-quality filtered web, code, math and synthetic question-answer
+and textbook text (Nemotron-CC high-quality and diverse QA, DCLM-edu, FineWeb-Edu, Stack-Edu, Nemotron-CC math and
+specialised sets; about 30 % synthetic), rows of 4,096, then 16k and 64k stages. **Measured** gap: our 11.5B tokens
+against SmolLM2-135M's 2T is 8 points on the core tasks at the same size; summary training cannot close it (the
+release suite: short tasks level). Continued pre-training on 100B new tokens of this mix is running (stage C1).
+
+**B. The summary stage (stage S) — the change that matters, all measured at 128k rows on a home card.**
+1. **Read the summaries in training the way the tests read them** (every level, the test's follow count, no token
+   opened). Every trial before this fix failed; every one after it worked.
+2. **Train every weight; read two fifths of the rows through the summaries alone.** One fifth −0.016 / +0.001, two
+   fifths −0.023 / +0.003, three fifths −0.029 / +0.006 (and lookups fall, 0.28 against 0.36). Writer-only training,
+   a teacher (the normal read as target), a wider writer, a falling share, weighting the hard words and a pull toward
+   the starting model all failed or changed nothing.
+3. **Train on long documents a notebook can hold, not on synthetic retrieval puzzles.** Random keys and values cannot
+   be summarised, so on summaries-only rows they only teach guessing: natural documents beat the synthetic-heavy mix
+   on both reads (−0.0031 / −0.0022, intervals clear of zero) and lookups held. **Best pool: single long documents
+   (books, government documents, open-access books) 80 %, varied sources (PDFs, code, arXiv) 20 %**: single
+   documents alone gain more on their own kinds but lose on arXiv and on copying long IDs; the 20 % keeps coverage.
+4. **Train longer — the gain has not stopped.** Natural rows 720 → 1,080 → 1,440 → 1,758 (one full pass): −0.032 →
+   −0.038 → −0.041 → −0.044, the normal cost falling as training lengthens; on the mixed pool 1,758 → 3,000 rows:
+   −0.045 / +0.000 → −0.054 / −0.0013.
+5. **Two runs in different orders, averaged (a soup).** On both reads better than either run (3,000-row runs:
+   normal −0.0034, summaries-only −0.0038 against the first run, on 93–96 % of documents); runs in one order
+   cancel little.
+6. **Blend back toward the starting model only while the normal read costs something.** A blend of 70–85 % keeps most
+   of the gain for a fraction of the cost (WiSE-FT's form; the start sits at the normal read's minimum, so leaving it
+   costs second order); once the trained model is no worse on the normal read, use the plain soup.
+   **Result: the plain soup of two 3,000-row mixed runs, −0.058 / −0.0047 at 64k and −0.062 / −0.0079 at 128k; the
+   summaries alone recover 35 % of the far past's worth (run 8 17 %).**
+
+**C. Length to 2M and beyond (stages C2–C3, prepared).** After the language stages: 0.6B tokens in rows of 262,144
+with two fifths summaries-only on natural documents (60 % single documents, 40 % varied; `m21mix_xl1_nat`), then stage
+S at home (B above) and the plain soup or the blend. Tested to 2M tokens by planted numbers read window by window
+(1M today: 4 of 8, the same as run 8, the whole number more often at 256k).
+
+**D. What carries to our other models (proposed, to measure).** Points B3–B6 (natural long data, longer training,
+soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but
+not yet in training (a small code change). The first transfer run (the released concept memory, one natural pass,
+blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on 64k rows.
+
+**E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
+which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
+40 % on its easiest task with no filler), the reasoning skill missing. (2) The continued-pre-training checkpoints
+every 10B tokens (does language skill grow without losing the notebook). (3) The transfer above.
 
 ---
 
@@ -170,7 +223,7 @@ m21mix_v4's stage 1 as it is (8B tokens; Nemotron-CC high-quality + rewrites alr
 For a fresh model later (proposed): 10 % FinePhrase (table and math formats) in place of part of the web share,
 7 % FinePDFs-Edu, synthetic text ≤ 50 %.
 
-### Stage C — continued pre-training of the tree model (prepared 2026-12-05, awaits the author's go-ahead)
+### Stage C — continued pre-training of the tree model (approved 2026-12-05 at $3,000; 100B tokens, launching)
 Why: inside 64k the gap to the outside models is the base's training text, not the memory. SmolLM2-135M (our size)
 scores 53.5 % on the core 7 tasks against our 45 %, on about 2T tokens against our 11.5B; Qwen3-0.6B is four times
 larger on about 36T. Summary training moved the normal read by ±0.003; a data term of a few hundredths of a nat is
@@ -195,6 +248,22 @@ what more good tokens buy. Plan:
   (about $5) that confirms the speed, the loss at step 0 equal to the model's own, and resume after interruption.
 - **Expected**: a clear step up on the core tasks and documents, and lookups that need language skill; not Qwen3-0.6B
   inside 64k (four times the parameters). Judged by the full release suite against run 8 and the final candidate.
+- **Approved version (2026-12-05)**: the author accepted $3,000, then set $8,000 as the total AWS cap (spend then
+  $4,397 by the bill, all covered by credits); the target is "the best model to beat others", reading at least
+  2M tokens, with every summary-training finding. The full path:
+  1. **C1, language** (cloud): 100B new tokens at 4k (m21mix_v5), then v4's decay (3B at 16k) and long phase (0.5B
+     at 64k), every row a bounded read (run 8's arm), Muon peak 0.003; a checkpoint tested at home after every 10B
+     tokens from 30B (documents 64k / 128k, RULER 16k, core 7, board). Spot g6e.48xlarge (8 × L40S) where available.
+  2. **C2, the 256k summary stage** (cloud, `infra/aws/jobs/e41_long.sh`): 1B tokens in rows of 262,144 with two
+     fifths of the rows read summaries-only as the tests read (`tree_xl_scan_rr_testread40`), on natural long
+     documents only (m21mix_xl1 without its synthetic recall, multihop and lookup rows; a mix.json over the same
+     shards); run 14 (0.3B, with the synthetic rows) gave −0.036 / +0.006.
+  3. **C3, stage S at home** (128k rows): the mixed pool (single long documents 80 %, varied sources 20 %), two runs of
+     3,000 rows in different orders, souped; blended back toward C2's model at 85 %, or the plain soup when its
+     normal read is already no worse (the 3,000-row run alone was −0.054 / −0.0013).
+  4. **Tests**: the full release suite, the planted-number battery to **2M tokens** (64k–256k in one forward,
+     512k / 1M / 2M window by window; 1M took 6 GB and 6 minutes a row), BABILong to 1M, and the outside models
+     on the same rows (`scripts/e41_long_needle_hf.py`, `evaluation/babilong_eval.py`).
 
 ### Stage 2 — 16k rows (proposed change: more short replay, document QA)
 - **Short replay 55 %** (today about 31 %): Nemotron-CC high-quality and dclm-edu at 4k packed into the 16k rows,
