@@ -2014,6 +2014,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   m21xl128_mixdocs_s2_home) — each tested at 64k / 128k with RULER, then their soup blended at 70 % and 85 % and the
   full release suite on the 85 % soup (`cand_mix3000_85`); training ends about 10:00–10:30 UTC on 2026-12-05, the
   suite about 17:00 UTC.
+- **2026-12-05 10:45 UTC, 3,000 rows on the mixed pool: better than run 8 on both reads without blending, and far
+  ahead of the candidate on the notebook.** `e2e_mixdocs40_3000` (card 0, ended 09:46, tests 10:33): **−0.0542 /
+  −0.0013** at 64k (1k −0.0029, 4k −0.0022, 16k −0.0025, window-only −0.0053, summaries-off −0.0055), **−0.0570 /
+  −0.0034** at 128k; recovered share 34.6 % [30.0, 40.0] (run 8 17.4 %). Paired against 1,758 rows on the same pool:
+  summaries-only −0.0096 [−0.0132, −0.0065], normal −0.0013 [−0.0025, −0.0002]; at 128k −0.0110 / −0.0058, better on
+  all 15 documents on both reads. By source (64k) the normal read gains on open-access (−0.0047), government
+  (−0.0043) and Gutenberg (−0.0020), gives back a little on parliament records (+0.0029) and arXiv (+0.0010); the
+  summaries-only read gains everywhere but parliament (level). Against the candidate (the two-pass natural soup at
+  85 %): summaries-only −0.0122 [−0.0170, −0.0080], normal −0.0000 [−0.0013, +0.0013]; at 128k −0.0123 / −0.0026. The
+  row ladder has not flattened at 3,000 rows. With the normal read already below run 8's, the blend may only give gain
+  away: the plain soup of the two 3,000-row runs is added on card 2 after its own tests (`Cache/ops/queue_soup100.sh`),
+  next to card 0's 70 % and 85 % soups. The second run (card 2, a slower card) ends about 12:15 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
