@@ -67,7 +67,10 @@ blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
-40 % on its easiest task with no filler), the reasoning skill missing. (2) The continued-pre-training checkpoints
+40 % on its easiest task with no filler), the reasoning skill missing. Built 2026-12-06 (state rows: an invented
+cast moving between towns and passing objects inside book spans, questions about the final state, none of
+BABILong's words; `scripts/build_reasoning_rows.py --only state_128k`) and queued as a 1,500-row screen at 15 % of
+the mixed pool, tests about 8 December; the marks are in the E41 log. (2) The continued-pre-training checkpoints
 every 10B tokens (does language skill grow without losing the notebook). (3) The transfer above.
 
 ---

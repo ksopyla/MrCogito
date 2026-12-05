@@ -2196,6 +2196,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   163,840 × 2 bytes = 10 GiB. Rerun with 4k-token chunks at 128k / 256k (32 rows), 512k / 1M (8 rows) and BABILong
   128k–1M (`Cache/ops/queue_qwen35_long.sh`, card 0 after our planted-number battery to 2M, which started 22:54 UTC;
   card 0's 3,000-row ladder waiter was stopped by its PGID and now runs after it, about 2.5 h later than planned).
+- **2026-12-06 00:00 UTC, the state-tracking screen (the protocol's open experiment E1) built and queued.** BABILong
+  says the missing skill is tracking facts that change (where a person or an object is after many moves), not the
+  read. New rows (`scripts/build_reasoning_rows.py` state sets, tests replay every event): a book span (128k: books
+  joined) with a small invented cast (4–8 people, 6–10 invented towns, 2–4 objects) moving and passing objects, 40–90
+  events in time order after sentences of the prose, about half the cast stopping between 15 % and 60 % of the span
+  (their facts far back), and at the end 12–24 questions about the final state: where a person is now, who holds an
+  object, where an object is now (two facts chained), where a person lived before their last town. None of
+  BABILong's names, rooms, objects or verbs (a transfer test, not the test's words). Model-free shortcuts: the best
+  ("the person's most frequent town") 31 %, "last town in the text" 28 %, a random town 13 %. 381 train + 64 val rows
+  (seed 11, the 16k sets' book buckets; `Cache/e41/state_rows`), pool `m21xl128_mixstate_home` = the mixed pool with
+  state rows at 15 % (225 of a 1,500-row run, no repeats; `Cache/ops/make_state_pool.py`). New held-out test
+  `evaluation/state_rows_eval.py`: whole-answer accuracy (every answer token the model's first choice, teacher-forced)
+  per question kind and read; smoke test on two 16k rows, the published model: 2 of 11 (normal read; answer 4.5
+  nats, 20.1 with the window only, so it copies the names from far back but does not track the state). Screen
+  `e2e_mixstate40_1500` (`Cache/ops/queue_state_screen.sh`, card 0 after its 3,000-row run, about 7 December 13:00
+  UTC; tests about 8 December 09:30 UTC): the published recipe at 1,500 true rows, seed 42, against its own seed's run
+  on the pool without state rows (`e2e_mixdocs40_3000`). Marks set now: **pass** if BABILong qa1 averaged over
+  4k / 16k / 32k reaches 0.30 (the paired run: 16k 0.10, 32k 0.18; chance 0.17; the published model's no-haystack
+  0k is 0.44, the ceiling here) and the held-out state rows' whole-answer accuracy at 128k (normal read) doubles,
+  with documents at 64k within +0.003 nats and RULER 16k several keys within −0.05 of the paired run; **fail** (state
+  rows stay out of the protocol) if qa1 stays under 0.22 or documents lose more than 0.005.
 
 ## Result
 <Filled in after, by experiment-track.>
