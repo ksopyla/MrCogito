@@ -23,6 +23,10 @@ and textbook text (Nemotron-CC high-quality and diverse QA, DCLM-edu, FineWeb-Ed
 specialised sets; about 30 % synthetic), rows of 4,096, then 16k and 64k stages. **Measured** gap: our 11.5B tokens
 against SmolLM2-135M's 2T is 8 points on the core tasks at the same size; summary training cannot close it (the
 release suite: short tasks level). Continued pre-training on 100B new tokens of this mix is running (stage C1).
+**Read 4k rows as normal; the bounded top-down read only from 16k.** At 4k a row holds a few hundred concepts, so a
+bounded read buys nothing: on the soup's weights it had the same loss (to 0.0006) at half the speed or less, and the
+gap grows with the rows a card holds (the first C1 launch: 31.5k tokens/s on four L40S against 100–120k for the base
+read; 2026-12-05). Throughput figures in our trainer logs are the whole node's, not one card's.
 
 **B. The summary stage (stage S) — the change that matters, all measured at 128k rows on a home card.**
 1. **Read the summaries in training the way the tests read them** (every level, the test's follow count, no token

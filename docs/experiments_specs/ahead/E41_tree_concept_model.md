@@ -2127,7 +2127,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (about 115k tokens/s): about 250 h with the 16k and 64k phases, about $1,700. Same 14:48 UTC: our side of the
   beyond-window test (`Cache/ops/queue_beyond3.sh`, BABILong to 1M then the planted-number battery to 2M, plain soup)
   started at once on Odra card 0 instead of waiting for the card-2 suite (its wait was for the stopped queue).
-- **2026-12-05 16:40 UTC, the trunk was 3.5 times too slow: its 4k rows now read as normal.** The trunk ran at 31.5k
+- **2026-12-05 16:10 UTC, the trunk was 3.5 times too slow: its 4k rows now read as normal.** The trunk ran at 31.5k
   tokens/s on the four L40S (warm start clean, missing=[]; loss 2.5-2.6 from the first steps; 180 steps by 15:57
   UTC). That figure is the whole node's (the trainer sums every card's tokens), not one card's: the node check's
   "31k tokens/s per L40S" (2026-12-05 log) was the same misreading, so the 10-11 day estimate was 3.5 times short.
