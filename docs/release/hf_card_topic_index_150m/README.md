@@ -52,7 +52,8 @@ model-index:
 [Training on W&B](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261118_083324_lsa_m120t_long) ·
 Same data, other reads: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt) ·
 [catalogue-150m-11.5bt](https://huggingface.co/Meridian21Lab/catalogue-150m-11.5bt) ·
-[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt)
+[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
+Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)
 
 A 141.5M-parameter English base language model, trained from scratch on 11.5B tokens of public data for about
 $290. Its long-range read is **Latent Sparse Attention (LSA)**, the method of Kubicek et al. (Prefrontal AI and
@@ -517,6 +518,7 @@ under NVIDIA's terms; about 45 % of the training tokens). See each dataset's car
 - 2026-11-21: catalogue-150m-11.5bt and full-attention-140m-11.5bt added to every comparison (tables, figures,
   EVALUATION.md); figures redrawn with one colour per model across the four cards, SmolLM2 now grey like the other
   outside models; long-document scoring tip (`logits_to_keep=1`) in How to use.
+- 2026-12-05: link to concept-tree-140m-12.2bt (it shares this model's first training stage and layers).
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

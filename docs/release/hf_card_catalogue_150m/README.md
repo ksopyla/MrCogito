@@ -50,7 +50,8 @@ model-index:
 [Training on W&B](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261119_221618_catalogue_reuse_n4_m120t_long) ·
 Same data, other reads: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt) ·
 [topic-index-140m-11.5bt](https://huggingface.co/Meridian21Lab/topic-index-140m-11.5bt) ·
-[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt)
+[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
+Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)
 
 A 145.6M-parameter English base language model, trained from scratch on 11.5B tokens of public data for about
 $360. Its long-range read is a **catalogue**, our own design: as it reads, a small learned writer files every
@@ -488,6 +489,7 @@ the training tokens). See each dataset's card for its terms.
 
 - 2026-11-21: first release (weights, modeling code, card, evaluation page, raw results, figures), together with
   full-attention-140m-11.5bt and the aligned cards of concept-memory-140m-11.5bt and topic-index-140m-11.5bt.
+- 2026-12-05: link to concept-tree-140m-12.2bt (it shares this model's first training stage and layers).
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

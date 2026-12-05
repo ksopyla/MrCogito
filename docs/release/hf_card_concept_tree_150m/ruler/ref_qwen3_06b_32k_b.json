@@ -1,0 +1,47 @@
+{
+  "checkpoint": "Qwen/Qwen3-0.6B-Base",
+  "suite": "ruler",
+  "lengths": [
+    32768
+  ],
+  "limit": 100,
+  "notes_off": false,
+  "concept_sum_len": -1,
+  "max_gen_toks": "task default",
+  "results": {
+    "32768": {
+      "niah_multikey_3": {
+        "alias": "niah_multikey_3",
+        "4096,none": -1,
+        "4096_stderr,none": "N/A",
+        "32768,none": 0.08,
+        "32768_stderr,none": "N/A"
+      },
+      "niah_multiquery": {
+        "alias": "niah_multiquery",
+        "4096,none": -1,
+        "4096_stderr,none": "N/A",
+        "32768,none": 0.855,
+        "32768_stderr,none": "N/A"
+      },
+      "niah_multivalue": {
+        "alias": "niah_multivalue",
+        "4096,none": -1,
+        "4096_stderr,none": "N/A",
+        "32768,none": 0.645,
+        "32768_stderr,none": "N/A"
+      },
+      "ruler_vt": {
+        "alias": "ruler_vt",
+        "4096,none": -1,
+        "4096_stderr,none": "N/A",
+        "32768,none": 0.6080000000000001,
+        "32768_stderr,none": "N/A"
+      }
+    }
+  },
+  "mean": {
+    "32768": 0.547
+  },
+  "seconds": 3072.2
+}

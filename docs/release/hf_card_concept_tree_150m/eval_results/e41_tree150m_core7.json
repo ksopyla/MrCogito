@@ -1,0 +1,142 @@
+{
+  "tag": "cand_mix3000_10_core7",
+  "model_kind": "perceiver_ar",
+  "model": "Cache/e41/interp/soup_mixdocs40_3000x2_10",
+  "tasks": [
+    "arc_challenge",
+    "arc_easy",
+    "hellaswag",
+    "lambada_openai",
+    "piqa",
+    "sciq",
+    "winogrande",
+    "wikitext"
+  ],
+  "num_fewshot": 0,
+  "limit": null,
+  "max_length": 2048,
+  "elapsed_s": 214.01689505577087,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.2098976109215017,
+      "acc_stderr,none": 0.01190054874804738,
+      "acc_norm,none": 0.24914675767918087,
+      "acc_norm_stderr,none": 0.012639407111926505
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.492003367003367,
+      "acc_stderr,none": 0.010258471289841994,
+      "acc_norm,none": 0.44191919191919193,
+      "acc_norm_stderr,none": 0.01019032812307167
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.2989444333798048,
+      "acc_stderr,none": 0.004568598290799725,
+      "acc_norm,none": 0.33698466440948016,
+      "acc_norm_stderr,none": 0.004717135722194396
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 56.171904306026335,
+      "perplexity_stderr,none": 2.39944767077528,
+      "acc,none": 0.3134096642732389,
+      "acc_stderr,none": 0.006462746304240069
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.6240478781284005,
+      "acc_stderr,none": 0.011301098166895661,
+      "acc_norm,none": 0.6158868335146899,
+      "acc_norm_stderr,none": 0.011348160741479063
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.775,
+      "acc_stderr,none": 0.013211720158614833,
+      "acc_norm,none": 0.699,
+      "acc_norm_stderr,none": 0.01451239503354321
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 35.90397174788793,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.9535270088769134,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.9660812019272265,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.5177584846093133,
+      "acc_stderr,none": 0.014043619596174988
+    }
+  },
+  "versions": {
+    "arc_challenge": 1.0,
+    "arc_easy": 1.0,
+    "hellaswag": 1.0,
+    "lambada_openai": 1.0,
+    "piqa": 1.0,
+    "sciq": 1.0,
+    "wikitext": 2.0,
+    "winogrande": 1.0
+  },
+  "n_samples": {
+    "wikitext": {
+      "original": 62,
+      "effective": 62
+    },
+    "winogrande": {
+      "original": 1267,
+      "effective": 1267
+    },
+    "sciq": {
+      "original": 1000,
+      "effective": 1000
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "lambada_openai": {
+      "original": 5153,
+      "effective": 5153
+    },
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "lm_eval_config": {
+    "model": "Cache/e41/interp/soup_mixdocs40_3000x2_10",
+    "model_args": null,
+    "model_num_parameters": 141506208,
+    "model_dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "model_sha": "",
+    "batch_size": null,
+    "batch_sizes": [
+      64
+    ],
+    "device": null,
+    "use_cache": null,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "gen_kwargs": null,
+    "random_seed": 1234,
+    "numpy_seed": 1234,
+    "torch_seed": 1234,
+    "fewshot_seed": 1234
+  }
+}
