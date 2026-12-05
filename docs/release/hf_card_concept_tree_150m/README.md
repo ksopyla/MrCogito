@@ -368,7 +368,7 @@ switched off in this release.
 |---|---|
 | **Parameters** | 141,506,208 (input and output share one token table, counted once); 122.6M without the 49,152 × 384 table; the tree adds none |
 | **Shape** | width 896; 13 distinct layers; one tree-reading layer looped four times with the next layer; local layers see the last 128 tokens; 14 query heads and one key/value head of 64 in the reading layer |
-| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<|endoftext|>` |
+| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<\|endoftext\|>` |
 | **Budget** | 12.2B tokens in five stages: 8.0B at 4k-token rows → 3.0B at 16k → 0.5B at 64k → 0.3B at 256k → the summary stage, two runs of 0.2B at 128k, averaged |
 | **Optimizer** | Muon for the weight matrices (peak 0.01 in stages 1–3; 3e-4 falling to 3e-5 in stage 4 and in the summary stage), AdamW for the rest; bf16; seed 42, and 43 for the second summary run |
 | **Machine** | stages 1–4: AWS spot nodes with 4 × NVIDIA L40S (48 GB); the summary stage: one RTX 3090 (24 GB) per run |

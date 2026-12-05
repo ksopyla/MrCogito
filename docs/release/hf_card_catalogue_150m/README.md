@@ -366,7 +366,7 @@ release.
 |---|---|
 | **Parameters** | 145,607,265 (input and output share one token table, counted once); 126.7M without the 49,152 × 384 table, of which 4.1M are the card writer |
 | **Shape** | width 896; 13 distinct layers; one catalogue reading layer; local layers see the last 128 tokens |
-| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<|endoftext|>` |
+| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<\|endoftext\|>` |
 | **Budget** | 11.5B tokens in three length stages: 8.0B at 4k-token rows → 3.0B at 16k → 0.5B at 64k |
 | **Optimizer** | Muon (peak 0.01) for the weight matrices, AdamW for the rest; bf16; seed 42 |
 | **Machine** | AWS spot nodes with 4 × NVIDIA L40S (48 GB); restarted from checkpoints twice (a spot interruption, and a crash on 16k rows packed with thousands of tiny documents, fixed in the code) |

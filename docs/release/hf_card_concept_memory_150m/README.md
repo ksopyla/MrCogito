@@ -361,7 +361,7 @@ concepts is switched off in this release, which tests the memory only.
 |---|---|
 | **Parameters** | 141,506,208 (input and output share one token table, counted once); 122.6M without the 49,152 × 384 table |
 | **Shape** | width 896; 13 distinct layers; one memory-reading layer; local layers see the last 128 tokens |
-| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<|endoftext|>` |
+| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<\|endoftext\|>` |
 | **Budget** | 11.5B tokens in three length stages: 8.0B at 4k-token rows → 3.0B at 16k → 0.5B at 64k |
 | **Optimizer** | Muon (peak 0.01) for the weight matrices, AdamW for the rest; bf16; seed 42 |
 | **Machine** | one AWS spot node with 4 × NVIDIA L40S (48 GB) |

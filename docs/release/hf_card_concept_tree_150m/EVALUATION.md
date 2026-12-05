@@ -438,7 +438,13 @@ with `nn/concept_tree.py` for the tree read; `auto_map`, weights, tokenizer, `ex
   13:21–13:28 UTC): BLiMP 80.37 %, ARC-Easy 49.20 %, WikiText-2 byte perplexity 1.95351; through our adapter
   80.37 %, 49.20 %, 1.95353 (`eval_results/e41_tree150m_final_hf.json`). A reader running lm-eval on the Hub id gets
   this card's numbers.
-{{HUB_SMOKE}}
+- Clean environments with only torch 2.15 and Transformers (`python -I scripts/hub_smoke_test.py <folder> --local`,
+  CPU, fp32, 2026-12-05): passed on Transformers 4.57.6 and 5.23.0, the same sentence loss (2.3747 nats per token)
+  and the same seed-0 sample on both.
+- From the Hub id, in the same clean environments (`python -I scripts/hub_smoke_test.py
+  Meridian21Lab/concept-tree-140m-12.2bt`, the repository still private, 2026-12-05 18:37 UTC, CPU, fp32): passed on
+  Transformers 4.57.6 and 5.23.0, the same sentence loss (2.3747 nats per token) and the same seed-0 sample on both
+  (`hub_smoke_test.json`).
 
 ## Text samples
 
