@@ -15,6 +15,35 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-05] - Hub export for the concept tree (E41): `nn/concept_tree.py` vendored, name clashes refused
+
+**Why:**
+- `scripts/export_hub_model.py` chose its optional modules by `par_global_read` alone. The concept tree is
+  `par_global_read: concept` with `concept_tree: true`, so an export of an E41 checkpoint vendored
+  `nn/concept_memory.py` but not `nn/concept_tree.py`: the folder loaded, and its first forward raised
+  `NotImplementedError` from the stub that stands in for a left-out module. The board tier through lm-eval's stock
+  `hf` model (`HF_EXPORT=` in `scripts/release_evals.sh`) and the Hub release need a working export first.
+- The flat `modeling_perceiver_ar.py` holds every vendored module's top-level names in one namespace.
+  `nn/concept_tree.py` and `nn/concept_memory.py` both defined `token_update`; in the flat file the tree's version
+  (which calls the concept read's) would have replaced the concept read's and called itself.
+
+**What changed:**
+- `scripts/export_hub_model.py`: `concept_tree` in `SOURCE_ORDER` (after `concept_memory`, before
+  `perceiver_ar_lm`) and vendored when `concept_tree` is set; `_check_unique_names` stops an export when two
+  vendored modules define the same top-level name; `build_configuration` stops when the config's name closure pulls
+  in a function or class (a config field named like one, as `tree_token_update` would have been).
+- `nn/concept_tree.py`: `token_update` renamed `spread_concept_values` (callers in `nn/perceiver_ar_lm.py` and
+  `nn/incremental.py`); behaviour unchanged.
+- `tests/test_hub_export.py`: two more arms, `tree` (the release read in miniature: top-down by a node's own
+  estimate, scan, re-rank) and `tree_reasoner` (reasoner, key / value corrections, plan); every export check passes
+  for both on the CPU (38 passed).
+
+**Found, not fixed:** with `tree_token_update: true` (no trained model uses it) the full forward depends on how far
+the row is padded (up to 0.4 on a token's state at a tiny scale; the cached decoder follows the padded forward), so
+🤗's uncached `generate` writes other tokens than the cached one. Every other tree setting agrees to 1e-6.
+
+---
+
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 
 **Why:**

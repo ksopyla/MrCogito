@@ -242,8 +242,9 @@ never edited by hand: change the source and export again), `auto_map`, `use_lige
 `export_manifest.json` (source commit, changed config fields, sha256). 🤗 `generate` (greedy, sampling, beam search)
 runs over our cached decoder (`nn/perceiver_ar_hub.py`); `labels=` gives our eval loader's per-token loss.
 Tests: `tests/test_hub_export.py` (CPU always; `HUB_EXPORT_CHECKPOINT=<dir>` adds the real checkpoint on CUDA).
-Spec: `docs/engineering_specs/hub_from_pretrained_loading.md`. Other families (`perceiver_concept`, Gemma grafts)
-have no export yet.
+Spec: `docs/engineering_specs/hub_from_pretrained_loading.md`. The concept tree (E41, `concept_tree: true` on the
+concept read) vendors `nn/concept_tree.py` too (2026-12-05); an export stops if two vendored modules define the same
+top-level name (they share one flat file). Other families (`perceiver_concept`, Gemma grafts) have no export yet.
 
 ## External load (`BackboneConceptLM`)
 
