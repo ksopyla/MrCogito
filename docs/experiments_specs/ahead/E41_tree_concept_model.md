@@ -2127,6 +2127,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (about 115k tokens/s): about 250 h with the 16k and 64k phases, about $1,700. Same 14:48 UTC: our side of the
   beyond-window test (`Cache/ops/queue_beyond3.sh`, BABILong to 1M then the planted-number battery to 2M, plain soup)
   started at once on Odra card 0 instead of waiting for the card-2 suite (its wait was for the stopped queue).
+- **2026-12-05 16:40 UTC, the trunk was 3.5 times too slow: its 4k rows now read as normal.** The trunk ran at 31.5k
+  tokens/s on the four L40S (warm start clean, missing=[]; loss 2.5-2.6 from the first steps; 180 steps by 15:57
+  UTC). That figure is the whole node's (the trainer sums every card's tokens), not one card's: the node check's
+  "31k tokens/s per L40S" (2026-12-05 log) was the same misreading, so the 10-11 day estimate was 3.5 times short.
+  Earlier 4k trunks on the same node type and settings (Liger loss, compiled concept grouping, 4 x 8 x 4 rows):
+  the base model's own read 100-121k, dense 122k, LSA 105k. The cost is the arm's read: with `tree_sparse` every
+  training row takes the top-down path (chunks recomputed for their backward), and the open arm makes every row
+  bounded. Speed test on Odra (card 2, shared with the release suite; the plain soup's weights; two 4k rows of books,
+  forward and backward in bf16, `Cache/ops/speed_reads.py`): bounded top-down 3.6k tokens/s, every row read as normal
+  (no top-down path) 6.8k, the tree switched off 7.1k; losses 3.3285 / 3.3279 / 3.3279 (one row: 5.7k / 9.0k, the
+  gap grows with the rows a card holds, the trunk holds four). At 4k the read as normal is the read the base
+  model was trained with (the e37a trunk) and costs no loss. `scripts/run_e33n.py cmd --set KEY=VALUE` changes an
+  arm setting for one command; `e33n_run.sh` passes `E33N_TRUNK_SET` to the trunk only; `e41_cpt.sh` sets the trunk
+  to `tree_row_mix=1.0,0.0,0.0 tree_sparse=false tree_scan=false tree_rerank=0`, the decay and long phases keep
+  the bounded top-down read. The checkpoint tests (`Cache/e41/cpt_eval_one.sh`) write the release read into each
+  checkpoint's config before testing. No checkpoint was saved yet (first at step 954): the node is restarted from
+  the start with the change.
 
 ## Result
 <Filled in after, by experiment-track.>

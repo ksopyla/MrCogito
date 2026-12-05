@@ -613,10 +613,18 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               save_every: int | None = None, mix_lenient: bool = False, optimizer: str = "adam",
               muon_adamw_lr: float | None = None, warmup: int | None = None,
               muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
-              depth_mix_lr: float | None = None, tree_reasoner_lr: float | None = None) -> list[str]:
+              depth_mix_lr: float | None = None, tree_reasoner_lr: float | None = None,
+              sets: list[str] | None = None) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
+    # --set KEY=VALUE: one of the arm's model settings changed for this command only (2026-12-05, E41 continued
+    # pre-training: the trunk's rows of 4,096 read as normal, the later phases with the arm's bounded top-down read)
+    for kv in sets or ():
+        k, eq, v = kv.partition("=")
+        if not k or not eq:
+            raise ValueError(f"--set needs KEY=VALUE, got {kv!r}")
+        args = {**args, k: v}
     if phase == "split" and cut[1] > 0:  # E37c: cut rows (the model refuses arms with a notebook or a message boundary)
         args = {**args, "par_cut_gap_min": int(cut[0]), "par_cut_gap_max": int(cut[1])}
     tokenizer = str(data / "tokenizer_gpt2")
@@ -796,6 +804,9 @@ def main() -> None:
     c.add_argument("--depth_mix_lr", type=float, help="E40, Muon: the depth mixes' own AdamW rate (constant)")
     c.add_argument("--tree_reasoner_lr", type=float, help="E41, Muon: the tree reasoner's own AdamW rate (constant)")
     c.add_argument("--workers", type=int, default=6, help="dataloader worker processes per GPU")
+    c.add_argument("--set", dest="sets", action="append", default=[], metavar="KEY=VALUE",
+                   help="change one of the arm's model settings for this command (repeatable), e.g. "
+                        "--set tree_row_mix=1.0,0.0,0.0")
     c.add_argument("--grad_ckpt", action="store_true", help="recompute each layer in the backward (less memory)")
     c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
     c.add_argument("--cut_max", type=int, default=4096, help="E37c split phase: longest gap between cuts, tokens (0 = no cuts: the "
@@ -844,7 +855,7 @@ def main() -> None:
                     fast=a.fast, mix=a.mix, save_every=a.save_every, mix_lenient=a.mix_lenient,
                     optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
                     cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr,
-                    tree_reasoner_lr=a.tree_reasoner_lr)
+                    tree_reasoner_lr=a.tree_reasoner_lr, sets=a.sets)
     print(shlex.join(cmd))
 
 

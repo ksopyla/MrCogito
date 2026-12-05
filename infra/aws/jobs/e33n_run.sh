@@ -38,6 +38,8 @@
 # E33N_LONG_STAGE (e.g. "stage 4"): the long phase's name on W&B when the run continues a finished model.
 # E33N_TRUNK_INIT (E41 continued pre-training, 2026-12-05): a local model folder the trunk phase starts from (its
 #   weights; a fresh optimizer and schedule) instead of a new model; unset = a new model, as before.
+# E33N_TRUNK_SET (E41 continued pre-training, 2026-12-05): extra `scripts/run_e33n.py cmd` words for the trunk phase
+#   only, e.g. "--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false" (the arm's settings changed in the trunk).
 # E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
 #   later stages read another mix than its stage 1 did (E39, 2026-11-24).
 set -uo pipefail
@@ -142,7 +144,7 @@ fi
 TRUNK=$(ls -d "$R"/trunk/*/final 2>/dev/null | tail -1)
 if [ -z "$TRUNK" ]; then
   CMD=$(uv run python scripts/run_e33n.py cmd --arm "$ARM" --size "$SIZE" --phase trunk --data "$D" --out "$R" \
-        ${LR:+--lr $LR} ${TT:+--tokens $TT} ${E33N_MICRO_TRUNK:+--micro $E33N_MICRO_TRUNK} ${E33N_TRUNK_INIT:+--init $E33N_TRUNK_INIT} --eval_every 500 --wandb ${E33N_FLOW:+--flow} ${E33N_SEED:+--seed $E33N_SEED} --gpus "$G" ${E33N_CMD_EXTRA:-})
+        ${LR:+--lr $LR} ${TT:+--tokens $TT} ${E33N_MICRO_TRUNK:+--micro $E33N_MICRO_TRUNK} ${E33N_TRUNK_INIT:+--init $E33N_TRUNK_INIT} --eval_every 500 --wandb ${E33N_FLOW:+--flow} ${E33N_SEED:+--seed $E33N_SEED} --gpus "$G" ${E33N_CMD_EXTRA:-} ${E33N_TRUNK_SET:-})
   echo "$CMD" > "$R/trunk.cmd"
   log "trunk start"
   phase trunk "$CMD" || { log "trunk FAILED"; tail -40 "$R/trunk.log"; finish; exit 1; }
