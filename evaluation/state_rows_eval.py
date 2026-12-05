@@ -110,7 +110,7 @@ def main() -> None:
             x = torch.from_numpy(r[:n].astype(np.int64))[None].cuda()
             with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16), memory_mode(model, mode):
                 with model.open_impl("list"):
-                    h = model.hidden_states(x, doc_ids=torch.zeros_like(x))[0][-1][0]
+                    h = model.hidden_states(x, doc_ids=torch.zeros_like(x))[0]          # [S, d], final norm
             # every answer token's position (teacher-forced): the first token is often only the name's capital
             at = [(qi, q["pos"] + t) for qi, q in enumerate(qs) for t in range(len(q["answer_ids"]))]
             pos = torch.tensor([p_ for _, p_ in at], device="cuda")
