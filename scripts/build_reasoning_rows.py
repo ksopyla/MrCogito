@@ -21,6 +21,14 @@ Two more sets are built only when named with --only (2026-11-23, LIST_SETS):
                                 on their own). Every lookup question above has one value for an answer; these need
                                 several far values written one after another.
 
+Three state sets are built only when named with --only (2026-12-06, STATE_SETS):
+
+  state_16k     0.05e9 tokens   a book span (128k: several books joined) with a small invented cast that moves
+  state_64k     0.03e9 tokens   between invented towns and passes a few objects, the events in time order through
+  state_128k    0.05e9 tokens   the span, and at the END questions about the final state: where a person is now,
+                                who holds an object, where an object is now (two facts chained), where a person
+                                lived before their last town. The skill BABILong asks for, in none of its words.
+
 Row format (read by data.bin_token_dataset.BinRowDataset with rule "stream"): [eot] + text tokens, right-padded with
 eot to exactly seq_len. Every padding eot is its own one-token document, so the padding costs no loss. Shards are the
 modded-nanogpt layout (256 int32 header [20240520, 1, n_tokens], uint16 ids), whole rows only. Plain next-token text:
@@ -151,6 +159,23 @@ LIST_SETS["recall_256k"] = {"kind": "lookup", "seq_len": 262144, "tokens": 0.08e
 # 19 GB), for the home screen of the long stage.
 LIST_SETS["recall_128k"] = {**LIST_SETS["recall_256k"], "seq_len": 131072, "tokens": 0.04e9, "facts": (12, 32),
                             "lists": (2, 5), "multi": (2, 4)}
+# State sets (2026-12-06), built only when named with --only: a small cast's moves and hand-overs through the span,
+# questions about the final state (make_state_row_facts). The 16k sets' book buckets; 128k rows join books.
+# questions: nearly every question a row has (the question block costs a few hundred tokens of a 131,072-token row,
+# and the answers are the only tokens that ask for the far state)
+_STATE_128K = {"people": (4, 8), "towns": (6, 10), "objects": (2, 4), "events": (40, 90), "questions": (12, 24),
+               "p_move": 0.6, "p_early": 0.5}
+STATE_SETS: dict[str, dict] = {
+    "state_16k": {"kind": "lookup", "seq_len": 16384, "tokens": 0.05e9, "spans_per_book": 3,
+                  "state": {**_STATE_128K, "people": (3, 5), "towns": (4, 7), "objects": (1, 3), "events": (16, 30),
+                            "questions": (4, 8)},
+                  "buckets": {"val": (0, 6), "train": (56, 100)}},
+    "state_64k": {"kind": "lookup", "seq_len": 65536, "tokens": 0.03e9, "spans_per_book": 3,
+                  "state": {**_STATE_128K, "people": (4, 7), "towns": (5, 9), "events": (30, 60), "questions": (6, 10)},
+                  "buckets": {"val": (0, 6), "train": (56, 100)}},
+    "state_128k": {"kind": "lookup", "seq_len": 131072, "tokens": 0.05e9, "spans_per_book": 1, "join": True,
+                   "state": _STATE_128K, "buckets": {"val": (0, 6), "train": (56, 100)}},
+}
 JOIN_CHARS = 5.0       # a joined text is emitted once it holds this many characters per token of the row
 P_REVISED = 0.15       # share of planted facts stated twice (the later statement wins)
 P_MISSING_ROW = 0.15   # share of lookup rows with 1-2 questions about something never planted
@@ -1381,6 +1406,145 @@ def make_list_row_facts(rng: random.Random, cfg: dict) -> tuple[list[Fact], list
 
 
 # ----------------------------------------------------------------------------------------------------------------
+# State rows (2026-12-06): facts that change, tracked through a long text
+# ----------------------------------------------------------------------------------------------------------------
+# The 150M tree concept model and the small Qwen models (Qwen3-0.6B, Qwen3.5-0.8B, the latter reading its whole
+# 262k window) are at chance on BABILong from 4k tokens: its questions ask where a person or an object is at the end
+# of a story told among unrelated text, after many moves and hand-overs, so the answer is the latest of several far
+# facts, sometimes two of them chained. A notebook can hold that state (a few people, a few towns), unlike random
+# keys and values. A state row is a book span with a small invented cast moving between invented towns and passing a
+# few objects, the events in time order through the span, and at the END questions about the final state:
+#   person   "In which town is <p> at the end?"          the latest move of <p>                           (one fact)
+#   holder   "Who has the <o> now?"                      the latest hand-over of <o>                      (one fact)
+#   object   "In which town is the <o> now?"            who last got it and that person's latest move, or
+#                                                        where it was set down: the setter's move before   (two facts)
+#   before   "Which town was <p> in before <P>?"         the move into <P> (its only one) and the one before (two)
+# Every person moves about as often as the others, interleaved, so "the busiest mover's last town" is no shortcut;
+# about half of the cast stops at a random point between 15 % and 60 % of the span (their facts lie far back), and an
+# object whose holder has stopped stays with them. No template uses BABILong's words (its names, rooms, objects and
+# verbs: BANNED covers "moved to the", "picked up the", "where is", ...; BABI_WORDS below, checked by the tests).
+STATE_STARTS = ["{p} lived in {P}.", "{p} had a house in {P}.", "{p} was then living in {P}.",
+                "{p} had grown up in {P} and still lived there.", "{p} kept a small shop in {P}."]
+STATE_MOVES = ["{p} settled in {P}.", "{p} arrived in {P}.", "{p} took up lodgings in {P}.", "{p} relocated to {P}.",
+               "{p} made the long trip to {P}.", "{p} set up house in {P}.", "{p} came to stay in {P}.",
+               "Before long, {p} was living in {P}.", "{p} found a room in {P}.", "News came that {p} had reached {P}.",
+               "{p} spent the following season in {P}.", "{p} packed up and headed for {P}, and stayed there."]
+STATE_ACQUIRE = ["{p} bought the {o} at a fair.", "{p} came into possession of the {o}.",
+                 "The {o} was given to {p} as a gift.", "{p} inherited the {o}.", "{p} acquired the {o}."]
+STATE_COLLECT = ["{p} found the {o} where it had been set aside.", "{p} collected the {o}.", "{p} retrieved the {o}.",
+                 "{p} came across the {o} and kept it."]
+STATE_GIVE = ["{p} handed the {o} over to {q}.", "{p} passed the {o} on to {q}.", "{p} sent the {o} to {q}.",
+              "{q} received the {o} from {p}.", "{p} lent the {o} to {q}."]
+STATE_SETDOWN = ["{p} set the {o} aside and went on without it.", "{p} stored the {o} away.",
+                 "{p} parted with the {o}, leaving it behind.", "{p} put the {o} by for good."]
+STATE_QUESTIONS = {
+    "person": ["In which town is {p} at the end?", "Which town does {p} end up in?", "In what town is {p} living now?",
+               "At the close, which town is {p} in?", "Name the town {p} lives in now."],
+    "holder": ["Who has the {o} now?", "Who is holding the {o} at the end?", "In whose hands is the {o} now?",
+               "Who ends up with the {o}?"],
+    "object": ["In which town is the {o} now?", "Which town is the {o} in at the end?",
+               "In what town does the {o} end up?", "Name the town that has the {o} now."],
+    "before": ["Which town was {p} in before {P}?", "Before {P}, which town did {p} live in?",
+               "In what town did {p} live just before {P}?", "Name the town {p} lived in before {P}."],
+}
+BABI_WORDS = ["Mary", "John", "Daniel", "Sandra", "bathroom", "hallway", "garden", "office", "bedroom", "kitchen",
+              "football", "apple", "milk", "journeyed", "travelled", "went back", "grabbed", "picked up", "dropped",
+              "discarded", "put down", "got the", "took the", "moved to"]
+
+
+def state_templates() -> list[str]:
+    return sorted(set(STATE_STARTS + STATE_MOVES + STATE_ACQUIRE + STATE_COLLECT + STATE_GIVE + STATE_SETDOWN)
+                  | {t for v in STATE_QUESTIONS.values() for t in v})
+
+
+def _state_event(kind: str, text: str, value: str, subject: str, fields: dict) -> Fact:
+    return Fact("state_" + kind, fields, [value], [text], "", value, subject)
+
+
+def make_state_row_facts(rng: random.Random, cfg: dict) -> tuple[list[Fact], list[Fact]]:
+    """(the events in time order, one statement each; the questions about the final state, each with `refs`: the
+    events its answer rests on) for one state row. `cfg`: people / towns / objects / events / questions ranges,
+    p_move (share of events that are moves), p_early (share of the cast that stops early)."""
+    names = _Names(rng)
+    people = [names.word() for _ in range(rng.randint(*cfg["people"]))]
+    towns = [names.place() for _ in range(rng.randint(*cfg["towns"]))]
+    objects = rng.sample(_OBJECTS, rng.randint(*cfg["objects"]))
+    n_events = max(rng.randint(*cfg["events"]), len(people) + 1)
+    stop = {p: rng.uniform(0.15, 0.6) if rng.random() < cfg["p_early"] else 1.0 for p in people}
+    stop[rng.choice(people)] = 1.0                       # someone acts until the end
+    where: dict[str, str] = {}
+    moves: dict[str, list[tuple[int, str]]] = {p: [] for p in people}
+    holder: dict[str, str | None] = {o: None for o in objects}
+    lying: dict[str, tuple[str, int, str] | None] = {o: None for o in objects}  # (town, set-down event, setter)
+    got: dict[str, int] = {}
+    events: list[Fact] = []
+
+    def add(kind: str, tpls: list[str], value: str, subject: str, **f) -> int:
+        events.append(_state_event(kind, rng.choice(tpls).format(**f), value, subject, f))
+        return len(events) - 1
+
+    for p in rng.sample(people, len(people)):           # the opening: where everyone lives
+        where[p] = rng.choice(towns)
+        moves[p].append((add("move", STATE_STARTS, where[p], p, p=p, P=where[p]), where[p]))
+    tries = 0
+    while len(events) < n_events and tries < 50 * n_events:
+        tries += 1
+        active = [p for p in people if stop[p] > len(events) / n_events]
+        if rng.random() < cfg["p_move"]:
+            p = rng.choice(active)
+            where[p] = rng.choice([t for t in towns if t != where[p]])
+            moves[p].append((add("move", STATE_MOVES, where[p], p, p=p, P=where[p]), where[p]))
+            continue
+        o = rng.choice(objects)
+        h = holder[o]
+        if h is None and lying[o] is None:               # first seen: someone acquires it
+            p = rng.choice(active)
+            got[o], holder[o] = add("acquire", STATE_ACQUIRE, p, o, p=p, o=o), p
+        elif h is None:                                   # set aside in a town: someone there collects it
+            here = [p for p in active if where[p] == lying[o][0]]
+            if not here:
+                continue
+            p = rng.choice(here)
+            got[o], holder[o], lying[o] = add("collect", STATE_COLLECT, p, o, p=p, o=o), p, None
+        elif h in active:
+            if rng.random() < 0.7:
+                q = rng.choice([x for x in active if x != h] or [h])
+                if q == h:
+                    continue
+                got[o], holder[o] = add("give", STATE_GIVE, q, o, p=h, q=q, o=o), q
+            else:
+                i = add("setdown", STATE_SETDOWN, where[h], o, p=h, o=o)
+                lying[o], holder[o] = (where[h], i, h), None
+    pool: dict[str, list[Fact]] = {k: [] for k in STATE_QUESTIONS}
+
+    def ask(kind: str, answer: str, refs: list[int], subject: str, **f) -> None:
+        q = rng.choice(STATE_QUESTIONS[kind]).format(**f)
+        pool[kind].append(Fact("state_q_" + kind, f, [], [], q, answer, subject, refs=refs))
+
+    for p in people:
+        ask("person", where[p], [moves[p][-1][0]], p, p=p)
+        if len(moves[p]) >= 2 and sum(t == where[p] for _, t in moves[p]) == 1:
+            ask("before", moves[p][-2][1], [moves[p][-2][0], moves[p][-1][0]], p, p=p, P=where[p])
+    for o in objects:
+        if holder[o] is not None:
+            h = holder[o]
+            ask("holder", h, [got[o]], o, o=o)
+            ask("object", where[h], sorted({got[o], moves[h][-1][0]}), o, o=o)
+        elif lying[o] is not None:
+            town, i, setter = lying[o]
+            before = [j for j, _ in moves[setter] if j < i][-1]
+            ask("object", town, [before, i], o, o=o)
+    k = rng.randint(*cfg["questions"])
+    first = [rng.choice(v) for v in pool.values() if v]  # one of each kind the row has, then the rest at random
+    rest = [f for v in pool.values() for f in v if f not in first]
+    rng.shuffle(rest)
+    asked = first + rest[: max(0, k - len(first))]
+    if any(banned_in(e.statements[0]) for e in events) or any(banned_in(f.question) for f in asked):
+        return make_state_row_facts(rng, cfg)            # an invented name made a banned string: draw again
+    return events, asked
+
+
+# ----------------------------------------------------------------------------------------------------------------
 # Lookup: books
 # ----------------------------------------------------------------------------------------------------------------
 def stable_hash(key: str) -> int:
@@ -1592,12 +1756,16 @@ def lookup_rows(doc_id: str, text: str, ids: list[int], offsets: list[tuple[int,
     n_spans = min(cfg["spans_per_book"], n // S)
     seg, rows = n // n_spans, []
     for j in range(n_spans):
-        if cfg.get("lists"):  # a list set: facts with several values, and questions for several facts at once
+        if cfg.get("state"):  # a state set: events in time order, questions about the final state (never an event)
+            planted, multis = make_state_row_facts(rng, cfg["state"])
+            missing, grouped = [], set(range(len(planted)))
+        elif cfg.get("lists"):  # a list set: facts with several values, and questions for several facts at once
             planted, missing, multis, grouped = make_list_row_facts(rng, cfg)
         else:
             (planted, missing), multis, grouped = make_row_facts(rng, cfg["facts"]), [], set()
         stmts = [(fi, si) for fi, f in enumerate(planted) for si in range(len(f.statements))]
-        kinds = [rng.choice(("para", "sent")) for _ in stmts]
+        # a state row's events go after sentences, inside the prose (story-like); others after a paragraph or sentence
+        kinds = ["sent" if cfg.get("state") else rng.choice(("para", "sent")) for _ in stmts]
         pieces = [("\n\n" if k == "para" else " ") + planted[fi].statements[si] for (fi, si), k in zip(stmts, kinds)]
         # a fact asked for in a several-facts question is not asked on its own: its value stays in the text only
         asked = [f for fi, f in enumerate(planted) if fi not in grouped] + missing + multis
@@ -1629,6 +1797,8 @@ def lookup_rows(doc_id: str, text: str, ids: list[int], offsets: list[tuple[int,
                 slots = [where[fi, si] for si in range(len(f.statements))]
                 for slot, t_ins in zip(slots, sorted(at[s] for s in slots)):
                     at[slot] = t_ins
+        if cfg.get("state"):  # the events in time order through the span
+            at = sorted(at)
         parts, texts, pos, cur, s_end = [head_ids], [head], 1 + len(head_ids), t0, {}
         for t_ins, k in sorted(zip(at, range(len(stmts)))):
             parts += [arr[cur:t_ins], s_ids[k]]
@@ -1670,6 +1840,11 @@ def lookup_rows(doc_id: str, text: str, ids: list[int], offsets: list[tuple[int,
                 "revised": sum(len(f.statements) == 2 and not f.kind.startswith("list_") for f in planted),
                 "span_tokens": len(head_ids) + t1 - t0,
                 **{f"kind_{k}": sum(f.kind == k for f in planted) for k in KINDS}}
+        if cfg.get("state"):
+            info.update({"events": len(planted), "people": len({f.fields["p"] for f in planted if "p" in f.fields}),
+                         **{f"event_{k}": sum(f.kind == "state_" + k for f in planted)
+                            for k in ("move", "acquire", "collect", "give", "setdown")},
+                         **{f"question_{k}": sum(f.kind == "state_q_" + k for f in multis) for k in STATE_QUESTIONS}})
         if cfg.get("lists"):
             info.update({"list_facts": sum(f.kind.startswith("list_") for f in planted),
                          "list_values": sum(len(f.values) for f in planted if f.kind.startswith("list_")),
@@ -1761,7 +1936,7 @@ def target_rows(cfg: dict, scale: float) -> int:
 def run(args, wiki=None, books=None, tok: Tok | None = None, sets: dict | None = None) -> dict:
     """Build the sets that have no done.json yet. `wiki`, `books`, `tok`, `sets`: stand-ins for the tests."""
     default = list(sets or SETS)  # without --only: the four sets of the mix; the list sets are built when named
-    sets = sets or {**SETS, **LIST_SETS}
+    sets = sets or {**SETS, **LIST_SETS, **STATE_SETS}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     names = [n for n in (args.only.split(",") if args.only else default) if n]
@@ -1811,6 +1986,10 @@ def run(args, wiki=None, books=None, tok: Tok | None = None, sets: dict | None =
                                            "and question at build time (one that contains a banned string is redrawn)",
                            "books_skipped_when": HELD_OUT_RULES,
                            "book_bucket": "stable_hash(id) // 1_000_000 % 100, see `buckets`"})
+            if cfg.get("state"):
+                params.update({"state_templates": len(state_templates()), "babi_words_avoided": BABI_WORDS,
+                               "state_row": "events in time order after sentences of the span; questions about the "
+                                            "final state (person / holder / object / before) at the end"})
         else:
             params.update({"val_row_groups": WIKI_VAL_GROUPS, "row_text": "Title: <title>\\n<sentences>\\n\\n ... "
                            "Question: ...\\nEvidence: ...\\nAnswer: ...\\n\\n"})
@@ -1844,7 +2023,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True, help="directory of the shard sets")
     ap.add_argument("--only", default="", help=f"comma-separated subset of {','.join(SETS)} (the default: all "
-                    f"four) or of the list sets {','.join(LIST_SETS)}")
+                    f"four), of the list sets {','.join(LIST_SETS)} or of the state sets {','.join(STATE_SETS)}")
     ap.add_argument("--scale", type=float, default=1.0, help="fraction of each set's token target (0.002: tiny)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tokenizer", default="HuggingFaceTB/SmolLM2-135M", help="Hub id, or a folder with tokenizer.json")

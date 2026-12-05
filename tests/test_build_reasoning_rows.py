@@ -4,6 +4,7 @@ No network: tiny generated fixtures and a word-level stand-in tokenizer; the tes
 tokenizer when it is in the local Hugging Face cache and are skipped otherwise.
 """
 import argparse
+import collections
 import gzip
 import io
 import itertools
@@ -957,3 +958,118 @@ def test_real_tokenizer_lookup_16k():
     long = _lookup(tok, cfg64, book_text(12, 70000))
     assert len(long) == 1 and 8 <= long[0].info["facts"] <= 24
     check_lookup_row(long[0], tok, cfg64, book_text(12, 70000))
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# State rows (2026-12-06)
+# ----------------------------------------------------------------------------------------------------------------
+STATE = {"kind": "lookup", "seq_len": 2048, "tokens": 2048 * 9, "spans_per_book": 3,
+         "state": {**b._STATE_128K, "people": (3, 5), "towns": (4, 6), "objects": (1, 3), "events": (16, 28),
+                   "questions": (4, 8)},
+         "buckets": {"val": (0, 30), "train": (30, 100)}}
+
+
+def replay(events):
+    """The final state, read back from the events' fields alone (an interpreter independent of the generator)."""
+    where, holder, lying, history = {}, {}, {}, {}
+    for e in events:
+        f, k = e.fields, e.kind[len("state_"):]
+        if k == "move":
+            where[f["p"]] = f["P"]
+            history.setdefault(f["p"], []).append(f["P"])
+        elif k in ("acquire", "collect"):
+            if k == "collect":
+                assert lying[f["o"]] == where[f["p"]]       # collected where it was set aside, by someone there
+            holder[f["o"]], lying[f["o"]] = f["p"], None
+        elif k == "give":
+            assert holder[f["o"]] == f["p"]
+            holder[f["o"]] = f["q"]
+        elif k == "setdown":
+            assert holder[f["o"]] == f["p"]
+            holder[f["o"]], lying[f["o"]] = None, where[f["p"]]
+    return where, holder, lying, history
+
+
+def test_state_templates_avoid_babilong_and_the_needles():
+    tpls = b.state_templates()
+    assert len(tpls) >= 40
+    for t in tpls + b._OBJECTS:
+        assert b.banned_in(t) is None, t
+        assert not [w for w in b.BABI_WORDS if w.lower() in t.lower()], t
+    assert set(b.STATE_SETS) == {"state_16k", "state_64k", "state_128k"}
+    assert not set(b.STATE_SETS) & (set(b.SETS) | set(b.LIST_SETS))
+    assert b.STATE_SETS["state_128k"]["join"] and b.STATE_SETS["state_128k"]["seq_len"] == 131072
+
+
+def test_state_row_facts_answer_the_final_state():
+    kinds, early, far_refs = collections.Counter(), 0, 0
+    for seed in range(300):
+        events, qs = b.make_state_row_facts(random.Random(seed), b._STATE_128K)
+        where, holder, lying, history = replay(events)
+        n = len(events)
+        assert 40 <= n <= 90 and 6 <= len(qs)
+        for q in qs:
+            k = q.kind[len("state_q_"):]
+            kinds[k] += 1
+            assert q.refs == sorted(q.refs) and all(0 <= r < n for r in q.refs)
+            assert q.answer not in q.question, q
+            if k == "person":
+                assert q.answer == where[q.subject]
+                assert events[q.refs[-1]].fields == {"p": q.subject, "P": q.answer}
+            elif k == "holder":
+                assert q.answer == holder[q.subject]
+            elif k == "object":
+                h = holder.get(q.subject)
+                assert q.answer == (where[h] if h else lying[q.subject])
+            else:
+                assert q.answer == history[q.subject][-2] and history[q.subject].count(q.fields["P"]) == 1
+            far_refs += q.refs[0] < 0.5 * n
+        last_move = {p: max(i for i, e in enumerate(events) if e.kind == "state_move" and e.fields["p"] == p)
+                     for p in where}
+        early += sum(i < 0.6 * n for i in last_move.values())
+        again = b.make_state_row_facts(random.Random(seed), b._STATE_128K)
+        assert [e.statements for e in again[0]] == [e.statements for e in events]
+    assert set(kinds) == set(b.STATE_QUESTIONS) and min(kinds.values()) > 200
+    assert early > 300 and far_refs > 300                  # people who stop early: answers far back in the row
+
+
+def test_state_rows_fake_tokenizer():
+    """A state row: the events inside the prose in time order, questions about the final state at the end."""
+    tok, cfg = FakeTok(), STATE
+    total = 0
+    for i in range(8):
+        book = book_text(i, 6500)
+        rows = _lookup(tok, cfg, book, doc_id=f"b{i}")
+        assert len(rows) == 3
+        for row in rows:
+            check_row(row, tok, cfg["seq_len"])
+            ctx, qs = blocks(row.text)
+            assert [(q, a) for q, _, a in qs] == [(m["question"], m["answer"]) for m in row.qa]
+            assert all(m["kind"].startswith("state_q_") and not m["statements"] for m in row.qa)
+            assert row.info["events"] >= 16
+            assert sum(row.info[f"question_{k}"] for k in b.STATE_QUESTIONS) == len(qs)
+            for m in row.qa:
+                assert m["distance"] == m["answer_pos"] - min(m["statement_ends"]) > 0
+                assert m["statement_ends"] == sorted(m["statement_ends"])
+            assert b.banned_in(row.text) is None
+            total += len(qs)
+        again = _lookup(FakeTok(), cfg, book, doc_id=f"b{i}")
+        assert all((x.ids == y.ids).all() and x.text == y.text for x, y in zip(rows, again))
+    assert total >= 8 * 3 * 4
+
+
+def test_state_row_events_are_in_time_order_in_the_text():
+    """The first row of a book: every event statement is in the prose, in the order of the events."""
+    tok, cfg = FakeTok(), STATE
+    for i in range(6):
+        book = book_text(20 + i, 6500)
+        rows = _lookup(tok, cfg, book, doc_id=f"b{i}")
+        events, _ = b.make_state_row_facts(random.Random(f"s|b{i}"), cfg["state"])  # the row's rng draws these first
+        ctx, _ = blocks(rows[0].text)
+        at, pos = [], 0
+        for e in events:
+            j = ctx.find(e.statements[0], pos)
+            assert j >= 0, e.statements[0]
+            at.append(j)
+            pos = j + len(e.statements[0])
+        assert at == sorted(at)
