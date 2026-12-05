@@ -2144,6 +2144,11 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the bounded top-down read. The checkpoint tests (`Cache/e41/cpt_eval_one.sh`) write the release read into each
   checkpoint's config before testing. No checkpoint was saved yet (first at step 954): the node is restarted from
   the start with the change.
+  Relaunched 16:17 UTC (i-03f08c987c801149f, us-east-1d); trunk from 16:24 with the four tree flags as set: 101.5-101.9k
+  tokens/s on the node (3.2 times the first launch), the same losses at the same steps (2.5959, 2.5534, 2.5677 at
+  steps 50-70: the same rows, seed and order, and at 4k the two reads agree). Estimate: trunk about 273 h, decay
+  (3B at 16k, bounded read, about 23k tokens/s in the node check) about 36 h, long (0.5B at 64k) about 8 h: about 13
+  days, about $2,150 at $6.76/h.
 
 ## Result
 <Filled in after, by experiment-track.>
