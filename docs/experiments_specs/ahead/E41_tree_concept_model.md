@@ -2103,6 +2103,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   beyond-window test (`queue_beyond2.sh`: Qwen on card 2, ours — BABILong and the battery to 2M — on card 0 with the
   plain soup). The release session was told to publish this one model. Node check: decay 11:29–11:50, long
   11:50–12:01 UTC, both done; the node's end-of-run tests (the keeper's done-marker) running to its cap.
+- **2026-12-05 13:50 UTC, BABILong at chance from 4k; the 256k summary stage's data ready; protocol v2 written.**
+  The node check reached its 2 h cap inside its end-of-run tests (RULER at 4k–32k ran clean until 13:04 UTC; no
+  done-marker); `e41_cpt.sh` now sets `E37_EVAL_NO_OLDLOOP=1 E37_EVAL_REALDOCS=1` as `e41_long.sh` does (the old
+  decoding loop's check takes hours on a top-down model). BABILong on the 3,000-row model (50 per task; qa1 / qa2 /
+  qa3): 0k 0.40 / 0.22 / 0.20, 4k 0.14 / 0.20 / 0.16, 16k 0.10 / 0.22 / 0.22, 32k 0.18 / 0.22 / 0.14, 64k 0.16 /
+  0.18 / 0.10, 128k 0.16 / 0.12 / 0.08 (chance 0.17; the padding fix held, no out-of-memory) — the model does not do
+  the task in any length; the gap is reasoning over stated facts, not reach. Stage C2's data:
+  `s3://…/data/m21mix_xl1_nat/` (`Cache/ops/make_xl1_nat.py`, `Cache/ops/copy_xl1_nat.sh`): m21mix_xl1's shards of
+  books, US government documents, open-access books (single documents, 60 %: 1,038 rows of 262,144, about 1.3 passes)
+  and pdfs, code repositories, arXiv (40 %), no synthetic recall, multihop or lookup rows, 0.6B tokens (2,288 rows).
+  Data build: four of nine new sources done by 13:09 UTC (FineWeb-Edu 10.06B, diverse QA 18.0B, DCLM-edu 14.3B,
+  code); the 36B high-quality web source still tokenising at about 2.5M tokens/s. Protocol v2 on one page (training
+  protocol, section 0).
 
 ## Result
 <Filled in after, by experiment-track.>
