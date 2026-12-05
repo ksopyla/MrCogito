@@ -54,16 +54,22 @@ class Ours:
     def first_ids(self) -> list[int]:
         return [self.tok(" " + r, add_special_tokens=False)["input_ids"][0] for r in ROOMS]
 
-    def last_logits(self, ids: list[int]) -> torch.Tensor:
+    def last_logits(self, ids: list[int], pad: int = 0) -> torch.Tensor:
         a, m = self.a, self.model
         x = torch.tensor(ids, device="cuda")[None]
         S = x.shape[1]
+        # the left padding is its own document (0) and the question's text another (1): the read does not cross
+        doc = None
+        if pad:
+            doc = torch.ones_like(x)
+            doc[:, :pad] = 0
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
             with m.open_impl("list" if S >= a.list_from else None):
                 if a.stream_from and S >= a.stream_from:
-                    h = m.hidden_states_streamed(x, window=a.stream_window, overlap=a.overlap, keep_last=1)[0][-1]
+                    h = m.hidden_states_streamed(x, window=a.stream_window, overlap=a.overlap, keep_last=1,
+                                                 doc_ids=doc)[0][-1]
                 else:
-                    h = m.hidden_states(x)[0][-1]
+                    h = m.hidden_states(x, doc_ids=doc)[0][-1]
         return torch.nn.functional.linear(h.float(), m.lm_head.weight.float())
 
     def seen(self, n: int) -> int:
@@ -84,7 +90,7 @@ class HF:
     def first_ids(self) -> list[int]:
         return [self.tok(" " + r, add_special_tokens=False)["input_ids"][0] for r in ROOMS]
 
-    def last_logits(self, ids: list[int]) -> torch.Tensor:
+    def last_logits(self, ids: list[int], pad: int = 0) -> torch.Tensor:
         ids = ids[-self.a.window:]
         x = torch.tensor(ids, device=self.a.device)[None]
         past, o = None, None
@@ -145,15 +151,18 @@ def main() -> None:
                 # end-of-text id: empty documents the read does not cross into.
                 P = -(-max(len(e) for e in enc) // a.pad_to) * a.pad_to
                 pad_id = m.encode("")[0]
-                enc = [[pad_id] * (P - len(e)) + e for e in enc]
+                pads = [P - len(e) for e in enc]
+                enc = [[pad_id] * p + e for p, e in zip(pads, enc)]
+            else:
+                pads = [0] * n
             right, toks, seen, t0 = 0, 0, 0, time.time()
             for i in range(n):
                 row, ids = rows[i], enc[i]
-                lg = m.last_logits(ids)
+                lg = m.last_logits(ids, pads[i])
                 pick = ROOMS[int(torch.stack([lg[c] for c in cand]).argmax())]
                 right += int(pick == row["target"].strip().lower())
-                toks += len(ids)
-                seen += m.seen(len(ids))
+                toks += len(ids) - pads[i]
+                seen += m.seen(len(ids) - pads[i])
             out["results"].setdefault(L, {})[t] = {"accuracy": right / n, "n": n, "mean_tokens": toks / n,
                                                   "mean_tokens_seen": seen / n,
                                                   "seconds_per_row": (time.time() - t0) / n}
