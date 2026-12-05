@@ -2183,6 +2183,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   answer sets C3's row count. **Qwen3-0.6B-Base on the planted-number battery** (its last 32,768 tokens; "rest of the
   number after the first digit"): 64k 15 / 32, 128k 8 / 32, 256k 4 / 32, 512k 1 / 8, 1M 0 / 8 — it finds the number
   only when it falls inside its window (15 of 16, 8 of 8, 4 of 4, 1 of 1 there), against run 8's 30 / 24 / 26 / 8 / 4.
+- **2026-12-05 23:30 UTC, BABILong to 1M: every model at chance from 4k, ours and both Qwens; Qwen3.5 beyond 64k
+  rerun with smaller chunks.** The published model (`evaluation/babilong_eval.py --top_down`, finished 22:54 UTC;
+  qa1 / qa2 / qa3, six rooms, chance 0.17): 512k 0.00 / 0.10 / 0.20 and 1M 0.00 / 0.20 / 0.20 (10 questions each,
+  175 s a row at 512k, 410–460 s at 1M). Qwen3-0.6B-Base (its last 32,768 tokens): 0k 0.56 / 0.44 / 0.16, 4k
+  0.22 / 0.28 / 0.22, then 0.10–0.25 to 1M. Qwen3.5-0.8B-Base (262,144-token window): 0k 0.46 / 0.42 / 0.18, 4k
+  0.26 / 0.22 / 0.14, 16k–64k 0.08–0.26. So at this size BABILong separates nobody past a few thousand tokens, not
+  even a model whose window holds the whole story; only the no-haystack 0k row differs (Qwen3 ahead on qa1 / qa2).
+  Its question needs two or three facts chained (qa2, qa3), which no base model under 1B does here; the gap belongs
+  to reasoning data, not to the read. **Qwen3.5-0.8B planted numbers at 64k: 32 / 32** (inside its window; run 8 30 /
+  32). Past 64k it ran out of memory on the 24 GB card: with 32k-token chunks the attention mask alone is 32,768 ×
+  163,840 × 2 bytes = 10 GiB. Rerun with 4k-token chunks at 128k / 256k (32 rows), 512k / 1M (8 rows) and BABILong
+  128k–1M (`Cache/ops/queue_qwen35_long.sh`, card 0 after our planted-number battery to 2M, which started 22:54 UTC;
+  card 0's 3,000-row ladder waiter was stopped by its PGID and now runs after it, about 2.5 h later than planned).
 
 ## Result
 <Filled in after, by experiment-track.>
