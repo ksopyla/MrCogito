@@ -44,6 +44,11 @@ ARMS = {
     "concept": dict(CONCEPT, lm_head_tied=True, logit_softcap=30.0, ngram_orders=(), **IDS),
     "dense": dict(DENSE, **IDS),
     "lsa": dict(LSA, logit_softcap=30.0, **IDS),
+    # the E41 tree model's read in miniature: the concept read with the tree of summaries over it, followed by
+    # descent on the sparse path, the scan with the re-rank (the released tree model's settings, smaller budgets)
+    "tree": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
+                 tree_route="descent", tree_scan=True, tree_rerank=16, lm_head_tied=True, logit_softcap=30.0,
+                 ngram_orders=(), **IDS),
 }
 
 
@@ -122,9 +127,10 @@ def test_export_folder(exported, arm):
         assert {"torch", "transformers"} >= {r for r in req if r not in sys.stdlib_module_names}
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
-    want = {"concept": "nn/concept_memory.py", "lsa": "nn/lsa_buckets.py"}.get(arm)
-    for opt in ("nn/concept_memory.py", "nn/lsa_buckets.py"):
-        assert (opt in man["vendored_modules"]) == (opt == want)
+    want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
+            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
+    for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
+        assert (opt in man["vendored_modules"]) == (opt in want)
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
