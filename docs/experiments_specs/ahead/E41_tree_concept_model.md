@@ -2041,6 +2041,35 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   its plain-soup queue (`Cache/ops/queue_beyond.sh qwen`, from about 14:00 UTC); our final model on card 0 after its
   release suite (`queue_beyond.sh ours CK TAG`), BABILong then the battery. The continued pre-training run is
   prepared, not launched (training protocol, stage C).
+- **2026-12-05 12:30 UTC, merged to dev; release session started; continued pre-training approved at $3,000 and
+  starting.** Author: "commit and merge to dev ... I'm accepting the 3000$ costs. But keep evaluating the checkpoint
+  after each 10b tokens, starting from 30b. Please spin another agent to eval our concept tree model and publish to
+  meridian huggingface". (1) `origin/dev` merged into tree-concept (adjacent additions only: tree and living-concept
+  fields, the decode test list, CHANGELOG; tests 247 + 52 pass) and dev fast-forwarded to it (6bc938f9). (2) A
+  separate session ("Publish the tree concept model on Hugging Face") evaluates and publishes the tree model to the
+  Meridian21 org (private first; public on the author's word). (3) Stage C at the new budget: m21mix_v5
+  (`data/mix_recipes/m21_mix_v5.json`, `Cache/ops/make_v5_recipe.py`): a 100B-token trunk from files the base never
+  read (Nemotron-CC high-quality 36B from 93 new parts of 843, its diverse QA 18B from 84 new parts, DCLM-edu 14.3B,
+  FineWeb-Edu 10.6B, Stack-Edu 9.5B from about six times v4's files per language, Nemotron-CC math 7.4B from 43 of
+  46 parts, rewritten Wikipedia 4.2B, rqa 4.2B, math textbooks 3.2B; synthetic QA, math and textbooks 31 %), then
+  v4's decay and long phases with their sources copied from the v4 build (done 12:20 UTC). Data build on spot
+  c7i.16xlarge `m21v5-data` from 12:13 UTC (`infra/aws/jobs/m21v5_data_build.sh`, 7 threads per source, 800 GB, 10 h
+  cap ≈ $13). Run job `infra/aws/jobs/e41_cpt.sh` (from the summary-trained weights in
+  `runs/e41/cpt_init/<name>/`, arm `tree_xl_scan_rr_open` as run 8, Muon peak 0.003 held after a 1 % warm-up, saves
+  every 954 steps so each 10B tokens lands on a checkpoint at a multiple of 19,080 steps; trunk 190,735 steps of
+  524,288 tokens); `infra/aws/jobs/e33n_run.sh` gained `E33N_TRUNK_INIT` (the trunk may start from given weights;
+  unset = unchanged). Pipeline check on spot g6e.12xlarge `e41-cptsmoke` from 11:15 UTC (2 h cap ≈ $17): tiny
+  trunk, decay and long phases on m21mix_v4 from the 3,000-row model (`cpt_init/e2e_mixdocs40_3000`). Spot prices at
+  12:25 UTC: g6e.48xlarge (8 × L40S) $3.75/h in us-east-1, g6e.12xlarge $5.33–7.56/h, p5.48xlarge $20–26/h, so the
+  run goes on g6e.48xlarge where there is capacity (100B ≈ 6–7 days if speed scales to 8 cards). Budget guard
+  `MC_BUDGET_USD` raised from $5,000 to $7,700 (spend $4,609 + $3,000 + margin). Checkpoint tests: the laptop's
+  `Cache/ops/e41_cpt_evals.sh` copies the 30B … 90B and final (100B) checkpoints aside in S3 (`runs/e41/cpt_keep/`)
+  and starts `Cache/e41/cpt_eval_one.sh` on Odra (real documents 64k / 128k, RULER 16k, core 7, board on the first
+  free card of 0 and 2). BABILong on our 3,000-row model (0k / 4k, 50 questions per task): qa1 0.40 / 0.14, qa2
+  0.22 / 0.20, qa3 0.20 / 0.16 (chance 0.17) — the model barely does the task even with no filler (Qwen3-0.6B 9 / 10
+  at 0k on the check), the language-skill gap again; at 16k it ran out of memory (rows of many lengths rebuilt the
+  compiled attention until it fell back to materialised scores); fixed by padding each length group to one length as
+  a separate document (`evaluation/babilong_eval.py --pad_to`), 16k–128k rerunning on card 0.
 
 ## Result
 <Filled in after, by experiment-track.>

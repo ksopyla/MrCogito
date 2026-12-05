@@ -170,7 +170,7 @@ m21mix_v4's stage 1 as it is (8B tokens; Nemotron-CC high-quality + rewrites alr
 For a fresh model later (proposed): 10 % FinePhrase (table and math formats) in place of part of the web share,
 7 % FinePDFs-Edu, synthetic text ≤ 50 %.
 
-### Stage C — continued pre-training of the tree model (prepared 2026-12-05, awaits the author's go-ahead)
+### Stage C — continued pre-training of the tree model (approved 2026-12-05 at $3,000; 100B tokens, launching)
 Why: inside 64k the gap to the outside models is the base's training text, not the memory. SmolLM2-135M (our size)
 scores 53.5 % on the core 7 tasks against our 45 %, on about 2T tokens against our 11.5B; Qwen3-0.6B is four times
 larger on about 36T. Summary training moved the normal read by ±0.003; a data term of a few hundredths of a nat is
@@ -195,6 +195,10 @@ what more good tokens buy. Plan:
   (about $5) that confirms the speed, the loss at step 0 equal to the model's own, and resume after interruption.
 - **Expected**: a clear step up on the core tasks and documents, and lookups that need language skill; not Qwen3-0.6B
   inside 64k (four times the parameters). Judged by the full release suite against run 8 and the final candidate.
+- **Approved version (2026-12-05 12:30 UTC)**: the author accepted $3,000; the trunk is 100B tokens (m21mix_v5 at its
+  full size, 107B built from files the base never read), then v4's decay and long phases, on spot g6e.48xlarge (8 ×
+  L40S, $3.75/h at launch time) where available; a checkpoint is tested at home after every 10B tokens from 30B
+  (documents 64k / 128k, RULER 16k, core 7, board). Details in the E41 log.
 
 ### Stage 2 — 16k rows (proposed change: more short replay, document QA)
 - **Short replay 55 %** (today about 31 %): Nemotron-CC high-quality and dclm-edu at 4k packed into the 16k rows,
