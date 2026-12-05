@@ -88,6 +88,7 @@ def main() -> None:
     ap.add_argument("--modes", default="on,sumonly,off")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    torch.set_grad_enabled(False)
     sys.path.insert(0, str(Path.cwd()))
     from transformers import AutoTokenizer
 
