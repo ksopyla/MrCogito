@@ -121,6 +121,8 @@ def main() -> None:
     ap.add_argument("--lengths", default="0k,4k,16k,64k,128k")
     ap.add_argument("--tasks", default="qa1,qa2,qa3")
     ap.add_argument("--limit", type=int, default=50, help="questions per task and length (the first N of 100)")
+    ap.add_argument("--pad_to", type=int, default=1024,
+                    help="ours: left-pad every row of a group to one length, a multiple of this (0 = off)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -135,10 +137,18 @@ def main() -> None:
         for t in a.tasks.split(","):
             ds = load_dataset(a.dataset, L, split=t)
             n = min(a.limit, len(ds))
+            rows = [ds[i] for i in range(n)]
+            enc = [m.encode(prompt(row)) for row in rows]
+            if a.backend == "ours" and a.pad_to > 0:
+                # one length per group: the compiled attention is rebuilt for every new length and falls back, after a
+                # few rebuilds, to a form that materialises the scores (out of memory at 16k). Left padding with the
+                # end-of-text id: empty documents the read does not cross into.
+                P = -(-max(len(e) for e in enc) // a.pad_to) * a.pad_to
+                pad_id = m.encode("")[0]
+                enc = [[pad_id] * (P - len(e)) + e for e in enc]
             right, toks, seen, t0 = 0, 0, 0, time.time()
             for i in range(n):
-                row = ds[i]
-                ids = m.encode(prompt(row))
+                row, ids = rows[i], enc[i]
                 lg = m.last_logits(ids)
                 pick = ROOMS[int(torch.stack([lg[c] for c in cand]).argmax())]
                 right += int(pick == row["target"].strip().lower())
