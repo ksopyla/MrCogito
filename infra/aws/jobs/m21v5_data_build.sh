@@ -7,7 +7,7 @@
 # profile, see M21_COPY_ONLY below); here the copy only fills in what is missing. Then m21_data_build.sh builds every
 # source without a done.json (several at once, each copied to S3 when complete; a relaunch continues) and writes
 # mix.json.
-#   bash infra/aws/launch.sh m21v5-data 8 infra/aws/jobs/m21v5_data_build.sh BRANCH c7i.16xlarge   (MC_ROOT_GB=600)
+#   MC_ROOT_GB=800 bash infra/aws/launch.sh m21v5-data 10 infra/aws/jobs/m21v5_data_build.sh BRANCH c7i.16xlarge
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 1
 source /etc/mrcogito.env
@@ -23,5 +23,7 @@ aws s3 sync --only-show-errors --copy-props none "$V4/" "$V5/" "${INC[@]}" \
   || echo "[m21v5] $(now) !! the copy reported errors (see above); continuing"
 echo "[m21v5] $(now) building the trunk sources and writing mix.json"
 source infra/aws/jobs/hf_env.sh
+# nine sources at once on 64 cores: 7 tokenizer threads each (the largest, 36B tokens, sets the build time)
+export M21_WORKERS="${M21_WORKERS:-7}"
 export M21_GATED_OK=1 M21_PULL=1 M21_RECIPE=data/mix_recipes/m21_mix_v5.json M21_DATA="$D" M21_S3="$V5"
 exec bash infra/aws/jobs/m21_data_build.sh 1
