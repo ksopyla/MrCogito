@@ -2026,6 +2026,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   row ladder has not flattened at 3,000 rows. With the normal read already below run 8's, the blend may only give gain
   away: the plain soup of the two 3,000-row runs is added on card 2 after its own tests (`Cache/ops/queue_soup100.sh`),
   next to card 0's 70 % and 85 % soups. The second run (card 2, a slower card) ends about 12:15 UTC.
+- **2026-12-05 11:10 UTC, the beyond-window test against Qwen (author: "Yes please do that").** Inside 64k the gap
+  to Qwen is the base's training text; past Qwen's window is where the notebook should win, unmeasured until now.
+  Two tests, every model scored the same way, an outside model given only its last window (what a full-attention
+  model reading window by window still holds; Qwen3-0.6B-Base 32,768 tokens, Qwen3.5-0.8B-Base 262,144):
+  (1) the planted-number rows of our battery, rebuilt exactly and retokenized (`scripts/e41_long_needle_hf.py`; all
+  three tokenizers split " 1234567" into a space and seven digits, so "every token after the first" is the same
+  seven digits for every model), 32 rows at 64k / 128k / 256k and 8 at 512k / 1M; (2) BABILong qa1–qa3
+  (arXiv 2406.10149; bAbI facts in book text, 0 to 1M tokens; `evaluation/babilong_eval.py`, scored as the likeliest
+  of the six rooms' first tokens after the question, chance 1 in 6; 50 questions per task to 128k, 20 at 256k, 10 at
+  512k and 1M). Checks on Odra's CPU: the needle rows rebuild (2 of 4 inside a 2k window, both found by Qwen3-0.6B);
+  BABILong qa1 Qwen3-0.6B 9 / 10 at 0k, 5 / 10 at 1k. Natural documents past 128k are left out: only 4 held-out
+  documents reach 256k (2 open-access books, 2 government reports), none 1M. Queued: the Qwen side on card 2 after
+  its plain-soup queue (`Cache/ops/queue_beyond.sh qwen`, from about 14:00 UTC); our final model on card 0 after its
+  release suite (`queue_beyond.sh ours CK TAG`), BABILong then the battery. The continued pre-training run is
+  prepared, not launched (training protocol, stage C).
 
 ## Result
 <Filled in after, by experiment-track.>
