@@ -2088,6 +2088,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   g6e.48xlarge (g6e.12xlarge when there is no capacity), 96 h per node, up to 30 launches, done when the run's
   `eval_core_long.json` is in S3; it starts from the 3,000-row model (`cpt_init/e2e_mixdocs40_3000`; the soup and
   blend are redone in C3). Watcher `Cache/ops/e41_cpt_evals.sh` started 11:32 UTC.
+- **2026-12-05 13:15 UTC, the plain soup of the two 3,000-row mixed runs is the model to publish; the node check's
+  16k and 64k stages pass.** `e2e_mixdocs40_3000_s2` (seed 43, manifest 5043; ended 11:10, tests 11:58): −0.0566 /
+  −0.0024 (128k −0.0588 / −0.0054); against seed 42: normal −0.0011 [−0.0020, −0.0001], summaries-only −0.0024
+  [−0.0040, −0.0008]. **The plain soup** (`soup_mixdocs40_3000x2_10`, no blend; tests 12:57): **−0.0580 / −0.0047**
+  at 64k (1k −0.0062, 4k −0.0055, 16k −0.0054, window-only −0.0087), **−0.0615 / −0.0079** at 128k; recovered share
+  34.7 % (64k), 32.2 % (128k); against the first run alone: normal −0.0034 [−0.0039, −0.0029] on 96 % of the
+  documents, summaries-only −0.0038 [−0.0047, −0.0030] on 93 % (128k −0.0044 / −0.0045). By source against run 8
+  (64k): open-access −0.0130 / −0.0851, government −0.0108 / −0.1155, Gutenberg −0.0049 / −0.0354, arXiv −0.0005 /
+  −0.0872, parliament +0.0042 / −0.0198 (normal / summaries-only) — parliament records the one kind the normal read
+  gives back on. Run 8 is now worse on both reads, so the blend toward it can only give gain away: the 70 % / 85 %
+  soups' tests and the suite on the 85 % soup (`queue_final.sh` card 0) stopped by process group; the full release
+  suite runs on the plain soup on card 2 (`Cache/ops/queue_cand10.sh`, `cand_mix3000_10`, after its RULER), then the
+  beyond-window test (`queue_beyond2.sh`: Qwen on card 2, ours — BABILong and the battery to 2M — on card 0 with the
+  plain soup). The release session was told to publish this one model. Node check: decay 11:29–11:50, long
+  11:50–12:01 UTC, both done; the node's end-of-run tests (the keeper's done-marker) running to its cap.
 
 ## Result
 <Filled in after, by experiment-track.>
