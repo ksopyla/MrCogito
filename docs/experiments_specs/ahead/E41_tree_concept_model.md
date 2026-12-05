@@ -2149,6 +2149,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   steps 50-70: the same rows, seed and order, and at 4k the two reads agree). Estimate: trunk about 273 h, decay
   (3B at 16k, bounded read, about 23k tokens/s in the node check) about 36 h, long (0.5B at 64k) about 8 h: about 13
   days, about $2,150 at $6.76/h.
+- **2026-12-05 19:35 UTC, the published model's full release suite: best of our models on every long-context
+  test, short tasks level.** `cand_mix3000_10` (the plain soup, card 2, 13:08-18:21 UTC; `Cache/ops/release_table.py
+  cand_mix3000_10 cand_soup1758_85 run8`). Real documents, paired against the released model (nats per token on the
+  last 4,096 tokens): 16k −0.0096 [−0.0129, −0.0064] (run 8 −0.0029), 64k −0.0176 [−0.0234, −0.0120] (run 8 −0.0129),
+  128k −0.0846 [−0.0964, −0.0725], better on 15 of 15 (run 8 −0.0768); summaries-only cost over the normal read 64k
+  +0.189 (run 8 +0.242), 128k +0.177 (+0.231). RULER 13-task mean 4k / 8k / 16k / 32k: 0.578 / 0.532 / 0.443 /
+  0.433 (run 8 0.564 / 0.514 / 0.399 / 0.374; released 0.488 / 0.439 / 0.373 / 0.319; topic index 0.541 / 0.540 /
+  0.439 / 0.390); several keys at 16k 0.49 (run 8 0.29). Cross-model bits per byte at 64k (full read): 0.7887 (run 8
+  0.7903, released 0.7948; Granite 4.0 350M 0.7756, Qwen3-0.6B 0.7323, Qwen3.5-0.8B 0.7115). Short: board 76.23
+  (released 76.22, run 8 75.97), 7 core tasks 45.34 % (45.72, 45.41), LAMBADA perplexity 56.2 (48.8, 51.1): the one
+  cost, small. The earlier candidate (two natural passes, 85 % blend) sits between run 8 and this model on every
+  long test. Comparison page updated (`Cache/ops/compare_150m.py`: the trained-summaries row is now this model; its
+  planted-number rows were the earlier candidate's and are left out until this model's own battery lands). BABILong,
+  this model (50 per task to 128k, 20 at 256k; qa1 / qa2 / qa3; chance 0.17): 0k 0.44 / 0.22 / 0.18, 4k 0.14 / 0.18 /
+  0.16, 16k 0.14 / 0.26 / 0.24, 32k 0.18 / 0.20 / 0.18, 64k 0.18 / 0.18 / 0.16, 128k 0.12 / 0.14 / 0.06, 256k 0.05 /
+  0.25 / 0.15; 512k qa1 0 / 10 — at chance from 4k, as the 3,000-row run. The Qwen side started on card 2 at 18:21 UTC
+  (Qwen3-0.6B, its 32,768-token window, planted numbers at 64k: 0 of 16 so far, all outside its window).
 
 ## Result
 <Filled in after, by experiment-track.>
