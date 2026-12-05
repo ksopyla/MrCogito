@@ -195,10 +195,22 @@ what more good tokens buy. Plan:
   (about $5) that confirms the speed, the loss at step 0 equal to the model's own, and resume after interruption.
 - **Expected**: a clear step up on the core tasks and documents, and lookups that need language skill; not Qwen3-0.6B
   inside 64k (four times the parameters). Judged by the full release suite against run 8 and the final candidate.
-- **Approved version (2026-12-05 12:30 UTC)**: the author accepted $3,000; the trunk is 100B tokens (m21mix_v5 at its
-  full size, 107B built from files the base never read), then v4's decay and long phases, on spot g6e.48xlarge (8 ×
-  L40S, $3.75/h at launch time) where available; a checkpoint is tested at home after every 10B tokens from 30B
-  (documents 64k / 128k, RULER 16k, core 7, board). Details in the E41 log.
+- **Approved version (2026-12-05)**: the author accepted $3,000, then set $8,000 as the total AWS cap (spend then
+  $4,397 by the bill, all covered by credits); the target is "the best model to beat others", reading at least
+  2M tokens, with every summary-training finding. The full path:
+  1. **C1, language** (cloud): 100B new tokens at 4k (m21mix_v5), then v4's decay (3B at 16k) and long phase (0.5B
+     at 64k), every row a bounded read (run 8's arm), Muon peak 0.003; a checkpoint tested at home after every 10B
+     tokens from 30B (documents 64k / 128k, RULER 16k, core 7, board). Spot g6e.48xlarge (8 × L40S) where available.
+  2. **C2, the 256k summary stage** (cloud, `infra/aws/jobs/e41_long.sh`): 1B tokens in rows of 262,144 with two
+     fifths of the rows read summaries-only as the tests read (`tree_xl_scan_rr_testread40`), on natural long
+     documents only (m21mix_xl1 without its synthetic recall, multihop and lookup rows; a mix.json over the same
+     shards); run 14 (0.3B, with the synthetic rows) gave −0.036 / +0.006.
+  3. **C3, stage S at home** (128k rows): the mixed pool (single long documents 80 %, varied sources 20 %), two runs of
+     3,000 rows in different orders, souped; blended back toward C2's model at 85 %, or the plain soup when its
+     normal read is already no worse (the 3,000-row run alone was −0.054 / −0.0013).
+  4. **Tests**: the full release suite, the planted-number battery to **2M tokens** (64k–256k in one forward,
+     512k / 1M / 2M window by window; 1M took 6 GB and 6 minutes a row), BABILong to 1M, and the outside models
+     on the same rows (`scripts/e41_long_needle_hf.py`, `evaluation/babilong_eval.py`).
 
 ### Stage 2 — 16k rows (proposed change: more short replay, document QA)
 - **Short replay 55 %** (today about 31 %): Nemotron-CC high-quality and dclm-edu at 4k packed into the 16k rows,
