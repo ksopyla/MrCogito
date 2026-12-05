@@ -1,4 +1,4 @@
-# The training protocol for our 150M memory models (v1, 2026-11-29)
+# The training protocol for our 150M memory models (v2, 2026-12-05; v1 2026-11-29)
 
 The recipe we train our long-memory models with: stages, data, objectives and the order of experiments that
 decides each open choice. Written for the tree concept model (E41) first, then for our other 150M models
@@ -9,6 +9,59 @@ Status keys: **measured** (our runs), **published** (others' evidence, linked), 
 Sources: three research notes made for this page on 2026-11-29 (SOTA training recipes; how others make summaries
 carry content; open data and creative uses), our E37f / E39 / E41 records in `docs/experiments_specs/`, and
 NCM (arXiv 2610.14162). Every external number below has its link.
+
+---
+
+## 0. The protocol, v2, on one page (2026-12-05)
+
+Numbers are against run 8 on the release documents at 64k (nats per token on the last 4,096; summaries-only read /
+normal read; lower is better); one run of a recipe moves each read about 0.001 by chance (second seeds). The rest of
+this page and the E41 log hold the evidence behind every line.
+
+**A. Language base (stages 1–3).** Pre-train on high-quality filtered web, code, math and synthetic question-answer
+and textbook text (Nemotron-CC high-quality and diverse QA, DCLM-edu, FineWeb-Edu, Stack-Edu, Nemotron-CC math and
+specialised sets; about 30 % synthetic), rows of 4,096, then 16k and 64k stages. **Measured** gap: our 11.5B tokens
+against SmolLM2-135M's 2T is 8 points on the core tasks at the same size; summary training cannot close it (the
+release suite: short tasks level). Continued pre-training on 100B new tokens of this mix is running (stage C1).
+
+**B. The summary stage (stage S) — the change that matters, all measured at 128k rows on a home card.**
+1. **Read the summaries in training the way the tests read them** (every level, the test's follow count, no token
+   opened). Every trial before this fix failed; every one after it worked.
+2. **Train every weight; read two fifths of the rows through the summaries alone.** One fifth −0.016 / +0.001, two
+   fifths −0.023 / +0.003, three fifths −0.029 / +0.006 (and lookups fall, 0.28 against 0.36). Writer-only training,
+   a teacher (the normal read as target), a wider writer, a falling share, weighting the hard words and a pull toward
+   the starting model all failed or changed nothing.
+3. **Train on long documents a notebook can hold, not on synthetic retrieval puzzles.** Random keys and values cannot
+   be summarised, so on summaries-only rows they only teach guessing: natural documents beat the synthetic-heavy mix
+   on both reads (−0.0031 / −0.0022, intervals clear of zero) and lookups held. **Best pool: single long documents
+   (books, government documents, open-access books) 80 %, varied sources (PDFs, code, arXiv) 20 %**: single
+   documents alone gain more on their own kinds but lose on arXiv and on copying long IDs; the 20 % keeps coverage.
+4. **Train longer — the gain has not stopped.** Natural rows 720 → 1,080 → 1,440 → 1,758 (one full pass): −0.032 →
+   −0.038 → −0.041 → −0.044, the normal cost falling as training lengthens; on the mixed pool 1,758 → 3,000 rows:
+   −0.045 / +0.000 → −0.054 / −0.0013.
+5. **Two runs in different orders, averaged (a soup).** On both reads better than either run (3,000-row runs:
+   normal −0.0034, summaries-only −0.0038 against the first run, on 93–96 % of documents); runs in one order
+   cancel little.
+6. **Blend back toward the starting model only while the normal read costs something.** A blend of 70–85 % keeps most
+   of the gain for a fraction of the cost (WiSE-FT's form; the start sits at the normal read's minimum, so leaving it
+   costs second order); once the trained model is no worse on the normal read, use the plain soup.
+   **Result: the plain soup of two 3,000-row mixed runs, −0.058 / −0.0047 at 64k and −0.062 / −0.0079 at 128k; the
+   summaries alone recover 35 % of the far past's worth (run 8 17 %).**
+
+**C. Length to 2M and beyond (stages C2–C3, prepared).** After the language stages: 0.6B tokens in rows of 262,144
+with two fifths summaries-only on natural documents (60 % single documents, 40 % varied; `m21mix_xl1_nat`), then stage
+S at home (B above) and the plain soup or the blend. Tested to 2M tokens by planted numbers read window by window
+(1M today: 4 of 8, the same as run 8, the whole number more often at 256k).
+
+**D. What carries to our other models (proposed, to measure).** Points B3–B6 (natural long data, longer training,
+soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but
+not yet in training (a small code change). The first transfer run (the released concept memory, one natural pass,
+blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on 64k rows.
+
+**E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
+which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
+40 % on its easiest task with no filler), the reasoning skill missing. (2) The continued-pre-training checkpoints
+every 10B tokens (does language skill grow without losing the notebook). (3) The transfer above.
 
 ---
 
