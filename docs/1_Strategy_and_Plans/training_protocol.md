@@ -170,6 +170,32 @@ m21mix_v4's stage 1 as it is (8B tokens; Nemotron-CC high-quality + rewrites alr
 For a fresh model later (proposed): 10 % FinePhrase (table and math formats) in place of part of the web share,
 7 % FinePDFs-Edu, synthetic text ≤ 50 %.
 
+### Stage C — continued pre-training of the tree model (prepared 2026-12-05, awaits the author's go-ahead)
+Why: inside 64k the gap to the outside models is the base's training text, not the memory. SmolLM2-135M (our size)
+scores 53.5 % on the core 7 tasks against our 45 %, on about 2T tokens against our 11.5B; Qwen3-0.6B is four times
+larger on about 36T. Summary training moved the normal read by ±0.003; a data term of a few hundredths of a nat is
+what more good tokens buy. Plan:
+- **Data** (`data/mix_recipes/m21_mix_v5.json`): m21mix_v4's trunk sources built about four times larger (37B
+  tokens: Nemotron-CC high-quality 12B, its synthetic diverse QA 6B, DCLM-edu 5B, FineWeb-Edu 4B, Stack-Edu code 3B
+  from three times the raw files per language, Nemotron-CC math 2.5B, rewritten Wikipedia 2B, rqa 1.5B, math
+  textbooks 1B). Synthetic question-answer, math and textbook sets are about 30 % of the trunk — the role reasoning
+  data plays in Qwen3's, Kimi's and SmolLM3's mid-training. The earlier build made 13.8B tokens in 35 minutes for
+  $0.71 on one 32-core spot node, so this build costs a few dollars.
+- **Training**: from the final summary-trained model, 35B tokens in rows of 4,096 with a re-warmed, lower peak and a
+  decay (continual pre-training's re-warm and re-decay, arXiv 2403.08763; the same distribution, so no replay
+  needed), then 3B tokens in rows of 16,384 on m21mix_v4's decay mix with two fifths of the rows read summaries-only
+  (the tests' read), then stage S at home: the mixed pool for 3,000 rows twice, souped, blended.
+- **Cost and time**: the concept-memory model trained at 105.6k tokens/s at 4k on spot g6e.12xlarge (4 × L40S, about
+  $8/h; E38); the tree runs 10–15 % slower, so about $19–25 per billion tokens: 35B ≈ 108 h and $650–870 on 4 cards
+  (about 54 h on 8), the 16k part ≈ 14 h and $85–110, data a few dollars — about $750–1,000 in all, inside the E41
+  cap (about $1,128 left). The launcher's family guard ($5,000; family spend about $4,556) must be raised to about
+  $5,700 by the author.
+- **Left to build before launch**: a job script that starts the 4k stage from our weights (the runner starts it
+  from scratch today) with the re-warmed schedule, our final weights in S3, and a 20–30 minute check on the node
+  (about $5) that confirms the speed, the loss at step 0 equal to the model's own, and resume after interruption.
+- **Expected**: a clear step up on the core tasks and documents, and lookups that need language skill; not Qwen3-0.6B
+  inside 64k (four times the parameters). Judged by the full release suite against run 8 and the final candidate.
+
 ### Stage 2 — 16k rows (proposed change: more short replay, document QA)
 - **Short replay 55 %** (today about 31 %): Nemotron-CC high-quality and dclm-edu at 4k packed into the 16k rows,
   each document read within itself.
