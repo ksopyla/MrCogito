@@ -16,6 +16,7 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 ---
 
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
+## [2026-11-26] - E39a: living concepts trained with every span competing
 
 **Why:**
 - The planted-number test counted a number as read only when the first predicted token was its first token; a
@@ -181,6 +182,10 @@ training rows; cached decoding = full forward to 6e-7.
 
 ---
 
+- [fixed] `infra/aws/keep_running.sh` - `alive()` checks each region query's exit code: a failed query counts the
+  node as alive (logged with the error, retried next interval); only answers from every region with no instance id
+  read as gone. Tested with a fake `aws` (failing, empty, one node, second region failing); the old check returned
+  "gone" on a failing query.
 ## [2026-11-24] - E40 depth-mixed read: pre-flight, the depth-mix component, home data and the retrofit pipeline
 
 **Why:**

@@ -560,7 +560,48 @@ what each read opens; copy-source hit rate; attention by distance), tokens per s
        (the old-loop 64k@25 pairs stay in `later/`). The essay-haystack tasks (single-2 number, single-3 UUID) are
        reported apart from the filler-text ones. ≈ $110.
     Order on the one 4-GPU slot (G spot quota): the 64k stage (catalogue, then the LSA port) → dense_rope → e37a seed 7
-    → lsa seed 7; the needle nodes run beside it.
+    → lsa seed 7; the needle nodes run beside it. **Changed Nov 14** (author's order, relayed by "100M model review and
+    next steps"): the E38 leaderboard runs go first. e37a seed 7 took the slot when the old E38 long run was stopped
+    (launched 21:47 UTC Nov 14, `e37-b-l40s-e37a-s7` i-00d119b79cce2d64e). It gives the slot back at its first trunk
+    checkpoint after the E38 Muon test ends (~05:00 UTC Nov 15) and resumes from that checkpoint, then lsa seed 7,
+    once the four leaderboard runs are done (~20 Nov). The resumed run differs from an unbroken one only in the
+    restart. **Stopped 05:13 UTC Nov 15** at trunk checkpoint-4004 of 5722 (70 %), the checkpoint verified complete in
+    S3 first (4 of 4 key files, 0 pending); node terminated, ≈ 7.4 h on the slot. The Muon test passed (lower by 0.040
+    at step 2000, pass mark 0.03), so the leaderboard runs use Muon at lr 0.01; the seeds wait for the dense_rope
+    leaderboard run's `eval_core_long.json`. **Resumed Nov 19** (author, Nov 19 ~20:45 UTC: "Yes, start now", the
+    seeds beside the catalogue leaderboard rerun; the G spot quota is 96 vCPU since ~Nov 18 = two 4-GPU nodes):
+    `e37-b-l40s-e37a-s7` i-055772041a91263f8 up 20:47 UTC, "trunk restarts from checkpoint-4004" 20:49, the same
+    speed (~80k tokens/s) and the eval loss continuing smoothly (3.171 at step 4000 → 3.149 at 4500); trunk done
+    23:59, decay 00:00–02:06, evals 02:06–03:43 UTC Nov 20. lsa seed 7 launched 03:53 UTC Nov 20
+    (`e37-b-l40s-lsa-s7` i-0c6c34b1511c4a452). Launch queue and helpers in the worktree's gitignored `Cache/ops/`
+    (the scratchpad copies in /private/tmp were deleted by macOS's cleanup on ~Nov 18, which stalled the gate).
+  - **e37a seed 7 (full m100 protocol; ≈ 7.4 + 7.0 node-hours ≈ $115):** everything but the needles repeats seed 42.
+    Raw loss on positions ≥ 2k, 5 sources (4 at 128k), pooled over tokens: 4k 2.318, 16k 2.165, 32k 2.251, 64k 2.251,
+    128k 1.997 (seed 42: 2.320, 2.166, 2.254, 2.250, 1.990); positions < 512 at 16k 2.393 (2.388); core mean of 7
+    accuracy tasks 0.417 (0.416). With the length scale off it loses more past 16k: 64k 2.422 (seed 42 2.317), 128k
+    2.610 (2.156). **RULER mean of 13 tasks 0.300 at 4k, 0.276 at 16k (seed 42: 0.185 / 0.136)** — same files, settings
+    and task split per harness call as seed 42. The gain is the essay-haystack needles: essay number 0.99 / 0.99 (0.58
+    / 0.14), essay UUID 0.83 / 0.64 (0.13 / 0.03); also multi-query 0.20 / 0.23 (0.08 / 0.06), multi-value 0.21 / 0.20
+    (0.12 / 0.15), multi-key-1 0.36 / 0.36 (0.29 / 0.26); the filler single needle 0.88 / 0.91 (0.96 / 0.96).
+    **Reading:** the seed-to-seed swing on RULER (+0.12 / +0.14) is larger than the seed-42 gaps between arms (LSA port
+    0.255 / 0.209, catalogue 0.231 / 0.183, e37a 0.185 / 0.136), so one seed per arm cannot rank them on needles; the
+    loss and core numbers are seed-stable to ≤ 0.007. Needles at 64k / 128k were not run for seed 7.
+  - **lsa seed 7, the LSA port (full m100 protocol; `e37-b-l40s-lsa-s7` i-0c6c34b1511c4a452, launched 03:53, trunk
+    03:56–13:21, decay 13:21–15:03, evals 15:03–16:08 UTC Nov 20; 12.3 node-hours ≈ $97):** raw loss on positions
+    ≥ 2k, pooled: 4k 2.323, 16k 2.168, 32k 2.250, 64k 2.234, 128k 1.965 (seed 42: 2.322, 2.169, 2.254, 2.245, 1.994);
+    positions < 512 at 16k 2.391 (2.384); read off, ≥ 2k: 2.500 / 2.391 / 2.490 / 2.431 / 2.122 (2.505 / 2.389 / 2.492
+    / 2.435 / 2.126). Core mean 0.405 (0.416; lambada 0.192 vs 0.212, sciq 0.576 vs 0.596, winogrande 0.497 vs 0.522).
+    **RULER mean of 13 tasks 0.266 at 4k, 0.254 at 16k (seed 42: 0.255 / 0.209)**, same files, settings and split:
+    essay number 0.98 / 0.98 (0.88 / 0.84), essay UUID 0.73 / 0.47 (0.55 / 0.27), multi-query 0.21 / 0.20 (0.05 /
+    0.04), multi-value 0.20 / 0.20 (0.12 / 0.14), multi-key-1 0.25 / 0.33 (0.26 / 0.27), filler single needle 0.93 /
+    0.95 (0.96 / 0.95); the word-frequency tasks drop to 0.00 (common words 0.06 / 0.01, frequent words 0.27 / 0.09).
+    **Two-seed reading (e37a vs the LSA port, means of seeds 42 and 7):** RULER 0.243 / 0.206 vs 0.261 / 0.232 at
+    4k / 16k — the LSA port ahead by 0.02–0.03, inside e37a's own seed spread (0.185–0.300 at 4k), so still no
+    ranking on needles. Loss ≥ 2k ties to 32k (≤ 0.004 apart); the LSA port is lower at 64k on both seeds (by 0.005 /
+    0.017) and at 128k by 0.014 on the mean (seed 42: e37a lower by 0.004; seed 7: the LSA port by 0.032). Core 0.417
+    vs 0.411, both within a point of dense 0.422. The LSA port's seed swing (core 1.1 points, 128k loss 0.029) is
+    larger than e37a's (≤ 0.007), so seed stability of loss and core holds for e37a, not in general. Neither seed-7
+    run had needles at 64k / 128k. AWS ledger after both seeds ≈ $3,089 of the $4,000 budget.
   - **64k stage at 100M (the "10M context architecture analysis" session's request, author: "Yes, run it"; recipe
     of e33n-lsa-testbed a729ca7, branch e37-long = it + the jobs + cached decoding): 0.1B LongDocs-lite tokens in
     rows of 65,536 from the stage-B decay final, 191 steps of 8 rows (micro 1 × accum 2 × 4 GPUs), lr 6.4e-5 →
@@ -592,6 +633,65 @@ what each read opens; copy-source hit rate; attention by distance), tokens per s
       nats, 128k: −0.07 to −0.12) and leaves ≤ 16k alone; the catalogue model gains more at 128k (1.943, from 2.058)
       and on 32k retrieval (0.125 → 0.158), the LSA port keeps the better retrieval at every length (0.172 vs 0.158
       at 32k) but gives up part of its essay-number needle.
+  - **Needles with cached decoding (check 3; one g6e.xlarge spot node per model, branch e37-needles 7b6b394, the
+    stage-B decay finals; RULER 13 tasks on 100 documents a task at 4k / 64k / 128k, one harness call per length ×
+    task; files in each run's `needles/`, merged in `eval_ruler_needles.json`):**
+    - **The documents differ from stage B's.** RULER draws its needle documents from Python's global random state,
+      which lm-eval seeds once per harness call (`random.seed` in `simple_evaluate`). Stage B ran the 13 tasks in one
+      call, the needle nodes one task per call, so only the first task (single-1) gets the same documents: 4k cached
+      vs stage B there dense 0.78 vs 0.77, lsa 0.96 vs 0.96. The other tasks move by up to 0.15 either way
+      (lsa frequent words 0.12 vs 0.27, dense single-3 0.22 vs 0.09); means dense 0.208 vs 0.210, lsa 0.247 vs
+      0.255. So the clean cache checks stay the 64k stage's (same documents, both paths), and per-task RULER at 100
+      documents carries ±0.05–0.15 of document-draw noise. Within the needle pass every model sees the same documents
+      (fresh seed per call, the same GPT-2 tokenizer), so the models compare fairly with each other.
+    - **dense (node `e37-needles-dense`, done 00:09 UTC Nov 14, ≈ 2.8 h ≈ $5):** mean 4k / 64k / 128k 0.208 /
+      0.073 / 0.083. Essay number 0.93 / **0.00 / 0.00**, essay UUID 0.22 / 0.00 / 0.00; the other 11 tasks 0.141 /
+      0.086 / 0.098, nearly all from the filler-text single needle (0.78 / 0.87 / 0.99) and QA (HotpotQA 0.04 /
+      0.06 / 0.06).
+    - **lsa, the LSA port (node `e37-needles-lsa`, done 04:27 UTC Nov 14, ≈ 6.8 h ≈ $12):** mean 0.247 / 0.139 /
+      0.128. Essay number 0.93 / **0.21 / 0.17**, essay UUID 0.62 / 0.03 / 0.06; the other 11 0.151 / 0.142 / 0.131
+      (single-1 0.96 / 0.97 / 0.98, multi-key-1 0.20 / 0.31 / 0.19, multi-value 0.14 / 0.15 / 0.17). 64k on 100
+      documents agrees with the old-loop later pass on 25 (mean 0.150; essay number 0.28, UUID 0.04).
+    - **catalogue_reuse_n4, stage B (node `e37-needles-cat` in us-west-2, done 06:41 UTC Nov 14, ≈ 9.3 h ≈ $17):**
+      mean 0.228 / 0.099 / 0.087. Essay number 0.75 / **0.03 / 0.04**, essay UUID 0.45 / 0.01 / 0.00; the other 11
+      0.160 / 0.113 / 0.100 (single-1 0.97 / 0.97 / 0.99, multi-key-1 0.18 / 0.12 / 0.01, HotpotQA 0.11 / 0.06 /
+      0.05). 4k single-1 (same documents) 0.97 vs stage B 0.97; 64k on 100 agrees with the old-loop 25 (0.101). The
+      64k-stage catalogue model (not re-run here) found more essay needles at 32k (0.19 / 0.21).
+    - **e37a (node `e37-needles-e37a` 21:38 Nov 13 – 09:04 UTC Nov 14, ≈ 11.5 h ≈ $20; frequent words at 128k OOM'd
+      at document 88 when dynamo passed its 128-graph limit and fell back to eager flex; rerun from e37-needles
+      806b655, MC_DYNAMO_CACHE_LIMIT 2048, on `e37-needles-e37a-fix`, us-west-2 after a spot loss in us-east-1, done
+      10:32 UTC, all 100 documents, ≈ $2):** mean 0.196 / 0.083 / 0.081. Essay number 0.70 / **0.03 / 0.01**, essay
+      UUID 0.26 / 0.00 / 0.00; the other 11 0.144 / 0.095 / 0.095 (single-1 0.96 / 0.89 / 0.92, HotpotQA 0.06 /
+      0.06 / 0.08). 4k single-1 0.96 vs stage B 0.96.
+    - **The original LSA, its own uncached path (node `e37-needles-orig-64k`, done 09:12 UTC Nov 14, ≈ 9.3 h ≈ $16):**
+      64k mean 0.022; essay number 0.06, UUID 0.00, single-1 0.01, multi-key-1 0.11 (its stage-B 4k: 0.139, single-1
+      0.10, essay number 0.63). **128k (node `e37-needles-orig-128k`, 00:37–21:54 UTC Nov 14, ≈ 21.3 h ≈ $37):**
+      mean 0.025; essay number 0.11, UUID 0.00, single-1 0.02, multi-key-1 0.04, HotpotQA 0.11 (64k: 0.07) — at
+      the floor with dense_rope, below dense (0.083) and far below the LSA port (0.128).
+    - **dense_rope (node `e37-needles-dense-rope`, launched 10:21 UTC Nov 14, ≈ 2.9 h ≈ $5):** mean 0.216 / **0.019 /
+      0.013**. Essay number 0.85 / 0.00 / 0.00, UUID 0.31 / 0.00 / 0.00; single-1 0.94 / **0.14 / 0.07** (stage B 4k
+      0.95, same documents).
+    - **Reading:** past 32k only the LSA port's top-k read keeps finding essay needles (about one number in five at
+      64k, one in six at 128k); e37a, the catalogue read and dense find 0–4 in 100, the original LSA 6 / 11. The filler-text
+      needle separates the reads with a position code from the rest: e37a, lsa, catalogue and dense find it at
+      0.87–0.99 to 128k, dense_rope at 0.14 / 0.07 and the original LSA at 0.01 / 0.02.
+  - **dense_rope, the fair full-attention control (stage B; node `e37-b-l40s-dense-rope-s42` i-0f800024fdee8fb2c,
+    trunk 23:46 Nov 13 – 07:55, decay 07:55–09:12 UTC Nov 14; RULER 16k failed on that node, so its evals were
+    redone on relaunch i-0f1d6f00ca512c0d8, 09:50–10:18; ≈ 10.4 h ≈ $79):** loss on positions ≥ 2k (5 sources, 4
+    at 128k), 4k / 16k / 32k / 64k / 128k: dense_rope 2.332 / 2.181 / 2.275 / 2.261 / **1.996**; dense 2.319 / 2.163
+    / 2.256 / 2.332 / 2.194; e37a 2.320 / 2.166 / 2.254 / 2.250 / 1.990; lsa 2.322 / 2.169 / 2.254 / 2.245 / 1.994;
+    window 2.461 / 2.351 / 2.449 / 2.397 / 2.086. RoPE on the reading layer costs 0.013–0.019 to 32k (it closes 91 /
+    91 / 90 % of the window → dense gap) and keeps a gain over the window model past it (0.136 / 0.090, where dense
+    has 0.065 / −0.108). With dense_rope as the ceiling, e37a closes 109 / 109 / 112 % to 32k, lsa 107 / 107 / 112,
+    catalogue 92 / 96 / 100, the original LSA 137 / 127 / 135. Positions < 512 at 16k 2.388 (dense 2.394, e37a
+    2.388, window 2.367). **NTK-style eval-time base on every layer (4.28e6, labelled; not how it was trained):**
+    worse at every length, 2.388 / 2.252 / 2.338 / 2.307 / 2.041: the local layers were trained at 500k, and
+    moving their base costs more than the reading layer gains. Core 0.407 (dense 0.422, e37a and lsa 0.416, window
+    0.422; SciQ 0.592 vs dense 0.655 the most). RULER 4k / 16k 0.223 / **0.084** (dense 0.210 / 0.175, e37a 0.185 /
+    0.136, lsa 0.255 / 0.209); at 16k, its training length, the essay number falls to 0.02 (dense 0.61, lsa 0.84).
+    **Reading:** a position code on the full-attention read buys long-text loss past 32k and loses retrieval at 16k
+    and beyond and 1.5 core points. Against either full-attention control, e37a and the LSA port match or beat it on
+    long-text loss at every length to 128k (e37a vs dense_rope at 128k 1.990 vs 1.996, a tie).
 - **Stage C:** long pages — concepts of concepts (additive statistics) over pages of 4k–16k tokens, two-level
   choice; train at 16k, read at 128k–1M.
 - **Stage D:** data and protocol (synthetic retrieval / multi-hop share, length curriculum).
