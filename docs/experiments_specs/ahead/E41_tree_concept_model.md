@@ -2116,6 +2116,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Data build: four of nine new sources done by 13:09 UTC (FineWeb-Edu 10.06B, diverse QA 18.0B, DCLM-edu 14.3B,
   code); the 36B high-quality web source still tokenising at about 2.5M tokens/s. Protocol v2 on one page (training
   protocol, section 0).
+- **2026-12-05 14:56 UTC, continued pre-training launched (stage C1, 100B tokens on m21mix_v5).** The data build
+  finished at 14:42 UTC (`data/m21mix_v5/mix.json`, 24 sources); the keeper launched at 14:43. The 8-card
+  g6e.48xlarge cannot launch as spot: the account's spot quota for G instances is 96 vCPUs (the 48xlarge needs 192;
+  `MaxSpotInstanceCountExceeded` in every zone), though its spot price in us-east-1a has held at $3.75–4.22/h for
+  three days. The 4-card g6e.12xlarge took the first zone of a fixed order, us-east-1b, at $8.55/h (three-day
+  range there $7.55–8.62; us-east-1c $5.96–6.41). `infra/aws/launch.sh` now orders spot zones cheapest first; that
+  node was terminated three minutes in and the keeper relaunched at 14:55 in us-east-1d at $6.76/h (us-east-1c and
+  1a: no capacity), node i-002d42645b1458997, 96 h per launch, resumes from S3 checkpoints. Estimate on 4 cards
+  (about 115k tokens/s): about 250 h with the 16k and 64k phases, about $1,700. Same 14:48 UTC: our side of the
+  beyond-window test (`Cache/ops/queue_beyond3.sh`, BABILong to 1M then the planted-number battery to 2M, plain soup)
+  started at once on Odra card 0 instead of waiting for the card-2 suite (its wait was for the stopped queue).
 
 ## Result
 <Filled in after, by experiment-track.>

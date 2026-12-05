@@ -71,6 +71,16 @@ EOF
 # H100 capacity differs per zone: try each zone that offers TYPE in this region, in turn (MC_ZONES overrides)
 ZONES="${MC_ZONES:-$(aws ec2 describe-instance-type-offerings --location-type availability-zone \
   --filters "Name=instance-type,Values=$TYPE" --query 'InstanceTypeOfferings[].Location' --output text)}"
+# spot: cheapest zone first (2026-12-05: the fixed order put the 100B run in us-east-1b at $8.55/h while us-east-1c
+# was $6.24/h for the same g6e.12xlarge, steady over three days)
+if [ "${MC_SPOT:-0}" = 1 ] && [ -z "${MC_ZONES:-}" ]; then
+  BYPRICE=$(aws ec2 describe-spot-price-history --instance-types "$TYPE" --product-descriptions Linux/UNIX \
+    --start-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --query 'SpotPriceHistory[].[SpotPrice,AvailabilityZone]' \
+    --output text | sort -n | awk '{print $2}' | tr '\n' ' ')
+  for AZ in $ZONES; do case " $BYPRICE " in *" $AZ "*) ;; *) BYPRICE="$BYPRICE $AZ" ;; esac; done
+  ZONES="$BYPRICE"
+  echo "spot zones, cheapest first: $ZONES"
+fi
 # an on-demand launch has no market options: an empty array under set -u needs the +-guard on macOS bash 3.2
 # (2026-11-08: "MARKET[@]: unbound variable" before any request reached AWS); each try gets a fresh error file
 ID=""; ERR=$(mktemp)
