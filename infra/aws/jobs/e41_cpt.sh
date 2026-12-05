@@ -1,0 +1,31 @@
+#!/bin/bash
+# E41 continued pre-training of the tree concept model (docs/1_Strategy_and_Plans/training_protocol.md, stage C; author
+# 2026-12-05: "I'm accepting the 3000$ costs", evaluate a checkpoint after each 10B tokens from 30B). The summary-
+# trained tree model (weights uploaded beforehand to s3://BUCKET/runs/e41/cpt_init/<INIT>/) continues on m21mix_v5:
+# a trunk of 100B new tokens in rows of 4,096 (Muon peak 0.003, a third of the from-scratch rate, held after a 1 %
+# warm-up), then m21mix_v4's decay (3B in rows of 16,384, 1-sqrt decay) and long phase (0.5B in rows of 65,536, a
+# tenth of the rate), every row a bounded read (run 8's arm). The summary stage (stage S) follows at home.
+# Checkpoints every 954 steps (524,288 tokens a step, so each 10B tokens lands on a multiple of 19,080 steps); the
+# runner keeps the newest two, Cache/keepers/e41-cpt-evals.sh copies the 10B ones aside and tests them at home.
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt.sh [INIT] [TOKENS] [smoke]
+#   INIT   folder name under runs/e41/cpt_init/ (default soup_mixdocs40_3000x2_85)
+#   TOKENS trunk tokens (default 1.0e11)
+#   smoke  a pipeline check on m21mix_v4: tiny trunk, decay and long phases, its own run folder
+# Results: s3://BUCKET/runs/e41/e33n_m120t_tree_xl_scan_rr_open_muon0.003-cpt[smoke]_tok<TOKENS>_seed42/
+set -uo pipefail
+source /etc/mrcogito.env
+INIT="${1:-soup_mixdocs40_3000x2_85}"; TOK="${2:-1.0e11}"; MODE="${3:-}"
+SRC="s3://$MC_BUCKET/runs/e41/cpt_init/$INIT"
+LOCAL="$MC_DISK/cpt_init/$INIT"
+mkdir -p "$LOCAL"
+aws s3 sync --only-show-errors "$SRC/" "$LOCAL/" || true
+[ -f "$LOCAL/model.safetensors" ] && [ -f "$LOCAL/config.json" ] || { echo "[e41_cpt] no weights in $SRC"; exit 3; }
+echo "[e41_cpt] $(date -u +%Y-%m-%dT%H:%M:%SZ) the trunk starts from $SRC"
+export E33N_TRUNK_INIT="$LOCAL" E38_EXPERIMENT=E41 E38_TRUNK_TOKENS="$TOK" E38_SAVE_EVERY=954
+if [ "$MODE" = smoke ]; then
+  export E38_MIX=m21mix_v4 E38_TAG=cptsmoke E38_PLAIN_NOTE="continued pre-training, pipeline check" \
+    E33N_DECAY_TOKENS=2.0e7 E33N_LONG_TOKENS=1.0e7 E38_SAVE_EVERY=20
+else
+  export E38_MIX=m21mix_v5 E38_TAG=cpt E38_PLAIN_NOTE="continued pre-training on 100B new tokens"
+fi
+exec bash "$(cd "$(dirname "$0")" && pwd)/e38_board.sh" 42 muon:0.003 tree_xl_scan_rr_open

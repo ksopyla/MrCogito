@@ -1,6 +1,6 @@
 {
   "name": "m21mix_v5",
-  "description": "E41 continued pre-training (2026-12-05): m21mix_v4's trunk sources built about four times larger (new documents past the base model's 8B trunk tokens, the first ones seen once before) plus FineWeb-Edu; trunk 35B tokens in rows of 4,096 (shares below). The decay that follows reads the existing m21mix_v4 build unchanged (3B in rows of 16,384). Synthetic question-answer, math and textbook sets (Nemotron-CC diverse QA, rqa, math textbooks, Nemotron-CC math) are about 30 % of the trunk, the role reasoning data plays in recent small models' mid-training.",
+  "description": "E41 continued pre-training (2026-12-05): m21mix_v4's trunk sources built about ten times larger from files the base model never read, plus FineWeb-Edu; trunk 100B tokens in rows of 4,096. Synthetic question-answer, math and textbook sets (Nemotron-CC diverse QA, rqa, math textbooks, Nemotron-CC math) are 31 % of the trunk, the role reasoning data plays in recent small models' mid-training. Then m21mix_v4's decay and long phases unchanged; their own sources (pdfs, books, arxiv, doab, usgpo, hansard, code_repos, infinibyte, multihop_16k, lookup_16k, recall_16k, chat, multihop_64k, lookup_64k, recall_64k) are copied from the m21mix_v4 build, not rebuilt.",
   "tokenizer": "HuggingFaceTB/SmolLM2-135M",
   "vocab_size": 49152,
   "eot": 0,
@@ -18,18 +18,103 @@
       "repo": "nvidia/Nemotron-CC-v2",
       "gated": true,
       "files": [
-        "High-Quality/part_000000.parquet",
-        "High-Quality/part_000105.parquet",
-        "High-Quality/part_000210.parquet",
-        "High-Quality/part_000315.parquet",
-        "High-Quality/part_000420.parquet",
-        "High-Quality/part_000525.parquet",
-        "High-Quality/part_000630.parquet",
-        "High-Quality/part_000735.parquet"
+        "High-Quality/part_000004.parquet",
+        "High-Quality/part_000013.parquet",
+        "High-Quality/part_000022.parquet",
+        "High-Quality/part_000031.parquet",
+        "High-Quality/part_000040.parquet",
+        "High-Quality/part_000049.parquet",
+        "High-Quality/part_000058.parquet",
+        "High-Quality/part_000067.parquet",
+        "High-Quality/part_000076.parquet",
+        "High-Quality/part_000085.parquet",
+        "High-Quality/part_000094.parquet",
+        "High-Quality/part_000103.parquet",
+        "High-Quality/part_000112.parquet",
+        "High-Quality/part_000121.parquet",
+        "High-Quality/part_000130.parquet",
+        "High-Quality/part_000139.parquet",
+        "High-Quality/part_000148.parquet",
+        "High-Quality/part_000157.parquet",
+        "High-Quality/part_000166.parquet",
+        "High-Quality/part_000175.parquet",
+        "High-Quality/part_000184.parquet",
+        "High-Quality/part_000193.parquet",
+        "High-Quality/part_000202.parquet",
+        "High-Quality/part_000211.parquet",
+        "High-Quality/part_000220.parquet",
+        "High-Quality/part_000229.parquet",
+        "High-Quality/part_000238.parquet",
+        "High-Quality/part_000247.parquet",
+        "High-Quality/part_000256.parquet",
+        "High-Quality/part_000265.parquet",
+        "High-Quality/part_000274.parquet",
+        "High-Quality/part_000283.parquet",
+        "High-Quality/part_000292.parquet",
+        "High-Quality/part_000301.parquet",
+        "High-Quality/part_000310.parquet",
+        "High-Quality/part_000319.parquet",
+        "High-Quality/part_000328.parquet",
+        "High-Quality/part_000337.parquet",
+        "High-Quality/part_000346.parquet",
+        "High-Quality/part_000355.parquet",
+        "High-Quality/part_000364.parquet",
+        "High-Quality/part_000373.parquet",
+        "High-Quality/part_000382.parquet",
+        "High-Quality/part_000391.parquet",
+        "High-Quality/part_000400.parquet",
+        "High-Quality/part_000409.parquet",
+        "High-Quality/part_000418.parquet",
+        "High-Quality/part_000427.parquet",
+        "High-Quality/part_000436.parquet",
+        "High-Quality/part_000445.parquet",
+        "High-Quality/part_000454.parquet",
+        "High-Quality/part_000463.parquet",
+        "High-Quality/part_000472.parquet",
+        "High-Quality/part_000481.parquet",
+        "High-Quality/part_000490.parquet",
+        "High-Quality/part_000499.parquet",
+        "High-Quality/part_000508.parquet",
+        "High-Quality/part_000517.parquet",
+        "High-Quality/part_000526.parquet",
+        "High-Quality/part_000535.parquet",
+        "High-Quality/part_000544.parquet",
+        "High-Quality/part_000553.parquet",
+        "High-Quality/part_000562.parquet",
+        "High-Quality/part_000571.parquet",
+        "High-Quality/part_000580.parquet",
+        "High-Quality/part_000589.parquet",
+        "High-Quality/part_000598.parquet",
+        "High-Quality/part_000607.parquet",
+        "High-Quality/part_000616.parquet",
+        "High-Quality/part_000625.parquet",
+        "High-Quality/part_000634.parquet",
+        "High-Quality/part_000643.parquet",
+        "High-Quality/part_000652.parquet",
+        "High-Quality/part_000661.parquet",
+        "High-Quality/part_000670.parquet",
+        "High-Quality/part_000679.parquet",
+        "High-Quality/part_000688.parquet",
+        "High-Quality/part_000697.parquet",
+        "High-Quality/part_000706.parquet",
+        "High-Quality/part_000715.parquet",
+        "High-Quality/part_000724.parquet",
+        "High-Quality/part_000733.parquet",
+        "High-Quality/part_000742.parquet",
+        "High-Quality/part_000751.parquet",
+        "High-Quality/part_000760.parquet",
+        "High-Quality/part_000769.parquet",
+        "High-Quality/part_000778.parquet",
+        "High-Quality/part_000787.parquet",
+        "High-Quality/part_000796.parquet",
+        "High-Quality/part_000805.parquet",
+        "High-Quality/part_000814.parquet",
+        "High-Quality/part_000823.parquet",
+        "High-Quality/part_000832.parquet"
       ],
       "text_column": "text",
       "id_column": "id",
-      "target_tokens": 12000000000.0,
+      "target_tokens": 36000000000.0,
       "note": "Nemotron-CC-v2 High-Quality: the top quality bucket of a three-classifier ensemble (arXiv 2412.02595). Files spread across the 843 parts (crawl order); the build stops at the target."
     },
     {
@@ -38,18 +123,94 @@
       "repo": "nvidia/Nemotron-CC-v2",
       "gated": true,
       "files": [
-        "Diverse-QA/part_000000.parquet",
-        "Diverse-QA/part_000156.parquet",
-        "Diverse-QA/part_000312.parquet",
-        "Diverse-QA/part_000468.parquet",
-        "Diverse-QA/part_000624.parquet",
-        "Diverse-QA/part_000780.parquet",
-        "Diverse-QA/part_000936.parquet",
-        "Diverse-QA/part_001092.parquet"
+        "Diverse-QA/part_000007.parquet",
+        "Diverse-QA/part_000020.parquet",
+        "Diverse-QA/part_000033.parquet",
+        "Diverse-QA/part_000046.parquet",
+        "Diverse-QA/part_000059.parquet",
+        "Diverse-QA/part_000072.parquet",
+        "Diverse-QA/part_000085.parquet",
+        "Diverse-QA/part_000098.parquet",
+        "Diverse-QA/part_000111.parquet",
+        "Diverse-QA/part_000124.parquet",
+        "Diverse-QA/part_000137.parquet",
+        "Diverse-QA/part_000150.parquet",
+        "Diverse-QA/part_000163.parquet",
+        "Diverse-QA/part_000176.parquet",
+        "Diverse-QA/part_000189.parquet",
+        "Diverse-QA/part_000202.parquet",
+        "Diverse-QA/part_000215.parquet",
+        "Diverse-QA/part_000228.parquet",
+        "Diverse-QA/part_000241.parquet",
+        "Diverse-QA/part_000254.parquet",
+        "Diverse-QA/part_000267.parquet",
+        "Diverse-QA/part_000280.parquet",
+        "Diverse-QA/part_000293.parquet",
+        "Diverse-QA/part_000306.parquet",
+        "Diverse-QA/part_000319.parquet",
+        "Diverse-QA/part_000332.parquet",
+        "Diverse-QA/part_000345.parquet",
+        "Diverse-QA/part_000358.parquet",
+        "Diverse-QA/part_000371.parquet",
+        "Diverse-QA/part_000384.parquet",
+        "Diverse-QA/part_000397.parquet",
+        "Diverse-QA/part_000410.parquet",
+        "Diverse-QA/part_000423.parquet",
+        "Diverse-QA/part_000436.parquet",
+        "Diverse-QA/part_000449.parquet",
+        "Diverse-QA/part_000462.parquet",
+        "Diverse-QA/part_000475.parquet",
+        "Diverse-QA/part_000488.parquet",
+        "Diverse-QA/part_000501.parquet",
+        "Diverse-QA/part_000514.parquet",
+        "Diverse-QA/part_000527.parquet",
+        "Diverse-QA/part_000540.parquet",
+        "Diverse-QA/part_000553.parquet",
+        "Diverse-QA/part_000566.parquet",
+        "Diverse-QA/part_000579.parquet",
+        "Diverse-QA/part_000592.parquet",
+        "Diverse-QA/part_000605.parquet",
+        "Diverse-QA/part_000618.parquet",
+        "Diverse-QA/part_000631.parquet",
+        "Diverse-QA/part_000644.parquet",
+        "Diverse-QA/part_000657.parquet",
+        "Diverse-QA/part_000670.parquet",
+        "Diverse-QA/part_000683.parquet",
+        "Diverse-QA/part_000696.parquet",
+        "Diverse-QA/part_000709.parquet",
+        "Diverse-QA/part_000722.parquet",
+        "Diverse-QA/part_000735.parquet",
+        "Diverse-QA/part_000748.parquet",
+        "Diverse-QA/part_000761.parquet",
+        "Diverse-QA/part_000774.parquet",
+        "Diverse-QA/part_000787.parquet",
+        "Diverse-QA/part_000800.parquet",
+        "Diverse-QA/part_000813.parquet",
+        "Diverse-QA/part_000826.parquet",
+        "Diverse-QA/part_000839.parquet",
+        "Diverse-QA/part_000852.parquet",
+        "Diverse-QA/part_000865.parquet",
+        "Diverse-QA/part_000878.parquet",
+        "Diverse-QA/part_000891.parquet",
+        "Diverse-QA/part_000904.parquet",
+        "Diverse-QA/part_000917.parquet",
+        "Diverse-QA/part_000930.parquet",
+        "Diverse-QA/part_000943.parquet",
+        "Diverse-QA/part_000956.parquet",
+        "Diverse-QA/part_000969.parquet",
+        "Diverse-QA/part_000982.parquet",
+        "Diverse-QA/part_000995.parquet",
+        "Diverse-QA/part_001008.parquet",
+        "Diverse-QA/part_001021.parquet",
+        "Diverse-QA/part_001034.parquet",
+        "Diverse-QA/part_001047.parquet",
+        "Diverse-QA/part_001060.parquet",
+        "Diverse-QA/part_001073.parquet",
+        "Diverse-QA/part_001086.parquet"
       ],
       "text_column": "text",
       "id_column": "id",
-      "target_tokens": 6000000000.0,
+      "target_tokens": 18000000000.0,
       "note": "Nemotron-CC-v2 Diverse-QA: question-and-answer rewrites of high-quality pages (Mistral NeMo 12B), the synthetic half of the paper's high-quality subset."
     },
     {
@@ -63,7 +224,20 @@
         "column": "edu_int_score",
         "min": 3
       },
-      "target_tokens": 5000000000.0
+      "target_tokens": 14300000000.0
+    },
+    {
+      "name": "fineweb_edu",
+      "kind": "docs",
+      "repo": "HuggingFaceFW/fineweb-edu",
+      "files": "sample/10BT/*.parquet",
+      "text_column": "text",
+      "id_column": "id",
+      "filter": {
+        "column": "int_score",
+        "min": 3
+      },
+      "target_tokens": 10600000000.0
     },
     {
       "name": "code_files",
@@ -82,7 +256,13 @@
             "stack-edu-0075.json.gz",
             "stack-edu-0076.json.gz",
             "stack-edu-0077.json.gz",
-            "stack-edu-0078.json.gz"
+            "stack-edu-0078.json.gz",
+            "stack-edu-0079.json.gz",
+            "stack-edu-0080.json.gz",
+            "stack-edu-0081.json.gz",
+            "stack-edu-0082.json.gz",
+            "stack-edu-0083.json.gz",
+            "stack-edu-0084.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -100,7 +280,13 @@
             "stack-edu-0052.json.gz",
             "stack-edu-0053.json.gz",
             "stack-edu-0054.json.gz",
-            "stack-edu-0055.json.gz"
+            "stack-edu-0055.json.gz",
+            "stack-edu-0056.json.gz",
+            "stack-edu-0057.json.gz",
+            "stack-edu-0058.json.gz",
+            "stack-edu-0059.json.gz",
+            "stack-edu-0060.json.gz",
+            "stack-edu-0061.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -115,7 +301,8 @@
           "files": [
             "stack-edu-0091.json.gz",
             "stack-edu-0092.json.gz",
-            "stack-edu-0093.json.gz"
+            "stack-edu-0093.json.gz",
+            "stack-edu-0094.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -131,7 +318,11 @@
             "stack-edu-0038.json.gz",
             "stack-edu-0039.json.gz",
             "stack-edu-0040.json.gz",
-            "stack-edu-0041.json.gz"
+            "stack-edu-0041.json.gz",
+            "stack-edu-0042.json.gz",
+            "stack-edu-0043.json.gz",
+            "stack-edu-0044.json.gz",
+            "stack-edu-0045.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -147,7 +338,9 @@
             "stack-edu-0020.json.gz",
             "stack-edu-0021.json.gz",
             "stack-edu-0022.json.gz",
-            "stack-edu-0023.json.gz"
+            "stack-edu-0023.json.gz",
+            "stack-edu-0024.json.gz",
+            "stack-edu-0025.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -176,7 +369,8 @@
           "files": [
             "stack-edu-0034.json.gz",
             "stack-edu-0035.json.gz",
-            "stack-edu-0036.json.gz"
+            "stack-edu-0036.json.gz",
+            "stack-edu-0037.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -204,7 +398,10 @@
           "files": [
             "stack-edu-0000.json.gz",
             "stack-edu-0001.json.gz",
-            "stack-edu-0002.json.gz"
+            "stack-edu-0002.json.gz",
+            "stack-edu-0003.json.gz",
+            "stack-edu-0004.json.gz",
+            "stack-edu-0005.json.gz"
           ],
           "filter": {
             "column": "metadata.language",
@@ -214,7 +411,7 @@
           }
         }
       ],
-      "target_tokens": 3000000000.0,
+      "target_tokens": 9500000000.0,
       "max_tokens": 32768
     },
     {
@@ -223,13 +420,53 @@
       "repo": "nvidia/Nemotron-CC-Math-v1",
       "gated": true,
       "files": [
-        "4plus/part_000000.parquet",
-        "4plus/part_000015.parquet",
-        "4plus/part_000030.parquet"
+        "4plus/part_000001.parquet",
+        "4plus/part_000002.parquet",
+        "4plus/part_000003.parquet",
+        "4plus/part_000004.parquet",
+        "4plus/part_000005.parquet",
+        "4plus/part_000006.parquet",
+        "4plus/part_000007.parquet",
+        "4plus/part_000008.parquet",
+        "4plus/part_000009.parquet",
+        "4plus/part_000010.parquet",
+        "4plus/part_000011.parquet",
+        "4plus/part_000012.parquet",
+        "4plus/part_000013.parquet",
+        "4plus/part_000014.parquet",
+        "4plus/part_000016.parquet",
+        "4plus/part_000017.parquet",
+        "4plus/part_000018.parquet",
+        "4plus/part_000019.parquet",
+        "4plus/part_000020.parquet",
+        "4plus/part_000021.parquet",
+        "4plus/part_000022.parquet",
+        "4plus/part_000023.parquet",
+        "4plus/part_000024.parquet",
+        "4plus/part_000025.parquet",
+        "4plus/part_000026.parquet",
+        "4plus/part_000027.parquet",
+        "4plus/part_000028.parquet",
+        "4plus/part_000029.parquet",
+        "4plus/part_000031.parquet",
+        "4plus/part_000032.parquet",
+        "4plus/part_000033.parquet",
+        "4plus/part_000034.parquet",
+        "4plus/part_000035.parquet",
+        "4plus/part_000036.parquet",
+        "4plus/part_000037.parquet",
+        "4plus/part_000038.parquet",
+        "4plus/part_000039.parquet",
+        "4plus/part_000040.parquet",
+        "4plus/part_000041.parquet",
+        "4plus/part_000042.parquet",
+        "4plus/part_000043.parquet",
+        "4plus/part_000044.parquet",
+        "4plus/part_000045.parquet"
       ],
       "text_column": "text",
       "id_column": "id",
-      "target_tokens": 2500000000.0,
+      "target_tokens": 7400000000.0,
       "note": "Nemotron-CC-Math 4plus: math web pages with equations kept as LaTeX (arXiv 2508.15096)."
     },
     {
@@ -239,7 +476,7 @@
       "files": "Nemotron-Pretraining-Wiki-Rewrite/*.parquet",
       "text_column": "text",
       "id_column": "uuid",
-      "target_tokens": 2000000000.0
+      "target_tokens": 4200000000.0
     },
     {
       "name": "rqa",
@@ -248,7 +485,7 @@
       "files": "Nemotron-Pretraining-RQA/*.parquet",
       "text_column": "text",
       "id_column": "uuid",
-      "target_tokens": 1500000000.0
+      "target_tokens": 4200000000.0
     },
     {
       "name": "math_textbooks",
@@ -257,20 +494,344 @@
       "files": "Nemotron-Pretraining-Math-Textbooks/*.parquet",
       "text_column": "text",
       "id_column": "uuid",
-      "target_tokens": 1000000000.0
+      "target_tokens": 3200000000.0
     },
     {
-      "name": "fineweb_edu",
+      "name": "pdfs",
       "kind": "docs",
-      "repo": "HuggingFaceFW/fineweb-edu",
-      "files": "sample/10BT/*.parquet",
+      "repo": "allenai/dolma3_longmino_pool",
       "text_column": "text",
       "id_column": "id",
-      "filter": {
-        "column": "int_score",
-        "min": 3
+      "min_tokens": 16384,
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
       },
-      "target_tokens": 4000000000.0
+      "note": "Dolma 3 Longmino pool: one folder per topic and length bucket, data/olmocr_science_pdfs-<topic>-2e<k>/ with k = 13 (8-16k tokens of their tokenizer), 14 (16-32k), 15 (32-64k), 16 (64-128k), 17 (128-256k), 18 (256-512k), 19, 20. Two topics; half of the tokens from the 16-64k buckets, half from the 64-512k buckets; the folders of a part are read one file each in turn.",
+      "parts": [
+        {
+          "label": "16-64k",
+          "share": 0.5,
+          "files": [
+            "data/olmocr_science_pdfs-science_math_and_technology-2e14/*.jsonl.zst",
+            "data/olmocr_science_pdfs-education_and_jobs-2e14/*.jsonl.zst",
+            "data/olmocr_science_pdfs-science_math_and_technology-2e15/*.jsonl.zst",
+            "data/olmocr_science_pdfs-education_and_jobs-2e15/*.jsonl.zst"
+          ]
+        },
+        {
+          "label": "64k+",
+          "share": 0.5,
+          "files": [
+            "data/olmocr_science_pdfs-science_math_and_technology-2e16/*.jsonl.zst",
+            "data/olmocr_science_pdfs-education_and_jobs-2e16/*.jsonl.zst",
+            "data/olmocr_science_pdfs-science_math_and_technology-2e17/*.jsonl.zst",
+            "data/olmocr_science_pdfs-education_and_jobs-2e17/*.jsonl.zst",
+            "data/olmocr_science_pdfs-science_math_and_technology-2e18/*.jsonl.zst",
+            "data/olmocr_science_pdfs-education_and_jobs-2e18/*.jsonl.zst"
+          ]
+        }
+      ],
+      "fallback": {
+        "repo": "HuggingFaceFW/finepdfs",
+        "text_column": "text",
+        "id_column": "id",
+        "parts": [
+          {
+            "label": "16-64k",
+            "share": 0.5,
+            "files": "data/eng_Latn/train/000_*.parquet",
+            "filter": {
+              "column": "token_count",
+              "min": 15000,
+              "max": 70000
+            }
+          },
+          {
+            "label": "64k+",
+            "share": 0.5,
+            "files": "data/eng_Latn/train/001_*.parquet",
+            "filter": {
+              "column": "token_count",
+              "min": 60000
+            }
+          }
+        ]
+      },
+      "target_tokens": 1200000000.0
+    },
+    {
+      "name": "books",
+      "kind": "docs",
+      "repo": "common-pile/project_gutenberg_filtered",
+      "files": "*.json.gz",
+      "text_column": "text",
+      "id_column": "id",
+      "min_tokens": 16384,
+      "heldout": "longdocs_lite",
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "target_tokens": 750000000.0
+    },
+    {
+      "name": "arxiv",
+      "kind": "docs",
+      "repo": "common-pile/arxiv_papers_filtered",
+      "files": "*.json.gz",
+      "text_column": "text",
+      "id_column": "id",
+      "min_tokens": 16384,
+      "heldout": "longdocs_lite",
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "target_tokens": 300000000.0
+    },
+    {
+      "name": "doab",
+      "kind": "docs",
+      "repo": "common-pile/doab_filtered",
+      "files": "*.json.gz",
+      "text_column": "text",
+      "id_column": "id",
+      "min_tokens": 16384,
+      "heldout": "longdocs_lite",
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "target_tokens": 300000000.0
+    },
+    {
+      "name": "usgpo",
+      "kind": "docs",
+      "repo": "common-pile/usgpo_filtered",
+      "files": "*.json.gz",
+      "text_column": "text",
+      "id_column": "id",
+      "min_tokens": 16384,
+      "heldout": "longdocs_lite",
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "target_tokens": 300000000.0
+    },
+    {
+      "name": "hansard",
+      "kind": "docs",
+      "repo": "common-pile/uk_hansard_filtered",
+      "files": "*.json.gz",
+      "text_column": "text",
+      "id_column": "id",
+      "min_tokens": 16384,
+      "heldout": "longdocs_lite",
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "target_tokens": 300000000.0
+    },
+    {
+      "name": "code_repos",
+      "kind": "repo_pack",
+      "repo": "common-pile/stackv2_edu_filtered",
+      "text_column": "text",
+      "repo_column": "metadata.repo_name",
+      "path_column": "metadata.path",
+      "min_tokens": 16384,
+      "max_tokens": 131072,
+      "round_chars": 12000000000.0,
+      "val_min_rows": {
+        "16384": 32,
+        "65536": 8
+      },
+      "note": "Raw files that code_files does not read. The rows of a repository are scattered over a language's raw files, so each part gathers repositories within rounds of round_chars characters (about four raw files; a larger round gathers more of each repository and needs as much temporary disk). Rust has one raw file only (read by code_files), so there are no Rust packs.",
+      "parts": [
+        {
+          "label": "Python",
+          "share": 0.3,
+          "files": [
+            "stack-edu-0076.json.gz",
+            "stack-edu-0077.json.gz",
+            "stack-edu-0078.json.gz",
+            "stack-edu-0079.json.gz",
+            "stack-edu-0080.json.gz",
+            "stack-edu-0081.json.gz",
+            "stack-edu-0082.json.gz",
+            "stack-edu-0083.json.gz",
+            "stack-edu-0084.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "Python"
+            ]
+          }
+        },
+        {
+          "label": "JavaScript",
+          "share": 0.15,
+          "files": [
+            "stack-edu-0052.json.gz",
+            "stack-edu-0053.json.gz",
+            "stack-edu-0054.json.gz",
+            "stack-edu-0055.json.gz",
+            "stack-edu-0056.json.gz",
+            "stack-edu-0057.json.gz",
+            "stack-edu-0058.json.gz",
+            "stack-edu-0059.json.gz",
+            "stack-edu-0060.json.gz",
+            "stack-edu-0061.json.gz",
+            "stack-edu-0062.json.gz",
+            "stack-edu-0063.json.gz",
+            "stack-edu-0064.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "JavaScript"
+            ]
+          }
+        },
+        {
+          "label": "TypeScript",
+          "share": 0.12,
+          "files": [
+            "stack-edu-0092.json.gz",
+            "stack-edu-0093.json.gz",
+            "stack-edu-0094.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "TypeScript"
+            ]
+          }
+        },
+        {
+          "label": "Java",
+          "share": 0.15,
+          "files": [
+            "stack-edu-0039.json.gz",
+            "stack-edu-0040.json.gz",
+            "stack-edu-0041.json.gz",
+            "stack-edu-0042.json.gz",
+            "stack-edu-0043.json.gz",
+            "stack-edu-0044.json.gz",
+            "stack-edu-0045.json.gz",
+            "stack-edu-0046.json.gz",
+            "stack-edu-0047.json.gz",
+            "stack-edu-0048.json.gz",
+            "stack-edu-0049.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "Java"
+            ]
+          }
+        },
+        {
+          "label": "C++",
+          "share": 0.12,
+          "files": [
+            "stack-edu-0021.json.gz",
+            "stack-edu-0022.json.gz",
+            "stack-edu-0023.json.gz",
+            "stack-edu-0024.json.gz",
+            "stack-edu-0025.json.gz",
+            "stack-edu-0026.json.gz",
+            "stack-edu-0027.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "C++"
+            ]
+          }
+        },
+        {
+          "label": "C",
+          "share": 0.06,
+          "files": [
+            "stack-edu-0019.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "C"
+            ]
+          }
+        },
+        {
+          "label": "Go",
+          "share": 0.1,
+          "files": [
+            "stack-edu-0035.json.gz",
+            "stack-edu-0036.json.gz",
+            "stack-edu-0037.json.gz"
+          ],
+          "filter": {
+            "column": "metadata.language",
+            "in": [
+              "Go"
+            ]
+          }
+        }
+      ],
+      "target_tokens": 600000000.0
+    },
+    {
+      "name": "infinibyte",
+      "kind": "docs",
+      "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+      "files": "Nemotron-Pretraining-InfiniByte-Reasoning/*.parquet",
+      "text_column": "text",
+      "id_column": "uuid",
+      "target_tokens": 250000000.0
+    },
+    {
+      "name": "multihop_16k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
+    },
+    {
+      "name": "lookup_16k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
+    },
+    {
+      "name": "recall_16k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
+    },
+    {
+      "name": "chat",
+      "kind": "chat",
+      "repo": "HuggingFaceTB/smol-smoltalk",
+      "files": "data/train-*.parquet",
+      "messages_column": "messages",
+      "target_tokens": 130000000.0,
+      "note": "The dataset's test file is not read. SmolLM2-135M's tokenizer has no chat template; the builder renders ChatML (<|im_start|>role\\ncontent<|im_end|>\\n, ids 1 and 2) and saves it with the tokenizer."
+    },
+    {
+      "name": "multihop_64k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
+    },
+    {
+      "name": "lookup_64k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
+    },
+    {
+      "name": "recall_64k",
+      "kind": "external",
+      "note": "built by another script; listed in mix.json when its done.json is in the mix folder"
     }
   ],
   "phases": {
@@ -278,11 +839,11 @@
       "seq_len": 4096,
       "rule": "stream",
       "seed": 42,
-      "tokens": 35000000000.0,
+      "tokens": 100000000000.0,
       "train": [
         {
           "name": "nemotron_cc_hq",
-          "weight": 0.32
+          "weight": 0.33
         },
         {
           "name": "nemotron_cc_dqa",
@@ -293,12 +854,12 @@
           "weight": 0.13
         },
         {
-          "name": "code_files",
-          "weight": 0.09
+          "name": "fineweb_edu",
+          "weight": 0.1
         },
         {
-          "name": "fineweb_edu",
-          "weight": 0.08
+          "name": "code_files",
+          "weight": 0.09
         },
         {
           "name": "nemotron_cc_math",
@@ -306,11 +867,11 @@
         },
         {
           "name": "wiki_rewrite",
-          "weight": 0.06
+          "weight": 0.04
         },
         {
           "name": "rqa",
-          "weight": 0.05
+          "weight": 0.04
         },
         {
           "name": "math_textbooks",
@@ -349,6 +910,202 @@
         {
           "name": "math_textbooks",
           "rows": 64
+        }
+      ]
+    },
+    "decay": {
+      "seq_len": 16384,
+      "rule": "doc",
+      "seed": 1042,
+      "tokens": 3000000000.0,
+      "train": [
+        {
+          "name": "pdfs",
+          "weight": 0.19,
+          "rule": "doc"
+        },
+        {
+          "name": "books",
+          "weight": 0.12,
+          "rule": "doc"
+        },
+        {
+          "name": "arxiv",
+          "weight": 0.05,
+          "rule": "doc"
+        },
+        {
+          "name": "doab",
+          "weight": 0.03,
+          "rule": "doc"
+        },
+        {
+          "name": "usgpo",
+          "weight": 0.03,
+          "rule": "doc"
+        },
+        {
+          "name": "hansard",
+          "weight": 0.03,
+          "rule": "doc"
+        },
+        {
+          "name": "code_repos",
+          "weight": 0.12,
+          "rule": "doc"
+        },
+        {
+          "name": "nemotron_cc_hq",
+          "weight": 0.14,
+          "rule": "stream"
+        },
+        {
+          "name": "dclm_edu",
+          "weight": 0.06,
+          "rule": "stream"
+        },
+        {
+          "name": "infinibyte",
+          "weight": 0.07,
+          "rule": "stream"
+        },
+        {
+          "name": "multihop_16k",
+          "weight": 0.06,
+          "rule": "stream"
+        },
+        {
+          "name": "lookup_16k",
+          "weight": 0.03,
+          "rule": "stream"
+        },
+        {
+          "name": "recall_16k",
+          "weight": 0.03,
+          "rule": "stream"
+        },
+        {
+          "name": "chat",
+          "weight": 0.04,
+          "rule": "stream"
+        }
+      ],
+      "eval": [
+        {
+          "name": "books",
+          "rows": 16
+        },
+        {
+          "name": "arxiv",
+          "rows": 16
+        },
+        {
+          "name": "doab",
+          "rows": 16
+        },
+        {
+          "name": "usgpo",
+          "rows": 16
+        },
+        {
+          "name": "hansard",
+          "rows": 16
+        },
+        {
+          "name": "pdfs",
+          "rows": 16
+        },
+        {
+          "name": "code_repos",
+          "rows": 16
+        }
+      ]
+    },
+    "long": {
+      "seq_len": 65536,
+      "rule": "doc",
+      "seed": 2042,
+      "tokens": 500000000.0,
+      "train": [
+        {
+          "name": "pdfs",
+          "weight": 0.25,
+          "rule": "doc"
+        },
+        {
+          "name": "books",
+          "weight": 0.25,
+          "rule": "doc"
+        },
+        {
+          "name": "arxiv",
+          "weight": 0.04,
+          "rule": "doc"
+        },
+        {
+          "name": "doab",
+          "weight": 0.03,
+          "rule": "doc"
+        },
+        {
+          "name": "usgpo",
+          "weight": 0.03,
+          "rule": "doc"
+        },
+        {
+          "name": "code_repos",
+          "weight": 0.15,
+          "rule": "doc"
+        },
+        {
+          "name": "multihop_64k",
+          "weight": 0.1,
+          "rule": "stream"
+        },
+        {
+          "name": "lookup_64k",
+          "weight": 0.05,
+          "rule": "stream"
+        },
+        {
+          "name": "recall_64k",
+          "weight": 0.05,
+          "rule": "stream"
+        },
+        {
+          "name": "nemotron_cc_hq",
+          "weight": 0.05,
+          "rule": "stream"
+        }
+      ],
+      "eval": [
+        {
+          "name": "books",
+          "rows": 4
+        },
+        {
+          "name": "arxiv",
+          "rows": 4
+        },
+        {
+          "name": "doab",
+          "rows": 4
+        },
+        {
+          "name": "usgpo",
+          "rows": 4
+        },
+        {
+          "name": "hansard",
+          "rows": 4
+        },
+        {
+          "name": "pdfs",
+          "rows": 4
+        },
+        {
+          "name": "code_repos",
+          "rows": 4
         }
       ]
     }
