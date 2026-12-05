@@ -10,8 +10,8 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
 
 * `modeling_perceiver_ar.py` — the source modules the checkpoint's config uses, pasted in order into one flat file
   with their `nn.` imports resolved inside it (nn/exact_read.py, nn/latent_memory.py, nn/perceiver_ar_lm.py,
-  nn/incremental.py, nn/perceiver_ar_hub.py, plus nn/concept_memory.py for the concept read and nn/lsa_buckets.py
-  for LSA's read). Generated, never edited: the source stays the one place to change. Imports of training-only
+  nn/incremental.py, nn/perceiver_ar_hub.py, plus nn/concept_memory.py for the concept read, nn/concept_tree.py for
+  the tree of summaries over it (E41) and nn/lsa_buckets.py for LSA's read). Generated, never edited: the source stays the one place to change. Imports of training-only
   packages (Liger, flash-attn, the repo's data modules) sit inside `try` blocks, so 🤗's remote-code check asks only
   for `torch` and `transformers`.
 * `configuration_perceiver_ar.py` — `PerceiverARConfig` and the constants it reads.
@@ -62,8 +62,8 @@ AUTO_MAP = {
 HUB_TOKENIZER = "HuggingFaceTB/SmolLM2-135M"
 
 # Order matters: a module comes after every module whose names it uses at import time.
-SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "perceiver_ar_lm", "incremental",
-                "perceiver_ar_hub")
+SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "concept_tree", "perceiver_ar_lm",
+                "incremental", "perceiver_ar_hub")
 ALLOWED_PACKAGES = set(sys.stdlib_module_names) | {"torch", "transformers"}
 TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.json", "merges.txt",
                    "added_tokens.json", "chat_template.jinja", "tokenizer.model")
@@ -76,7 +76,8 @@ PUBLIC_NAMES = {"Odra": "our GPU server", "Polonez": "our GPU server"}
 # ---------------------------------------------------------------------------------------------- which modules
 def vendored_modules(cfg: dict) -> list[str]:
     """The source modules a checkpoint's config needs, in import order. The reading layer picks the optional ones:
-    nn/concept_memory.py for the concept read (E37/E38), nn/lsa_buckets.py for LSA's read (E33p)."""
+    nn/concept_memory.py for the concept read (E37/E38), with nn/concept_tree.py when the concept read carries the
+    tree of summaries (concept_tree, E41), nn/lsa_buckets.py for LSA's read (E33p)."""
     family = cfg.get("checkpoint_family") or cfg.get("model_type")
     if family != "perceiver_ar" or cfg.get("model_type") != "perceiver_ar":
         raise SystemExit(f"only perceiver_ar checkpoints export (checkpoint_family {family!r}, "
@@ -85,6 +86,8 @@ def vendored_modules(cfg: dict) -> list[str]:
     want = {"exact_read", "latent_memory", "perceiver_ar_lm", "incremental", "perceiver_ar_hub"}
     if read == "concept":
         want.add("concept_memory")
+        if cfg.get("concept_tree"):
+            want.add("concept_tree")
     elif read == "lsa":
         want.add("lsa_buckets")
     return [m for m in SOURCE_ORDER if m in want]
