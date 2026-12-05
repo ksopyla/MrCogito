@@ -2166,6 +2166,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   0.16, 16k 0.14 / 0.26 / 0.24, 32k 0.18 / 0.20 / 0.18, 64k 0.18 / 0.18 / 0.16, 128k 0.12 / 0.14 / 0.06, 256k 0.05 /
   0.25 / 0.15; 512k qa1 0 / 10 — at chance from 4k, as the 3,000-row run. The Qwen side started on card 2 at 18:21 UTC
   (Qwen3-0.6B, its 32,768-token window, planted numbers at 64k: 0 of 16 so far, all outside its window).
+- **2026-12-05 20:00 UTC, correction: every 128k summary screen read half the rows its name says; the row ladder at
+  true counts is queued.** Found by the release session from the runs' logs: `scripts/e40_train.sh` counts LONG_STEPS
+  in 65,536-token units (its header says so for 256k rows), and the summary pools' rows are 131,072 tokens, so
+  `e2e_mixdocs40_3000` logged "3000 steps x 1 rows of 65536 = 196608000 tokens", "Max sequence length: 131072",
+  "Total optimization steps = 1,500". True counts: the 720 / 1,080 / 1,440 / 1,758 natural screens read 360 / 540 /
+  720 / 879 rows ("one full natural pass" was half the pool); the 1,758-row mixed run 879; the published model's two
+  runs 1,500 rows each (196.6M tokens, a third of the mixed pool's 4,562; not 66 %); the 360-row screens 180. The
+  published model trained on 12.2B tokens (11.8B + 2 × 0.197B); the release session publishes it as
+  `Meridian21Lab/concept-tree-140m-12.2bt`. Every measured difference stands; only the row labels change (the training
+  protocol now states true counts; entries above keep the step counts). The ladder 180 → … → 879 → 1,500 has not
+  flattened and two thirds of the mixed pool is unread, so the same recipe goes on at true counts
+  (`Cache/ops/queue_ladder.sh`, started 19:58 UTC, each card after its beyond-window queue): card 0
+  `e2e_mix40_rows3000` (3,000 rows, LONG_STEPS=6000, seed 42, about 31 h), card 2 `e2e_mix40_rows4500_s2` (4,500
+  rows, 99 % of a pass, seed 43, about 50 h), each against its own seed's 1,500-row run and the published soup; the
+  answer sets C3's row count. **Qwen3-0.6B-Base on the planted-number battery** (its last 32,768 tokens; "rest of the
+  number after the first digit"): 64k 15 / 32, 128k 8 / 32, 256k 4 / 32, 512k 1 / 8, 1M 0 / 8 — it finds the number
+  only when it falls inside its window (15 of 16, 8 of 8, 4 of 4, 1 of 1 there), against run 8's 30 / 24 / 26 / 8 / 4.
 
 ## Result
 <Filled in after, by experiment-track.>

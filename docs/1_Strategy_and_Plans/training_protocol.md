@@ -40,17 +40,20 @@ read; 2026-12-05). Throughput figures in our trainer logs are the whole node's, 
    on both reads (−0.0031 / −0.0022, intervals clear of zero) and lookups held. **Best pool: single long documents
    (books, government documents, open-access books) 80 %, varied sources (PDFs, code, arXiv) 20 %**: single
    documents alone gain more on their own kinds but lose on arXiv and on copying long IDs; the 20 % keeps coverage.
-4. **Train longer — the gain has not stopped.** Natural rows 720 → 1,080 → 1,440 → 1,758 (one full pass): −0.032 →
-   −0.038 → −0.041 → −0.044, the normal cost falling as training lengthens; on the mixed pool 1,758 → 3,000 rows:
-   −0.045 / +0.000 → −0.054 / −0.0013.
-5. **Two runs in different orders, averaged (a soup).** On both reads better than either run (3,000-row runs:
+4. **Train longer — the gain has not stopped.** Natural rows of 128k, 360 → 540 → 720 → 879 (half the 1,758-row
+   pool): −0.032 → −0.038 → −0.041 → −0.044, the normal cost falling as training lengthens; on the mixed pool 879 →
+   1,500 rows (a third of its 4,562): −0.045 / +0.000 → −0.054 / −0.0013. **Row counts are true counts** (corrected
+   2026-12-05): the home launcher counts its step argument in 65,536-token units, so every 128k-row screen read half
+   the rows its name says (`e2e_mixdocs40_3000` = 1,500 rows, 196.6M tokens). Two thirds of the mixed pool is unread.
+5. **Two runs in different orders, averaged (a soup).** On both reads better than either run (1,500-row runs:
    normal −0.0034, summaries-only −0.0038 against the first run, on 93–96 % of documents); runs in one order
    cancel little.
 6. **Blend back toward the starting model only while the normal read costs something.** A blend of 70–85 % keeps most
    of the gain for a fraction of the cost (WiSE-FT's form; the start sits at the normal read's minimum, so leaving it
    costs second order); once the trained model is no worse on the normal read, use the plain soup.
-   **Result: the plain soup of two 3,000-row mixed runs, −0.058 / −0.0047 at 64k and −0.062 / −0.0079 at 128k; the
-   summaries alone recover 35 % of the far past's worth (run 8 17 %).**
+   **Result: the plain soup of two 1,500-row mixed runs (0.39B tokens of summary training in all; the published model,
+   12.2B tokens), −0.058 / −0.0047 at 64k and −0.062 / −0.0079 at 128k; the summaries alone recover 35 % of the far
+   past's worth (run 8 17 %).**
 
 **C. Length to 2M and beyond (stages C2–C3, prepared).** After the language stages: 0.6B tokens in rows of 262,144
 with two fifths summaries-only on natural documents (60 % single documents, 40 % varied; `m21mix_xl1_nat`), then stage
@@ -241,7 +244,7 @@ what more good tokens buy. Plan:
 - **Training**: from the final summary-trained model, 35B tokens in rows of 4,096 with a re-warmed, lower peak and a
   decay (continual pre-training's re-warm and re-decay, arXiv 2403.08763; the same distribution, so no replay
   needed), then 3B tokens in rows of 16,384 on m21mix_v4's decay mix with two fifths of the rows read summaries-only
-  (the tests' read), then stage S at home: the mixed pool for 3,000 rows twice, souped, blended.
+  (the tests' read), then stage S at home: the mixed pool twice in different orders, souped, blended.
 - **Cost and time**: the concept-memory model trained at 105.6k tokens/s at 4k on spot g6e.12xlarge (4 × L40S, about
   $8/h; E38); the tree runs 10–15 % slower, so about $19–25 per billion tokens: 35B ≈ 108 h and $650–870 on 4 cards
   (about 54 h on 8), the 16k part ≈ 14 h and $85–110, data a few dollars — about $750–1,000 in all, inside the E41
@@ -262,9 +265,10 @@ what more good tokens buy. Plan:
      fifths of the rows read summaries-only as the tests read (`tree_xl_scan_rr_testread40`), on natural long
      documents only (m21mix_xl1 without its synthetic recall, multihop and lookup rows; a mix.json over the same
      shards); run 14 (0.3B, with the synthetic rows) gave −0.036 / +0.006.
-  3. **C3, stage S at home** (128k rows): the mixed pool (single long documents 80 %, varied sources 20 %), two runs of
-     3,000 rows in different orders, souped; blended back toward C2's model at 85 %, or the plain soup when its
-     normal read is already no worse (the 3,000-row run alone was −0.054 / −0.0013).
+  3. **C3, stage S at home** (128k rows): the mixed pool (single long documents 80 %, varied sources 20 %), two runs in
+     different orders, souped; blended back toward C2's model at 85 %, or the plain soup when its normal read is
+     already no worse (the 1,500-row run alone was −0.054 / −0.0013). The row count is set by the ladder now running
+     (true 1,500 → 3,000 → 4,500 rows of the 4,562-row pool, 2026-12-06).
   4. **Tests**: the full release suite, the planted-number battery to **2M tokens** (64k–256k in one forward,
      512k / 1M / 2M window by window; 1M took 6 GB and 6 minutes a row), BABILong to 1M, and the outside models
      on the same rows (`scripts/e41_long_needle_hf.py`, `evaluation/babilong_eval.py`).
@@ -282,6 +286,10 @@ Short 35, books 25, repository code 20, PDFs 5, synthetic 15 (document QA, NExtL
 are spliced into the document, lookups).
 
 ### Stage S — summaries-only rows inside the long stages (measured at screen size, 2026-11-30; the key change)
+> **Row counts below are the launcher's step counts (corrected 2026-12-05).** Each step is 65,536 tokens, so on rows
+> of 131,072 tokens a run "of N rows" read N / 2 rows: 720 → 360, 1,080 → 540, 1,440 → 720, "one full pass"
+> 1,758 → 879 (half the natural pool), 3,000 → 1,500 (a third of the mixed pool). Section 0 (B) has the true counts.
+
 Not a separate stage: in every long stage (64k and longer) **a share of the rows is read through the summaries
 only, exactly as the tests read them** (every level, 64 nodes each, nothing opened; `tree_closed_read sumonly`),
 the rest as run 8 reads them (bounded), and **every weight trains** by next word, one forward a step. At a fifth
