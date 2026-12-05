@@ -2070,6 +2070,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   at 0k on the check), the language-skill gap again; at 16k it ran out of memory (rows of many lengths rebuilt the
   compiled attention until it fell back to materialised scores); fixed by padding each length group to one length as
   a separate document (`evaluation/babilong_eval.py --pad_to`), 16k–128k rerunning on card 0.
+- **2026-12-05 11:35 UTC, $8,000 total; the bill; the node check's trunk passes; the run's keeper is waiting for the
+  data.** Author: "Raise budget to 8000$ total aws spending, check the current cost so far and credits left", and
+  the continued model "should support the 2M context at least, with all the training additional tricks". Guard
+  `MC_BUDGET_USD` $8,000. The bill (Cost Explorer, record types): usage $4,396.78 (November $4,334.28, December so far
+  $62.51, a day behind), credits applied −$4,396.78, net $0; our node tracker says $4,609 (peak spot prices). The
+  remaining credit balance is not in any API this account answers (Cost Explorer has no balance; the free-plan API
+  has no data for the account): the Billing console's Credits page shows it. The 2M path (training protocol, stage
+  C): C1 language (100B at 4k + decay + long), C2 a 256k summary stage on natural long documents (1B tokens, two
+  fifths summaries-only), C3 stage S at home (mixed pool, two runs, soup, blend), tests to 2M
+  (`scripts/e41_needle_battery.sh` gained `NEEDLE_LONG_LENGTHS`; our side of the beyond-window test on the final
+  candidate now reads 512k / 1M / 2M). Node check (`e41-cptsmoke`): the trunk warm-started with nothing missing
+  ("missing=[]"), loss 2.53 at the first log line on 4k rows of m21mix_v4, 31.0–31.5k tokens/s per L40S (the
+  concept-memory model's 30.3k), so about 110–120k on four cards and twice that on eight: 100B ≈ 10–11 days on
+  g6e.12xlarge, 5–6 on g6e.48xlarge. Keeper `Cache/keepers/e41-cpt.sh` (frozen copy of `infra/aws/keep_running.sh`,
+  PID in `e41-cpt.pid`, log `e41-cpt.log`) started 11:32 UTC: waits for `data/m21mix_v5/mix.json`, then spot
+  g6e.48xlarge (g6e.12xlarge when there is no capacity), 96 h per node, up to 30 launches, done when the run's
+  `eval_core_long.json` is in S3; it starts from the 3,000-row model (`cpt_init/e2e_mixdocs40_3000`; the soup and
+  blend are redone in C3). Watcher `Cache/ops/e41_cpt_evals.sh` started 11:32 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
