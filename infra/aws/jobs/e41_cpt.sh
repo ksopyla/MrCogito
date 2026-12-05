@@ -22,6 +22,9 @@ aws s3 sync --only-show-errors "$SRC/" "$LOCAL/" || true
 [ -f "$LOCAL/model.safetensors" ] && [ -f "$LOCAL/config.json" ] || { echo "[e41_cpt] no weights in $SRC"; exit 3; }
 echo "[e41_cpt] $(date -u +%Y-%m-%dT%H:%M:%SZ) the trunk starts from $SRC"
 export E33N_TRUNK_INIT="$LOCAL" E38_EXPERIMENT=E41 E38_TRUNK_TOKENS="$TOK" E38_SAVE_EVERY=954
+# the end-of-run tests as e41_long.sh runs them: without the old decoding loop's 4k check (hours for a top-down model;
+# the node check reached its cap inside the tests), and with the release tests' 64k documents read summaries-only
+export E37_EVAL_NO_OLDLOOP=1 E37_EVAL_REALDOCS=1
 if [ "$MODE" = smoke ]; then
   export E38_MIX=m21mix_v4 E38_TAG=cptsmoke E38_PLAIN_NOTE="continued pre-training, pipeline check" \
     E33N_DECAY_TOKENS=2.0e7 E33N_LONG_TOKENS=1.0e7 E38_SAVE_EVERY=20
