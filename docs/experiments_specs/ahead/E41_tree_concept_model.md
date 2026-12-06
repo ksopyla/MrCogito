@@ -2379,6 +2379,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   29 / 23 / 22 of 32; now 31 / 25 / 24) and, on the training rows, the share inside 128 up ≥ 10 points over the mean
   keys; **no gain** if 1M later digits ≤ 46 of 56. Once the ceiling test lands, the gate is also read as a share of
   it (the router should take ≥ half the ceiling's gain over the checkpoint's own read).
+- **2026-12-06 11:45 UTC, 2-token concepts: a partial gain, short of the marks.** 256 concepts a block (node
+  `e41-pb256`, 09:00–11:40 UTC; `results/L524288+1048576_d8_rr512_pb256`), the same texts: 512k all digits 7 of 8
+  (64 a block: 5; 128: 6), the rest of the number 7 (6; 6), later digits 55 of 56 (52; 54); **1M** all digits 1 of 8
+  (0; 1), the rest 3 (2; 2), later digits **48 of 56 = 86 % (44 = 79 %; 44)**, first digit 5 of 8 (4; 5); 907 s a
+  text at 1M against 337 (2.7×). Every 1M text still loses about one digit, so the whole-number count barely moves.
+  Against the marks: not "the summaries' resolution is the limit" (needed ≥ 5 of 8 and ≥ 90 %); formally "finer
+  statistics do not fix it" (3 of 8), but the later digits rise as the groups shrink (79 → 79 → 86 % at 1M, 93 → 96
+  → 98 % at 512k): the summaries' resolution is part of the miss, and halving the group is not the cheap way to
+  buy it. The ceiling test (perfect choice) and the trained routing key decide how much a trained summary can take.
 
 ## Result
 <Filled in after, by experiment-track.>
