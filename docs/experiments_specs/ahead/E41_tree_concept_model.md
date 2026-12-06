@@ -2532,6 +2532,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   sharper read recurs on every model: the answer's first token is more often the word after "is" in the planted
   sentence (": 1234567"), a copy that RULER's generated-answer scoring counts as read. Peak memory: concept memory
   41.8 GB at 256k (the per-query table), topic index 8.7 GB.
+- **2026-12-06 21:27 UTC, the repeat-free check: 512k stands, 1M and 2M rode on the repeated filler; the test-time
+  scale's gain holds.** Nodes `e41-far10m-a` (scaled, result 21:25 UTC) and `-b` (unscaled, 20:55 UTC), the 2M
+  draw's lengths on `m21mix_xl1` val filler (13,398,810 distinct tokens, no repeats), 8 texts a length, re-rank 512,
+  `results/L524288+1048576+2097152_d8_rr512{_qlog262144,}_xl1`. Later digits of 56 (the rest of the number of 8;
+  whole numbers of 8), unscaled → scaled: **512k 46 → 52 (3 → 6; 3 → 5), 1M 29 → 40 (2 → 4; 1 → 3), 2M 15 → 42
+  (0 → 2; 0 → 1)**. On the repeated filler the same reads were 51 → 53, 44 → 50, 30 → 55. Against the marks:
+  **512k stands** (52 against 53, within 4); **1M and 2M rode on the repeats** (10 and 13 below, more than 8). The
+  scale's own gain is larger on clean text (+6 / +11 / +27 later digits against +2 / +6 / +25), so the protocol's
+  test-time form stays; what falls is the level: at 2M on clean text later digits 75 % but the whole number 1 of 8
+  (6 of 8 on the repeats). The released card's 512k and 1M planted numbers were read on the repeated filler (512k
+  1.2×, 1M 2.4× over); its 64k–256k numbers and every transfer number (≤ 256k, under 430k tokens) had no repeats.
+  The sharpness screen's battery uses the same repeated home texts at 512k and 1M: its arms compare fairly with each
+  other, but their levels are not clean-text levels. Time per text on clean filler 123 / 402 / 1,267 s (2M 27 %
+  slower than on the repeats); peak 9.6 GB at 2M. The first answer token on clean text is more often a newline
+  (5 of 8 at 2M unscaled).
 
 ## Result
 <Filled in after, by experiment-track.>

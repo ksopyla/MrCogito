@@ -69,11 +69,13 @@ ranks about 7,400th by its summary (the mean of ~8 member keys hides the one mem
 perfect choice of concepts reads 512k better (55 of 56 from 52) and 1M not at all (45); every missed digit's token is
 then opened and gets a flat share of the attention (the largest 0.09, against 0.65 when right). **So up to about
 twice the training length the summaries' choice decides; past it, the reader's sharpness.** The reading layer's
-queries × max(1, log N / log 256k), no training, read 1M at 50 of 56 later digits (44) and 2M at 55 of 56 (30),
-whole numbers at 2M 6 of 8 (1) (R2 in part F). The 512k-row stage stays (it teaches the scale's s on longer rows and
-the reader under crowding), but the 2M goal is met at test time on these texts. Caveat found the same day: every
-far filler so far was about 430k distinct tokens repeated; the repeat-free check and the read at 4M and 10M (13.4M
-distinct tokens) run 2026-12-06/07.
+queries × max(1, log N / log 256k), no training, lifts every far length (R2 in part F). **On repeat-free filler
+(measured 2026-12-06 21:27 UTC; 13.4M distinct tokens), later digits of 56 without → with it: 512k 46 → 52, 1M
+29 → 40, 2M 15 → 42; whole numbers 3 → 5, 1 → 3, 0 → 1 of 8.** The earlier far filler (430k distinct tokens,
+repeated) had flattered 1M and 2M (50 and 55 with the scale, 6 of 8 whole numbers at 2M); 512k stood. So the scale is
+a real gain, larger on clean text, but **the 2M goal is not met**: the digits are mostly there (75 %), the whole
+number rarely. The 512k-row stage stays (it teaches the scale's s on longer rows and the reader under crowding), and
+training past 256k is again the lever for 1M+. The read at 4M and 10M on the clean filler runs 2026-12-06/07.
 
 **F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
 as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,
@@ -109,7 +111,8 @@ from other rows). Our steps, each with its marks in the E41 log:
    256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. **The 2M
    check of the test-time form (measured 2026-12-06): later digits at 2M 55 of 56 (30 without), whole numbers 6 of 8
    (1); over 512k + 1M + 2M, 13 of 24 whole numbers against 5; the cost, 3 of 24 answers starting with the format
-   token ":".** A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
+   token ":".** That filler repeated; on repeat-free filler the same form reads 2M at 42 of 56 (15 without), whole
+   numbers 1 of 8 (0), and 1M at 40 (29) (2026-12-06 21:27 UTC; part C). A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
    reference and whether s is learned or fixed.
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
