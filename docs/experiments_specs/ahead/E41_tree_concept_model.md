@@ -2507,6 +2507,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   56 later digits of 53 / 50 / 55 at 512k / 1M / 2M; **they rode on the repeats** if it falls more than 8 below at
   any length. **The read holds at 4M / 10M** if later digits reach 75 % (42 of 56; 21 of 28); **it breaks** at or
   below 50 %.
+- **2026-12-06 17:31 UTC, transfer: the test-time length scale on the released concept memory and topic index.**
+  Both trained on rows of 64k, read with the same global reading layer (NoPE, queries through `q_norm`); the
+  concept memory's card notes it falls behind the topic index and full attention on documents past 64k (128k).
+  `scripts/e41_long_needle.py` now scales the global layer's queries whatever the read (on the tree model the same
+  module as before). Job `infra/aws/jobs/e41_transfer_read.sh` (branch `tree-concept` 88f7dd56): each model on its own
+  g6e.xlarge, the battery's 64k–256k texts (32 a length, the tree's seed and filler) without the scale, then with
+  it at its own training length (`--q_scale_log 65536`: ×1.0625 at 128k, ×1.125 at 256k; 64k unchanged by
+  construction). Cap 4 h a node. Marks set now: **the scale carries over** for a model if at 256k the later digits
+  right rise by ≥ 10 of 224 or the whole numbers by ≥ 3 of 32, with 128k no worse than 3 of 224 below; **nothing**
+  if both lengths move less than 5 of 224 either way.
 
 ## Result
 <Filled in after, by experiment-track.>
