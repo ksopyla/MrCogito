@@ -2436,6 +2436,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   first digit given): with a flat read the model falls back to a prior. So the miss is a read without a margin —
   the right token often ranks first and still gets a tenth — which is what a length scale of the logits (SSMax) or
   more passes address, not distractor look-alikes. The query-scale test lands next.
+- **2026-12-06 14:00 UTC, a sharper read fixes most of 1M with no training: the reading layer's queries ×1.1.**
+  Node `e41-qscale` (first item done 13:21 UTC; `results/L524288+1048576_d8_rr512_q1.1`), the same texts, re-rank
+  512: **512k** later digits **56 of 56** (checkpoint 52), the rest of the number **8 of 8** (6), all digits 7 (5);
+  **1M** later digits **50 of 56** (44), the rest **5 of 8** (2), first digit 4 (4; the misses say ":", the answer
+  format, in all four), all digits 1 (0). Against the marks: **sharpness is the 1M lever** (≥ 50 of 56 with 512k ≥
+  52) — met. A tenth more on every logit of the reading layer (window, opened tokens, summaries) does more at 1M than a
+  perfect choice of places (45), finer groups (48) or no summaries (45). A log-length scale of the logits relative to
+  the 256k training rows is ×1.055 at 512k, ×1.11 at 1M, ×1.17 at 2M: SSMax's form (logits × s·log n), which the
+  model has as a config switch (`global_logit_scale "log"`, off when it trained). ×1.25 pending; next: the same scale
+  per length (×log N / log 256k, 1.0 inside the training length) on the 2M texts, and no-harm at 64k–256k.
 
 ## Result
 <Filled in after, by experiment-track.>
