@@ -1,0 +1,51 @@
+#!/bin/bash
+# E41 (2026-12-06): does a wider re-rank fix the published model's read past its training length?
+# At 1M the published model (soup_mixdocs40_3000x2_10) reads the rest of a planted number in 2 of 8 texts, yet 78 %
+# of the later digits are right: each answer token routes on its own, and one digit in seven misses. On run 5 the
+# misses were places never opened while the token itself ranked near the top of the row: the summary of its concept
+# ranked in the hundreds, so only a member-token re-rank of a deep enough candidate list can recover it. The
+# published model re-ranks the summaries' best 512 (tree_rerank); a 1M row has four times the concepts of the 256k
+# rows it trained on. This job reads the home battery's texts (the same mix, seed and lengths, so the same rows)
+# with deeper re-ranks, one setting per item, no training.
+#   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...   ITEM = GPU:LENGTHS:DEPTHS:RERANK
+#   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
+#   in turn, the GPUs at once. e.g.
+#   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
+#     1:524288+1048576:8:2048" tree-concept g6e.12xlarge
+# Inputs (uploaded from the home server before the launch): s3://BUCKET/evals/e41_far_read/model.tar (the model
+# folder), mix/ (the five sources' val shards of m21v2_e40, the battery's NEEDLE_MIX). Results: results/<tag>.json.
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 1
+source /etc/mrcogito.env
+export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
+S3="s3://$MC_BUCKET/evals/e41_far_read"
+W="$MC_DISK/far"
+mkdir -p "$W/mix" "$W/out"
+aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
+aws s3 sync --only-show-errors "$S3/mix/" "$W/mix/"
+CK="$W/soup_mixdocs40_3000x2_10"
+[ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
+
+one() {  # GPU LENGTHS DEPTHS RERANK
+  local g=$1 lens=${2//+/,} d=$3 rr=$4 stream=()
+  local tag="L${2}_d${d}_rr${rr}"
+  [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
+  echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"
+  CUDA_VISIBLE_DEVICES=$g uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$W/mix" \
+    --lengths "$lens" --depths "$d" --modes on --top_down "${stream[@]}" --rerank "$rr" \
+    --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
+  echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag exit $?"
+  aws s3 cp --only-show-errors "$W/out/$tag.json" "$S3/results/$tag.json" || true
+  aws s3 cp --only-show-errors "$W/out/$tag.log" "$S3/results/$tag.log" || true
+}
+
+for g in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
+  (
+    for it in "$@"; do
+      IFS=: read -r gg lens d rr <<< "$it"
+      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr"
+    done
+  ) &
+done
+wait
+echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) done"
