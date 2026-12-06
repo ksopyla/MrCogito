@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import math
 import random
 import sys
 import time
@@ -100,6 +101,10 @@ def main() -> None:
                     help="the reading layer's queries multiplied by this (its q_norm weight): every logit of the "
                          "tree read sharper by the factor; a test-time check against dilution as the row grows "
                          "(e.g. log(n) / log(262144) = 1.11 at 1M)")
+    ap.add_argument("--q_scale_log", type=int, default=0,
+                    help="REF > 0: the reading layer's queries also multiplied, per row length N, by max(1, log N / "
+                         "log REF) - SSMax's length scale, 1 inside the training length (REF = 262144: 1.055 at 512k, "
+                         "1.11 at 1M, 1.17 at 2M); on top of --q_scale")
     ap.add_argument("--per_block", type=int, default=0,
                     help="concepts per block of the reading layer (concept_per_block; 0: the checkpoint's own, 64 "
                          "per 512 tokens = 8 tokens a concept). The grouping and the summaries are statistics of the "
@@ -145,12 +150,20 @@ def main() -> None:
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
-           "q_scale": a.q_scale, "per_block": a.per_block, "router": a.router}
+           "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
+    qn = [(m.q_norm, m.q_norm.weight.detach().clone()) for m in model.modules()
+          if isinstance(getattr(m, "tree", None), dict)] if a.q_scale_log > 0 else []
     for S in lengths:
+        if qn:
+            f = max(1.0, math.log(S) / math.log(a.q_scale_log))
+            with torch.no_grad():
+                for norm, w0 in qn:
+                    norm.weight.copy_(w0 * f)
+            print(f"L={S}: queries x{f:.4f} (log length scale, ref {a.q_scale_log})", flush=True)
         res = {m: {"all": 0, "first": 0, "rest": 0, "said": {}, "seconds": 0.0, "n": 0, "tok": 0, "toks": 0}
                for m in out["modes"]}
         for d in range(a.depths):

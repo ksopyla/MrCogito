@@ -9,6 +9,7 @@
 # with deeper re-ranks, one setting per item, no training.
 #   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE[:PERBLOCK[:MODE]]]
 #   (QSCALE, optional: the reading layer's queries multiplied by it, `--q_scale`; the tag then ends in _q<QSCALE>;
+#   logREF instead: per row length N by max(1, log N / log REF), `--q_scale_log REF`;
 #   PERBLOCK, optional: concepts per 512-token block, `--per_block`, tag _pb<PERBLOCK>; 0 = the checkpoint's 64;
 #   MODE, optional: the memory mode, `--modes` (on | nosum: opened tokens, no summaries), tag _<MODE> when not on)
 #   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
@@ -31,15 +32,16 @@ CK="$W/soup_mixdocs40_3000x2_10"
 [ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
 
 one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE]]]
-  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} stream=()
+  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} stream=() qa=()
   local tag="L${2}_d${d}_rr${rr}"
   [ "$qs" != "1.0" ] && tag="${tag}_q${qs}"
   [ "$pb" != "0" ] && tag="${tag}_pb${pb}"
   [ "$md" != "on" ] && tag="${tag}_${md}"
   [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
+  case "$qs" in log*) qa=(--q_scale_log "${qs#log}") ;; *) qa=(--q_scale "$qs") ;; esac
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"
   CUDA_VISIBLE_DEVICES=$g uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$W/mix" \
-    --lengths "$lens" --depths "$d" --modes "$md" --top_down "${stream[@]}" --rerank "$rr" --q_scale "$qs" --per_block "$pb" \
+    --lengths "$lens" --depths "$d" --modes "$md" --top_down "${stream[@]}" --rerank "$rr" "${qa[@]}" --per_block "$pb" \
     --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag exit $?"
   aws s3 cp --only-show-errors "$W/out/$tag.json" "$S3/results/$tag.json" || true

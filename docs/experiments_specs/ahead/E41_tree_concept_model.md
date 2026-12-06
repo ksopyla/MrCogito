@@ -2409,7 +2409,43 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   either scale reads ≥ 50 of 56 later digits at 1M with 512k ≥ 52; **not** if both stay ≤ 46 or 512k drops below 50.
   Also launched 12:19 UTC (node `e41-nosum` i-086f8ad67455497a9, cap 3 h ≈ $6): the same texts with the summary
   entries switched off (memory mode `nosum`: opened tokens only). Marks: **the summary entries dilute the copy** if
-  1M later digits ≥ 50 of 56 with 512k ≥ 52; **not** if ≤ 46.
+  1M later digits ≥ 50 of 56 with 512k ≥ 52; **not** if ≤ 46. And 12:22 UTC (node `e41-whytop`
+  i-02c2164b95d036455, branch `tree-summary` 12b11b5d, cap 3 h ≈ $6): the ceiling run again, now recording for every
+  answer digit and pass the copying head's eight most-attended opened tokens (position, share, token id, where they
+  sit) and its largest summary share: whether a wrong digit is copied from a few look-alike tokens (then the keys
+  must learn finer contexts: crowded training rows) or spread over many (then the read's temperature: a length scale).
+- **2026-12-06 13:20 UTC, no summary entries: the later digits are unchanged, the first digit gains at 1M.** Node
+  `e41-nosum` (12:19–13:18 UTC; `results/L524288+1048576_d8_rr512_nosum`), the same texts, opened tokens only:
+  **1M** later digits **45 of 56 (with summaries 44)**, first digit **7 of 8 (4)**, the rest 4 of 8 (2), all digits
+  **4 of 8 (0)**; 512k later 51 (52), first 7 (6), the rest 5 (6), all 4 (5). Against the marks: **the summary
+  entries do not dilute the later-digit copy** (≤ 46): with or without them, and with a perfect choice, 1M keeps
+  about 45 of 56. They do cost the first digit at 1M in this draw: with them the model says " the" (3 of 8 texts)
+  instead of starting the number; without, once. (The 2M draw read the first digit 8 of 8 with them, so the size
+  is uncertain at 8 texts.) The later-digit miss is in the opened tokens themselves: the attention record decides
+  between look-alike tokens and a flat spread. Also landed (node `e41-far2m`, 11:11 UTC): re-rank 2048 at 64k – 256k,
+  32 texts each, the home battery's texts: the rest of the number 30 / 25 / 27 of 32 (re-rank 512: 31 / 25 / 24),
+  all digits 15 / 17 / 25 (15 / 17 / 21) — no harm inside the training length, a small gain at 256k.
+- **2026-12-06 13:55 UTC, the attention record: a wrong digit's attention is flat, not taken by a look-alike.**
+  Node `e41-whytop` (12:22–13:49 UTC; `results/why_L524288+1048576_d8_oracle_top.json`, laptop copy; table by
+  `Cache/ops/why_tops.py`), the ceiling run with the copying head's 8 most-attended opened tokens per pass (same
+  outcome as before: 1M later 45 of 56). **Right later digits** (45 at 1M): the copying head's largest single share
+  has median 0.65 and is the token itself in 173 of 180 passes. **Wrong ones** (11): median **0.086**; the largest is
+  the token itself in 20 of 44 passes and another token in 23, with no single competitor: the digit actually said
+  takes 0.03 of the top eight on average, the rest is other digits and punctuation of the filler at 0.02–0.13 each,
+  and no summary entry above 0.05. 6 of the 11 misses are the **second digit, said "1"** in every one of them (the
+  first digit given): with a flat read the model falls back to a prior. So the miss is a read without a margin —
+  the right token often ranks first and still gets a tenth — which is what a length scale of the logits (SSMax) or
+  more passes address, not distractor look-alikes. The query-scale test lands next.
+- **2026-12-06 14:00 UTC, a sharper read fixes most of 1M with no training: the reading layer's queries ×1.1.**
+  Node `e41-qscale` (first item done 13:21 UTC; `results/L524288+1048576_d8_rr512_q1.1`), the same texts, re-rank
+  512: **512k** later digits **56 of 56** (checkpoint 52), the rest of the number **8 of 8** (6), all digits 7 (5);
+  **1M** later digits **50 of 56** (44), the rest **5 of 8** (2), first digit 4 (4; the misses say ":", the answer
+  format, in all four), all digits 1 (0). Against the marks: **sharpness is the 1M lever** (≥ 50 of 56 with 512k ≥
+  52) — met. A tenth more on every logit of the reading layer (window, opened tokens, summaries) does more at 1M than a
+  perfect choice of places (45), finer groups (48) or no summaries (45). A log-length scale of the logits relative to
+  the 256k training rows is ×1.055 at 512k, ×1.11 at 1M, ×1.17 at 2M: SSMax's form (logits × s·log n), which the
+  model has as a config switch (`global_logit_scale "log"`, off when it trained). ×1.25 pending; next: the same scale
+  per length (×log N / log 256k, 1.0 inside the training length) on the 2M texts, and no-harm at 64k–256k.
 
 ## Result
 <Filled in after, by experiment-track.>
