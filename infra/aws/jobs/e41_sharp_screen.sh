@@ -21,7 +21,7 @@ cd "$(dirname "$0")/../../.." || exit 1
 [ -f scripts/run_e33n.py ] || { echo "[sharp] not at the repo root: $PWD"; exit 1; }
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1
 S3E="s3://$MC_BUCKET/evals/e41_far_read"
 S3R="s3://$MC_BUCKET/evals/e41_sharp"
 W="$MC_DISK/sharp"
