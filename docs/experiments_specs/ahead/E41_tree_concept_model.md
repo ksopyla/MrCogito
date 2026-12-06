@@ -2414,6 +2414,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   answer digit and pass the copying head's eight most-attended opened tokens (position, share, token id, where they
   sit) and its largest summary share: whether a wrong digit is copied from a few look-alike tokens (then the keys
   must learn finer contexts: crowded training rows) or spread over many (then the read's temperature: a length scale).
+- **2026-12-06 13:20 UTC, no summary entries: the later digits are unchanged, the first digit gains at 1M.** Node
+  `e41-nosum` (12:19–13:18 UTC; `results/L524288+1048576_d8_rr512_nosum`), the same texts, opened tokens only:
+  **1M** later digits **45 of 56 (with summaries 44)**, first digit **7 of 8 (4)**, the rest 4 of 8 (2), all digits
+  **4 of 8 (0)**; 512k later 51 (52), first 7 (6), the rest 5 (6), all 4 (5). Against the marks: **the summary
+  entries do not dilute the later-digit copy** (≤ 46): with or without them, and with a perfect choice, 1M keeps
+  about 45 of 56. They do cost the first digit at 1M in this draw: with them the model says " the" (3 of 8 texts)
+  instead of starting the number; without, once. (The 2M draw read the first digit 8 of 8 with them, so the size
+  is uncertain at 8 texts.) The later-digit miss is in the opened tokens themselves: the attention record decides
+  between look-alike tokens and a flat spread.
 
 ## Result
 <Filled in after, by experiment-track.>
