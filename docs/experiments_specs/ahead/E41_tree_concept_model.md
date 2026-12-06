@@ -2481,6 +2481,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   scale, with 512k no worse than the controls and the rest of the number at 64k – 256k within 2 of the first
   control at each length; **training adds nothing** if both trained arms fall inside the controls' spread at 1M or
   below the control with the test-time scale (then the fixed scale at test time is enough).
+- **2026-12-06 17:14 UTC, the test-time length scale reads 2M: later digits 55 of 56 (from 30), whole numbers 6 of
+  8 (from 1).** Node `e41-qlog` (13:55–17:15 UTC, `results/L524288+1048576+2097152_d8_rr512_qlog262144`), the 2M
+  draw at re-rank 512 with the reading layer's queries × max(1, log N / log 256k) — ×1.055 at 512k, ×1.11 at 1M,
+  ×1.17 at 2M; against `e41-far2m`'s same texts without it (15:24 UTC): **512k** later 53 of 56 (51), the rest 6 of
+  8 (4), all 4 (2), first digit 5 (5); **1M** later 50 of 56 (44), the rest 4 (2), all 3 (2), first digit 6 (8; two
+  say ":", the answer format); **2M** later **55 of 56** (30), the rest **7 of 8** (1), all **6 of 8** (1), first
+  digit 7 (8; one ":"). Whole numbers over the three lengths 13 of 24 against 5. The one cost: the sharper read
+  starts 3 of 24 answers with the format token instead of a digit (0 without it). The read now holds to 8× the
+  256k training rows on these texts; the 1M row is the weakest of the three here (text-to-text spread at 8 texts a
+  length). Node terminated after its item; `e41-far2m` and `e41-router` also done and gone (only `e41-cpt` and
+  `e41-sharp` run).
 
 ## Result
 <Filled in after, by experiment-track.>

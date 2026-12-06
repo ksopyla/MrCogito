@@ -105,9 +105,11 @@ from other rows). Our steps, each with its marks in the E41 log:
    so the read lacks margin, which a length scale restores. **Protocol change:** the long stages train with
    `global_logit_scale "log_floor"` (queries × max(1, s·log n), the learned part from 0, the read unchanged up to the
    reference length; branch `tree-summary`), reference 64k so 128k–256k rows teach s; the released model reads past
-   256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. The 2M check
-   of the test-time form and a home screen (the stage-S recipe with and without the trained scale, then the battery
-   to 2M) decide the reference and whether s is learned or fixed.
+   256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. **The 2M
+   check of the test-time form (measured 2026-12-06): later digits at 2M 55 of 56 (30 without), whole numbers 6 of 8
+   (1); over 512k + 1M + 2M, 13 of 24 whole numbers against 5; the cost, 3 of 24 answers starting with the format
+   token ":".** A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
+   reference and whether s is learned or fixed.
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
    scan, 1.25M concepts at 10M) costs too much.
