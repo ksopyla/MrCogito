@@ -2331,6 +2331,33 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   grouping is a test-time lever at ×2–4 the scan. **Finer statistics do not fix it** if both stay ≤ 3 of 8: a
   learned correction trained against the exact member mass (sampled queries, every concept, the reader not frozen)
   is the lever. Also open: a place opened by one pass is dropped by the next (keep it opened across passes).
+- **2026-12-06 10:50 UTC, 4-token concepts change nothing at 1M; the 2M read finds the first digit in 8 of 8 and
+  loses the digits after it; a ceiling test for training the summaries launched.** **128 concepts a block** (node
+  `e41-pb128`, done 10:35 UTC; `results/L524288+1048576_d8_rr512_pb128`), the same texts as the 64-a-block read:
+  512k all digits 6 of 8 (64: 5), the rest of the number 6 (6), later digits 54 of 56 (52); **1M** all digits 1 of
+  8 (0), the rest 2 (2), later digits **44 of 56 (44)**, the per-text counts the same within one token. On these
+  texts the 1M predictions barely move whatever the test-time setting: re-rank 4096 43 of 56, 4-token concepts 44,
+  re-rank 512 44. Against the marks: finer statistics do not fix it at 4 tokens (≤ 3 of 8); 256 a block pending.
+  Why the finer grouping is no ceiling: a 2- or 4-token mean still divides a lone matching member's score by 2–4,
+  and the row then has 2–4× more concepts competing, so the one concept holding the digit can stay deep. **The 2M
+  read** (node `e41-far2m`, re-rank 4096; texts depend on the lengths list, so a new draw; 1,356 s a text): 512k all
+  3 of 8, the rest 5, later 52 of 56 (93 %); 1M all 2, first digit 7 of 8, the rest 2, later 37 of 56 (66 %); **2M
+  all 2 of 8, first digit 8 of 8, the rest 2, later 24 of 56 (43 %)**. The number's place is found at 2M (the first
+  digit in every text); the digits after it are lost more as the row grows (93 → 66 → 43 %): each later digit must
+  win the choice again by a weak cue (the digit before it) against every number of the filler. No consistent
+  pattern with depth across draws (here the farthest two read whole at 1M and 2M; in the home draw the farthest
+  failed). **Ceiling test** (node `e41-oracle` i-08ae4758d3eea0831, g6e.2xlarge — no g6e.xlarge in any zone —
+  launched 10:45 UTC, cap 4 h ≈ $9; branch `tree-summary` 937f6b37, `nn/concept_tree.py` WATCH "oracle", evaluation
+  only): `scripts/e41_needle_why.py --oracle` on the diagnosis texts, where the answer queries choose their concepts
+  by the best member token's own score among every concept they may open: the choice perfect summaries would make,
+  the rest of the read unchanged. The checkpoint's own read on these texts: 512k later 52 of 56, the rest 6 of 8;
+  1M later 45 of 56 (80 %), the rest 2 of 8, first digit 4 of 8. Marks set now: **perfect summaries would fix 1M**
+  if the ceiling reads ≥ 95 % of the later digits at 1M and the rest of the number in ≥ 6 of 8: training the
+  summaries toward their best member is the lever and this is its ceiling (a trained run's gate is then a share
+  of it). **Perfect summaries would not fix it** if later digits stay ≤ 85 % at 1M: the reader or the token keys
+  are the limit (the missed digit's own token ranks about 9th of the row by its key at the first pass: other
+  tokens outscore it), and the training must sharpen the reader against many distractors (cross-batch distractor
+  places, longer rows) more than the summaries. Between the two: both.
 
 ## Result
 <Filled in after, by experiment-track.>
