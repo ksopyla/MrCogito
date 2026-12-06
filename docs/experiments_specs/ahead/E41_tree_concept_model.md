@@ -2517,6 +2517,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   construction). Cap 4 h a node. Marks set now: **the scale carries over** for a model if at 256k the later digits
   right rise by ≥ 10 of 224 or the whole numbers by ≥ 3 of 32, with 128k no worse than 3 of 224 below; **nothing**
   if both lengths move less than 5 of 224 either way.
+- **2026-12-06 18:53 UTC, transfer: the length scale lifts the concept memory at 4× its training length; the topic
+  index is already near the ceiling.** Nodes `e41-transfer-cm` / `-ti` (g6e.xlarge, 17:32–18:53 / 17:32–18:06 UTC,
+  `evals/e41_transfer/results/`), the battery's 64k–256k texts (32 a length), without → with `--q_scale_log 65536`
+  (64k identical in both, as built). **Concept memory** (`concept-memory-140m-11.5bt`'s weights): 128k later digits
+  195 → 200 of 224, the rest of the number 20 → 18 of 32, whole numbers 18 → 14; **256k later 156 → 202 of 224
+  (70 % → 90 %), the rest 7 → 21 of 32, whole numbers 6 → 17**. **Topic index** (`topic-index-140m-11.5bt`): 128k later
+  221 → 221, whole 21 → 19; 256k later 217 → 222, the rest 26 → 30, whole 25 → 21 (the first token 31 → 23: " the" or
+  ":"). Against the marks: **the scale carries over to the concept memory** (256k +46 later digits, +11 whole numbers;
+  128k +5 later); **not to the topic index** (+5 later at 256k, whole numbers −4; its exact bucket read keeps 97 % of
+  the later digits at 4× its training length without help). The topic index reads these lookups better than the
+  published tree inside 256k (later 224 / 221 / 217 against 222 / 213 / 215; whole numbers 26 / 21 / 25 against
+  15 / 18 / 24, the tree's first token mostly ":"), and the concept memory worst past 64k. The first-token cost of a
+  sharper read recurs on every model: the answer's first token is more often the word after "is" in the planted
+  sentence (": 1234567"), a copy that RULER's generated-answer scoring counts as read. Peak memory: concept memory
+  41.8 GB at 256k (the per-query table), topic index 8.7 GB.
 
 ## Result
 <Filled in after, by experiment-track.>

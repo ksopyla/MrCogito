@@ -122,6 +122,12 @@ earlier recall runs), since it needs only member keys and the model's own scores
 soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but
 not yet in training (a small code change). The first transfer run (the released concept memory, one natural pass,
 blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on 64k rows.
+**The test-time length scale (R2) carries over where the read dilutes (measured 2026-12-06).** The reading layer's
+queries × max(1, log N / log 64k) on the released models trained at 64k, planted numbers at 64k–256k (32 a length):
+the concept memory at 256k reads 202 of 224 later digits (156 without) and 17 of 32 whole numbers (6); the topic index
+gains nothing (217 → 222 later, whole numbers 25 → 21), its exact bucket read already holding 97 % at 4× its training
+length. So every model with a summary-scored read gets the scale at test time past its training length, and trains
+with `log_floor` in its long stages if the sharpness screen shows training it adds to the fixed form.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
