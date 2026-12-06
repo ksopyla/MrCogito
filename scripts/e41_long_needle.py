@@ -100,6 +100,10 @@ def main() -> None:
                     help="the reading layer's queries multiplied by this (its q_norm weight): every logit of the "
                          "tree read sharper by the factor; a test-time check against dilution as the row grows "
                          "(e.g. log(n) / log(262144) = 1.11 at 1M)")
+    ap.add_argument("--per_block", type=int, default=0,
+                    help="concepts per block of the reading layer (concept_per_block; 0: the checkpoint's own, 64 "
+                         "per 512 tokens = 8 tokens a concept). The grouping and the summaries are statistics of the "
+                         "keys, so a finer grouping (sharper summaries, a longer scan) needs no training")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -118,6 +122,8 @@ def main() -> None:
                 c_["top_k"] = a.top_k
             if a.width:
                 c_["width"] = a.width
+            if a.per_block:
+                c_["per_block"] = a.per_block
         if isinstance(getattr(mod, "tree", None), dict):
             if a.top_down:
                 mod.tree["sparse"] = True
@@ -134,7 +140,7 @@ def main() -> None:
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
-           "q_scale": a.q_scale}
+           "q_scale": a.q_scale, "per_block": a.per_block}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
