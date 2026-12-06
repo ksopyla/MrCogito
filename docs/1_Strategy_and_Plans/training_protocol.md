@@ -66,6 +66,44 @@ Eight times the candidates for the member-token re-rank (4096 instead of 512) re
 stage is the lever for the 2M goal.** A no-training diagnosis (opened or not, per answer token) decides what its rows
 must train: the summaries (places ranked past the candidate list), the token keys (places that lose the re-rank to
 distractors), or the reader (places opened and not used).
+**Diagnosis (2026-12-06): the summaries' estimate decides, at the first look.** A missed later digit at 1M has its
+own token ranked about 9th of the row's million by its key, while the concept that holds it ranks about 7,400th by
+its summary (the mean of ~8 member keys hides the one member the query wants), past any candidate list; the later
+looks find the place too late to use it. Test-time fixes leave the 1M texts unchanged: re-rank 4096 (43 of 56 later
+digits against 44), groups of 4 tokens instead of 8 (44 of 56). At 2M the first digit is found in 8 of 8 texts and
+later digits fall to 43 % (512k 93 %, 1M 66 %, same draw). So the 2M goal needs **summaries trained to choose**
+(part F), not only longer rows.
+
+**F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
+as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,
+so the next-word loss never reaches it). The measured target is the exact member mass — the log-sum-exp of the
+members' own scores for the query — and the published recipes for trained selectors all distil it: RecSA (a pooled
+key per subtree, KL to the dense teacher's subtree mass, 32k → 1M), DeepSeek-V3.2's indexer (KL to the main
+attention, its input detached), Focused Transformer and GCA/HSA (the choice score in the forward pass, distractors
+from other rows). Our steps, each with its marks in the E41 log:
+1. **R1 — fit a routing key on the frozen model** (`nn/concept_router.py`, `scripts/e41_train_router.py`, branch
+   `tree-summary`): a 25k-number pooler per reading layer, zero at start, KL to the frozen model's own exact member
+   mass on sampled queries; the model is untouched, so the cost is one forward per row and rows can be as long as a
+   forward fits (1M on one 48 GB card). **Ceiling (measured 2026-12-06)**: the same texts read with the choice
+   perfect summaries would make (concepts ranked by their best member's own score): 512k later digits 55 of 56
+   (checkpoint 52), the rest of the number 7 of 8 (6); **1M 45 of 56 (45), unchanged**. So a trained choice can win
+   up to about twice the longest training row; at four times, every missed digit's token is opened and the reader
+   gives it a fifth of the attention it gives a digit it copies. Run r1 measures how much of the 512k ceiling a
+   25k-number key takes.
+2. **R2 — the reader under crowding (the 1M lever, by the ceiling).** Past the training length the opened set holds
+   harder distractors (the best 512 of a million tokens score higher than the best 512 of 256k) and more summary
+   entries, so a reader trained at 256k spreads its attention. Three published remedies, each a config or small
+   change here: a log-length scale of the read's logits (SSMax, learned s; `global_logit_scale "log"` exists),
+   distractor tokens from other rows added to the opened set in training (Focused Transformer: 16–64× past the
+   training length), and rows longer than 256k (memory-bound on 48 GB cards). Joint with the language loss on every
+   weight and the routing KL on the pooler (DeepSeek's second stage: sparse training after the indexer warm-up). A
+   test-time check of the first (queries ×1.1 and ×1.25 at 512k/1M) launched 2026-12-06.
+3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
+   subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
+   scan, 1.25M concepts at 10M) costs too much.
+Data for F is free: every row of any text gives a teacher at every query; planted-number rows add the queries the
+tests ask. The routing key carries to every model with a choice step (the flat concept memory's opening table, the
+earlier recall runs), since it needs only member keys and the model's own scores.
 
 **D. What carries to our other models (proposed, to measure).** Points B3–B6 (natural long data, longer training,
 soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but

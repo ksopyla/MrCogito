@@ -2331,6 +2331,85 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   grouping is a test-time lever at ×2–4 the scan. **Finer statistics do not fix it** if both stay ≤ 3 of 8: a
   learned correction trained against the exact member mass (sampled queries, every concept, the reader not frozen)
   is the lever. Also open: a place opened by one pass is dropped by the next (keep it opened across passes).
+- **2026-12-06 10:50 UTC, 4-token concepts change nothing at 1M; the 2M read finds the first digit in 8 of 8 and
+  loses the digits after it; a ceiling test for training the summaries launched.** **128 concepts a block** (node
+  `e41-pb128`, done 10:35 UTC; `results/L524288+1048576_d8_rr512_pb128`), the same texts as the 64-a-block read:
+  512k all digits 6 of 8 (64: 5), the rest of the number 6 (6), later digits 54 of 56 (52); **1M** all digits 1 of
+  8 (0), the rest 2 (2), later digits **44 of 56 (44)**, the per-text counts the same within one token. On these
+  texts the 1M predictions barely move whatever the test-time setting: re-rank 4096 43 of 56, 4-token concepts 44,
+  re-rank 512 44. Against the marks: finer statistics do not fix it at 4 tokens (≤ 3 of 8); 256 a block pending.
+  Why the finer grouping is no ceiling: a 2- or 4-token mean still divides a lone matching member's score by 2–4,
+  and the row then has 2–4× more concepts competing, so the one concept holding the digit can stay deep. **The 2M
+  read** (node `e41-far2m`, re-rank 4096; texts depend on the lengths list, so a new draw; 1,356 s a text): 512k all
+  3 of 8, the rest 5, later 52 of 56 (93 %); 1M all 2, first digit 7 of 8, the rest 2, later 37 of 56 (66 %); **2M
+  all 2 of 8, first digit 8 of 8, the rest 2, later 24 of 56 (43 %)**. The number's place is found at 2M (the first
+  digit in every text); the digits after it are lost more as the row grows (93 → 66 → 43 %): each later digit must
+  win the choice again by a weak cue (the digit before it) against every number of the filler. No consistent
+  pattern with depth across draws (here the farthest two read whole at 1M and 2M; in the home draw the farthest
+  failed). **Ceiling test** (node `e41-oracle` i-08ae4758d3eea0831, g6e.2xlarge — no g6e.xlarge in any zone —
+  launched 10:45 UTC, cap 4 h ≈ $9; branch `tree-summary` 937f6b37, `nn/concept_tree.py` WATCH "oracle", evaluation
+  only): `scripts/e41_needle_why.py --oracle` on the diagnosis texts, where the answer queries choose their concepts
+  by the best member token's own score among every concept they may open: the choice perfect summaries would make,
+  the rest of the read unchanged. The checkpoint's own read on these texts: 512k later 52 of 56, the rest 6 of 8;
+  1M later 45 of 56 (80 %), the rest 2 of 8, first digit 4 of 8. Marks set now: **perfect summaries would fix 1M**
+  if the ceiling reads ≥ 95 % of the later digits at 1M and the rest of the number in ≥ 6 of 8: training the
+  summaries toward their best member is the lever and this is its ceiling (a trained run's gate is then a share
+  of it). **Perfect summaries would not fix it** if later digits stay ≤ 85 % at 1M: the reader or the token keys
+  are the limit (the missed digit's own token ranks about 9th of the row by its key at the first pass: other
+  tokens outscore it), and the training must sharpen the reader against many distractors (cross-batch distractor
+  places, longer rows) more than the summaries. Between the two: both.
+- **2026-12-06 11:10 UTC, summary training, step 1: a learned routing key per concept, fitted on the frozen
+  published model against its own exact member mass — launched.** Branch `tree-summary` f9898d42 (training-code
+  changes stay off `tree-concept` while the CPT runs). `nn/concept_router.py`: each concept gets a routing key and a
+  log-mass bias from its member keys, RecSA's pooler (K = μ + g (p − μ) + σ m: p an attention pool of the members
+  along a learned direction, m an MLP of [μ/ρ; (p − μ)/σ]; about 25k numbers, zero at start where it equals the mean
+  key). Only the scan chooses by it; the summaries read as entries keep their mean key, so the reader sees what it
+  trained on. Signal (`router_kl`): at every pass of the reading layer, 64 sampled queries (plus a planted number's 7
+  answer queries in half the rows), per head, KL from the exact member mass (each concept's log-sum-exp of its
+  members' scores, over the concepts the query may open) to the router's estimate; every input detached, so no
+  gradient reaches the model (DeepSeek-V3.2's indexer recipe). Because the model is frozen, one forward per row is
+  the whole cost and the router can be fitted on rows as long as a forward fits. Run `r1` (node `e41-router`
+  i-0d3a69016bdf42819, g6e.xlarge, launched 11:09 UTC, cap 7 h ≈ $13): 600 rows of 64k / 128k / 256k from the long
+  mix's books and arxiv train shards (document marks dropped, as the battery builds its rows), lr 2e-3; then the
+  home battery's texts with the router (512k + 1M window by window, re-rank 512; 64k – 256k in one forward, 32
+  depths). Logged: the KL and the share of the exact mass inside the 128 and 512 concepts the scan would choose,
+  router against mean keys (CPU check at 6k: 0.25–0.34 nats, 82–89 % inside 128, the same both ways at step 6).
+  Marks set now, against the checkpoint's own read on the same texts: **the trained routing key works** if 1M later
+  digits ≥ 50 of 56 (now 44) and the rest of the number ≥ 4 of 8 (now 2), with no harm at 64k – 256k (the rest ≥
+  29 / 23 / 22 of 32; now 31 / 25 / 24) and, on the training rows, the share inside 128 up ≥ 10 points over the mean
+  keys; **no gain** if 1M later digits ≤ 46 of 56. Once the ceiling test lands, the gate is also read as a share of
+  it (the router should take ≥ half the ceiling's gain over the checkpoint's own read).
+- **2026-12-06 11:45 UTC, 2-token concepts: a partial gain, short of the marks.** 256 concepts a block (node
+  `e41-pb256`, 09:00–11:40 UTC; `results/L524288+1048576_d8_rr512_pb256`), the same texts: 512k all digits 7 of 8
+  (64 a block: 5; 128: 6), the rest of the number 7 (6; 6), later digits 55 of 56 (52; 54); **1M** all digits 1 of 8
+  (0; 1), the rest 3 (2; 2), later digits **48 of 56 = 86 % (44 = 79 %; 44)**, first digit 5 of 8 (4; 5); 907 s a
+  text at 1M against 337 (2.7×). Every 1M text still loses about one digit, so the whole-number count barely moves.
+  Against the marks: not "the summaries' resolution is the limit" (needed ≥ 5 of 8 and ≥ 90 %); formally "finer
+  statistics do not fix it" (3 of 8), but the later digits rise as the groups shrink (79 → 79 → 86 % at 1M, 93 → 96
+  → 98 % at 512k): the summaries' resolution is part of the miss, and halving the group is not the cheap way to
+  buy it. The ceiling test (perfect choice) and the trained routing key decide how much a trained summary can take.
+- **2026-12-06 12:20 UTC, the ceiling test: a perfect choice fixes 512k and leaves 1M where it was — at 1M the
+  reader, not the summaries' choice, is the limit.** Node `e41-oracle` (10:45–12:13 UTC; `results/why_L524288+
+  1048576_d8_oracle.json`, laptop copy `Cache/e41/far_read/`): the answer queries choose concepts by their best
+  member's own score. Against the checkpoint's own read on the same texts (one forward each): **512k** later digits
+  55 of 56 (52), the rest of the number 7 of 8 (6), all digits 6 (5): the choice was what lost 512k's misses.
+  **1M** later digits **45 of 56 (45)**, the rest 2 of 8 (2), first digit 3 of 8 (4): no change. At 1M every later
+  digit's token is opened at some pass (56 of 56; 53 at the last pass) and 11 are still wrong: the best head puts
+  0.23 on the token when wrong (max over passes) against 0.79 when right, 0.03 on the token before it against 0.32.
+  Several wrong digits have their token ranked first of the row's million by its own key at passes 2–4 and still get
+  0.10–0.20 of the best head; the rest goes to other opened tokens (~0.35) and the summaries read as entries (0.42
+  of the attention when wrong, 0.31 when right). Against the marks: **perfect summaries would not fix 1M** (≤ 85 %):
+  the summaries' choice explains the 512k misses; past four times the longest training row, the reader spreads its
+  attention over too many entries to copy the one it has opened. What this says for training: the routing key (run
+  r1) can at best reach the ceiling — 512k, not 1M; the 1M lever is the read's sharpness at length (a log-length scale
+  of the read's logits, SSMax; rows longer than 256k; fewer, finer summary entries — 2-token groups read 48 of 56,
+  above the ceiling's 45, possibly through entries that nearly equal their tokens). No-training check launched
+  12:17 UTC: the reading layer's queries scaled ×1.1 and ×1.25 at 512k + 1M (a log-length scale of 1M over 256k is
+  1.11), node `e41-qscale` i-0b4420a8dd0f0a145, g6e.xlarge, cap 4 h ≈ $7. Marks: **sharpness is the 1M lever** if
+  either scale reads ≥ 50 of 56 later digits at 1M with 512k ≥ 52; **not** if both stay ≤ 46 or 512k drops below 50.
+  Also launched 12:19 UTC (node `e41-nosum` i-086f8ad67455497a9, cap 3 h ≈ $6): the same texts with the summary
+  entries switched off (memory mode `nosum`: opened tokens only). Marks: **the summary entries dilute the copy** if
+  1M later digits ≥ 50 of 56 with 512k ≥ 52; **not** if ≤ 46.
 
 ## Result
 <Filled in after, by experiment-track.>
