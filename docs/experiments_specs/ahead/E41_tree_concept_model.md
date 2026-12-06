@@ -2358,7 +2358,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   are the limit (the missed digit's own token ranks about 9th of the row by its key at the first pass: other
   tokens outscore it), and the training must sharpen the reader against many distractors (cross-batch distractor
   places, longer rows) more than the summaries. Between the two: both.
-- **2026-12-06 11:15 UTC, summary training, step 1: a learned routing key per concept, fitted on the frozen
+- **2026-12-06 11:10 UTC, summary training, step 1: a learned routing key per concept, fitted on the frozen
   published model against its own exact member mass — launched.** Branch `tree-summary` f9898d42 (training-code
   changes stay off `tree-concept` while the CPT runs). `nn/concept_router.py`: each concept gets a routing key and a
   log-mass bias from its member keys, RecSA's pooler (K = μ + g (p − μ) + σ m: p an attention pool of the members
