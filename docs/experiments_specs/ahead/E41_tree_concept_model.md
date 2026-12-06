@@ -2446,6 +2446,9 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 256k training rows is ×1.055 at 512k, ×1.11 at 1M, ×1.17 at 2M: SSMax's form (logits × s·log n), which the
   model has as a config switch (`global_logit_scale "log"`, off when it trained). ×1.25 pending; next: the same scale
   per length (×log N / log 256k, 1.0 inside the training length) on the 2M texts, and no-harm at 64k–256k.
+  **×1.25** (13:21–14:20 UTC): 512k later 55 of 56, the rest 7 of 8, all 6; 1M later **51 of 56**, the rest 4 of 8,
+  first digit 3 (" the" ×3, ":" ×2), all 1 — the later digits as good as ×1.1, the first digit and whole numbers a
+  little worse: the useful range is about ×1.1–1.25 at 1M, where the log-length scale sits (1.11).
   Launched 13:55 UTC: `--q_scale_log 262144` on the 2M draw (512k + 1M + 2M, re-rank 512; node `e41-qlog`
   i-097e4e63e490eabe6, cap 6 h ≈ $11); its baseline is `e41-far2m`'s last item (the same texts at re-rank 512).
   Inside 256k the factor is 1, so the 64k – 256k battery is the checkpoint's by construction. Training form on
