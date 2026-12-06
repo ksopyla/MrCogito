@@ -2464,7 +2464,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   perfect choice gained, at 512k).
 - **2026-12-06 14:30 UTC, the sharpness screen: the length scale trained in — queued for a four-card node.**
   `infra/aws/jobs/e41_sharp_screen.sh` (branch `tree-summary` 2ca3a5c9; no g6e.12xlarge in any zone at 14:28, the
-  launcher retries every 5 min for 2 h). Four arms from the published model, its own recipe (two fifths of the rows
+  launcher retried every 5 min; launched 15:18 UTC, node `e41-sharp` i-0809c411345e57430, us-east-1c, cap 8 h ≈ $84). Four arms from the published model, its own recipe (two fifths of the rows
   summaries-only, the tests' read; Muon 3e-4 / AdamW 2e-5 decaying), 160 rows of 262,144 from the natural long mix,
   one card each: `log_floor` reference 64k and 16k (×1.12 and ×1.29 at 256k at the start, s learned), and two
   controls without it (seeds 42 and 43: how far two runs of one recipe land apart). Then the battery on each final
