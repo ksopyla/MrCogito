@@ -2547,6 +2547,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   other, but their levels are not clean-text levels. Time per text on clean filler 123 / 402 / 1,267 s (2M 27 %
   slower than on the repeats); peak 9.6 GB at 2M. The first answer token on clean text is more often a newline
   (5 of 8 at 2M unscaled).
+- **2026-12-06 21:35 UTC, the sharpness screen: training the length scale adds nothing; the fixed form at test time
+  is enough.** Node `e41-sharp` (15:35–21:30 UTC, training ended 19:23, all four arms exit 0; terminated),
+  `evals/e41_sharp/results/`. Held-out loss after the 160 rows of 256k: controls 2.1168 / 2.1107 (seeds 42 / 43),
+  `log_floor` reference 64k 2.1185, reference 16k 2.1194 — the trained scale costs nothing beyond seed spread. The
+  battery (home texts: 512k and 1M repeat their filler, so the arms compare with each other, not with clean-text
+  levels), later digits of 56 (the rest of the number of 8; whole numbers of 8): **1M — controls 50 (5; 2) and 50 (5;
+  2), the first control with the test-time scale 51 (5; 3), reference 64k 48 (4; 4), reference 16k 45 (4; 3)**;
+  512k — 56, 56, 56, 55, 56. At 64k / 128k / 256k (32 texts, the rest of the number of 32): first control 29 / 26 /
+  25, reference 64k 30 / 26 / 28, reference 16k 28 / 26 / 26 (whole numbers 14 / 19 / 19, 15 / 18 / 22, 17 / 18 /
+  25). Against the marks: **training adds nothing** — both trained arms are below the control with the test-time
+  scale at 1M (48 and 45 against 51) and at or below the controls (50); 512k no worse and 64k – 256k within 2 of the
+  first control, so the trained scale harms nothing either. Inside 256k the trained arms give the whole number a
+  little more often at 256k (22 and 25 of 32 against 19; within what 32 texts move). Side result: 160 more rows of
+  the summary stage on 256k rows (the controls) read 1M at 50 later digits where the published model read 44 on
+  the same texts, as much as the test-time scale gave it — longer rows in the summary stage help the far read.
+  **Protocol:** no `log_floor` in training; every model reads past its longest training row with the fixed
+  test-time scale (reference = that length); the next 1M+ lever is rows longer than 256k in the summary stage.
 
 ## Result
 <Filled in after, by experiment-track.>

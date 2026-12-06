@@ -105,15 +105,18 @@ from other rows). Our steps, each with its marks in the E41 log:
    **Measured at test time (2026-12-06): the reading layer's queries ×1.1 read 512k whole (56 of 56 later digits,
    8 of 8 numbers) and 1M at 50 of 56 (from 44; numbers 5 of 8 from 2); ×1.25 the same at 1M (51).** A missed digit's
    attention is flat (the copying head's largest share 0.09, against 0.65 when right) with no look-alike taking it,
-   so the read lacks margin, which a length scale restores. **Protocol change:** the long stages train with
-   `global_logit_scale "log_floor"` (queries × max(1, s·log n), the learned part from 0, the read unchanged up to the
-   reference length; branch `tree-summary`), reference 64k so 128k–256k rows teach s; the released model reads past
-   256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. **The 2M
+   so the read lacks margin, which a length scale restores. **Protocol (decided by the sharpness screen,
+   2026-12-06 21:35 UTC): no trained scale; every model reads past its longest training row with the fixed form**
+   queries × max(1, log N / log REF), REF = that row length (×1.11 at 1M, ×1.17 at 2M for 256k). The screen trained
+   `global_logit_scale "log_floor"` (references 64k and 16k, s learned) against two controls, 160 rows of 256k each
+   from the published model: same held-out loss, and at 1M later digits 48 and 45 of 56 against 50 / 50 for the
+   controls and 51 for a control with the fixed form; nothing worse inside 256k. The same screen showed that 160 more
+   summary-stage rows of 256k alone lift 1M from 44 to 50: **longer rows, not a trained scale, are the next 1M+
+   lever.** **The 2M
    check of the test-time form (measured 2026-12-06): later digits at 2M 55 of 56 (30 without), whole numbers 6 of 8
    (1); over 512k + 1M + 2M, 13 of 24 whole numbers against 5; the cost, 3 of 24 answers starting with the format
    token ":".** That filler repeated; on repeat-free filler the same form reads 2M at 42 of 56 (15 without), whole
-   numbers 1 of 8 (0), and 1M at 40 (29) (2026-12-06 21:27 UTC; part C). A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
-   reference and whether s is learned or fixed.
+   numbers 1 of 8 (0), and 1M at 40 (29) (2026-12-06 21:27 UTC; part C).
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
    scan, 1.25M concepts at 10M) costs too much.
@@ -129,8 +132,8 @@ blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on
 queries × max(1, log N / log 64k) on the released models trained at 64k, planted numbers at 64k–256k (32 a length):
 the concept memory at 256k reads 202 of 224 later digits (156 without) and 17 of 32 whole numbers (6); the topic index
 gains nothing (217 → 222 later, whole numbers 25 → 21), its exact bucket read already holding 97 % at 4× its training
-length. So every model with a summary-scored read gets the scale at test time past its training length, and trains
-with `log_floor` in its long stages if the sharpness screen shows training it adds to the fixed form.
+length. So every model with a summary-scored read gets the fixed scale at test time past its training length (the
+sharpness screen found nothing to gain from training it; part F, R2).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
