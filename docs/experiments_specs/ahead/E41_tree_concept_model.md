@@ -2232,6 +2232,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   8 texts at 512k and 1M are too few to rank the three (one text is 12 points). Qwen3.5-0.8B-Base at 64k, inside its
   262,144-token window: 32 of 32 whole numbers; its 128k – 1M rerun with 4k chunks started 00:37 UTC on card 0. Page:
   the far section now shows the published model, run 8, Qwen3.5, Qwen3 and the released model.
+- **2026-12-06 05:45 UTC, Qwen3.5-0.8B-Base to 1M: the ceiling inside its window, level with or behind our models
+  past it; BABILong at chance for every model past 4k.** Card 0, 2026-12-06 00:37 – 05:31 UTC, 4k-token chunks with
+  its cache (`scripts/e41_long_needle_hf.py`, the battery's texts retokenized; `Cache/e41/evals/beyond/
+  needle_qwen35_08b_{mid,long}`), 9–11 GB peak, 22 s per 128k text and 80 s per 256k text. Rest of the number after
+  its first digit: 128k 30 of 32, 256k 31 of 32 (the whole text inside its 262,144-token window; misses are `:` or
+  ` the` in place of the first digit, as ours), against the published model's 25 and 24 — full attention is the
+  ceiling here, not a rival to beat. At 512k and 1M it reads only its last 262,144 tokens: 1 of 8 and 2 of 8, against
+  the published model's 6 and 2 and run 8's 8 and 4 (window by window). The number fell inside its window 4 times at
+  512k and it found only 1 of those, 2 times at 1M and it found both; a window cut mid-text, with no beginning, may
+  cost a full-attention model its footing (not tested further). BABILong qa1 / qa2 / qa3 (six rooms, chance 0.17),
+  Qwen3.5: 128k 0.22 / 0.14 / 0.12 (50 each), 256k 0.20 / 0.10 / 0.10 (20), 512k 0.30 / 0.20 / 0.00 and 1M 0.20 /
+  0.10 / 0.20 (10 each, its last 262,144 tokens); the published model 128k 0.12 / 0.14 / 0.06, 256k 0.05 / 0.25 /
+  0.15, 512k and 1M 0.00 – 0.20; Qwen3-0.6B the same band. Past 4k every model is at chance on BABILong, so it does
+  not separate them at this size; the no-haystack 0k score (Qwen3.5 0.46 / 0.42 / 0.18, ours 0.44 / 0.22 / 0.18) is
+  the reasoning gap, and the state-row screen is the test of closing it. Page: far rows for Qwen3.5 at 128k – 1M
+  added; the "Ahead" line now leads with 512k, past Qwen3.5's window.
 
 ## Result
 <Filled in after, by experiment-track.>
