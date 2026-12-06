@@ -2564,6 +2564,34 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the same texts, as much as the test-time scale gave it — longer rows in the summary stage help the far read.
   **Protocol:** no `log_floor` in training; every model reads past its longest training row with the fixed
   test-time scale (reference = that length); the next 1M+ lever is rows longer than 256k in the summary stage.
+- **2026-12-06 21:40 UTC, 4M on repeat-free text: the read breaks.** Nodes `e41-far10m-c` / `-d` (results 21:21 UTC,
+  `results/L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2`), the published model with the test-time scale (×1.21 at
+  4M), 8 texts: **later digits 24 of 56 (43 %), the rest of the number 0 of 8, whole numbers 0 of 8**, the first digit
+  6 of 8. Against the marks (holds at 75 %, breaks at or below 50 %): **it breaks**. The first digit is found where
+  the rest is lost: the read reaches the needle's place, the copy of the following digits does not hold. 3,524 s a
+  text (59 min), peak 17.3 GB. The 10M texts (one per node) continue as the baseline the training must lift and as
+  the check that a 10M read fits one 48 GB card.
+- **2026-12-06 21:50 UTC, the longer-rows screen and the Qwen references on the repeat-free texts — launched.**
+  *Qwen:* node `e41-hffar` (g6e.xlarge, 21:43 UTC, cap 6 h; `infra/aws/jobs/e41_hf_far_read.sh`, branch
+  `tree-concept` 5a326700): Qwen3-0.6B-Base (its last 32k) then Qwen3.5-0.8B-Base (its last 262k) on exactly the
+  tree model's repeat-free 512k / 1M / 2M rows (same mix, seed, length list), for the card's past-the-window
+  comparison. *Longer rows:* a 512k training row wants ~60 GB (07:44 UTC entry), so the 512k arm runs on a 96 GB card
+  (g7e.2xlarge, RTX PRO 6000; the GPU image supports it). Inside a row the read stops at document edges, so joined
+  documents would not crowd it: the rows are `recall_512k` (`scripts/build_reasoning_rows.py`, new: several
+  public-domain books joined into ONE text of 524,288 tokens, 24–56 planted facts, lists and multi-key questions
+  at the end; the 256k set's recipe scaled; build node `e41-rec512-build` c7i.8xlarge 21:48 UTC, `data/rec512/`).
+  Two arms from the published model, each on one card, the normal top-down read on every row (stage 4's arm
+  `tree_xl_scan_rr_open`), Muon 3e-4 / AdamW 2e-5 decaying, 41.9M tokens each: **512k** 80 rows of `recall_512k`
+  (node `e41-long-rec512`, launched by a chain when the build lands) and **256k** 160 rows of `recall_256k` (node
+  `e41-long-rec256`, g6e.xlarge, 21:48 UTC); job `infra/aws/jobs/e41_long512_screen.sh` (branch `tree-summary`
+  e917b779); then on each final the home texts at 64k / 128k / 256k (32 texts) and the repeat-free 512k / 1M / 2M
+  (8 texts) with the test-time scale at the arm's own row length; finals saved to `evals/e41_long512/`. Caps 9 h a
+  node, ≈ $50 in all. Marks set now (later digits of 56 on repeat-free text; the published model with the scale
+  52 / 40 / 42): **longer rows carry the read** if the 512k arm reads 1M and 2M each at least 6 above the 256k arm,
+  with 512k no worse than 2 below it and the rest of the number at 64k – 256k within 3 of 32 of it; **row length
+  adds nothing** if 1M and 2M are both within 4 of the 256k arm. Whole numbers reported beside. What neither arm
+  tests: the summaries-only read (recall rows read normally, as the summary stage found that summaries-only rows of
+  synthetic facts teach guessing) and language quality (a winning arm gets the release long-document check first).
 
 ## Result
 <Filled in after, by experiment-track.>

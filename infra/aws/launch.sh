@@ -26,7 +26,7 @@ if [ "${MC_SPOT:-0}" = 1 ]; then
 fi
 
 case "$TYPE" in
-  p5.*|g6*|g5*) AMI_PARAM=/aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-22.04/latest/ami-id ;;
+  p5.*|g7*|g6*|g5*) AMI_PARAM=/aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-22.04/latest/ami-id ;;
   *)            AMI_PARAM=/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id ;;
 esac
 AMI=$(aws ssm get-parameter --name "$AMI_PARAM" --query Parameter.Value --output text)
