@@ -2425,6 +2425,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   between look-alike tokens and a flat spread. Also landed (node `e41-far2m`, 11:11 UTC): re-rank 2048 at 64k – 256k,
   32 texts each, the home battery's texts: the rest of the number 30 / 25 / 27 of 32 (re-rank 512: 31 / 25 / 24),
   all digits 15 / 17 / 25 (15 / 17 / 21) — no harm inside the training length, a small gain at 256k.
+- **2026-12-06 13:55 UTC, the attention record: a wrong digit's attention is flat, not taken by a look-alike.**
+  Node `e41-whytop` (12:22–13:49 UTC; `results/why_L524288+1048576_d8_oracle_top.json`, laptop copy; table by
+  `Cache/ops/why_tops.py`), the ceiling run with the copying head's 8 most-attended opened tokens per pass (same
+  outcome as before: 1M later 45 of 56). **Right later digits** (45 at 1M): the copying head's largest single share
+  has median 0.65 and is the token itself in 173 of 180 passes. **Wrong ones** (11): median **0.086**; the largest is
+  the token itself in 20 of 44 passes and another token in 23, with no single competitor: the digit actually said
+  takes 0.03 of the top eight on average, the rest is other digits and punctuation of the filler at 0.02–0.13 each,
+  and no summary entry above 0.05. 6 of the 11 misses are the **second digit, said "1"** in every one of them (the
+  first digit given): with a flat read the model falls back to a prior. So the miss is a read without a margin —
+  the right token often ranks first and still gets a tenth — which is what a length scale of the logits (SSMax) or
+  more passes address, not distractor look-alikes. The query-scale test lands next.
 
 ## Result
 <Filled in after, by experiment-track.>
