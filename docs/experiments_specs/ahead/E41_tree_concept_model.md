@@ -2217,6 +2217,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   0k is 0.44, the ceiling here) and the held-out state rows' whole-answer accuracy at 128k (normal read) doubles,
   with documents at 64k within +0.003 nats and RULER 16k several keys within −0.05 of the paired run; **fail** (state
   rows stay out of the protocol) if qa1 stays under 0.22 or documents lose more than 0.005.
+- **2026-12-06 01:00 UTC, the published model's planted-number battery to 1M: level with run 8 to 512k, 2 of 8 at
+  1M.** The battery (`scripts/e41_needle_battery.sh`, card 0, 2026-12-05 22:54 – 2026-12-06 00:37 UTC; it stops at 1M,
+  not 2M as an earlier entry said) on `soup_mixdocs40_3000x2_10`, the same texts run 8 and the 85 % soup read on this
+  card (`Cache/e41/evals/beyond/needle_final10`). Rest of the number after its first digit, published / run 8 / 85 %
+  soup: 64k 31 / 30 / 30 of 32, 128k 25 / 24 / 25, 256k 24 / 26 / 26, 512k 6 / 8 / 7 of 8, 1M 2 / 4 / 4 of 8 (run 8's
+  home-card counts equal its cloud machine's). The whole number unprompted, first digit included: 15 / 10 / 12, 17 /
+  15 / 17, 21 / 13 / 22, 5 / 6 / 7, 1 / 2 / 1 — the published model says the number outright more often to 256k; its
+  misses at 64k are mostly a `:` or ` the` in place of the first digit (12 and 3 of 17), with the rest right 97 % of
+  the time once the first digit is given, so the number is in reach and the answer format costs the points. At 1M all
+  three fall (the rest right only 25 % of the time for the published model): window-by-window reading past four times
+  the longest training row is the limit to fix for the 2M goal (the protocol's length stages train on 256k rows at
+  most, so nothing yet trains the read past 1M; a 512k stage is the candidate).
+  8 texts at 512k and 1M are too few to rank the three (one text is 12 points). Qwen3.5-0.8B-Base at 64k, inside its
+  262,144-token window: 32 of 32 whole numbers; its 128k – 1M rerun with 4k chunks started 00:37 UTC on card 0. Page:
+  the far section now shows the published model, run 8, Qwen3.5, Qwen3 and the released model.
 
 ## Result
 <Filled in after, by experiment-track.>

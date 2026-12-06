@@ -58,7 +58,9 @@ read; 2026-12-05). Throughput figures in our trainer logs are the whole node's, 
 **C. Length to 2M and beyond (stages C2–C3, prepared).** After the language stages: 0.6B tokens in rows of 262,144
 with two fifths summaries-only on natural documents (60 % single documents, 40 % varied; `m21mix_xl1_nat`), then stage
 S at home (B above) and the plain soup or the blend. Tested to 2M tokens by planted numbers read window by window
-(1M today: 4 of 8, the same as run 8, the whole number more often at 256k).
+(1M today: 4 of 8 for run 8 and the 85 % soup, 2 of 8 for the published model, too few texts to rank; to 512k
+all three are level, the published model saying the whole number most often). Nothing trains past 256k rows yet, and
+at 1M the rest of the number is right only a quarter of the time: a 512k stage is the candidate for the 2M goal.
 
 **D. What carries to our other models (proposed, to measure).** Points B3–B6 (natural long data, longer training,
 soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but
