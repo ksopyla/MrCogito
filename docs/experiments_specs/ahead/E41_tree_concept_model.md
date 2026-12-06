@@ -2358,6 +2358,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   are the limit (the missed digit's own token ranks about 9th of the row by its key at the first pass: other
   tokens outscore it), and the training must sharpen the reader against many distractors (cross-batch distractor
   places, longer rows) more than the summaries. Between the two: both.
+- **2026-12-06 11:15 UTC, summary training, step 1: a learned routing key per concept, fitted on the frozen
+  published model against its own exact member mass — launched.** Branch `tree-summary` f9898d42 (training-code
+  changes stay off `tree-concept` while the CPT runs). `nn/concept_router.py`: each concept gets a routing key and a
+  log-mass bias from its member keys, RecSA's pooler (K = μ + g (p − μ) + σ m: p an attention pool of the members
+  along a learned direction, m an MLP of [μ/ρ; (p − μ)/σ]; about 25k numbers, zero at start where it equals the mean
+  key). Only the scan chooses by it; the summaries read as entries keep their mean key, so the reader sees what it
+  trained on. Signal (`router_kl`): at every pass of the reading layer, 64 sampled queries (plus a planted number's 7
+  answer queries in half the rows), per head, KL from the exact member mass (each concept's log-sum-exp of its
+  members' scores, over the concepts the query may open) to the router's estimate; every input detached, so no
+  gradient reaches the model (DeepSeek-V3.2's indexer recipe). Because the model is frozen, one forward per row is
+  the whole cost and the router can be fitted on rows as long as a forward fits. Run `r1` (node `e41-router`
+  i-0d3a69016bdf42819, g6e.xlarge, launched 11:09 UTC, cap 7 h ≈ $13): 600 rows of 64k / 128k / 256k from the long
+  mix's books and arxiv train shards (document marks dropped, as the battery builds its rows), lr 2e-3; then the
+  home battery's texts with the router (512k + 1M window by window, re-rank 512; 64k – 256k in one forward, 32
+  depths). Logged: the KL and the share of the exact mass inside the 128 and 512 concepts the scan would choose,
+  router against mean keys (CPU check at 6k: 0.25–0.34 nats, 82–89 % inside 128, the same both ways at step 6).
+  Marks set now, against the checkpoint's own read on the same texts: **the trained routing key works** if 1M later
+  digits ≥ 50 of 56 (now 44) and the rest of the number ≥ 4 of 8 (now 2), with no harm at 64k – 256k (the rest ≥
+  29 / 23 / 22 of 32; now 31 / 25 / 24) and, on the training rows, the share inside 128 up ≥ 10 points over the mean
+  keys; **no gain** if 1M later digits ≤ 46 of 56. Once the ceiling test lands, the gate is also read as a share of
+  it (the router should take ≥ half the ceiling's gain over the checkpoint's own read).
 
 ## Result
 <Filled in after, by experiment-track.>
