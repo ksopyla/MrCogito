@@ -2287,7 +2287,10 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   distractors (the token keys, not the summaries, need the longer rows); *opened and wrong* → the reader does not use
   what it opened. `e41-far1m`'s 2048 and 1024 items are dropped (they cannot tell anything 4096 did not): the node is
   terminated once its 512 reproduction lands. `e41-far2m` keeps its queue (the 2M draw at 4096, 64k–256k at 2048,
-  the 2M draw at 512).
+  the 2M draw at 512). *08:33 UTC:* the 512 reproduction on the same node (`results/L524288+1048576_d8_rr512.json`)
+  gives the home figures exactly: 512k 6 of 8, later digits 52 of 56; 1M 2 of 8, 44 of 56, first token 4 of 8.
+  Re-rank 4096 against 512 on one card: the same reads within a digit, 1.7× the time at 512k (203 s against 120 s a
+  row) and 1.6× at 1M (538 s against 337 s). `e41-far1m` terminated 08:33 UTC.
 - **2026-12-06 07:44 UTC, a 512k training row does not fit one 48 GB card.** `scripts/e41_long_step.py` on the
   published model (its own read: top-down, scan, row mix 0/0.6/0.4, 16 nodes followed; random tokens; gradient
   checkpointing, bf16, AdamW; node `e41-step` i-06dc9913689bfaf52, g6e.xlarge, `infra/aws/jobs/e41_long_step.sh`,
