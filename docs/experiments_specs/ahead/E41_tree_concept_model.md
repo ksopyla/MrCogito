@@ -2492,7 +2492,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   256k training rows on these texts; the 1M row is the weakest of the three here (text-to-text spread at 8 texts a
   length). Node terminated after its item; `e41-far2m` and `e41-router` also done and gone (only `e41-cpt` and
   `e41-sharp` run).
-- **2026-12-06 17:55 UTC, every far read so far repeated its filler; a repeat-free check and the read at 4M and 10M
+- **2026-12-06 17:24 UTC, every far read so far repeated its filler; a repeat-free check and the read at 4M and 10M
   queued.** The far-read filler (`evals/e41_far_read/mix/`, the five sources' val shards of m21v2_e40) holds about
   430k distinct tokens, so the 512k, 1M and 2M rows are the same text 1.2, 2.4 and 4.9 times over (the needle and the
   question unique). The val shards of `data/m21mix_xl1` (same tokenizer and format; the old filler is a slice of them)
