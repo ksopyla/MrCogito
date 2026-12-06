@@ -2248,6 +2248,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   not separate them at this size; the no-haystack 0k score (Qwen3.5 0.46 / 0.42 / 0.18, ours 0.44 / 0.22 / 0.18) is
   the reasoning gap, and the state-row screen is the test of closing it. Page: far rows for Qwen3.5 at 128k – 1M
   added; the "Ahead" line now leads with 512k, past Qwen3.5's window.
+- **2026-12-06 05:45 UTC, why the published model fails at 1M, and a no-training test of deeper re-ranks (two
+  cloud nodes).** The 1M log by depth (`needle_final10/stream_long.log`): 44 of 56 later digits right (78 %; 93 % at
+  512k) and the misses are spread over every depth, the latest number (65k tokens before the question) included:
+  one digit in seven is wrong in most texts, the number is not lost. Each answer token routes on its own, so a
+  per-token hit rate p gives about p⁶ for the six digits after the first (0.79⁶ ≈ 0.24: 2 of 8 seen). On run 5 at
+  256k the wrong digits were places the read never opened while the token itself ranked at or near the top of the
+  row by its own key and its concept's summary ranked in the hundreds (the 2026-11-27 19:55 entry); the published
+  model scans every concept, takes the summaries' best 512 and re-ranks them by their best member token
+  (`tree_rerank` 512, width 128, 512 tokens opened). A 1M row holds 131,072 concepts, four times the 256k rows it
+  trained on, so a place whose summary ranks past 512 can no longer be recovered by the re-rank. Test: the home
+  battery's own texts (same mix, seed and lengths; `infra/aws/jobs/e41_far_read.sh`, model and val shards copied to
+  `s3://…/evals/e41_far_read/`), only `--rerank` changed. Node `e41-far1m` (i-03f6e6d0b077c0999, g6e.xlarge, on
+  demand; the four-card type had no capacity): 512k + 1M at re-rank 4096, then 512 (the home result again), 2048,
+  1024. Node `e41-far2m` (i-0c068b5813f213657): 512k + 1M + 2M at 4096 (a new draw of texts, since the filler's
+  length changes the offsets), then 64k + 128k + 256k at 2048 (the battery's 32 texts per length), then the 2M draw
+  at 512. Launched 05:43 UTC, about 6–9 h each, ≤ $45 together. Marks set now: **routing is the 1M limit** if
+  re-rank 4096 reads the rest of the number in ≥ 5 of 8 at 1M (512: 2) with later digits ≥ 95 % right, and 512k stays
+  ≥ 6 of 8; then the protocol scales the re-rank with the row (about 512 per 32,768 concepts) in tests and in the
+  long stages. **Not routing** if 4096 stays ≤ 3 of 8 at 1M: the candidate list is not the limit and the 512k
+  training stage is the next lever. No harm: 256k at 2048 within one text of 24 of 32. The time per row is recorded
+  as the cost.
 
 ## Result
 <Filled in after, by experiment-track.>
