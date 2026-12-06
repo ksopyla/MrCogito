@@ -422,8 +422,8 @@ read's keys and values carried along, so every earlier token stays readable thro
 
 **Planted numbers** (`scripts/e41_needle_battery.sh`, one RTX 3090, 2026-12-05 22:54 to 2026-12-06 00:37 UTC):
 held-out documents of the training mix's validation split (books, arXiv, open-access books, US government documents, UK
-Hansard) joined into one text of the asked length, RULER's number needle ("One of the special magic numbers for
-<word> is: <7 digits>.") planted at evenly spread depths, RULER's question at the end; scored teacher-forced (the
+Hansard) joined into one text of the asked length, RULER's number needle
+(`One of the special magic numbers for <word> is: <7 digits>.`) planted at evenly spread depths, RULER's question at the end; scored teacher-forced (the
 greedy prediction at each answer position given the true prefix). 32 texts at 64k, 128k and 256k; 8 at 512k and 1M,
 so one text is 12 points there. The Qwen models get the same texts in their own tokens and only their last window
 before the answer (`scripts/e41_long_needle_hf.py`; Qwen3-0.6B-Base 32,768 tokens, Qwen3.5-0.8B-Base 262,144). The
