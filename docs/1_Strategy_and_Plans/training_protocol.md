@@ -60,7 +60,12 @@ with two fifths summaries-only on natural documents (60 % single documents, 40 %
 S at home (B above) and the plain soup or the blend. Tested to 2M tokens by planted numbers read window by window
 (1M today: 4 of 8 for run 8 and the 85 % soup, 2 of 8 for the published model, too few texts to rank; to 512k
 all three are level, the published model saying the whole number most often). Nothing trains past 256k rows yet, and
-at 1M the rest of the number is right only a quarter of the time: a 512k stage is the candidate for the 2M goal.
+at 1M the rest of the number is right only a quarter of the time: one digit in seven routes wrong at every depth.
+Eight times the candidates for the member-token re-rank (4096 instead of 512) read the same 1M texts the same (2 of 8,
+2026-12-06), so the limit is not how many places a query considers, and no test-time setting fixes it: **a 512k
+stage is the lever for the 2M goal.** A no-training diagnosis (opened or not, per answer token) decides what its rows
+must train: the summaries (places ranked past the candidate list), the token keys (places that lose the re-rank to
+distractors), or the reader (places opened and not used).
 
 **D. What carries to our other models (proposed, to measure).** Points B3–B6 (natural long data, longer training,
 soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but

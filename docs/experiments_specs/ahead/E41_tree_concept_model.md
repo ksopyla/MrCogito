@@ -2269,6 +2269,25 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   long stages. **Not routing** if 4096 stays ≤ 3 of 8 at 1M: the candidate list is not the limit and the 512k
   training stage is the next lever. No harm: 256k at 2048 within one text of 24 of 32. The time per row is recorded
   as the cost.
+- **2026-12-06 07:40 UTC, the deeper re-rank does not help: not routing by the candidate list.** (The nodes of the
+  entry above were relaunched after a path error: `e41-far1m` i-06add671a12ccaec8, `e41-far2m` i-03ca12c71202b62f3,
+  both from 05:47 UTC.) Re-rank 4096 on the home battery's texts (`results/L524288+1048576_d8_rr4096.json`, 07:27
+  UTC): **512k** the rest of the number in 6 of 8 (home at 512: 6), later digits 50 of 56 right (89 %; home 93 %),
+  first token 6 of 8; **1M** 2 of 8 (home: 2), later digits 43 of 56 (77 %; home 78 %), first token 5 of 8 (" the"
+  said instead three times). The same texts read the same with eight times the candidates: by the marks above, the
+  candidate list is not the 1M limit, and the 512k training stage is the next lever. Cost: 203 s a row at 512k and
+  538 s at 1M on one L40S (the 512 reproduction on the same node gives the like-for-like cost). What it leaves open:
+  a place whose summary ranks past 4096, a place among the candidates that loses the member-token re-rank to
+  distractors (more of them at 1M), or a place opened and not used. To tell these apart without training, node
+  `e41-why` (i-08a049c4af1c119ce, g6e.xlarge, on demand, 6 h cap, launched 07:35 UTC;
+  `infra/aws/jobs/e41_far_why.sh`) runs `scripts/e41_needle_why.py` on the same 512k and 1M texts, one forward per
+  text, the checkpoint's own read: per answer token, opened or not in each pass, its concept's scan rank and its own
+  rank among the tokens the query may open. Reading it: mostly *not opened, concept ranked past 4096* → the summaries
+  are the limit at 1M (train them on longer rows); *not opened, concept within 4096* → the member re-rank loses to
+  distractors (the token keys, not the summaries, need the longer rows); *opened and wrong* → the reader does not use
+  what it opened. `e41-far1m`'s 2048 and 1024 items are dropped (they cannot tell anything 4096 did not): the node is
+  terminated once its 512 reproduction lands. `e41-far2m` keeps its queue (the 2M draw at 4096, 64k–256k at 2048,
+  the 2M draw at 512).
 
 ## Result
 <Filled in after, by experiment-track.>
