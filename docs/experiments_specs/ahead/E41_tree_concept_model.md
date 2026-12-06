@@ -2461,7 +2461,14 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (+2 points; at 512 0.70 / 0.68). Against the mark (≥ 10 points on the training rows): not met. On natural-text
   queries the far mass is spread (the mean keys' top 128 hold under half of it), and one static key per concept
   moves the tail more than the top. The battery with the router is running (the planted-number queries are where a
-  perfect choice gained, at 512k).
+  perfect choice gained, at 512k). **Battery with the router (15:15 UTC): exactly the checkpoint's own** — 512k
+  later 52 of 56, the rest 6 of 8, all 5; 1M later 44 of 56, the rest 2, all 0, every text the same count (the router
+  ran: 366 s a 1M text against 337). Against the marks: **no gain** (1M ≤ 46). A static key per concept does not
+  move the planted digits' concepts into the 512 candidates the member re-rank sees; the 512k misses that a perfect
+  choice fixed (52 → 55) stay. Of the levers measured today, the read's sharpness (×1.1: 512k 56, 1M 50) beats a
+  perfect choice (55, 45) at both lengths; 2-token groups match the perfect choice at 512k (55) at 2.7× the time.
+  The routing key is parked as a 512k lever; for 10M it returns with the tree's upper levels (R3), where a node
+  summarises 64+ tokens and a static mean is coarser still.
 - **2026-12-06 14:30 UTC, the sharpness screen: the length scale trained in — queued for a four-card node.**
   `infra/aws/jobs/e41_sharp_screen.sh` (branch `tree-summary` 2ca3a5c9; no g6e.12xlarge in any zone at 14:28, the
   launcher retried every 5 min; launched 15:18 UTC, node `e41-sharp` i-0809c411345e57430, us-east-1c, cap 8 h ≈ $84). Four arms from the published model, its own recipe (two fifths of the rows
