@@ -2422,7 +2422,9 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   about 45 of 56. They do cost the first digit at 1M in this draw: with them the model says " the" (3 of 8 texts)
   instead of starting the number; without, once. (The 2M draw read the first digit 8 of 8 with them, so the size
   is uncertain at 8 texts.) The later-digit miss is in the opened tokens themselves: the attention record decides
-  between look-alike tokens and a flat spread.
+  between look-alike tokens and a flat spread. Also landed (node `e41-far2m`, 11:11 UTC): re-rank 2048 at 64k – 256k,
+  32 texts each, the home battery's texts: the rest of the number 30 / 25 / 27 of 32 (re-rank 512: 31 / 25 / 24),
+  all digits 15 / 17 / 25 (15 / 17 / 21) — no harm inside the training length, a small gain at 256k.
 
 ## Result
 <Filled in after, by experiment-track.>
