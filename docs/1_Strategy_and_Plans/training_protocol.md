@@ -84,12 +84,20 @@ from other rows). Our steps, each with its marks in the E41 log:
 1. **R1 — fit a routing key on the frozen model** (`nn/concept_router.py`, `scripts/e41_train_router.py`, branch
    `tree-summary`): a 25k-number pooler per reading layer, zero at start, KL to the frozen model's own exact member
    mass on sampled queries; the model is untouched, so the cost is one forward per row and rows can be as long as a
-   forward fits (1M on one 48 GB card). Ceiling first: the same texts read with the choice perfect summaries would
-   make (concepts ranked by their best member's own score). Run r1 and the ceiling test launched 2026-12-06.
-2. **R2 — joint training**: the language loss on every weight and the routing KL on the pooler, the reader reading
-   what the trained choice opens (DeepSeek's second stage: sparse training after the indexer warm-up); the place for
-   longer rows (512k) and the crowded rows (distractor places from other rows) that sharpen the token keys, if the
-   ceiling shows the keys, not the summaries, are what lose.
+   forward fits (1M on one 48 GB card). **Ceiling (measured 2026-12-06)**: the same texts read with the choice
+   perfect summaries would make (concepts ranked by their best member's own score): 512k later digits 55 of 56
+   (checkpoint 52), the rest of the number 7 of 8 (6); **1M 45 of 56 (45), unchanged**. So a trained choice can win
+   up to about twice the longest training row; at four times, every missed digit's token is opened and the reader
+   gives it a fifth of the attention it gives a digit it copies. Run r1 measures how much of the 512k ceiling a
+   25k-number key takes.
+2. **R2 — the reader under crowding (the 1M lever, by the ceiling).** Past the training length the opened set holds
+   harder distractors (the best 512 of a million tokens score higher than the best 512 of 256k) and more summary
+   entries, so a reader trained at 256k spreads its attention. Three published remedies, each a config or small
+   change here: a log-length scale of the read's logits (SSMax, learned s; `global_logit_scale "log"` exists),
+   distractor tokens from other rows added to the opened set in training (Focused Transformer: 16–64× past the
+   training length), and rows longer than 256k (memory-bound on 48 GB cards). Joint with the language loss on every
+   weight and the routing KL on the pooler (DeepSeek's second stage: sparse training after the indexer warm-up). A
+   test-time check of the first (queries ×1.1 and ×1.25 at 512k/1M) launched 2026-12-06.
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
    scan, 1.25M concepts at 10M) costs too much.
