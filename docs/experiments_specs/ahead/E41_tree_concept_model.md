@@ -2407,6 +2407,9 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   12:17 UTC: the reading layer's queries scaled ×1.1 and ×1.25 at 512k + 1M (a log-length scale of 1M over 256k is
   1.11), node `e41-qscale` i-0b4420a8dd0f0a145, g6e.xlarge, cap 4 h ≈ $7. Marks: **sharpness is the 1M lever** if
   either scale reads ≥ 50 of 56 later digits at 1M with 512k ≥ 52; **not** if both stay ≤ 46 or 512k drops below 50.
+  Also launched 12:19 UTC (node `e41-nosum` i-086f8ad67455497a9, cap 3 h ≈ $6): the same texts with the summary
+  entries switched off (memory mode `nosum`: opened tokens only). Marks: **the summary entries dilute the copy** if
+  1M later digits ≥ 50 of 56 with 512k ≥ 52; **not** if ≤ 46.
 
 ## Result
 <Filled in after, by experiment-track.>
