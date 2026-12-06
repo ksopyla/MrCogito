@@ -647,6 +647,7 @@ def _build_perceiver_ar_model(tokenizer, model_args, data_args):
                           "depth_mix.",  # E40: the depth mixes start as the identity (b = 1, w = 0)
                           "tree_reasoner.",  # E41: the tree's reasoner writes zero at the start (= concept memory)
                           "tree_writer.",  # E41: wide summaries start as the averages (zero weight)
+                          "logit_rel",  # E41 log_floor: the length scale's learned part starts at 0 (s = 1 / log ref)
                           *skip)
         unexplained = [k for k in missing if not any(tag in k for tag in _ALLOWED_FRESH)]
         if unexpected or unexplained:
