@@ -15,7 +15,8 @@
 # Inputs (uploaded from the home server before the launch): s3://BUCKET/evals/e41_far_read/model.tar (the model
 # folder), mix/ (the five sources' val shards of m21v2_e40, the battery's NEEDLE_MIX). Results: results/<tag>.json.
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 1
+cd "$(dirname "$0")/../../.." || exit 1
+[ -f scripts/e41_long_needle.py ] || { echo "[far] not at the repo root: $PWD"; exit 1; }
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 S3="s3://$MC_BUCKET/evals/e41_far_read"
