@@ -246,6 +246,14 @@ training stages included planted-fact lookups and recall rows of a similar shape
 *RULER by task family, 4k to 32k tokens: this model (red), concept-memory-140m-11.5bt and full-attention-140m-11.5bt
 (dashed), same harness and settings, 100 prompts per task and length.*
 
+**Past 32k: one planted number in up to a million tokens.** RULER's number needle in held-out books, papers and
+reports joined to the asked length, its question at the end (32 texts per length to 256k, 8 at 512k and 1M). This model gives
+the rest of the number after its first digit in 31, 25 and 24 of 32 texts at 64k, 128k and 256k, in 6 of 8 at 512k
+(read window by window, every earlier token still readable) and in 2 of 8 at 1M, four times its longest training row.
+Qwen3-0.6B-Base, given its last 32k tokens of the same texts, finds the number only when it falls in that window (15
+of 32 at 64k, 0 of 8 at 1M); Qwen3.5-0.8B-Base holds 64k in its window and finds all 32. Method, the whole-number
+counts and the model before the summary stage: [EVALUATION.md](EVALUATION.md#a-million-tokens).
+
 ## Tiny-ML Leaderboard
 
 The board ranks models up to 150M parameters on grammar (BLiMP), the easy science quiz (ARC-Easy) and Wikipedia text
@@ -404,13 +412,13 @@ held-out long documents) are not in the training data. Stage-by-stage settings: 
   against 0.84 and 0.77).
 - **Against larger models:** Qwen3-0.6B-Base and Qwen3.5-0.8B-Base read long documents 0.06–0.08 bits per byte
   better and find far more facts (RULER at 32k 0.60 and 0.77 against 0.43) inside their windows; Granite 4.0 350M
-  is ahead on documents by 0.013. Their windows end at 32k (Qwen3-0.6B, Granite) and 262k (Qwen3.5); the comparison
-  past them is in What's next.
+  is ahead on documents by 0.013. Their windows end at 32k (Qwen3-0.6B, Granite) and 262k (Qwen3.5); past them, see
+  the planted numbers in [Finding facts far back](#finding-facts-far-back-ruler).
 - **Hard RULER tasks:** following a chain of variables stays at 0.00–0.01 at every length, and most tasks fall with
   length.
 - **BABILong** (bAbI facts hidden in book text, the answer one of six rooms): 0.44 / 0.22 / 0.18 on its first three
-  tasks with no filler text, then at the guessing rate (1 in 6) from 4k to 512k tokens. It asks the model to combine
-  facts, which it barely does even on short text.
+  tasks with no filler text (Qwen3-0.6B-Base 0.56 / 0.44 / 0.16), then near the guessing rate (1 in 6) from 4k to 1M
+  tokens; so are both Qwen models from 4k, inside their windows too.
 - **The search still grows with length:** the opened tokens are chosen from a score of every group (one per 8
   earlier tokens), a small cost next to the read, but not a bounded one.
 - **One training seed** for stages 1–4 (two runs with different seeds in the summary stage, averaged); differences of a point or two
@@ -420,8 +428,9 @@ held-out long documents) are not in the training data. Stage-by-stage settings: 
 
 ## What's next
 
-- **Past the larger models' windows:** planted numbers and BABILong to 1M tokens for this model, Qwen3-0.6B-Base
-  (32k window) and Qwen3.5-0.8B-Base (262k), every model scored the same way (running).
+- **Past the larger models' windows:** Qwen3.5-0.8B-Base on the same planted-number texts at 128k–1M (running).
+- **The summary stage over its whole data pool:** this model read half of it (two runs of 1,500 rows); a run over
+  all 3,000 rows is queued.
 - **Continued pre-training** of this model on a larger mix (≈37B tokens, a third synthetic QA, math and textbooks),
   then the summary stage again: the gap to the larger models inside their windows is mostly training text.
 - **A bounded search:** an index over the groups' keys, so the cost per token stops growing with the text.
@@ -495,6 +504,8 @@ the training tokens). See each dataset's card for its terms.
 ## Changelog and contact
 
 - 2026-12-05: first release (weights, modeling code, card, evaluation page, raw results, figures).
+- 2026-12-06: planted numbers to 1M tokens and BABILong to 1M, with Qwen3-0.6B-Base and Qwen3.5-0.8B-Base on the
+  same texts (`long_context/beyond_window/`).
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

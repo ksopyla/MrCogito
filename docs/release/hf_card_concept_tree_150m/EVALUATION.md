@@ -417,12 +417,57 @@ rows (checked when the rows were built).
 
 Texts past 128k tokens are read **window by window**: 65,536-token windows with 8,192 tokens of overlap, the far
 read's keys and values carried along, so every earlier token stays readable through the tree and the opened tokens
-(`scripts/e41_long_needle.py --stream_from 524288`). On one RTX 3090 a 1M-token text takes ≈6 minutes and 5.9 GB of
-GPU memory (measured 2026-12-04 on the earlier summary-stage model of the same architecture and read; the weights do
-not change either). On the earlier summary-stage model (the same architecture and read, natural documents only, 2026-12-04),
-planted 7-digit numbers read window by window: the whole number in 7 of 8 texts at 512k and 1 of 8 at 1M (the rest of
-the number after its first digit in 7 and 4 of 8); in one forward, the whole number in 22 of 32 texts at 256k (the
-model before the summary stage 13). The same battery on this model, to 2M, is running at the time of writing.
+(`scripts/e41_long_needle.py --stream_from 524288`). On one RTX 3090 a 1M-token text takes 365 s (≈6 minutes) and
+5.9 GB of GPU memory, a 512k text 137 s; up to 256k one forward reads the whole text (42 s and 8.7 GB at 256k).
+
+**Planted numbers** (`scripts/e41_needle_battery.sh`, one RTX 3090, 2026-12-05 22:54 to 2026-12-06 00:37 UTC):
+held-out documents of the training mix's validation split (books, arXiv, open-access books, US government documents, UK
+Hansard) joined into one text of the asked length, RULER's number needle ("One of the special magic numbers for
+<word> is: <7 digits>.") planted at evenly spread depths, RULER's question at the end; scored teacher-forced (the
+greedy prediction at each answer position given the true prefix). 32 texts at 64k, 128k and 256k; 8 at 512k and 1M,
+so one text is 12 points there. The Qwen models get the same texts in their own tokens and only their last window
+before the answer (`scripts/e41_long_needle_hf.py`; Qwen3-0.6B-Base 32,768 tokens, Qwen3.5-0.8B-Base 262,144). The
+measure is the rest of the number after its first digit: the first answer token is often a colon or "the" (16 of 32
+at 64k for this model), so the whole number, in brackets, mixes finding the number with the answer's format.
+
+| Rest of the number after its first digit (whole number) | 64k | 128k | 256k | 512k | 1M |
+|---|---:|---:|---:|---:|---:|
+| **concept-tree-140m-12.2bt** | 31/32 (15) | 25/32 (17) | 24/32 (21) | 6/8 (5) | 2/8 (1) |
+| before the summary stage | 30/32 (10) | 24/32 (15) | 26/32 (13) | 8/8 (6) | 4/8 (2) |
+| Qwen3-0.6B-Base, its last 32k | 15/32 (6) | 8/32 (4) | 4/32 (2) | 1/8 (1) | 0/8 (0) |
+| Qwen3.5-0.8B-Base, its last 262k | 32/32 (32) | running | running | running | running |
+
+- **Level with the model before the summary stage** on the rest of the number to 512k, and **the whole number more
+  often** to 256k (15, 17 and 21 of 32 against 10, 15 and 13). With 8 texts at 512k and 1M the two cannot be ranked
+  there.
+- **At 1M, four times its longest training row (256k),** it gives the rest of the number in 2 of 8 texts.
+- **Qwen3-0.6B-Base finds the number whenever it falls inside its last 32k** (15 of the 16 inside at 64k; 8 of 8, 4
+  of 4 and 1 of 1 later) and cannot otherwise: the window, not the model, sets its score past 32k.
+- Qwen3.5-0.8B-Base holds a 64k text in its window and finds every number; its 128k–1M run (inside its window to
+  256k, its last 262k after) is running at the time of writing.
+
+**BABILong** (`evaluation/babilong_eval.py`, one RTX 3090, 2026-12-05): bAbI stories hidden in book text; qa1, qa2
+and qa3 need one, two and three facts combined, the answer is one of six rooms (chance 0.17), scored as the most
+likely of the six rooms' first tokens after "Answer: The answer is". 50 questions per task to 128k, 20 at 256k, 10
+at 512k and 1M; each Qwen model given its last window. qa1 / qa2 / qa3:
+
+| Length | **concept-tree-140m-12.2bt** | Qwen3-0.6B-Base (its last 32k) | Qwen3.5-0.8B-Base |
+|---|---|---|---|
+| no filler text | 0.44 / 0.22 / 0.18 | 0.56 / 0.44 / 0.16 | 0.46 / 0.42 / 0.18 |
+| 4k | 0.14 / 0.18 / 0.16 | 0.22 / 0.28 / 0.22 | 0.26 / 0.22 / 0.14 |
+| 16k | 0.14 / 0.26 / 0.24 | 0.20 / 0.20 / 0.10 | 0.20 / 0.16 / 0.22 |
+| 32k | 0.18 / 0.20 / 0.18 | 0.20 / 0.14 / 0.20 | 0.26 / 0.08 / 0.18 |
+| 64k | 0.18 / 0.18 / 0.16 | 0.16 / 0.14 / 0.20 | 0.18 / 0.12 / 0.12 |
+| 128k | 0.12 / 0.14 / 0.06 | 0.22 / 0.16 / 0.12 | out of memory |
+| 256k | 0.05 / 0.25 / 0.15 | 0.10 / 0.05 / 0.25 | out of memory |
+| 512k | 0.00 / 0.10 / 0.20 | 0.10 / 0.10 / 0.20 | — |
+| 1M | 0.00 / 0.20 / 0.20 | 0.10 / 0.10 / 0.20 | — |
+
+With no filler text both Qwen models answer qa1 and qa2 more often than this model. From 4k every model is near the
+guessing rate, the Qwen models also inside their windows, where the whole story is visible: at this size the test
+separates no model past a few thousand tokens. Qwen3.5-0.8B-Base ran out of memory past 64k on one 24 GB card.
+
+All result files: `long_context/beyond_window/` (`python summarise.py` there prints both tables).
 
 ## Loading with from_pretrained
 
@@ -455,11 +500,9 @@ search: 4 beams, no repeated 3-gram, best by mean log-probability. 60 new tokens
 
 ## What we have not measured
 
-- **Past the larger models' windows, scored the same way:** planted numbers in long text to 2M tokens for this model
-  and the two Qwen models, each outside model given its last window; running at the time of writing. BABILong (bAbI
-  facts hidden in book text, the answer one of six rooms) is measured for this model: qa1–qa3 0.44 / 0.22 / 0.18 with
-  no filler text, then at the guessing rate (1 in 6) from 4k to 512k tokens (`evaluation/babilong_eval.py`); the
-  Qwen side is running.
+- **Qwen3.5-0.8B-Base past 64k:** planted numbers at 128k–1M are running at the time of writing; BABILong past
+  64k ran out of memory on one 24 GB card ([section 10](#a-million-tokens)).
+- **Texts past 1M tokens:** the planted-number battery stops at 1M; nothing in training is longer than 256k.
 - **A same-data control.** The four earlier models read the original mix after stage 1, this model the revised one
   and two more stages: the read and the data are not separated (section 2).
 - **A second seed** for stages 1–4. The summary stage's two runs give one measure of its own spread: its two seeds differ
