@@ -435,7 +435,7 @@ at 64k for this model), so the whole number, in brackets, mixes finding the numb
 | **concept-tree-140m-12.2bt** | 31/32 (15) | 25/32 (17) | 24/32 (21) | 6/8 (5) | 2/8 (1) |
 | before the summary stage | 30/32 (10) | 24/32 (15) | 26/32 (13) | 8/8 (6) | 4/8 (2) |
 | Qwen3-0.6B-Base, its last 32k | 15/32 (6) | 8/32 (4) | 4/32 (2) | 1/8 (1) | 0/8 (0) |
-| Qwen3.5-0.8B-Base, its last 262k | 32/32 (32) | running | running | running | running |
+| Qwen3.5-0.8B-Base, its last 262k | 32/32 (32) | 30/32 (27) | 31/32 (30) | 1/8 (1) | 2/8 (2) |
 
 - **Level with the model before the summary stage** on the rest of the number to 512k, and **the whole number more
   often** to 256k (15, 17 and 21 of 32 against 10, 15 and 13). With 8 texts at 512k and 1M the two cannot be ranked
@@ -443,29 +443,33 @@ at 64k for this model), so the whole number, in brackets, mixes finding the numb
 - **At 1M, four times its longest training row (256k),** it gives the rest of the number in 2 of 8 texts.
 - **Qwen3-0.6B-Base finds the number whenever it falls inside its last 32k** (15 of the 16 inside at 64k; 8 of 8, 4
   of 4 and 1 of 1 later) and cannot otherwise: the window, not the model, sets its score past 32k.
-- Qwen3.5-0.8B-Base holds a 64k text in its window and finds every number; its 128k–1M run (inside its window to
-  256k, its last 262k after) is running at the time of writing.
+- **Qwen3.5-0.8B-Base holds the whole text to 256k in its window** and finds the number in 32, 30 and 31 of 32
+  texts there: inside its window, full attention is the ceiling for this test. From its last 262k tokens it finds 1
+  of 8 at 512k and 2 of 8 at 1M (this model 6 and 2, read window by window); with 8 texts per length the two are not
+  ranked there. At 512k, 4 of the 8 numbers fell inside its window and it found 1 of them, against 31 of 32 when a
+  whole 256k text fits; a window that starts mid-text is the first suspect, not checked yet (2026-12-06 00:37 to
+  05:31 UTC, one RTX 3090).
 
-**BABILong** (`evaluation/babilong_eval.py`, one RTX 3090, 2026-12-05): bAbI stories hidden in book text; qa1, qa2
+**BABILong** (`evaluation/babilong_eval.py`, one RTX 3090, 2026-12-05; Qwen3.5-0.8B-Base past 64k 2026-12-06): bAbI stories hidden in book text; qa1, qa2
 and qa3 need one, two and three facts combined, the answer is one of six rooms (chance 0.17), scored as the most
 likely of the six rooms' first tokens after "Answer: The answer is". 50 questions per task to 128k, 20 at 256k, 10
 at 512k and 1M; each Qwen model given its last window. qa1 / qa2 / qa3:
 
-| Length | **concept-tree-140m-12.2bt** | Qwen3-0.6B-Base (its last 32k) | Qwen3.5-0.8B-Base |
+| Length | **concept-tree-140m-12.2bt** | Qwen3-0.6B-Base (its last 32k) | Qwen3.5-0.8B-Base (its last 262k) |
 |---|---|---|---|
 | no filler text | 0.44 / 0.22 / 0.18 | 0.56 / 0.44 / 0.16 | 0.46 / 0.42 / 0.18 |
 | 4k | 0.14 / 0.18 / 0.16 | 0.22 / 0.28 / 0.22 | 0.26 / 0.22 / 0.14 |
 | 16k | 0.14 / 0.26 / 0.24 | 0.20 / 0.20 / 0.10 | 0.20 / 0.16 / 0.22 |
 | 32k | 0.18 / 0.20 / 0.18 | 0.20 / 0.14 / 0.20 | 0.26 / 0.08 / 0.18 |
 | 64k | 0.18 / 0.18 / 0.16 | 0.16 / 0.14 / 0.20 | 0.18 / 0.12 / 0.12 |
-| 128k | 0.12 / 0.14 / 0.06 | 0.22 / 0.16 / 0.12 | out of memory |
-| 256k | 0.05 / 0.25 / 0.15 | 0.10 / 0.05 / 0.25 | out of memory |
-| 512k | 0.00 / 0.10 / 0.20 | 0.10 / 0.10 / 0.20 | — |
-| 1M | 0.00 / 0.20 / 0.20 | 0.10 / 0.10 / 0.20 | — |
+| 128k | 0.12 / 0.14 / 0.06 | 0.22 / 0.16 / 0.12 | 0.22 / 0.14 / 0.12 |
+| 256k | 0.05 / 0.25 / 0.15 | 0.10 / 0.05 / 0.25 | 0.20 / 0.10 / 0.10 |
+| 512k | 0.00 / 0.10 / 0.20 | 0.10 / 0.10 / 0.20 | 0.30 / 0.20 / 0.00 |
+| 1M | 0.00 / 0.20 / 0.20 | 0.10 / 0.10 / 0.20 | 0.20 / 0.10 / 0.20 |
 
 With no filler text both Qwen models answer qa1 and qa2 more often than this model. From 4k every model is near the
 guessing rate, the Qwen models also inside their windows, where the whole story is visible: at this size the test
-separates no model past a few thousand tokens. Qwen3.5-0.8B-Base ran out of memory past 64k on one 24 GB card.
+separates no model past a few thousand tokens.
 
 All result files: `long_context/beyond_window/` (`python summarise.py` there prints both tables). Code for these
 tests: commit [`ea69adac`](https://github.com/ksopyla/MrCogito/tree/ea69adac); the four scripts are unchanged there
@@ -502,9 +506,10 @@ search: 4 beams, no repeated 3-gram, best by mean log-probability. 60 new tokens
 
 ## What we have not measured
 
-- **Qwen3.5-0.8B-Base past 64k:** planted numbers at 128k–1M are running at the time of writing; BABILong past
-  64k ran out of memory on one 24 GB card ([section 10](#a-million-tokens)).
-- **Texts past 1M tokens:** the planted-number battery stops at 1M; nothing in training is longer than 256k.
+- **Texts past 1M tokens, and more than 8 texts per length past 256k:** the planted-number battery stops at 1M, with
+  8 texts at 512k and 1M; nothing in training is longer than 256k.
+- **Why Qwen3.5-0.8B-Base misses numbers inside its window at 512k** (1 of 4 found, [section 10](#a-million-tokens)):
+  a window that starts mid-text is the first suspect; not checked.
 - **A same-data control.** The four earlier models read the original mix after stage 1, this model the revised one
   and two more stages: the read and the data are not separated (section 2).
 - **A second seed** for stages 1–4. The summary stage's two runs give one measure of its own spread: its two seeds differ

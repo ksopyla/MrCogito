@@ -251,8 +251,10 @@ reports joined to the asked length, its question at the end (32 texts per length
 the rest of the number after its first digit in 31, 25 and 24 of 32 texts at 64k, 128k and 256k, in 6 of 8 at 512k
 (read window by window, every earlier token still readable) and in 2 of 8 at 1M, four times its longest training row.
 Qwen3-0.6B-Base, given its last 32k tokens of the same texts, finds the number only when it falls in that window (15
-of 32 at 64k, 0 of 8 at 1M); Qwen3.5-0.8B-Base holds 64k in its window and finds all 32. Method, the whole-number
-counts and the model before the summary stage: [EVALUATION.md](EVALUATION.md#a-million-tokens).
+of 32 at 64k, 0 of 8 at 1M). Qwen3.5-0.8B-Base holds the whole text to 256k in its window and finds the number in
+32, 30 and 31 of 32 there; from its last 262k tokens it finds 1 of 8 at 512k and 2 of 8 at 1M, where this model finds
+6 and 2 (8 texts per length: too few to rank the two). Method, the whole-number counts and the model before the
+summary stage: [EVALUATION.md](EVALUATION.md#a-million-tokens).
 
 ## Tiny-ML Leaderboard
 
@@ -428,7 +430,6 @@ held-out long documents) are not in the training data. Stage-by-stage settings: 
 
 ## What's next
 
-- **Past the larger models' windows:** Qwen3.5-0.8B-Base on the same planted-number texts at 128k–1M (running).
 - **The summary stage over its whole data pool:** this model read half of it (two runs of 1,500 rows); a run over
   all 3,000 rows is queued.
 - **Continued pre-training** of this model on a larger mix (≈37B tokens, a third synthetic QA, math and textbooks),
