@@ -2301,6 +2301,36 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   candidates than a 256k row holds without longer rows (distractor places from other rows during training, as the
   Focused Transformer's cross-batch negatives; a literature check is running). The diagnosis above decides which
   part the training must reach.
+- **2026-12-06 09:10 UTC, the 1M diagnosis: the first pass's summary ranking decides, and the summary hides the
+  one matching member.** `scripts/e41_needle_why.py` on the battery's 512k and 1M texts, one forward each, the
+  published model's own read (node `e41-why`, 07:33–08:56 UTC; `results/why_L524288+1048576_d8.json`, laptop copy
+  `Cache/e41/far_read/`; per-token table by `Cache/ops/why_detail.py`). The reading layer reads in four passes.
+  **1M, later digits** (45 right, 11 wrong): the right ones' place is opened by the first pass in 37 of 45 (its
+  concept's scan rank median 5); the wrong ones' in 2 of 11 (scan rank median 7,367, max 56,399) while their own
+  token ranks median 9th of the row's million by its key. Passes 2–3 find the wrong ones' place (scan rank median
+  3 at pass 3) but give it little (best head on the token, max over passes, 0.17 against 0.81 when right; on the
+  token before it, whose context matches the query, 0.03 against 0.32); the last pass (pass 4) drops 2 of the 7
+  opened at pass 3 and gives the 5 it keeps 0.03–0.30. Only 3 of the 11 were never opened (one text, the deepest
+  number). **512k**: 4 wrong of
+  56; first pass 1 of 4 opened (scan rank median 3,870, max 7,398; token rank median 11.5) against 41 of 52 for the
+  right ones (median 22); all 4 opened at pass 3 with scan rank 0, all 4 closed at pass 4. **The first digit**
+  (both lengths): never opened by the first pass (scan rank thousands, token rank tens of thousands: the question's
+  last word does not point at the number); found by passes 2–3; at 1M right in 4 of 8. Reading: a digit is read
+  when the first pass opens its concept; the concept's summary (the mean of about 8 member keys, an isotropic
+  spread, the log count) ranks in the thousands while one of its members matches at the top of the row: **the
+  summary averages away the one member that matters**, and more competing concepts at 1M push it past any
+  candidate list (re-rank 4096 cannot reach ranks of 3,900–7,400). Later passes recover the place too late to be
+  used. This is the summaries-training problem stated with a target: a node's score should be the log-sum-exp of
+  its members' scores for the query (the exact member mass), not the mean key's estimate (RecSA's finding: a mean
+  key misstates the subtree's mass, and a correction distilled from it holds 32k → 1M). No-training check, launched
+  09:05 UTC: finer concepts at test time, the grouping and summaries being statistics of the keys — 128 per block
+  (4 tokens a concept, node `e41-pb128` i-0f0c1ba26882e4335) and 256 (2 tokens, `e41-pb256`
+  i-0652813e43e279f21), the 512k + 1M texts, re-rank 512. Marks set now: **the summaries' resolution is the 1M
+  limit** if 128 or 256 reads the rest of the number in ≥ 5 of 8 at 1M (64: 2) with later digits ≥ 90 % right
+  (64: 79 %) and 512k ≥ 6 of 8; then the training target is a summary that scores like its best member, and a finer
+  grouping is a test-time lever at ×2–4 the scan. **Finer statistics do not fix it** if both stay ≤ 3 of 8: a
+  learned correction trained against the exact member mass (sampled queries, every concept, the reader not frozen)
+  is the lever. Also open: a place opened by one pass is dropped by the next (keep it opened across passes).
 
 ## Result
 <Filled in after, by experiment-track.>
