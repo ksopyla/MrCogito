@@ -228,6 +228,29 @@ training every weight with a share of summaries-only rows read as the tests read
 and keeps the normal read (RULER's 16k multi-key lookup no worse). Writer-only staging (DeepSeek-V3.2's indexer
 warm-up, NCM's frozen generator) does not carry over to a tree whose summaries also route the normal read.
 
+**Selectors that hold far past their training length (literature check, 2026-12-06).** Our 1M misses are routing
+or reading errors that grow with the number of candidates (one answer token in fourteen at 512k, one in seven at
+1M; eight times the re-rank candidates change nothing), and a 512k training row does not fit a 48 GB card. What
+the published selectors do about many more candidates than training showed:
+
+| method | how the selector learns | trained → tested |
+|---|---|---|
+| Focused Transformer ([2307.03170](https://arxiv.org/html/2307.03170v2)) | the memory layer's one softmax also holds the previous windows of d − 1 *other* documents of the batch (negatives), LM loss only, nothing detached; d = 2, then d = 64 for the last tenth | 8k → passkey 94.5 % at 100k, 73 % at 256k; d = 1 decays with length |
+| GCA / DRT ([2410.01651](https://arxiv.org/html/2410.01651v4)), HSA ([2510.17196](https://arxiv.org/html/2510.17196v2), [2511.23319](https://arxiv.org/html/2511.23319v1)) | the chunks' outputs are fused by a softmax (or stick-breaking) over their retrieval scores, so the score gets the LM gradient; a small top-k in training (HSA: top-8 at 32M 79.8 against top-64 69.7) | 4–16k → 16–32M |
+| RecSA (preprint, [2611.07232](https://arxiv.org/html/2611.07232)) | a tree of summary keys sharing one softmax with exact tokens; the key = mean of the children's keys + a small MLP term, KL-distilled from a frozen dense teacher's *subtree attention mass* over the student's own candidates, no gradient through the choice; a shift penalty on the MLP term | Qwen3-4B, 0.62B tokens at 32k → RULER 60.5 at 1M (best rival 40.0), 49.3 at 2M; the MLP term's gain grows with length (3.3 points at 131k, 23.4 at 1M); trained by the LM loss instead it scored below mean pooling |
+| DeepSeek-V3.2 DSA ([2512.02556](https://arxiv.org/html/2512.02556v1)) | indexer KL to head-summed attention, dense warm-up, then only over the selected set, input detached | 128k; nothing reported past it |
+| SSMax ([2501.19399](https://arxiv.org/html/2501.19399)), ASEntmax ([2506.16640](https://arxiv.org/html/2506.16640v4)) | attention logits scaled by s·log n (learned s per head) against dilution as n grows | 2k → 16k needle 0.8 % (softmax) → 75 % → 97 %; best from the start |
+
+For our tree: the summaries are averaged keys (the mass estimate), not a learned pooler, and the choice is hard,
+so the only gradient a token key gets is from the softmax over the places opened, which are the hardest
+negatives a 256k row offers. Three ways to train for 1M-scale competition without 1M rows: (a) distractor places
+from other rows in the reading layer's choice and softmax during training (the Focused Transformer's cross-batch,
+d raised late); (b) the choice's score in the forward (a softmax over the chosen concepts' scores weighting their
+tokens, as GCA / HSA), so routing learns from the LM loss; (c) a routing KL: for sampled queries, the scan's
+distribution over the candidate concepts matched to the exact attention mass of their member tokens (RecSA, DSA),
+the reader not frozen (writer-only training failed here). A log-length scale of the read's logits (SSMax) is a
+test-time check first. The 1M diagnosis (opened or not, per answer token) picks among them.
+
 ---
 
 ## 4. The protocol, v1
