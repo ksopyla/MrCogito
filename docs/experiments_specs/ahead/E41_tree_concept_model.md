@@ -2462,6 +2462,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   queries the far mass is spread (the mean keys' top 128 hold under half of it), and one static key per concept
   moves the tail more than the top. The battery with the router is running (the planted-number queries are where a
   perfect choice gained, at 512k).
+- **2026-12-06 14:30 UTC, the sharpness screen: the length scale trained in — queued for a four-card node.**
+  `infra/aws/jobs/e41_sharp_screen.sh` (branch `tree-summary` 2ca3a5c9; no g6e.12xlarge in any zone at 14:28, the
+  launcher retries every 5 min for 2 h). Four arms from the published model, its own recipe (two fifths of the rows
+  summaries-only, the tests' read; Muon 3e-4 / AdamW 2e-5 decaying), 160 rows of 262,144 from the natural long mix,
+  one card each: `log_floor` reference 64k and 16k (×1.12 and ×1.29 at 256k at the start, s learned), and two
+  controls without it (seeds 42 and 43: how far two runs of one recipe land apart). Then the battery on each final
+  (512k + 1M, the home texts), the controls also with the test-time scale, and 64k – 256k on the trained arms and
+  the first control. About 5 h, ≈ $55. Marks set now: **training the scale carries the read past 256k** if a
+  trained arm reads 1M later digits ≥ the better control + 4 of 56 and at least the control with the test-time
+  scale, with 512k no worse than the controls and the rest of the number at 64k – 256k within 2 of the first
+  control at each length; **training adds nothing** if both trained arms fall inside the controls' spread at 1M or
+  below the control with the test-time scale (then the fixed scale at test time is enough).
 
 ## Result
 <Filled in after, by experiment-track.>
