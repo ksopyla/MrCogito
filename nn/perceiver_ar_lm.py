@@ -151,7 +151,9 @@ class PerceiverARConfig(PretrainedConfig):
         rope_theta: float = 500000.0,
         nope_every: int = 4,                  # every k-th stack layer has no RoPE (SmolLM3); 0 = off
         global_nope: bool = False,            # global read(s) without RoPE: content-only retrieval (iRoPE-style)
-        global_logit_scale: str = "none",     # "log": q *= s*log(n_visible) on full layers (SSMax; anti-dilution)
+        global_logit_scale: str = "none",     # "log": q *= s*log(n_visible) on full layers (SSMax; anti-dilution);
+                                              # "log_floor" (E41 2026-12-06): q *= max(1, s*log(n_visible)) - the
+                                              # read unchanged up to global_scale_ref, sharper past it
         global_scale_ref: int = 8192,         # n at which the log scale equals 1 at init (s = 1/log(ref))
         # input
         ngram_orders: tuple[int, ...] = (2, 3),
@@ -635,8 +637,8 @@ class PerceiverARConfig(PretrainedConfig):
             raise ValueError(f"unknown attn_backend {self.attn_backend!r}")
         if self.block_attention_mode not in {"causal", "bidirectional"}:
             raise ValueError("block_attention_mode must be 'causal' or 'bidirectional'")
-        if self.global_logit_scale not in {"none", "log"}:
-            raise ValueError("global_logit_scale must be 'none' or 'log'")
+        if self.global_logit_scale not in {"none", "log", "log_floor"}:
+            raise ValueError("global_logit_scale must be 'none', 'log' or 'log_floor'")
         if self.global_scale_ref < 2:
             raise ValueError("global_scale_ref must be >= 2")
         if self.global_layers < 1 and self.par_mode == "perceiver":
@@ -2867,8 +2869,14 @@ class Attention(nn.Module):
         # SSMax-style length-aware query scale on the unbounded read: q *= s * log(n_visible).
         # s is learnable, initialised so the factor is exactly 1 at n = global_scale_ref.
         self.logit_scale = None
+        # "log_floor" keeps its learned part relative (s = e^rel / log ref, rel = 0 at start), so a checkpoint
+        # trained without it loads at the intended scale (a missing parameter loads as zero)
+        self.logit_rel = None
         if pattern == "full" and getattr(cfg, "global_logit_scale", "none") == "log":
             self.logit_scale = nn.Parameter(torch.tensor(1.0 / math.log(cfg.global_scale_ref)))
+        elif pattern == "full" and getattr(cfg, "global_logit_scale", "none") == "log_floor":
+            self.logit_rel = nn.Parameter(torch.zeros(()))
+            self.logit_ref = math.log(cfg.global_scale_ref)
         self.value_embed = None
         if layer_idx in cfg.value_embed_layers:
             self.value_embed = nn.Embedding(cfg.vocab_size, cfg.value_embed_dim)
@@ -3075,6 +3083,11 @@ class Attention(nn.Module):
         return k_bar, v_bar
 
     def _scale_q(self, q, pos):
+        if self.logit_rel is not None:  # E41 log_floor: max(1, s log n), s = e^rel / log ref
+            if pos is None:
+                raise RuntimeError("global_logit_scale='log_floor' needs per-token positions")
+            f = (self.logit_rel.exp() * torch.log((pos + 1).float()) / self.logit_ref).clamp_min(1.0)
+            return q * f.to(q.dtype)[:, :, None, None]
         if self.logit_scale is not None:
             if pos is None:
                 raise RuntimeError("global_logit_scale='log' needs per-token positions")
@@ -5682,7 +5695,7 @@ def analytic_param_count(cfg: PerceiverARConfig) -> ParamBreakdown:
     dense += d + (d * e if getattr(cfg, "lm_head_tied", False) else d * V)   # final norm + head (tied: projection)
     if cfg.write_back_hook:
         dense += d * 2 * g * dh
-    if getattr(cfg, "global_logit_scale", "none") == "log":
+    if getattr(cfg, "global_logit_scale", "none") in ("log", "log_floor"):
         dense += sum(1 for pat, _ in cfg.layer_patterns() if pat == "full")   # one scalar per full layer
     if getattr(cfg, "message_enabled", False):
         n_full = sum(1 for pat, _ in cfg.layer_patterns() if pat == "full")
