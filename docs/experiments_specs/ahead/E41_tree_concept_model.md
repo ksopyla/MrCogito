@@ -2288,6 +2288,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   what it opened. `e41-far1m`'s 2048 and 1024 items are dropped (they cannot tell anything 4096 did not): the node is
   terminated once its 512 reproduction lands. `e41-far2m` keeps its queue (the 2M draw at 4096, 64k–256k at 2048,
   the 2M draw at 512).
+- **2026-12-06 07:44 UTC, a 512k training row does not fit one 48 GB card.** `scripts/e41_long_step.py` on the
+  published model (its own read: top-down, scan, row mix 0/0.6/0.4, 16 nodes followed; random tokens; gradient
+  checkpointing, bf16, AdamW; node `e41-step` i-06dc9913689bfaf52, g6e.xlarge, `infra/aws/jobs/e41_long_step.sh`,
+  `results/step_L262144+524288.json`): **256k** peak 33.2 GB, 65.6 s a step at best (4.0k tokens/s on one L40S);
+  **512k** out of memory at 43.1 GB held (2.75 GB more asked of 44.4). The memory grows about with the row, so a
+  512k row wants ~60 GB. Routes to a 512k stage: keep the checkpointed block inputs in bf16 or on the CPU (a code
+  change; the four-card node has 384 GB of host memory), 80–96 GB cards, or train the routing for many more
+  candidates than a 256k row holds without longer rows (distractor places from other rows during training, as the
+  Focused Transformer's cross-batch negatives; a literature check is running). The diagnosis above decides which
+  part the training must reach.
 
 ## Result
 <Filled in after, by experiment-track.>
