@@ -109,8 +109,12 @@ def main() -> None:
                     help="concepts per block of the reading layer (concept_per_block; 0: the checkpoint's own, 64 "
                          "per 512 tokens = 8 tokens a concept). The grouping and the summaries are statistics of the "
                          "keys, so a finer grouping (sharper summaries, a longer scan) needs no training")
+    ap.add_argument("--part", default="",
+                    help="I/N: read only the texts d with d %% N == I (every text is still drawn, so the parts of one "
+                         "call's lengths and seed are the same texts as a whole run, split across cards)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
 
     from transformers import AutoTokenizer
 
@@ -144,8 +148,13 @@ def main() -> None:
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
+    distinct = sum(int((np.fromfile(f, dtype=np.uint16, offset=256 * 4) != eot).sum()) for s in a.sources.split(",")
+                   for f in glob.glob(str(a.mix / f"{s}_val_*.bin")))
+    print(f"filler: {distinct} distinct tokens for rows up to {max(lengths)} "
+          f"({'no repeats' if distinct >= max(lengths) else f'repeated x{max(lengths) / distinct:.1f}'})", flush=True)
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
-           "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block}
+           "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "part": a.part,
+           "mix": str(a.mix), "filler_distinct_tokens": distinct}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
@@ -168,6 +177,8 @@ def main() -> None:
             off = rng.randrange(0, max(len(text) - body, 1))
             fill = text[off:off + body].tolist()
             at = int((d + 0.5) / a.depths * body)
+            if d % part_n != part_i:
+                continue
             ids = [eot] + fill[:at] + needle + fill[at:] + ask + ans
             x = torch.tensor(ids, device="cuda")[None]
             n = len(ans)
