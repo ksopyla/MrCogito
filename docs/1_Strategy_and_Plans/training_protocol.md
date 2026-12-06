@@ -62,17 +62,18 @@ S at home (B above) and the plain soup or the blend. Tested to 2M tokens by plan
 all three are level, the published model saying the whole number most often). Nothing trains past 256k rows yet, and
 at 1M the rest of the number is right only a quarter of the time: one digit in seven routes wrong at every depth.
 Eight times the candidates for the member-token re-rank (4096 instead of 512) read the same 1M texts the same (2 of 8,
-2026-12-06), so the limit is not how many places a query considers, and no test-time setting fixes it: **a 512k
-stage is the lever for the 2M goal.** A no-training diagnosis (opened or not, per answer token) decides what its rows
-must train: the summaries (places ranked past the candidate list), the token keys (places that lose the re-rank to
-distractors), or the reader (places opened and not used).
-**Diagnosis (2026-12-06): the summaries' estimate decides, at the first look.** A missed later digit at 1M has its
-own token ranked about 9th of the row's million by its key, while the concept that holds it ranks about 7,400th by
-its summary (the mean of ~8 member keys hides the one member the query wants), past any candidate list; the later
-looks find the place too late to use it. Test-time fixes leave the 1M texts unchanged: re-rank 4096 (43 of 56 later
-digits against 44), groups of 4 tokens instead of 8 (44 of 56). At 2M the first digit is found in 8 of 8 texts and
-later digits fall to 43 % (512k 93 %, 1M 66 %, same draw). So the 2M goal needs **summaries trained to choose**
-(part F), not only longer rows.
+2026-12-06), so the limit is not how many places a query considers. **Diagnosis (2026-12-06), in two looks.** First:
+a missed later digit at 1M has its own token ranked about 9th of the row's million by its key, while its concept
+ranks about 7,400th by its summary (the mean of ~8 member keys hides the one member the query wants); finer groups
+(4 tokens: 44 of 56 later digits against 44) and a trained routing key (44) leave 1M unchanged. Second (part F): a
+perfect choice of concepts reads 512k better (55 of 56 from 52) and 1M not at all (45); every missed digit's token is
+then opened and gets a flat share of the attention (the largest 0.09, against 0.65 when right). **So up to about
+twice the training length the summaries' choice decides; past it, the reader's sharpness.** The reading layer's
+queries × max(1, log N / log 256k), no training, read 1M at 50 of 56 later digits (44) and 2M at 55 of 56 (30),
+whole numbers at 2M 6 of 8 (1) (R2 in part F). The 512k-row stage stays (it teaches the scale's s on longer rows and
+the reader under crowding), but the 2M goal is met at test time on these texts. Caveat found the same day: every
+far filler so far was about 430k distinct tokens repeated; the repeat-free check and the read at 4M and 10M (13.4M
+distinct tokens) run 2026-12-06/07.
 
 **F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
 as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,
