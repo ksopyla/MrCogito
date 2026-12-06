@@ -467,7 +467,9 @@ With no filler text both Qwen models answer qa1 and qa2 more often than this mod
 guessing rate, the Qwen models also inside their windows, where the whole story is visible: at this size the test
 separates no model past a few thousand tokens. Qwen3.5-0.8B-Base ran out of memory past 64k on one 24 GB card.
 
-All result files: `long_context/beyond_window/` (`python summarise.py` there prints both tables).
+All result files: `long_context/beyond_window/` (`python summarise.py` there prints both tables). Code for these
+tests: commit [`ea69adac`](https://github.com/ksopyla/MrCogito/tree/ea69adac); the four scripts are unchanged there
+since before the first of these runs (BABILong's padding fix of 2026-12-05 11:17 UTC is included).
 
 ## Loading with from_pretrained
 
