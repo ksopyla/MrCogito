@@ -28,7 +28,9 @@ CK="$W/soup_mixdocs40_3000x2_10"
 LENS="${1:-524288+1048576}"; D="${2:-8}"; ORC="${3:-}"
 tag="why_L${LENS}_d${D}"
 extra=()
-[ "$ORC" = "oracle" ] && { tag="${tag}_oracle"; extra=(--oracle); }
+# the third word is a label for the tag; one containing "oracle" turns the ceiling on
+[ -n "$ORC" ] && tag="${tag}_${ORC}"
+case "$ORC" in *oracle*) extra=(--oracle) ;; esac
 echo "[why] $(date -u +%Y-%m-%dT%H:%M:%SZ) $tag"
 uv run python scripts/e41_needle_why.py --checkpoint "$CK" --mix "$W/mix" --lengths "${LENS//+/,}" --depths "$D" \
   --top_down "${extra[@]}" --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1

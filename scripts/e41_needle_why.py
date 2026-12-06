@@ -106,7 +106,7 @@ def main() -> None:
             p0 = 1 + at + k                                     # the row position of the number's first token
             x = torch.tensor(ids, device="cuda")[None]
             ct.WATCH = {"q0": S - n - 1, "pos": torch.arange(p0 - 1, p0 + n), "log": [], "mass": [], "rank": [],
-                        "tok_rank": [], "oracle": a.oracle}
+                        "tok_rank": [], "oracle": a.oracle, "top": True}
             try:
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
                     with model.open_impl("list" if S >= a.list_from else None):
@@ -156,10 +156,30 @@ def main() -> None:
                     if 0 <= j < n:
                         m[j] = r_[0, i, j + 1]
                 trk.append(m)
+            def tops(j: int) -> list:
+                """Per pass, the copying head's (most attention on the token to copy) best opened tokens: position,
+                share, token id, and where it is (the token itself, the one before, elsewhere in the number, or
+                outside it with the predicted id / the answer's id / another id); and its largest summary share."""
+                res = []
+                for m in att:
+                    if "top_w" not in m:
+                        res.append(None)
+                        continue
+                    hb = int(m["tgt"][j, :, j + 1].argmax())
+                    lst = []
+                    for w_, ps in zip(m["top_w"][j, hb].tolist(), m["top_pos"][j, hb].round().long().tolist()):
+                        tid = ids[ps] if 0 <= ps < len(ids) else -1
+                        where = ("token" if ps == p0 + j else "before" if ps == p0 + j - 1 else
+                                 "number" if p0 - 1 <= ps < p0 + n else
+                                 "pred_id" if tid == pred[j] else "ans_id" if tid == ans[j] else "other")
+                        lst.append([ps, round(w_, 4), tid, where])
+                    res.append({"head": hb, "top": lst, "sum_max": round(float(m["sum_max"][j, hb]), 4)})
+                return res
+
             toks = []
             for j in range(n):
                 # the source of answer token j: positions p0 + j - 1 (context) and p0 + j (the token) = columns j, j + 1
-                toks.append({"right": pred[j] == ans[j],
+                toks.append({"right": pred[j] == ans[j], "pred": pred[j], "ans": ans[j], "tops": tops(j),
                              "token_opened": [bool(m[j, j + 1]) for m in passes],
                              "before_opened": [bool(m[j, j]) for m in passes],
                              "any_of_number_opened": [bool(m[j].any()) for m in passes],

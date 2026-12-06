@@ -79,6 +79,7 @@ def _watch_mass(logits: list, opens_at: list, n_fixed: int, qp: torch.Tensor) ->
     rec = {k: torch.zeros(w.shape[:3]) for k in ("win", "sink", "open", "sum")}
     rec["tgt"] = torch.zeros(*w.shape[:3], tgt.numel())
     a = 0
+    ow, op, smax = [], [], None
     for i, lg in enumerate(logits):
         n_ = lg.shape[-1]
         wi = w[..., a:a + n_]
@@ -88,6 +89,19 @@ def _watch_mass(logits: list, opens_at: list, n_fixed: int, qp: torch.Tensor) ->
         if part == "open":
             hit = (pos_of[i][:, sel][..., None] == tgt).to(wi.dtype)                     # [B, n, P, T]
             rec["tgt"] += torch.einsum("bnhp,bnpt->bnht", wi, hit).cpu()
+            ow.append(wi)
+            op.append(pos_of[i][:, sel][:, :, None, :].expand(wi.shape))
+        elif part == "sum" and n_:
+            m_ = wi.amax(-1)
+            smax = m_ if smax is None else torch.maximum(smax, m_)
+    if "top" in WATCH and ow:
+        # (2026-12-06) per head, the opened tokens with the most attention (positions and shares) and the largest
+        # single summary entry's share: which tokens take the attention when a copy goes wrong
+        wo, po = torch.cat(ow, -1), torch.cat(op, -1)
+        tv = wo.topk(min(8, wo.shape[-1]), dim=-1)
+        rec["top_w"] = tv.values.cpu()
+        rec["top_pos"] = po.gather(-1, tv.indices).cpu()
+        rec["sum_max"] = (smax if smax is not None else torch.zeros(w.shape[:3], device=w.device)).cpu()
     WATCH["mass"].append((qp[sel].cpu(), rec))
 ALL = -1  # a "follow" budget: every readable node of the level is followed
 
