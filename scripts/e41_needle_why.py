@@ -47,6 +47,8 @@ def main() -> None:
                          "default: the checkpoint's own")
     ap.add_argument("--value", default="number", choices=("number", "uuid"),
                     help="what is planted: a 7-digit number, or a UUID (a long value to copy)")
+    ap.add_argument("--router", default="",
+                    help="a routing-key file from scripts/e41_train_router.py: the scan chooses by it (nn/concept_router.py)")
     ap.add_argument("--oracle", action="store_true",
                     help="a ceiling: the answer queries choose the concepts whose best member token scores highest "
                          "for them by its own key, among every concept they may open (nn/concept_tree.py WATCH)")
@@ -76,6 +78,9 @@ def main() -> None:
                 mod.tree["rerank"] = a.rerank
             if a.scan:
                 mod.tree["scan"] = True
+    if a.router:
+        from nn.concept_router import attach_router
+        attach_router(model, path=a.router)
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
@@ -83,7 +88,7 @@ def main() -> None:
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
-    out = {"checkpoint": a.checkpoint, "depths": a.depths, "oracle": a.oracle, "lengths": {}}
+    out = {"checkpoint": a.checkpoint, "depths": a.depths, "oracle": a.oracle, "lengths": {}, "router": a.router}
     for S in lengths:
         rows = []
         for d in range(a.depths):

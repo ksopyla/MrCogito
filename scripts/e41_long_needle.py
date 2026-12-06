@@ -104,6 +104,8 @@ def main() -> None:
                     help="concepts per block of the reading layer (concept_per_block; 0: the checkpoint's own, 64 "
                          "per 512 tokens = 8 tokens a concept). The grouping and the summaries are statistics of the "
                          "keys, so a finer grouping (sharper summaries, a longer scan) needs no training")
+    ap.add_argument("--router", default="",
+                    help="a routing-key file from scripts/e41_train_router.py: the scan chooses by it (nn/concept_router.py)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -136,11 +138,14 @@ def main() -> None:
             if a.q_scale != 1.0:
                 with torch.no_grad():
                     mod.q_norm.weight.mul_(a.q_scale)
+    if a.router:
+        from nn.concept_router import attach_router
+        attach_router(model, path=a.router)
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
-           "q_scale": a.q_scale, "per_block": a.per_block}
+           "q_scale": a.q_scale, "per_block": a.per_block, "router": a.router}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

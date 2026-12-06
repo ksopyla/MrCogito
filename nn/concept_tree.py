@@ -112,6 +112,8 @@ class TreeIndex:
     probes: int
     fan: int
     val_h: Optional[torch.Tensor] = None  # [B, E, h, d] a value per query head, added to `val` (wide summaries)
+    route_key: Optional[torch.Tensor] = None   # [B, C1, d] the scan's key per concept (nn/concept_router.py), or None
+    route_bias: Optional[torch.Tensor] = None  # [B, C1] the scan's log-mass bias per concept, or None
 
     @property
     def levels(self) -> int:
@@ -957,7 +959,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         # In fp32 whatever the model's precision: the choice is among tens of thousands of concepts, and bf16 steps
         # of 0.125-0.25 at these scores would reorder the ones near the cut (the table read scores in fp32 too).
         if not scan_keys:
-            k1 = bigs[KEY][:, :C1].float() * sc
+            # a learned routing key per concept when the call has one (nn/concept_router.py), else the mean key
+            rk = tree.route_key if tree.route_key is not None else bigs[KEY]
+            k1 = rk[:, :C1].detach().float() * sc
             scan_keys.append(torch.cat([k1, var[:, :C1, None]], -1).transpose(1, 2) if variance
                              else k1.transpose(1, 2))                                    # [B, d (+1), C1]
         qf = qw.float()
@@ -969,7 +973,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 best = sh if best is None else torch.maximum(best, sh)
         may = ((gi.g_close[:, None, :] <= qp[None, :, None]) & (tree.n[:, None, :C1] > 0)
                & (reads.cap > 0)[:, None, None])
-        score = (best.float() + logn[:, None, :C1]).masked_fill(~may, NEG)
+        score = best.float() + logn[:, None, :C1]
+        if tree.route_bias is not None:
+            score = score + tree.route_bias[:, None, :C1].detach().float()
+        score = score.masked_fill(~may, NEG)
         top = score.topk(min(max(int(width), rr), C1), dim=-1)
         if WATCH is not None and "rank" in WATCH:
             sel = qp >= WATCH["q0"]

@@ -2944,6 +2944,13 @@ class Attention(nn.Module):
         self.tree_stats = None       # last forward's read statistics when armed (dict), for probes
         self.tree_writer = None      # wide summaries: Linear(hidden → heads · head_dim) on a node's mean state
         self.tree_oracle = None      # test time only: fn(tree) adding tuned corrections to the summaries (E41 oracle)
+        # E41 (2026-12-06): a learned routing key per concept for the scan (nn/concept_router.py ConceptRouter),
+        # attached by a script; with `tree_router_train` each call also appends its router_kl dict to _router_out
+        self.tree_router = None
+        self.tree_router_train = False
+        self.tree_router_queries = 64
+        self.tree_router_extra = None  # [n] positions always among the router's queries (a planted answer)
+        self._router_out = []
         self._tree_step = 0         # training forwards so far (the per-step draw's number; the same on every card)
         self._tree_progress = None   # the trainer's global step / max steps (set each forward), for tree_row_mix_end
         self._tree_cut_rows = None   # tree_gap_weight: [B] bool, the rows this training forward read summaries-only
@@ -3387,6 +3394,21 @@ class Attention(nn.Module):
                 aux = torch.cat([nc.float(), rl.float()[None], torch.zeros(1, device=q.device)])  # [4]: sd last
         if self.tree_oracle is not None:  # summaries tuned on one document at test time (scripts/e41_oracle_summaries.py)
             self.tree_oracle(tree)
+        if self.tree_router is not None:  # the scan's routing keys (nn/concept_router.py); no gradient to the model
+            from nn.concept_router import router_kl
+            from nn.concept_tree import member_table
+
+            C1 = tree.n_concepts
+            kt = k[:, :, 0].detach()
+            with torch.enable_grad() if self.tree_router_train else torch.no_grad():
+                rk, rb = self.tree_router(kt, member_table(tree.cidx.groups), tree.key[:, :C1].detach(),
+                                          tree.var[:, :C1].detach(), tree.n[:, :C1].detach())
+                if self.tree_router_train:
+                    r = router_kl(q.detach(), kt, tree, rk, rb, doc, queries=self.tree_router_queries,
+                                  extra=self.tree_router_extra, variance=c["variance"])
+                    if r is not None:
+                        self._router_out.append(r)
+            tree.route_key, tree.route_bias = rk.detach(), rb.detach()
         if self.training and t["row_mix"] is not None and ids is not None:
             mix = scheduled_mix(t["row_mix"], t.get("row_mix_end"), self._tree_progress)
             reads = row_reads(ids, tree.levels, mix=mix, follow=t["train_follow"], top_k=c["top_k"],
