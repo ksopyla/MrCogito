@@ -88,8 +88,10 @@ from other rows). Our steps, each with its marks in the E41 log:
    perfect summaries would make (concepts ranked by their best member's own score): 512k later digits 55 of 56
    (checkpoint 52), the rest of the number 7 of 8 (6); **1M 45 of 56 (45), unchanged**. So a trained choice can win
    up to about twice the longest training row; at four times, every missed digit's token is opened and the reader
-   gives it a fifth of the attention it gives a digit it copies. Run r1 measures how much of the 512k ceiling a
-   25k-number key takes.
+   gives it a fifth of the attention it gives a digit it copies. **Run r1 (measured): the 25k-number key fitted on
+   600 rows cut the KL by 44 % and read the battery exactly as the checkpoint (512k 52, 1M 44 of 56)**: one static
+   key per concept does not reach the planted digits' concepts. Parked as a 512k lever; it returns for the tree's
+   upper levels (R3).
 2. **R2 — the reader under crowding (the 1M lever, by the ceiling).** Past the training length the opened set holds
    harder distractors (the best 512 of a million tokens score higher than the best 512 of 256k) and more summary
    entries, so a reader trained at 256k spreads its attention. Three published remedies, each a config or small
