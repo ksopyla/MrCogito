@@ -2446,6 +2446,52 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 256k training rows is ×1.055 at 512k, ×1.11 at 1M, ×1.17 at 2M: SSMax's form (logits × s·log n), which the
   model has as a config switch (`global_logit_scale "log"`, off when it trained). ×1.25 pending; next: the same scale
   per length (×log N / log 256k, 1.0 inside the training length) on the 2M texts, and no-harm at 64k–256k.
+  **×1.25** (13:21–14:20 UTC): 512k later 55 of 56, the rest 7 of 8, all 6; 1M later **51 of 56**, the rest 4 of 8,
+  first digit 3 (" the" ×3, ":" ×2), all 1 — the later digits as good as ×1.1, the first digit and whole numbers a
+  little worse: the useful range is about ×1.1–1.25 at 1M, where the log-length scale sits (1.11).
+  Launched 13:55 UTC: `--q_scale_log 262144` on the 2M draw (512k + 1M + 2M, re-rank 512; node `e41-qlog`
+  i-097e4e63e490eabe6, cap 6 h ≈ $11); its baseline is `e41-far2m`'s last item (the same texts at re-rank 512).
+  Inside 256k the factor is 1, so the 64k – 256k battery is the checkpoint's by construction. Training form on
+  branch `tree-summary` 2d9b9d1b: `global_logit_scale "log_floor"` — queries × max(1, s·log n), s = e^rel / log ref
+  with rel learned from 0 (a missing parameter loads as zero, so a checkpoint trained without it starts at the
+  intended scale); checked on CPU: states equal to the model's own before the reference length, different after.
+- **2026-12-06 14:20 UTC, routing key r1 trained: the KL falls 44 %, the choice barely moves.** 600 rows (180 min;
+  `results/router_r1.pt/.log`): KL from the exact member mass 0.34 → 0.19 nats; the pooled-key gate g 0 → 0.36; the
+  share of the exact far mass inside the 128 concepts the scan chooses, router / mean keys, 0.47 / 0.45 at the end
+  (+2 points; at 512 0.70 / 0.68). Against the mark (≥ 10 points on the training rows): not met. On natural-text
+  queries the far mass is spread (the mean keys' top 128 hold under half of it), and one static key per concept
+  moves the tail more than the top. The battery with the router is running (the planted-number queries are where a
+  perfect choice gained, at 512k). **Battery with the router (15:15 UTC): exactly the checkpoint's own** — 512k
+  later 52 of 56, the rest 6 of 8, all 5; 1M later 44 of 56, the rest 2, all 0, every text the same count (the router
+  ran: 366 s a 1M text against 337). Against the marks: **no gain** (1M ≤ 46). A static key per concept does not
+  move the planted digits' concepts into the 512 candidates the member re-rank sees; the 512k misses that a perfect
+  choice fixed (52 → 55) stay. Of the levers measured today, the read's sharpness (×1.1: 512k 56, 1M 50) beats a
+  perfect choice (55, 45) at both lengths; 2-token groups match the perfect choice at 512k (55) at 2.7× the time.
+  The routing key is parked as a 512k lever; for 10M it returns with the tree's upper levels (R3), where a node
+  summarises 64+ tokens and a static mean is coarser still.
+- **2026-12-06 14:30 UTC, the sharpness screen: the length scale trained in — queued for a four-card node.**
+  `infra/aws/jobs/e41_sharp_screen.sh` (branch `tree-summary` 2ca3a5c9; no g6e.12xlarge in any zone at 14:28, the
+  launcher retried every 5 min; first launch 15:18 UTC stopped at the W&B login in 13 s (no key on the node; now offline), relaunched 15:35 UTC, node `e41-sharp` i-09046485a5caf2d19, us-east-1c, cap 8 h ≈ $84). Four arms from the published model, its own recipe (two fifths of the rows
+  summaries-only, the tests' read; Muon 3e-4 / AdamW 2e-5 decaying), 160 rows of 262,144 from the natural long mix,
+  one card each: `log_floor` reference 64k and 16k (×1.12 and ×1.29 at 256k at the start, s learned), and two
+  controls without it (seeds 42 and 43: how far two runs of one recipe land apart). Then the battery on each final
+  (512k + 1M, the home texts), the controls also with the test-time scale, and 64k – 256k on the trained arms and
+  the first control. About 5 h, ≈ $55. Marks set now: **training the scale carries the read past 256k** if a
+  trained arm reads 1M later digits ≥ the better control + 4 of 56 and at least the control with the test-time
+  scale, with 512k no worse than the controls and the rest of the number at 64k – 256k within 2 of the first
+  control at each length; **training adds nothing** if both trained arms fall inside the controls' spread at 1M or
+  below the control with the test-time scale (then the fixed scale at test time is enough).
+- **2026-12-06 17:14 UTC, the test-time length scale reads 2M: later digits 55 of 56 (from 30), whole numbers 6 of
+  8 (from 1).** Node `e41-qlog` (13:55–17:15 UTC, `results/L524288+1048576+2097152_d8_rr512_qlog262144`), the 2M
+  draw at re-rank 512 with the reading layer's queries × max(1, log N / log 256k) — ×1.055 at 512k, ×1.11 at 1M,
+  ×1.17 at 2M; against `e41-far2m`'s same texts without it (15:24 UTC): **512k** later 53 of 56 (51), the rest 6 of
+  8 (4), all 4 (2), first digit 5 (5); **1M** later 50 of 56 (44), the rest 4 (2), all 3 (2), first digit 6 (8; two
+  say ":", the answer format); **2M** later **55 of 56** (30), the rest **7 of 8** (1), all **6 of 8** (1), first
+  digit 7 (8; one ":"). Whole numbers over the three lengths 13 of 24 against 5. The one cost: the sharper read
+  starts 3 of 24 answers with the format token instead of a digit (0 without it). The read now holds to 8× the
+  256k training rows on these texts; the 1M row is the weakest of the three here (text-to-text spread at 8 texts a
+  length). Node terminated after its item; `e41-far2m` and `e41-router` also done and gone (only `e41-cpt` and
+  `e41-sharp` run).
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -7,11 +7,15 @@
 # published model re-ranks the summaries' best 512 (tree_rerank); a 1M row has four times the concepts of the 256k
 # rows it trained on. This job reads the home battery's texts (the same mix, seed and lengths, so the same rows)
 # with deeper re-ranks, one setting per item, no training.
-#   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE[:PERBLOCK[:MODE]]]
+#   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...
+#   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE[:PERBLOCK[:MODE[:MIX[:PART]]]]]
 #   (QSCALE, optional: the reading layer's queries multiplied by it, `--q_scale`; the tag then ends in _q<QSCALE>;
 #   logREF instead: per row length N by max(1, log N / log REF), `--q_scale_log REF`;
 #   PERBLOCK, optional: concepts per 512-token block, `--per_block`, tag _pb<PERBLOCK>; 0 = the checkpoint's 64;
-#   MODE, optional: the memory mode, `--modes` (on | nosum: opened tokens, no summaries), tag _<MODE> when not on)
+#   MODE, optional: the memory mode, `--modes` (on | nosum: opened tokens, no summaries), tag _<MODE> when not on;
+#   MIX, optional: the filler pool - e40 (default: mix/, about 430k distinct tokens, so rows past it repeat the text)
+#   or xl1 (the five sources' val shards of data/m21mix_xl1, 13.4M distinct tokens: no repeats up to 10M), tag _xl1;
+#   PART, optional: I/N reads the texts d with d % N == I (`--part`; the same texts as the whole run), tag _p<I>of<N>)
 #   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
 #   in turn, the GPUs at once. e.g.
 #   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
@@ -28,21 +32,29 @@ W="$MC_DISK/far"
 mkdir -p "$W/mix" "$W/out"
 aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
 aws s3 sync --only-show-errors "$S3/mix/" "$W/mix/"
+if printf '%s\n' "$@" | grep -q ':xl1'; then  # the 13.4M-token filler pool, straight from the mix's val shards
+  mkdir -p "$W/mix_xl1"
+  for s in books arxiv doab usgpo hansard; do
+    aws s3 cp --only-show-errors "s3://$MC_BUCKET/data/m21mix_xl1/${s}_val_000000.bin" "$W/mix_xl1/"
+  done
+fi
 CK="$W/soup_mixdocs40_3000x2_10"
 [ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
 
-one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE]]]
-  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} stream=() qa=()
-  local tag="L${2}_d${d}_rr${rr}"
+one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART]]]]]
+  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} mx=${8:-e40} pt=${9:-all} stream=() qa=()
+  local tag="L${2}_d${d}_rr${rr}" mixdir="$W/mix" pa=()
   [ "$qs" != "1.0" ] && tag="${tag}_q${qs}"
   [ "$pb" != "0" ] && tag="${tag}_pb${pb}"
   [ "$md" != "on" ] && tag="${tag}_${md}"
+  [ "$mx" != "e40" ] && { tag="${tag}_${mx}"; mixdir="$W/mix_${mx}"; }
+  [ "$pt" != "all" ] && { tag="${tag}_p${pt%/*}of${pt#*/}"; pa=(--part "$pt"); }
   [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
   case "$qs" in log*) qa=(--q_scale_log "${qs#log}") ;; *) qa=(--q_scale "$qs") ;; esac
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"
-  CUDA_VISIBLE_DEVICES=$g uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$W/mix" \
+  CUDA_VISIBLE_DEVICES=$g uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$mixdir" \
     --lengths "$lens" --depths "$d" --modes "$md" --top_down "${stream[@]}" --rerank "$rr" "${qa[@]}" --per_block "$pb" \
-    --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
+    "${pa[@]}" --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag exit $?"
   aws s3 cp --only-show-errors "$W/out/$tag.json" "$S3/results/$tag.json" || true
   aws s3 cp --only-show-errors "$W/out/$tag.log" "$S3/results/$tag.log" || true
@@ -51,8 +63,8 @@ one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE]]]
 for g in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
   (
     for it in "$@"; do
-      IFS=: read -r gg lens d rr qs pb md <<< "$it"
-      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr" "${qs:-1.0}" "${pb:-0}" "${md:-on}"
+      IFS=: read -r gg lens d rr qs pb md mx pt <<< "$it"
+      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr" "${qs:-1.0}" "${pb:-0}" "${md:-on}" "${mx:-e40}" "${pt:-all}"
     done
   ) &
 done

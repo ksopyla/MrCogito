@@ -88,16 +88,28 @@ from other rows). Our steps, each with its marks in the E41 log:
    perfect summaries would make (concepts ranked by their best member's own score): 512k later digits 55 of 56
    (checkpoint 52), the rest of the number 7 of 8 (6); **1M 45 of 56 (45), unchanged**. So a trained choice can win
    up to about twice the longest training row; at four times, every missed digit's token is opened and the reader
-   gives it a fifth of the attention it gives a digit it copies. Run r1 measures how much of the 512k ceiling a
-   25k-number key takes.
+   gives it a fifth of the attention it gives a digit it copies. **Run r1 (measured): the 25k-number key fitted on
+   600 rows cut the KL by 44 % and read the battery exactly as the checkpoint (512k 52, 1M 44 of 56)**: one static
+   key per concept does not reach the planted digits' concepts. Parked as a 512k lever; it returns for the tree's
+   upper levels (R3).
 2. **R2 — the reader under crowding (the 1M lever, by the ceiling).** Past the training length the opened set holds
    harder distractors (the best 512 of a million tokens score higher than the best 512 of 256k) and more summary
    entries, so a reader trained at 256k spreads its attention. Three published remedies, each a config or small
    change here: a log-length scale of the read's logits (SSMax, learned s; `global_logit_scale "log"` exists),
    distractor tokens from other rows added to the opened set in training (Focused Transformer: 16–64× past the
    training length), and rows longer than 256k (memory-bound on 48 GB cards). Joint with the language loss on every
-   weight and the routing KL on the pooler (DeepSeek's second stage: sparse training after the indexer warm-up). A
-   test-time check of the first (queries ×1.1 and ×1.25 at 512k/1M) launched 2026-12-06.
+   weight and the routing KL on the pooler (DeepSeek's second stage: sparse training after the indexer warm-up).
+   **Measured at test time (2026-12-06): the reading layer's queries ×1.1 read 512k whole (56 of 56 later digits,
+   8 of 8 numbers) and 1M at 50 of 56 (from 44; numbers 5 of 8 from 2); ×1.25 the same at 1M (51).** A missed digit's
+   attention is flat (the copying head's largest share 0.09, against 0.65 when right) with no look-alike taking it,
+   so the read lacks margin, which a length scale restores. **Protocol change:** the long stages train with
+   `global_logit_scale "log_floor"` (queries × max(1, s·log n), the learned part from 0, the read unchanged up to the
+   reference length; branch `tree-summary`), reference 64k so 128k–256k rows teach s; the released model reads past
+   256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. **The 2M
+   check of the test-time form (measured 2026-12-06): later digits at 2M 55 of 56 (30 without), whole numbers 6 of 8
+   (1); over 512k + 1M + 2M, 13 of 24 whole numbers against 5; the cost, 3 of 24 answers starting with the format
+   token ":".** A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
+   reference and whether s is learned or fixed.
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
    scan, 1.25M concepts at 10M) costs too much.
