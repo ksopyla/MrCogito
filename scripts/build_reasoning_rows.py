@@ -159,6 +159,12 @@ LIST_SETS["recall_256k"] = {"kind": "lookup", "seq_len": 262144, "tokens": 0.08e
 # 19 GB), for the home screen of the long stage.
 LIST_SETS["recall_128k"] = {**LIST_SETS["recall_256k"], "seq_len": 131072, "tokens": 0.04e9, "facts": (12, 32),
                             "lists": (2, 5), "multi": (2, 4)}
+# The same at 524,288 tokens (2026-12-06): E41's longer-rows screen. Past its 256k training rows the tree's read
+# spreads its attention (1M later digits 29 of 56 on repeat-free text, 40 with the test-time length scale); one
+# continuous text of 512k (joined books, no document edge for the read to stop at) is the crowd it must learn to
+# read in. Facts scale with the row; ~114 training rows (60M tokens), on a 96 GB card (a 512k row wants ~60 GB).
+LIST_SETS["recall_512k"] = {**LIST_SETS["recall_256k"], "seq_len": 524288, "tokens": 0.06e9, "facts": (24, 56),
+                            "lists": (4, 8), "multi": (4, 6)}
 # State sets (2026-12-06), built only when named with --only: a small cast's moves and hand-overs through the span,
 # questions about the final state (make_state_row_facts). The 16k sets' book buckets; 128k rows join books.
 # questions: nearly every question a row has (the question block costs a few hundred tokens of a 131,072-token row,
