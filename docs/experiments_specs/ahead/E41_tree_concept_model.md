@@ -2388,6 +2388,25 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   statistics do not fix it" (3 of 8), but the later digits rise as the groups shrink (79 → 79 → 86 % at 1M, 93 → 96
   → 98 % at 512k): the summaries' resolution is part of the miss, and halving the group is not the cheap way to
   buy it. The ceiling test (perfect choice) and the trained routing key decide how much a trained summary can take.
+- **2026-12-06 12:20 UTC, the ceiling test: a perfect choice fixes 512k and leaves 1M where it was — at 1M the
+  reader, not the summaries' choice, is the limit.** Node `e41-oracle` (10:45–12:13 UTC; `results/why_L524288+
+  1048576_d8_oracle.json`, laptop copy `Cache/e41/far_read/`): the answer queries choose concepts by their best
+  member's own score. Against the checkpoint's own read on the same texts (one forward each): **512k** later digits
+  55 of 56 (52), the rest of the number 7 of 8 (6), all digits 6 (5): the choice was what lost 512k's misses.
+  **1M** later digits **45 of 56 (45)**, the rest 2 of 8 (2), first digit 3 of 8 (4): no change. At 1M every later
+  digit's token is opened at some pass (56 of 56; 53 at the last pass) and 11 are still wrong: the best head puts
+  0.23 on the token when wrong (max over passes) against 0.79 when right, 0.03 on the token before it against 0.32.
+  Several wrong digits have their token ranked first of the row's million by its own key at passes 2–4 and still get
+  0.10–0.20 of the best head; the rest goes to other opened tokens (~0.35) and the summaries read as entries (0.42
+  of the attention when wrong, 0.31 when right). Against the marks: **perfect summaries would not fix 1M** (≤ 85 %):
+  the summaries' choice explains the 512k misses; past four times the longest training row, the reader spreads its
+  attention over too many entries to copy the one it has opened. What this says for training: the routing key (run
+  r1) can at best reach the ceiling — 512k, not 1M; the 1M lever is the read's sharpness at length (a log-length scale
+  of the read's logits, SSMax; rows longer than 256k; fewer, finer summary entries — 2-token groups read 48 of 56,
+  above the ceiling's 45, possibly through entries that nearly equal their tokens). No-training check launched
+  12:17 UTC: the reading layer's queries scaled ×1.1 and ×1.25 at 512k + 1M (a log-length scale of 1M over 256k is
+  1.11), node `e41-qscale` i-0b4420a8dd0f0a145, g6e.xlarge, cap 4 h ≈ $7. Marks: **sharpness is the 1M lever** if
+  either scale reads ≥ 50 of 56 later digits at 1M with 512k ≥ 52; **not** if both stay ≤ 46 or 512k drops below 50.
 
 ## Result
 <Filled in after, by experiment-track.>
