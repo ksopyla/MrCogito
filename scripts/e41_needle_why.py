@@ -47,6 +47,9 @@ def main() -> None:
                          "default: the checkpoint's own")
     ap.add_argument("--value", default="number", choices=("number", "uuid"),
                     help="what is planted: a 7-digit number, or a UUID (a long value to copy)")
+    ap.add_argument("--oracle", action="store_true",
+                    help="a ceiling: the answer queries choose the concepts whose best member token scores highest "
+                         "for them by its own key, among every concept they may open (nn/concept_tree.py WATCH)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -80,7 +83,7 @@ def main() -> None:
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
-    out = {"checkpoint": a.checkpoint, "depths": a.depths, "lengths": {}}
+    out = {"checkpoint": a.checkpoint, "depths": a.depths, "oracle": a.oracle, "lengths": {}}
     for S in lengths:
         rows = []
         for d in range(a.depths):
@@ -98,7 +101,7 @@ def main() -> None:
             p0 = 1 + at + k                                     # the row position of the number's first token
             x = torch.tensor(ids, device="cuda")[None]
             ct.WATCH = {"q0": S - n - 1, "pos": torch.arange(p0 - 1, p0 + n), "log": [], "mass": [], "rank": [],
-                        "tok_rank": []}
+                        "tok_rank": [], "oracle": a.oracle}
             try:
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
                     with model.open_impl("list" if S >= a.list_from else None):

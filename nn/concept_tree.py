@@ -57,6 +57,9 @@ BIG = 1 << 30
 # top-down read appends (the watched queries' positions [n], whether each source position was opened for each of
 # them [B, n, T], how many tokens each of them opened [B, n]). With a "mass" list in it, every call also appends
 # the watched queries' attention by part (`_watch_mass`). scripts/e41_needle_why.py.
+# With "oracle": True (2026-12-06, a ceiling, evaluation only), the scan of the top-down read gives the watched
+# queries the concepts whose best member token scores highest for them by its own key (the largest over the heads),
+# among every concept they may open, instead of the summaries' estimate: the choice perfect summaries would make.
 WATCH: Optional[dict] = None
 
 
@@ -1001,8 +1004,32 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             best = member_best(qw, bigs[KT], members[0], gids, top.values > NEG, gi.doc_start[:, qp],
                                (qp - blk)[None], key_valid)
             top = best.topk(min(int(width), gids.shape[2]), dim=-1)
-            return gids.gather(2, top.indices), top.values > NEG
-        return top.indices, top.values > NEG
+            ids, ok = gids.gather(2, top.indices), top.values > NEG
+        else:
+            ids, ok = top.indices, top.values > NEG
+        if WATCH is not None and WATCH.get("oracle"):
+            sel = qp >= WATCH["q0"]
+            if bool(sel.any()):
+                # the ceiling: every concept the watched query may open, scored by its best member token's own
+                # score (the largest over the heads; the tokens before the query's window, in its document)
+                qs = qp[sel]
+                st = torch.einsum("bnhd,bsd->bnhs", qf[:, sel], bigs[KT].float()).amax(2)  # [B, n, S]
+                at = torch.arange(S, device=dev)[None, None, :]
+                code = gi.codes[0]                                                       # [B, S]
+                okt = ((at <= (qs - blk)[None, :, None]) & (at >= gi.doc_start[:, qs][..., None])
+                       & (code >= 0)[:, None, :])
+                if key_valid is not None:
+                    okt = okt & key_valid.bool()[:, None, :]
+                st = st.masked_fill(~okt, NEG)
+                cid = torch.div(code, 512, rounding_mode="floor").clamp(0, C1 - 1).long()
+                cb = torch.full((B, st.shape[1], C1), NEG, device=dev, dtype=st.dtype)
+                cb = cb.scatter_reduce(2, cid[:, None, :].expand_as(st), st, "amax")
+                cb = cb.masked_fill(~may[:, sel], NEG)
+                ot = cb.topk(ids.shape[2], dim=-1)
+                ids, ok = ids.clone(), ok.clone()
+                ids[:, sel] = ot.indices
+                ok[:, sel] = ot.values > NEG
+        return ids, ok
 
     @torch.no_grad()
     def open_from(gids, valid, qp, okq, s0, s1):
