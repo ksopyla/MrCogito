@@ -2496,13 +2496,14 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   queued.** The far-read filler (`evals/e41_far_read/mix/`, the five sources' val shards of m21v2_e40) holds about
   430k distinct tokens, so the 512k, 1M and 2M rows are the same text 1.2, 2.4 and 4.9 times over (the needle and the
   question unique). The val shards of `data/m21mix_xl1` (same tokenizer and format; the old filler is a slice of them)
-  hold 13.4M distinct tokens of the five sources: no repeats up to 10M. Node `e41-far10m` (g6e.12xlarge, branch
-  `tree-concept` a35bc03d, `--part` splits a length's texts across cards): the 2M draw's lengths on the new filler
-  with and without the test-time scale (cards 0, 1; 8 texts each), 4M with it (8 texts over cards 2, 3), then 10M with
-  it (4 texts at depths 1/8, 3/8, 5/8, 7/8, one per card). Peak memory 5.9 GB at 1M and 9.6 GB at 2M (the scan's
+  hold 13.4M distinct tokens of the five sources: no repeats up to 10M. No g6e.12xlarge in any zone (17:24 UTC), so
+  four single-card nodes `e41-far10m-a…d` (g6e.xlarge, launched 17:25 UTC, us-east-1b ×3 and 1c; branch `tree-concept` a35bc03d, `--part` splits a length's
+  texts across nodes; `Cache/ops/launch_far10m.sh`): the 2M draw's lengths on the new filler with and without the
+  test-time scale (a, b; 8 texts each), 4M with it (8 texts over c, d), then 10M with it (4 texts at depths 1/8,
+  3/8, 5/8, 7/8, one per node). Peak memory 5.9 GB at 1M and 9.6 GB at 2M (the scan's
   chunks shrink with the row's summaries, the rest grows 3.7 GB a million tokens): about 41 GB at 10M on a 45 GB card,
-  with the allocator's expandable segments. Time per text about 0.9 h at 4M and 4–5 h at 10M; about 8.5 h, ≈ $90
-  (cap 11 h). Marks set now: **the earlier far numbers stand** if the scaled read on the new filler is within 4 of
+  with the allocator's expandable segments. Time per text about 0.9 h at 4M and 4–5 h at 10M; about 8.5 h a node,
+  ≈ $63 for the four (cap 10 h each). Marks set now: **the earlier far numbers stand** if the scaled read on the new filler is within 4 of
   56 later digits of 53 / 50 / 55 at 512k / 1M / 2M; **they rode on the repeats** if it falls more than 8 below at
   any length. **The read holds at 4M / 10M** if later digits reach 75 % (42 of 56; 21 of 28); **it breaks** at or
   below 50 %.
