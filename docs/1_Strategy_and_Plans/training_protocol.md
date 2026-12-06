@@ -62,17 +62,20 @@ S at home (B above) and the plain soup or the blend. Tested to 2M tokens by plan
 all three are level, the published model saying the whole number most often). Nothing trains past 256k rows yet, and
 at 1M the rest of the number is right only a quarter of the time: one digit in seven routes wrong at every depth.
 Eight times the candidates for the member-token re-rank (4096 instead of 512) read the same 1M texts the same (2 of 8,
-2026-12-06), so the limit is not how many places a query considers, and no test-time setting fixes it: **a 512k
-stage is the lever for the 2M goal.** A no-training diagnosis (opened or not, per answer token) decides what its rows
-must train: the summaries (places ranked past the candidate list), the token keys (places that lose the re-rank to
-distractors), or the reader (places opened and not used).
-**Diagnosis (2026-12-06): the summaries' estimate decides, at the first look.** A missed later digit at 1M has its
-own token ranked about 9th of the row's million by its key, while the concept that holds it ranks about 7,400th by
-its summary (the mean of ~8 member keys hides the one member the query wants), past any candidate list; the later
-looks find the place too late to use it. Test-time fixes leave the 1M texts unchanged: re-rank 4096 (43 of 56 later
-digits against 44), groups of 4 tokens instead of 8 (44 of 56). At 2M the first digit is found in 8 of 8 texts and
-later digits fall to 43 % (512k 93 %, 1M 66 %, same draw). So the 2M goal needs **summaries trained to choose**
-(part F), not only longer rows.
+2026-12-06), so the limit is not how many places a query considers. **Diagnosis (2026-12-06), in two looks.** First:
+a missed later digit at 1M has its own token ranked about 9th of the row's million by its key, while its concept
+ranks about 7,400th by its summary (the mean of ~8 member keys hides the one member the query wants); finer groups
+(4 tokens: 44 of 56 later digits against 44) and a trained routing key (44) leave 1M unchanged. Second (part F): a
+perfect choice of concepts reads 512k better (55 of 56 from 52) and 1M not at all (45); every missed digit's token is
+then opened and gets a flat share of the attention (the largest 0.09, against 0.65 when right). **So up to about
+twice the training length the summaries' choice decides; past it, the reader's sharpness.** The reading layer's
+queries × max(1, log N / log 256k), no training, lifts every far length (R2 in part F). **On repeat-free filler
+(measured 2026-12-06 21:27 UTC; 13.4M distinct tokens), later digits of 56 without → with it: 512k 46 → 52, 1M
+29 → 40, 2M 15 → 42; whole numbers 3 → 5, 1 → 3, 0 → 1 of 8.** The earlier far filler (430k distinct tokens,
+repeated) had flattered 1M and 2M (50 and 55 with the scale, 6 of 8 whole numbers at 2M); 512k stood. So the scale is
+a real gain, larger on clean text, but **the 2M goal is not met**: the digits are mostly there (75 %), the whole
+number rarely. The 512k-row stage stays (it teaches the scale's s on longer rows and the reader under crowding), and
+training past 256k is again the lever for 1M+. The read at 4M and 10M on the clean filler runs 2026-12-06/07.
 
 **F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
 as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,
@@ -102,14 +105,18 @@ from other rows). Our steps, each with its marks in the E41 log:
    **Measured at test time (2026-12-06): the reading layer's queries ×1.1 read 512k whole (56 of 56 later digits,
    8 of 8 numbers) and 1M at 50 of 56 (from 44; numbers 5 of 8 from 2); ×1.25 the same at 1M (51).** A missed digit's
    attention is flat (the copying head's largest share 0.09, against 0.65 when right) with no look-alike taking it,
-   so the read lacks margin, which a length scale restores. **Protocol change:** the long stages train with
-   `global_logit_scale "log_floor"` (queries × max(1, s·log n), the learned part from 0, the read unchanged up to the
-   reference length; branch `tree-summary`), reference 64k so 128k–256k rows teach s; the released model reads past
-   256k with the same form at s = 1/log 256k (×1.11 at 1M, ×1.17 at 2M) until a trained s replaces it. **The 2M
+   so the read lacks margin, which a length scale restores. **Protocol (decided by the sharpness screen,
+   2026-12-06 21:35 UTC): no trained scale; every model reads past its longest training row with the fixed form**
+   queries × max(1, log N / log REF), REF = that row length (×1.11 at 1M, ×1.17 at 2M for 256k). The screen trained
+   `global_logit_scale "log_floor"` (references 64k and 16k, s learned) against two controls, 160 rows of 256k each
+   from the published model: same held-out loss, and at 1M later digits 48 and 45 of 56 against 50 / 50 for the
+   controls and 51 for a control with the fixed form; nothing worse inside 256k. The same screen showed that 160 more
+   summary-stage rows of 256k alone lift 1M from 44 to 50: **longer rows, not a trained scale, are the next 1M+
+   lever.** **The 2M
    check of the test-time form (measured 2026-12-06): later digits at 2M 55 of 56 (30 without), whole numbers 6 of 8
    (1); over 512k + 1M + 2M, 13 of 24 whole numbers against 5; the cost, 3 of 24 answers starting with the format
-   token ":".** A home screen (the stage-S recipe with and without the trained scale, then the battery) decides the
-   reference and whether s is learned or fixed.
+   token ":".** That filler repeated; on repeat-free filler the same form reads 2M at 42 of 56 (15 without), whole
+   numbers 1 of 8 (0), and 1M at 40 (29) (2026-12-06 21:27 UTC; part C).
 3. **R3 — every level of the tree**: the same KL for the upper nodes (a node's teacher is the log-sum-exp of its
    subtree's tokens), so the top-down walk can bound the choice at 10M, where scoring every concept per query (the
    scan, 1.25M concepts at 10M) costs too much.
@@ -121,6 +128,12 @@ earlier recall runs), since it needs only member keys and the model's own scores
 soups, blend back) need no tree; B1–B2 need a summaries-only read, which the flat concept memory has at test time but
 not yet in training (a small code change). The first transfer run (the released concept memory, one natural pass,
 blend) was stopped: its flat read trains 3.5 times slower on 128k rows; rerun on 64k rows.
+**The test-time length scale (R2) carries over where the read dilutes (measured 2026-12-06).** The reading layer's
+queries × max(1, log N / log 64k) on the released models trained at 64k, planted numbers at 64k–256k (32 a length):
+the concept memory at 256k reads 202 of 224 later digits (156 without) and 17 of 32 whole numbers (6); the topic index
+gains nothing (217 → 222 later, whole numbers 25 → 21), its exact bucket read already holding 97 % at 4× its training
+length. So every model with a summary-scored read gets the fixed scale at test time past its training length (the
+sharpness screen found nothing to gain from training it; part F, R2).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

@@ -27,6 +27,8 @@ cd "$(dirname "$0")/../../.." || exit 1
 [ -f scripts/e41_long_needle.py ] || { echo "[far] not at the repo root: $PWD"; exit 1; }
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
+# a 10M row keeps about 40 GB on a 45 GB card (3.7 GB a million tokens): no room for the allocator's fragments
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 S3="s3://$MC_BUCKET/evals/e41_far_read"
 W="$MC_DISK/far"
 mkdir -p "$W/mix" "$W/out"

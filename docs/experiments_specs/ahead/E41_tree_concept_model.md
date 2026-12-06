@@ -2492,6 +2492,78 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   256k training rows on these texts; the 1M row is the weakest of the three here (text-to-text spread at 8 texts a
   length). Node terminated after its item; `e41-far2m` and `e41-router` also done and gone (only `e41-cpt` and
   `e41-sharp` run).
+- **2026-12-06 17:24 UTC, every far read so far repeated its filler; a repeat-free check and the read at 4M and 10M
+  queued.** The far-read filler (`evals/e41_far_read/mix/`, the five sources' val shards of m21v2_e40) holds about
+  430k distinct tokens, so the 512k, 1M and 2M rows are the same text 1.2, 2.4 and 4.9 times over (the needle and the
+  question unique). The val shards of `data/m21mix_xl1` (same tokenizer and format; the old filler is a slice of them)
+  hold 13.4M distinct tokens of the five sources: no repeats up to 10M. No g6e.12xlarge in any zone (17:24 UTC), so
+  four single-card nodes `e41-far10m-a…d` (g6e.xlarge, launched 17:25 UTC, us-east-1b ×3 and 1c; branch `tree-concept` a35bc03d, `--part` splits a length's
+  texts across nodes; `Cache/ops/launch_far10m.sh`): the 2M draw's lengths on the new filler with and without the
+  test-time scale (a, b; 8 texts each), 4M with it (8 texts over c, d), then 10M with it (4 texts at depths 1/8,
+  3/8, 5/8, 7/8, one per node). Peak memory 5.9 GB at 1M and 9.6 GB at 2M (the scan's
+  chunks shrink with the row's summaries, the rest grows 3.7 GB a million tokens): about 41 GB at 10M on a 45 GB card,
+  with the allocator's expandable segments. Time per text about 0.9 h at 4M and 4–5 h at 10M; about 8.5 h a node,
+  ≈ $63 for the four (cap 10 h each). Marks set now: **the earlier far numbers stand** if the scaled read on the new filler is within 4 of
+  56 later digits of 53 / 50 / 55 at 512k / 1M / 2M; **they rode on the repeats** if it falls more than 8 below at
+  any length. **The read holds at 4M / 10M** if later digits reach 75 % (42 of 56; 21 of 28); **it breaks** at or
+  below 50 %.
+- **2026-12-06 17:31 UTC, transfer: the test-time length scale on the released concept memory and topic index.**
+  Both trained on rows of 64k, read with the same global reading layer (NoPE, queries through `q_norm`); the
+  concept memory's card notes it falls behind the topic index and full attention on documents past 64k (128k).
+  `scripts/e41_long_needle.py` now scales the global layer's queries whatever the read (on the tree model the same
+  module as before). Job `infra/aws/jobs/e41_transfer_read.sh` (branch `tree-concept` 88f7dd56): each model on its own
+  g6e.xlarge, the battery's 64k–256k texts (32 a length, the tree's seed and filler) without the scale, then with
+  it at its own training length (`--q_scale_log 65536`: ×1.0625 at 128k, ×1.125 at 256k; 64k unchanged by
+  construction). Cap 4 h a node. Marks set now: **the scale carries over** for a model if at 256k the later digits
+  right rise by ≥ 10 of 224 or the whole numbers by ≥ 3 of 32, with 128k no worse than 3 of 224 below; **nothing**
+  if both lengths move less than 5 of 224 either way.
+- **2026-12-06 18:53 UTC, transfer: the length scale lifts the concept memory at 4× its training length; the topic
+  index is already near the ceiling.** Nodes `e41-transfer-cm` / `-ti` (g6e.xlarge, 17:32–18:53 / 17:32–18:06 UTC,
+  `evals/e41_transfer/results/`), the battery's 64k–256k texts (32 a length), without → with `--q_scale_log 65536`
+  (64k identical in both, as built). **Concept memory** (`concept-memory-140m-11.5bt`'s weights): 128k later digits
+  195 → 200 of 224, the rest of the number 20 → 18 of 32, whole numbers 18 → 14; **256k later 156 → 202 of 224
+  (70 % → 90 %), the rest 7 → 21 of 32, whole numbers 6 → 17**. **Topic index** (`topic-index-140m-11.5bt`): 128k later
+  221 → 221, whole 21 → 19; 256k later 217 → 222, the rest 26 → 30, whole 25 → 21 (the first token 31 → 23: " the" or
+  ":"). Against the marks: **the scale carries over to the concept memory** (256k +46 later digits, +11 whole numbers;
+  128k +5 later); **not to the topic index** (+5 later at 256k, whole numbers −4; its exact bucket read keeps 97 % of
+  the later digits at 4× its training length without help). The topic index reads these lookups better than the
+  published tree inside 256k (later 224 / 221 / 217 against 222 / 213 / 215; whole numbers 26 / 21 / 25 against
+  15 / 18 / 24, the tree's first token mostly ":"), and the concept memory worst past 64k. The first-token cost of a
+  sharper read recurs on every model: the answer's first token is more often the word after "is" in the planted
+  sentence (": 1234567"), a copy that RULER's generated-answer scoring counts as read. Peak memory: concept memory
+  41.8 GB at 256k (the per-query table), topic index 8.7 GB.
+- **2026-12-06 21:27 UTC, the repeat-free check: 512k stands, 1M and 2M rode on the repeated filler; the test-time
+  scale's gain holds.** Nodes `e41-far10m-a` (scaled, result 21:25 UTC) and `-b` (unscaled, 20:55 UTC), the 2M
+  draw's lengths on `m21mix_xl1` val filler (13,398,810 distinct tokens, no repeats), 8 texts a length, re-rank 512,
+  `results/L524288+1048576+2097152_d8_rr512{_qlog262144,}_xl1`. Later digits of 56 (the rest of the number of 8;
+  whole numbers of 8), unscaled → scaled: **512k 46 → 52 (3 → 6; 3 → 5), 1M 29 → 40 (2 → 4; 1 → 3), 2M 15 → 42
+  (0 → 2; 0 → 1)**. On the repeated filler the same reads were 51 → 53, 44 → 50, 30 → 55. Against the marks:
+  **512k stands** (52 against 53, within 4); **1M and 2M rode on the repeats** (10 and 13 below, more than 8). The
+  scale's own gain is larger on clean text (+6 / +11 / +27 later digits against +2 / +6 / +25), so the protocol's
+  test-time form stays; what falls is the level: at 2M on clean text later digits 75 % but the whole number 1 of 8
+  (6 of 8 on the repeats). The released card's 512k and 1M planted numbers were read on the repeated filler (512k
+  1.2×, 1M 2.4× over); its 64k–256k numbers and every transfer number (≤ 256k, under 430k tokens) had no repeats.
+  The sharpness screen's battery uses the same repeated home texts at 512k and 1M: its arms compare fairly with each
+  other, but their levels are not clean-text levels. Time per text on clean filler 123 / 402 / 1,267 s (2M 27 %
+  slower than on the repeats); peak 9.6 GB at 2M. The first answer token on clean text is more often a newline
+  (5 of 8 at 2M unscaled).
+- **2026-12-06 21:35 UTC, the sharpness screen: training the length scale adds nothing; the fixed form at test time
+  is enough.** Node `e41-sharp` (15:35–21:30 UTC, training ended 19:23, all four arms exit 0; terminated),
+  `evals/e41_sharp/results/`. Held-out loss after the 160 rows of 256k: controls 2.1168 / 2.1107 (seeds 42 / 43),
+  `log_floor` reference 64k 2.1185, reference 16k 2.1194 — the trained scale costs nothing beyond seed spread. The
+  battery (home texts: 512k and 1M repeat their filler, so the arms compare with each other, not with clean-text
+  levels), later digits of 56 (the rest of the number of 8; whole numbers of 8): **1M — controls 50 (5; 2) and 50 (5;
+  2), the first control with the test-time scale 51 (5; 3), reference 64k 48 (4; 4), reference 16k 45 (4; 3)**;
+  512k — 56, 56, 56, 55, 56. At 64k / 128k / 256k (32 texts, the rest of the number of 32): first control 29 / 26 /
+  25, reference 64k 30 / 26 / 28, reference 16k 28 / 26 / 26 (whole numbers 14 / 19 / 19, 15 / 18 / 22, 17 / 18 /
+  25). Against the marks: **training adds nothing** — both trained arms are below the control with the test-time
+  scale at 1M (48 and 45 against 51) and at or below the controls (50); 512k no worse and 64k – 256k within 2 of the
+  first control, so the trained scale harms nothing either. Inside 256k the trained arms give the whole number a
+  little more often at 256k (22 and 25 of 32 against 19; within what 32 texts move). Side result: 160 more rows of
+  the summary stage on 256k rows (the controls) read 1M at 50 later digits where the published model read 44 on
+  the same texts, as much as the test-time scale gave it — longer rows in the summary stage help the far read.
+  **Protocol:** no `log_floor` in training; every model reads past its longest training row with the fixed
+  test-time scale (reference = that length); the next 1M+ lever is rows longer than 256k in the summary stage.
 
 ## Result
 <Filled in after, by experiment-track.>

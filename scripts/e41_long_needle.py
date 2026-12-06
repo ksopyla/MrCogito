@@ -144,12 +144,15 @@ def main() -> None:
                 mod.tree["scan"] = True
             if a.span >= 0:
                 mod.tree["span"] = a.span
-            if a.q_scale != 1.0:
-                with torch.no_grad():
-                    mod.q_norm.weight.mul_(a.q_scale)
     if a.router:
         from nn.concept_router import attach_router
         attach_router(model, path=a.router)
+    # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
+    # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
+    reader = model.layers[model.config.global_layer_index].attn
+    if a.q_scale != 1.0:
+        with torch.no_grad():
+            reader.q_norm.weight.mul_(a.q_scale)
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
@@ -164,8 +167,7 @@ def main() -> None:
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
-    qn = [(m.q_norm, m.q_norm.weight.detach().clone()) for m in model.modules()
-          if isinstance(getattr(m, "tree", None), dict)] if a.q_scale_log > 0 else []
+    qn = [(reader.q_norm, reader.q_norm.weight.detach().clone())] if a.q_scale_log > 0 else []
     for S in lengths:
         if qn:
             f = max(1.0, math.log(S) / math.log(a.q_scale_log))
