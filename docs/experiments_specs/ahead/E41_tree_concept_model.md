@@ -2446,6 +2446,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 256k training rows is ×1.055 at 512k, ×1.11 at 1M, ×1.17 at 2M: SSMax's form (logits × s·log n), which the
   model has as a config switch (`global_logit_scale "log"`, off when it trained). ×1.25 pending; next: the same scale
   per length (×log N / log 256k, 1.0 inside the training length) on the 2M texts, and no-harm at 64k–256k.
+  Launched 13:55 UTC: `--q_scale_log 262144` on the 2M draw (512k + 1M + 2M, re-rank 512; node `e41-qlog`
+  i-097e4e63e490eabe6, cap 6 h ≈ $11); its baseline is `e41-far2m`'s last item (the same texts at re-rank 512).
+  Inside 256k the factor is 1, so the 64k – 256k battery is the checkpoint's by construction. Training form on
+  branch `tree-summary` 2d9b9d1b: `global_logit_scale "log_floor"` — queries × max(1, s·log n), s = e^rel / log ref
+  with rel learned from 0 (a missing parameter loads as zero, so a checkpoint trained without it starts at the
+  intended scale); checked on CPU: states equal to the model's own before the reference length, different after.
+- **2026-12-06 14:20 UTC, routing key r1 trained: the KL falls 44 %, the choice barely moves.** 600 rows (180 min;
+  `results/router_r1.pt/.log`): KL from the exact member mass 0.34 → 0.19 nats; the pooled-key gate g 0 → 0.36; the
+  share of the exact far mass inside the 128 concepts the scan chooses, router / mean keys, 0.47 / 0.45 at the end
+  (+2 points; at 512 0.70 / 0.68). Against the mark (≥ 10 points on the training rows): not met. On natural-text
+  queries the far mass is spread (the mean keys' top 128 hold under half of it), and one static key per concept
+  moves the tail more than the top. The battery with the router is running (the planted-number queries are where a
+  perfect choice gained, at 512k).
 
 ## Result
 <Filled in after, by experiment-track.>
