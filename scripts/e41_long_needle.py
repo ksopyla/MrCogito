@@ -96,6 +96,10 @@ def main() -> None:
                          "default: the checkpoint's own")
     ap.add_argument("--value", default="number", choices=("number", "uuid"),
                     help="what is planted: a 7-digit number, or a UUID (a long value to copy)")
+    ap.add_argument("--q_scale", type=float, default=1.0,
+                    help="the reading layer's queries multiplied by this (its q_norm weight): every logit of the "
+                         "tree read sharper by the factor; a test-time check against dilution as the row grows "
+                         "(e.g. log(n) / log(262144) = 1.11 at 1M)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -123,10 +127,14 @@ def main() -> None:
                 mod.tree["scan"] = True
             if a.span >= 0:
                 mod.tree["span"] = a.span
+            if a.q_scale != 1.0:
+                with torch.no_grad():
+                    mod.q_norm.weight.mul_(a.q_scale)
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
-    out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths}
+    out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
+           "q_scale": a.q_scale}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

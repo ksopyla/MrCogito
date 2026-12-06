@@ -7,7 +7,8 @@
 # published model re-ranks the summaries' best 512 (tree_rerank); a 1M row has four times the concepts of the 256k
 # rows it trained on. This job reads the home battery's texts (the same mix, seed and lengths, so the same rows)
 # with deeper re-ranks, one setting per item, no training.
-#   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...   ITEM = GPU:LENGTHS:DEPTHS:RERANK
+#   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE]
+#   (QSCALE, optional: the reading layer's queries multiplied by it, `--q_scale`; the tag then ends in _q<QSCALE>)
 #   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
 #   in turn, the GPUs at once. e.g.
 #   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
@@ -27,13 +28,14 @@ aws s3 sync --only-show-errors "$S3/mix/" "$W/mix/"
 CK="$W/soup_mixdocs40_3000x2_10"
 [ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
 
-one() {  # GPU LENGTHS DEPTHS RERANK
-  local g=$1 lens=${2//+/,} d=$3 rr=$4 stream=()
+one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE]
+  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} stream=()
   local tag="L${2}_d${d}_rr${rr}"
+  [ "$qs" != "1.0" ] && tag="${tag}_q${qs}"
   [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"
   CUDA_VISIBLE_DEVICES=$g uv run python scripts/e41_long_needle.py --checkpoint "$CK" --mix "$W/mix" \
-    --lengths "$lens" --depths "$d" --modes on --top_down "${stream[@]}" --rerank "$rr" \
+    --lengths "$lens" --depths "$d" --modes on --top_down "${stream[@]}" --rerank "$rr" --q_scale "$qs" \
     --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag exit $?"
   aws s3 cp --only-show-errors "$W/out/$tag.json" "$S3/results/$tag.json" || true
@@ -43,8 +45,8 @@ one() {  # GPU LENGTHS DEPTHS RERANK
 for g in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
   (
     for it in "$@"; do
-      IFS=: read -r gg lens d rr <<< "$it"
-      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr"
+      IFS=: read -r gg lens d rr qs <<< "$it"
+      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr" "${qs:-1.0}"
     done
   ) &
 done
