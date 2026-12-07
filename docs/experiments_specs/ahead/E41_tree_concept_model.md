@@ -2827,7 +2827,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the work. The published model on its two missed 10M texts (numbers ≈ 9.2M and ≈ 6.6M back: parts 0 and 1 of 4),
   everything as its 10M read except the scale's reference, 64k (×1.46 at 10M) instead of 256k (×1.30): nodes
   `e41-10msharp-a` (part 0, g6e.xlarge on demand, launched 14:20 UTC, cap 9 h) and `-b` (part 1; no g6e.xlarge in
-  any zone at 14:20–14:31, retried on a larger machine with the same card). Baseline on these texts: later digits
+  any zone at 14:20–14:52; launched 14:56 UTC on a g6e.4xlarge, the same card). Baseline on these texts: later digits
   2 and 5 of 7 (7 of 14). Marks set now: **sharpness is the 10M lever** if they reach 10 of 14 (on part 0 alone, 5 of
   7); **not sharpness** if they stay within 1 of 7 (part 0: 1–3 of 7). ≈ $35.
 
