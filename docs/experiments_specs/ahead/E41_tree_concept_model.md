@@ -2739,6 +2739,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (17 → 12 of 24) and 2 whole numbers (13 → 11): the same trade as the 12-06 14:00 entry on the repeated filler, now
   on clean text. **Protocol:** the scale from 64k up to 256k; past the window the reference stays at 256k (the reads
   at 4M and 10M used it). One function of N that does both is untested.
+- **2026-12-07 10:50 UTC, launched: stage R on all the recall rows (`rec300`).** `rec256` read 160 of the 305 rows of
+  `recall_256k`; does more of the same data keep lifting the far read? `rec300`: the published model + 300 rows
+  (78.6M tokens), the same job, schedule shape and optimiser (`e41_long512_screen.sh rec300 262144 300 recall_256k
+  data/m21mix_xl1`, branch `tree-summary`), node `e41-long-rec300` (g6e.xlarge on demand, cap 13 h, ≈ $22); then the
+  home texts and repeat-free 512k / 1M / 2M (8 texts, reference 256k), as `rec256`'s. Marks set now, later numbers of
+  56 against `rec256`'s 55 / 50 at 1M / 2M: **more recall rows carry** if 2M reaches 54 with 1M at 54 or more (then
+  the 4M read, 4 nodes); **saturated at 160 rows** if 2M is within 2 of 50 and 1M within 2 of 55. Either way its
+  summaries-only and normal reads get the no-harm job, and the blend toward the published model is the remedy for
+  the summaries-only cost.
 
 ## Result
 <Filled in after, by experiment-track.>
