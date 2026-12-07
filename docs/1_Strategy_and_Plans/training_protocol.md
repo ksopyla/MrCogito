@@ -94,10 +94,15 @@ The published model + 0.6 × the mean update of the 256k and 512k arms: later di
 read but not the summaries (+0.0029). This is B6's rule again: the far-read gain lies along the update, the drift
 shrinks with it. At 4M the blend reads 35 of 56 later digits (the recall model 38, published 24); inside 256k the
 rest of the number 28 of 32 (published 29); seven core tasks 45.40 % (45.27), LAMBADA 30.78 % (31.30). Its one loss:
-whole numbers at 256k 26 → 21 of 32, as the answer more often starts with " the" (10 of 32 against 6) — the recall
-rows teach an answer format; next, recall rows asked in the test's question format. **Stage R does not reach 10M**
+whole numbers at 256k 26 → 21 of 32, as the answer more often starts with " the" (10 of 32 against 6). The rows
+cannot simply be asked in the test's wording: the builder bans it ("special magic", "magic number": no training on
+the test's template), and half of their asked items already answer right after "is". The fair measure is RULER's
+own (generate the answer, look for the number in it), for every model alike. **Stage R does not reach 10M**
 (the recall model 19 of 28 later digits, the published model 20, text by text the same): the misses there sit 6.6M
-and 9.2M tokens back, past where 256k rows teach the choice; that is part C's upper-level work (R3). The full 300
+and 9.2M tokens back, past where 256k rows teach the choice. **Nor does a sharper read** (the scale's reference 64k
+instead of 256k, ×1.46 at 10M): 7 of 14 later digits on those two texts, exactly as before, while at 1M the same
+lever recovered most misses. So 10M fails differently from 1M; a diagnostic of which places the read opens at 10M
+decides between the choice (part C's upper levels, R3, or a wider choice at test time) and the read. The full 300
 recall rows are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
 rows; here the facts sit inside natural books and are read normally.)
 
