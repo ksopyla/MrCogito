@@ -86,16 +86,24 @@ L40S for 4 h (≈ $15), from the published model: clean-filler later digits of 5
 documents' normal read +0.0008 bits per byte at 64k, level at 128k; seven core tasks 45.36 % (45.27). **Rows of 512k
 add nothing** (80 rows, same tokens: 54 / 52 / 50, a 96 GB card, a little more language cost): the gain is the recall
 data, not the row length, so the 512k stage is dropped. The cost: the summaries-only read +0.0037 at 64k (the
-summaries' share of the far past 35 % → 31 %), as the recall rows train the read where the answer is opened. Being
-measured: a soup of the 256k and 512k arms and a 60 % blend toward the published model (the B5–B6 remedy), and the
-recall model at 4M / 10M. (Part B's rule against synthetic retrieval data holds for the summaries-only rows; here the
-facts sit inside natural books and are read normally.)
+summaries' share of the far past 35 % → 31 %), as the recall rows train the read where the answer is opened.
+**Then blend 60 % toward the model before stage R (measured 2026-12-07): the far read stays, most of the cost goes.**
+The published model + 0.6 × the mean update of the 256k and 512k arms: later digits 56 / 55 / 51 of 56 at 512k / 1M /
+2M (the 256k arm 55 / 55 / 50), whole numbers 6 / 5 / 3 of 8; the summaries-only read +0.0015 at 64k and +0.0003 at
+128k (the arm +0.0037 / +0.0028), the normal read +0.0001 / −0.0005. The full average of the two arms keeps the far
+read but not the summaries (+0.0029). This is B6's rule again: the far-read gain lies along the update, the drift
+shrinks with it. The recall model at 4M: later digits 38 of 56 (published 24); 10M and the blend's 4M, inside-window
+and core-task checks are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
+rows; here the facts sit inside natural books and are read normally.)
 
 **The test-time scale's reference is the reader's learned length (measured 2026-12-07).** Inside 256k the published
 model trailed Qwen3.5 (the rest of the number at 256k 26 of 32 against 31); queries × max(1, log N / log 64k) at test
 time lifts 256k to 29 (later digits 213 → 219 of 224, whole numbers 22 → 26); a flat ×1.1 does less and costs 64k.
-The model learned to read mostly on 64k rows, so 64k is its reference even though its last rows were 256k. Being
-measured: the same 64k reference past the window (×1.25 at 1M, ×1.31 at 2M) on the recall model.
+The model learned to read mostly on 64k rows, so 64k is its reference even though its last rows were 256k. The recall
+model repeats it (256k later digits 211 → 219 of 224). **Past the window the reference stays at the longest row
+(256k)**: the 64k reference there (×1.25 at 1M, ×1.31 at 2M) gains 3 later digits of 168 but loses 5 first digits of
+24 and 2 whole numbers (recall model, clean filler, 2026-12-07). So: ×max(1, log N / log 64k) up to 256k, ×max(1,
+log N / log 256k) past it; one function of N that does both is untested.
 
 **F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
 as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,

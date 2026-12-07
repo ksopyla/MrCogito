@@ -2748,6 +2748,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 4M read, 4 nodes); **saturated at 160 rows** if 2M is within 2 of 50 and 1M within 2 of 55. Either way its
   summaries-only and normal reads get the no-harm job, and the blend toward the published model is the remedy for
   the summaries-only cost.
+- **2026-12-07 11:25 UTC, the 60 % blend is the release candidate: the recall gain at 40 % of the summaries' cost.**
+  Nodes `e41-far-recsoup` and `e41-far-recsoup60` (g6e.xlarge on demand, ended 11:15 / 11:17 UTC;
+  `results/{recsoup,recsoup60}_L524288+1048576+2097152_d8_rr512_qlog262144_xl1`), repeat-free 512k / 1M / 2M (8 texts,
+  reference 256k), later digits of 56 (whole numbers of 8):
+
+  | | 512k | 1M | 2M | summaries only 64k | normal 64k |
+  |---|---|---|---|---|---|
+  | published model | 52 (5) | 40 (3) | 42 (1) | 0 | 0 |
+  | `rec256` | 55 (6) | 55 (5) | 50 (2) | +0.0037 | +0.0008 |
+  | `recsoup` (soup of both arms) | 56 (6) | 54 (5) | 50 (3) | +0.0029 | +0.0008 |
+  | **`recsoup60`** (published + 0.6 × the soup's delta) | **56 (6)** | **55 (5)** | **51 (3)** | **+0.0015** | **+0.0001** |
+  | Qwen3.5-0.8B-Base (last 262,144) | 31 (3) | 15 (2) | 6 (0) | | |
+
+  Against the marks (within 3 of 55 / 50 at 1M / 2M, summaries-only ≤ +0.0018, normal ≤ +0.0010): **`recsoup60` is
+  the release candidate**; the plain soup holds the far read but not the summaries (+0.0029, just under the "does not
+  help" line). So 60 % of the recall update carries all of its far-read gain and 40 % of its summaries-only cost: the
+  far read sits in a direction the blend keeps, the drift in one it shrinks (WiSE-FT's picture). **Protocol:** stage R,
+  then blend 60 % toward the model before it. Launched 11:20 UTC, the candidate's remaining checks with marks set now:
+  repeat-free 4M (8 texts, nodes `e41-candfar-a`–`d`), the home texts at 64k / 128k / 256k with the 64k reference
+  (node `e41-cand-home`) and the seven core tasks (node `e41-cand-core`). **It keeps the recall gain at 4M** if later
+  digits reach 35 of 56 (`rec256` 38, published 24); **inside 256k it holds** if the rest of the number at 256k is 27
+  of 32 or more (published and `rec256` 29 with the 64k reference); **language holds** if the seven core tasks average
+  45.0 % or more (published 45.27) and LAMBADA 30.5 % or more (31.30). ≈ $25.
 
 ## Result
 <Filled in after, by experiment-track.>
