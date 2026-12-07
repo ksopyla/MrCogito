@@ -2820,6 +2820,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   whether the miss is the choice among that many summaries or the number's distance; part C's upper levels (R3) give
   the reader fewer, coarser choices first. The candidate (`recsoup60`) shares `rec256`'s update, so its 10M is not
   run: the same tie is expected, and 4 × 5.5 h ≈ $42 buys no decision.
+- **2026-12-07 14:35 UTC, launched: is 10M's miss a flat read or a missed choice?** At 1M the misses were a read
+  without a margin (the right token opened at every pass and given a tenth of the attention; 12-06 13:55 entry), and a
+  sharper scale fixed most of it (14:00 entry). If 10M misses the same way, a sharper read lifts it with no training;
+  if the number's place is not chosen among ≈ 80,000 summaries, sharpness does nothing and the upper levels (R3) are
+  the work. The published model on its two missed 10M texts (numbers ≈ 9.2M and ≈ 6.6M back: parts 0 and 1 of 4),
+  everything as its 10M read except the scale's reference, 64k (×1.46 at 10M) instead of 256k (×1.30): nodes
+  `e41-10msharp-a` (part 0, g6e.xlarge on demand, launched 14:20 UTC, cap 9 h) and `-b` (part 1; no g6e.xlarge in
+  any zone at 14:20–14:31, retried on a larger machine with the same card). Baseline on these texts: later digits
+  2 and 5 of 7 (7 of 14). Marks set now: **sharpness is the 10M lever** if they reach 10 of 14 (on part 0 alone, 5 of
+  7); **not sharpness** if they stay within 1 of 7 (part 0: 1–3 of 7). ≈ $35.
 
 ## Result
 <Filled in after, by experiment-track.>
