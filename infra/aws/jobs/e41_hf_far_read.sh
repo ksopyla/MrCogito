@@ -29,8 +29,12 @@ for it in "$@"; do
   # Qwen3.5 (model type qwen3_5) needs transformers 5 and the Gated DeltaNet kernels; the project pins transformers 4,
   # so layer them over the project environment for that model only (2026-12-07: the first run failed to load it).
   WITH=()
-  case "$model" in *Qwen3.5*) WITH=(--with "transformers==5.24.1" --with "flash-linear-attention==0.6.0") ;; esac
-  CUDA_VISIBLE_DEVICES=0 uv run "${WITH[@]}" python scripts/e41_long_needle_hf.py --model "$model" --window "$win" \
+  # Its 262k window read 32k at a time asks for a 16 GB mask (32k x 262k) on top of 31 GB (out of memory on a 44 GB
+  # card, 2026-12-07); 8k at a time makes it 4 GB.
+  EXTRA=()
+  case "$model" in *Qwen3.5*) WITH=(--with "transformers==5.24.1" --with "flash-linear-attention==0.6.0")
+                              EXTRA=(--chunk 8192) ;; esac
+  CUDA_VISIBLE_DEVICES=0 uv run "${WITH[@]}" python scripts/e41_long_needle_hf.py "${EXTRA[@]}" --model "$model" --window "$win" \
     --smol_tokenizer "$TOKDIR" --mix "$W/mix_xl1" --lengths 524288,1048576,2097152 --depths 8 \
     --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
   echo "[hf-far] $(date -u +%Y-%m-%dT%H:%M:%SZ) $tag exit $?"
