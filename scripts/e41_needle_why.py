@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -47,8 +48,21 @@ def main() -> None:
                          "default: the checkpoint's own")
     ap.add_argument("--value", default="number", choices=("number", "uuid"),
                     help="what is planted: a 7-digit number, or a UUID (a long value to copy)")
+    # 2026-12-07, for rows past 1M (as scripts/e41_long_needle.py reads them): the same texts, the same read
+    ap.add_argument("--part", default="",
+                    help="I/N: only the texts d with d %% N == I (every text is still drawn: the same texts as the test)")
+    ap.add_argument("--stream_from", type=int, default=0,
+                    help="rows this long or longer are read window by window (hidden_states_streamed)")
+    ap.add_argument("--window", type=int, default=65536)
+    ap.add_argument("--overlap", type=int, default=8192)
+    ap.add_argument("--q_scale_log", type=int, default=0,
+                    help="the reading layer's queries x max(1, ln N / ln REF) for a row of N tokens (0: off)")
+    ap.add_argument("--tok_rank_upto", type=int, default=0,
+                    help="record each source token's rank among every token only for rows up to this length "
+                         "(it scores the whole row per watched query: about 5 GB at 10M); 0: every row")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
 
     from transformers import AutoTokenizer
 
@@ -73,6 +87,8 @@ def main() -> None:
                 mod.tree["rerank"] = a.rerank
             if a.scan:
                 mod.tree["scan"] = True
+    reader = model.layers[model.config.global_layer_index].attn
+    q_w0 = reader.q_norm.weight.detach().clone() if a.q_scale_log > 0 else None
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, eot)
@@ -80,8 +96,14 @@ def main() -> None:
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
-    out = {"checkpoint": a.checkpoint, "depths": a.depths, "lengths": {}}
+    out = {"checkpoint": a.checkpoint, "depths": a.depths, "lengths": {}, "part": a.part, "mix": str(a.mix),
+           "q_scale_log": a.q_scale_log, "stream_from": a.stream_from}
     for S in lengths:
+        if q_w0 is not None:
+            f = max(1.0, math.log(S) / math.log(a.q_scale_log))
+            with torch.no_grad():
+                reader.q_norm.weight.copy_(q_w0 * f)
+            print(f"L={S}: queries x{f:.4f} (log length scale, ref {a.q_scale_log})", flush=True)
         rows = []
         for d in range(a.depths):
             word = rng.choice(WORDS)
@@ -90,6 +112,8 @@ def main() -> None:
             off = rng.randrange(0, max(len(text) - body, 1))
             fill = text[off:off + body].tolist()
             at = int((d + 0.5) / a.depths * body)
+            if d % part_n != part_i:
+                continue
             ids = [eot] + fill[:at] + needle + fill[at:] + ask + ans
             n = len(ans)
             k = next((i for i in range(len(needle) - n + 1) if needle[i:i + n] == ans), None)
@@ -97,15 +121,20 @@ def main() -> None:
                 continue
             p0 = 1 + at + k                                     # the row position of the number's first token
             x = torch.tensor(ids, device="cuda")[None]
-            ct.WATCH = {"q0": S - n - 1, "pos": torch.arange(p0 - 1, p0 + n), "log": [], "mass": [], "rank": [],
-                        "tok_rank": []}
+            ct.WATCH = {"q0": S - n - 1, "pos": torch.arange(p0 - 1, p0 + n), "log": [], "mass": [], "rank": []}
+            if not a.tok_rank_upto or S <= a.tok_rank_upto:
+                ct.WATCH["tok_rank"] = []
             try:
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
                     with model.open_impl("list" if S >= a.list_from else None):
-                        h = model.hidden_states(x)[0][S - n - 1:S - 1]
+                        if a.stream_from and S >= a.stream_from:
+                            h = model.hidden_states_streamed(x, window=a.window, overlap=a.overlap,
+                                                             keep_last=n + 1)[0][:-1]
+                        else:
+                            h = model.hidden_states(x)[0][S - n - 1:S - 1]
                     pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
                 log, mass, ranks = ct.WATCH["log"], ct.WATCH["mass"], ct.WATCH["rank"]
-                tranks = ct.WATCH["tok_rank"]
+                tranks = ct.WATCH.get("tok_rank", [])
             finally:
                 ct.WATCH = None
             # per pass of the reading layer: [n answer queries, n + 1 source positions]
