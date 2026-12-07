@@ -92,8 +92,11 @@ The published model + 0.6 × the mean update of the 256k and 512k arms: later di
 2M (the 256k arm 55 / 55 / 50), whole numbers 6 / 5 / 3 of 8; the summaries-only read +0.0015 at 64k and +0.0003 at
 128k (the arm +0.0037 / +0.0028), the normal read +0.0001 / −0.0005. The full average of the two arms keeps the far
 read but not the summaries (+0.0029). This is B6's rule again: the far-read gain lies along the update, the drift
-shrinks with it. The recall model at 4M: later digits 38 of 56 (published 24); 10M and the blend's 4M, inside-window
-and core-task checks are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
+shrinks with it. At 4M the blend reads 35 of 56 later digits (the recall model 38, published 24); inside 256k the
+rest of the number 28 of 32 (published 29); seven core tasks 45.40 % (45.27), LAMBADA 30.78 % (31.30). Its one loss:
+whole numbers at 256k 26 → 21 of 32, as the answer more often starts with " the" (10 of 32 against 6) — the recall
+rows teach an answer format; next, recall rows asked in the test's question format. The recall model's 10M and the
+full 300 recall rows are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
 rows; here the facts sit inside natural books and are read normally.)
 
 **The test-time scale's reference is the reader's learned length (measured 2026-12-07).** Inside 256k the published

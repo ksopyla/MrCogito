@@ -2771,6 +2771,37 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   digits reach 35 of 56 (`rec256` 38, published 24); **inside 256k it holds** if the rest of the number at 256k is 27
   of 32 or more (published and `rec256` 29 with the 64k reference); **language holds** if the seven core tasks average
   45.0 % or more (published 45.27) and LAMBADA 30.5 % or more (31.30). ≈ $25.
+- **2026-12-07 13:25 UTC, the 60 % blend passes all three checks; 4M exactly on its mark.** Nodes `e41-cand-core`
+  (ended 11:27 UTC; `e41_noharm/results/recsoup60_core7`), `e41-cand-home` (11:52 UTC;
+  `results/recsoup60_L65536+131072+262144_d32_rr512_qlog65536`) and `e41-candfar-a`–`d` (13:18–13:20 UTC;
+  `results/recsoup60_L4194304_d8_rr512_qlog262144_xl1_p{0..3}of4`), g6e.xlarge on demand, all terminated.
+
+  Repeat-free 4M, the same 8 texts as the other models' 4M reads (reference 256k), later digits of 56 / first digit /
+  rest of the number / whole numbers of 8:
+
+  | | later | first | rest | whole |
+  |---|---|---|---|---|
+  | published model | 24 | 6 | 0 | 0 |
+  | `rec256` | 38 | 6 | 1 | 1 |
+  | **`recsoup60`** | **35** | 5 | 1 | 1 |
+
+  Its four parts read 11 / 10 / 5 / 9 later digits of 14, so 3 of 56 below `rec256` is inside the text-to-text
+  spread. Home texts with the 64k reference, the rest of the number / later digits of 224 / whole numbers of 32:
+
+  | | 64k | 128k | 256k |
+  |---|---|---|---|
+  | published model | 31 / 223 / 15 | 26 / 215 / 17 | 29 / 219 / 26 |
+  | `rec256` | 31 / 223 / 11 | 26 / 214 / 17 | 29 / 219 / 20 |
+  | **`recsoup60`** | 30 / 222 / 13 | 26 / 214 / 16 | **28 / 218 / 21** |
+
+  Seven core tasks **45.40 %** (published 45.27, `rec256` 45.36), LAMBADA **30.78 %** (31.30, 30.91), WikiText word
+  perplexity 35.96 (35.90, 36.16). Against the marks: **4M keeps the recall gain** (35, the mark itself; published
+  24); **inside 256k holds** (28 ≥ 27); **language holds** (45.40 ≥ 45.0, 30.78 ≥ 30.5). The one loss is whole numbers
+  at 256k, 26 → 21 of 32, which `rec256` shares (20): the digits are found, the answer starts wrong — the first token
+  is " the" on 10 of 32 texts and ":" on 1 (published model: " the" on 6; first digit 26 → 21). The recall rows
+  taught an answer format, not a worse read; recall rows asked in the test's question format are the remedy to try.
+  **`recsoup60` is the release candidate** (release needs the author's go-ahead); the recall model's 10M (about
+  14:10 UTC) and all 300 recall rows (`rec300`, about 21:40 UTC) are still to read.
 
 ## Result
 <Filled in after, by experiment-track.>
