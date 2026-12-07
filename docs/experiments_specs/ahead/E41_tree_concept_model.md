@@ -2647,6 +2647,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (nodes `e41-recfar-a`–`d`, g6e.xlarge on demand, `e41_far_read.sh --model rec256`, 91913076; ≈ $60). Marks set now
   (published: 4M later 24 of 56, 10M 20 of 28): **recall training carries past 2M** if later digits reach 75 % (42
   of 56 at 4M, 21 of 28 at 10M); **nothing past 2M** if 4M stays within 6 of 24.
+- **2026-12-07 07:00 UTC, inside the window the reader reads like a 64k model: the test-time scale from 64k lifts
+  256k (later digits 213 → 219 of 224, whole numbers 22 → 26 of 32).** Inside 256k the published model trails
+  Qwen3.5-0.8B-Base (the rest of the number at 256k 24–26 of 32 against 31), and every training change so far landed
+  at 24–28; the test-time scale had only been tried past the window. Node `e41-inwin` (g6e.xlarge on demand,
+  05:26–06:56 UTC; spot had no g6e in any zone), the home texts at 64k / 128k / 256k (32 a length, re-rank 512),
+  three reads on one card. Marks set before: **sharpness is an inside-window lever** if 256k gains ≥ 4 of 32 in the
+  rest of the number or ≥ 6 of 224 later digits, 64k no more than 2 of 32 worse; nothing if 128k and 256k move by
+  fewer than 2 of 32 and 3 of 224. The rest of the number / later digits of 224 / whole numbers:
+
+  | | 64k | 128k | 256k |
+  |---|---|---|---|
+  | as is (same card) | 31 / 223 / 15 | 25 / 213 / 17 | 26 / 213 / 22 |
+  | ×max(1, log N / log 64k): ×1.06 at 128k, ×1.125 at 256k | 31 / 223 / 15 | 26 / 215 / 17 | **29 / 219 / 26** |
+  | ×1.1 at every length | 30 / 222 / 13 | 26 / 216 / 17 | 27 / 216 / 24 |
+
+  Against the marks: **the log-length scale from 64k is an inside-window lever** (256k +6 later digits, +3 rest, +4
+  whole numbers; 64k identical by construction; 128k +2 later); the flat ×1.1 is weaker and costs 64k (−2 whole
+  numbers). The model trained most of its long tokens on 64k rows (stages 3 and S) and only the summary stage's last
+  rows at 256k, so its reader's temperature is a 64k one: the reference that fits is the length the reader learned
+  on, not the longest row it saw. Open: does the 64k reference also serve past the window (×1.25 at 1M, ×1.31 at
+  2M against ×1.11 / ×1.17), where ×1.25 at 1M read later digits as well as ×1.1 but lost first digits on the
+  repeated filler (14:00 UTC 12-06 entry)? Launched 07:00 UTC on the 256k recall-rows final (node `e41-recref`):
+  home texts and repeat-free 512k–2M, both with the 64k reference (baselines: its own reads at 256k reference,
+  31 / 25 / 26 inside, 55 / 55 / 50 later digits past).
 
 ## Result
 <Filled in after, by experiment-track.>
