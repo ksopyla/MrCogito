@@ -2625,7 +2625,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the weakest. Node `a`'s card ran in software thermal slowdown for 9.4 h of its 11.6 h (clock 465 of 2,520 MHz when
   checked), so its text took 7.75 h; its power-off was moved to 08:03 UTC and it shut down at the job's end. A faster
   10M read is part C's upper-level work (R3).
-- **2026-12-07 06:45 UTC, 160 recall rows of 256k lift the clean far read to 55 / 55 / 50 of 56 at no language
+- **2026-12-07 06:30 UTC, 160 recall rows of 256k lift the clean far read to 55 / 55 / 50 of 56 at no language
   cost.** The longer-rows screen's 256k arm (`rec256`: the published model + 160 rows of `recall_256k`, 41.9M
   tokens, node `e41-long-rec256` g6e.xlarge, training ended 02:04 UTC; final in `evals/e41_long512/rec256/final/`),
   read with the test-time scale at its row length, repeat-free 512k / 1M / 2M (8 texts; results 05:48 UTC), later
@@ -2643,7 +2643,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   normally) teach the far read without costing language: the 64k cost is a tenth of the summary stage's own gain
   over the released model. The screen's marks wait for the 512k arm's far read (09:00 UTC or so); note that the
   256k arm already reads 1M at 55 of 56, so "≥ 6 above it at 1M" cannot be met and 2M and the whole numbers decide.
-  Launched 06:45 UTC: `rec256` at 4M (8 texts) and 10M (4 texts) on the same rows as the published model's reads
+  Launched 06:33 UTC: `rec256` at 4M (8 texts) and 10M (4 texts) on the same rows as the published model's reads
   (nodes `e41-recfar-a`–`d`, g6e.xlarge on demand, `e41_far_read.sh --model rec256`, 91913076; ≈ $60). Marks set now
   (published: 4M later 24 of 56, 10M 20 of 28): **recall training carries past 2M** if later digits reach 75 % (42
   of 56 at 4M, 21 of 28 at 10M); **nothing past 2M** if 4M stays within 6 of 24.
