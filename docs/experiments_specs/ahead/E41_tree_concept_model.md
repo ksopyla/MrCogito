@@ -2830,6 +2830,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   any zone at 14:20–14:52; launched 14:56 UTC on a g6e.4xlarge, the same card). Baseline on these texts: later digits
   2 and 5 of 7 (7 of 14). Marks set now: **sharpness is the 10M lever** if they reach 10 of 14 (on part 0 alone, 5 of
   7); **not sharpness** if they stay within 1 of 7 (part 0: 1–3 of 7). ≈ $35.
+- **2026-12-07 20:05 UTC, the sharper read at 10M, first text: no change.** Node `e41-10msharp-a` (job exit 19:56 UTC,
+  20,096 s for the text, peak 39.9 GB; `results/L10485760_d4_rr512_qlog65536_xl1_p0of4`; terminated). The number
+  ≈ 9.2M back: later digits **2 of 7** with queries ×1.46, the same 2 as at ×1.30; first digit right, whole number no.
+  Against the marks: **not sharpness** on this text (inside 1–3 of 7), and the pass mark (10 of 14) can no longer be
+  met (part 1 would need 8 of 7). Part 1 (≈ 6.6M back, baseline 5 of 7) finishes ≈ 21:00 UTC and is kept: ≈ $3 left.
+  So 10M differs from 1M, where the same lever recovered most misses: either the place is not opened, or it is opened
+  and something other than a flat score loses it. **Launched, the diagnostic that tells these apart:**
+  `scripts/e41_needle_why.py` now reads as the far read does (windows from 512k, `--part`, the repeat-free pool,
+  `--q_scale_log`; each token's own rank only to 2M, as it scores the whole row per query); job
+  `e41_far_why.sh 10485760 4 262144 xl1 I/4` on parts 0 and 1, the baseline's exact read (reference 256k, re-rank
+  512), nodes `e41-why10m-a` (part 0, g6e.xlarge, launched 20:12 UTC, cap 9 h) and `-b` (part 1: no L40S machine of
+  any size in any zone 20:02–20:28 UTC; retried every ≈ 10 min to ≈ 22:00), ≈ $25, with a 512k smoke node
+  (`e41-whysmoke`, part 0 of 8, on an L4 as no L40S was free) that checks the windowed record. For every later digit it records whether the read opened the number's place, the
+  rank of its concept, and the attention on it. Reading set now: **choice** if most missed later digits (≥ 5 of the 7
+  missed) are not opened at any pass — then the work is the summaries' choice at 10M (part C's upper levels, R3, or a
+  wider choice at test time if the concept ranks within a few thousand); **read** if most are opened — then the read
+  at 10M loses them in another way than at 1M (the attention record says where).
 
 ## Result
 <Filled in after, by experiment-track.>
