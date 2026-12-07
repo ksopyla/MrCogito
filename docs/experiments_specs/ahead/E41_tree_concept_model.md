@@ -2684,6 +2684,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the same tokens of the same recipe and both lifted the far read the same way, which the reference does not
   change. **Protocol:** the long stage gets recall rows (books with planted facts, lists and multi-key questions,
   read normally) at 256k after the summary stage; no 512k rows. Both arms together cost ≈ $50.
+- **2026-12-07 08:00 UTC, the recall rows cost the summaries-only read a little; soups launched.** Node
+  `e41-noharm-sum` (g6e.xlarge, 06:57–07:53 UTC; `e41_noharm.sh --kinds sum64,sum128`, 6e336dab), the release
+  documents read through the summaries alone (nothing opened), bits per byte on the last 4,096 tokens, paired by
+  document against the published model: **64k rec256 +0.0037 [+0.0029, +0.0047] (worse on 52 of 55), rec512 +0.0030
+  [+0.0024, +0.0035]; 128k rec256 +0.0028 [+0.0020, +0.0039] (15 of 15), rec512 +0.0014 [+0.0007, +0.0022]**
+  (published 0.5940 at 64k, 0.6101 at 128k). The summaries' share of the far past's worth falls from 35 % to 31 %
+  at 64k: about a sixth of what stage S gained on this read over run 8 (−0.058 nats per token ≈ 0.020 bits per byte).
+  The recall rows train the normal read, where the answer token is opened, and the summaries drift. Remedy from
+  part B (soups and blends; OLMo 2, WiSE-FT): `recsoup` = published + the mean of both arms' deltas (delta norms 2.56
+  and 1.53, the mean's 1.74: the two updates overlap, cosine ≈ 0.40) and `recsoup60` = published + 0.6 × that mean,
+  made with `Cache/ops/soup_blend.py` on the laptop and uploaded as `evals/e41_long512/<name>/final/`. Launched about
+  08:00 UTC: each blend's repeat-free 512k / 1M / 2M (nodes `e41-far-recsoup`, `e41-far-recsoup60`) and both blends'
+  real documents, normal and summaries-only, 64k and 128k (node `e41-noharm-soup`); ≈ $15. Marks set now: **a blend
+  is the release candidate** if its later digits at 1M and 2M are within 3 of rec256's (55, 50) and its
+  summaries-only cost at 64k is at most half of rec256's (≤ +0.0018) with the normal read no worse than +0.0010;
+  **the soup does not help** if the summaries-only cost stays above +0.0030 or 1M falls below 50.
 
 ## Result
 <Filled in after, by experiment-track.>
