@@ -26,7 +26,11 @@ for it in "$@"; do
   model=${it%:*} win=${it##*:}
   tag="hf_$(echo "${model#*/}" | tr 'A-Z.' 'a-z_')_L524288+1048576+2097152_d8_xl1"
   echo "[hf-far] $(date -u +%Y-%m-%dT%H:%M:%SZ) $model window $win: $tag"
-  CUDA_VISIBLE_DEVICES=0 uv run python scripts/e41_long_needle_hf.py --model "$model" --window "$win" \
+  # Qwen3.5 (model type qwen3_5) needs transformers 5 and the Gated DeltaNet kernels; the project pins transformers 4,
+  # so layer them over the project environment for that model only (2026-12-07: the first run failed to load it).
+  WITH=()
+  case "$model" in *Qwen3.5*) WITH=(--with "transformers==5.24.1" --with "flash-linear-attention==0.6.0") ;; esac
+  CUDA_VISIBLE_DEVICES=0 uv run "${WITH[@]}" python scripts/e41_long_needle_hf.py --model "$model" --window "$win" \
     --smol_tokenizer "$TOKDIR" --mix "$W/mix_xl1" --lengths 524288,1048576,2097152 --depths 8 \
     --out "$W/out/$tag.json" > "$W/out/$tag.log" 2>&1
   echo "[hf-far] $(date -u +%Y-%m-%dT%H:%M:%SZ) $tag exit $?"
