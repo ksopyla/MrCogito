@@ -2613,6 +2613,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   single 96 GB card; training from 01:12 UTC, 72 GB held); the four 10M nodes and the 256k arm had their power-off
   moved later by SSM (10M to 06:20 UTC, the 256k arm to 08:50) as the 10M texts take over 4 h each and the 256k arm's
   steps take ≈ 87 s (65.6 s measured on random tokens).
+- **2026-12-07 05:15 UTC, 10M on repeat-free text: between the marks, and it fades with distance.** Nodes
+  `e41-far10m-a`–`d` (g6e.xlarge, one text each, `results/L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4`; ends 05:10,
+  02:30, 02:58, 02:55 UTC), the published model with the test-time scale (×1.30 at 10M), re-rank 512, the 13.4M-token
+  pool (no repeats). **First digit 4 of 4, later digits 20 of 28 (71 %), the rest of the number 1 of 4, whole numbers
+  1 of 4.** By the number's distance before the question (depth (d + 0.5) / 4 of the row): ≈ 9.2M away 2 of 7 later
+  digits, ≈ 6.6M 5 of 7, ≈ 3.9M 7 of 7 (the whole number), ≈ 1.3M 6 of 7. Against the marks (holds at 21 of 28,
+  breaks at or below 14): **neither — one digit short of holding**; with 4M at 43 % on 8 texts, the far read swings
+  more from text to text than between 4M and 10M, so 4 texts do not order the lengths. What is settled: a 10M read
+  runs on one 48 GB card (peak 39.9 GB) in 5.6 h a text (20,004–20,218 s); the farthest number, 9.2M tokens back, is
+  the weakest. Node `a`'s card ran in software thermal slowdown for 9.4 h of its 11.6 h (clock 465 of 2,520 MHz when
+  checked), so its text took 7.75 h; its power-off was moved to 08:03 UTC and it shut down at the job's end. A faster
+  10M read is part C's upper-level work (R3).
 
 ## Result
 <Filled in after, by experiment-track.>
