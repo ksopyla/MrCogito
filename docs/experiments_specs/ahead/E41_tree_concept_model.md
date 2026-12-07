@@ -2847,6 +2847,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   missed) are not opened at any pass — then the work is the summaries' choice at 10M (part C's upper levels, R3, or a
   wider choice at test time if the concept ranks within a few thousand); **read** if most are opened — then the read
   at 10M loses them in another way than at 1M (the attention record says where).
+- **2026-12-07 20:35 UTC, the sharper read at 10M, second text: no change either — sharpness is not the 10M lever.**
+  Node `e41-10msharp-b` (job exit 20:31 UTC, 20,029 s, peak 39.9 GB; `results/L10485760_d4_rr512_qlog65536_xl1_p1of4`;
+  the node shut itself down). The number ≈ 6.6M back: later digits **5 of 7** with ×1.46, as with ×1.30; first digit
+  right. Both texts: **7 of 14**, exactly the baseline, text by text — inside the "not sharpness" mark (6–8 of 14).
+  The 1M fix (a flat read given a margin) does not carry to 10M; the diagnostic above says whether the miss there is
+  the choice.
 
 ## Result
 <Filled in after, by experiment-track.>
