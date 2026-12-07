@@ -20,6 +20,8 @@
 #   in turn, the GPUs at once. e.g.
 #   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
 #     1:524288+1048576:8:2048" tree-concept g6e.12xlarge
+# --model NAME first (2026-12-07): read a screen final (s3://BUCKET/evals/e41_long512/NAME/final/) instead of the
+#   published model; its tags start NAME_.
 # Inputs (uploaded from the home server before the launch): s3://BUCKET/evals/e41_far_read/model.tar (the model
 # folder), mix/ (the five sources' val shards of m21v2_e40, the battery's NEEDLE_MIX). Results: results/<tag>.json.
 set -uo pipefail
@@ -32,7 +34,14 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 S3="s3://$MC_BUCKET/evals/e41_far_read"
 W="$MC_DISK/far"
 mkdir -p "$W/mix" "$W/out"
-aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
+PRE=""
+if [ "${1:-}" = "--model" ]; then
+  PRE="${2}_"; CK="$W/$2"
+  aws s3 sync --only-show-errors "s3://$MC_BUCKET/evals/e41_long512/$2/final/" "$CK/"
+  shift 2
+else
+  aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
+fi
 aws s3 sync --only-show-errors "$S3/mix/" "$W/mix/"
 if printf '%s\n' "$@" | grep -q ':xl1'; then  # the 13.4M-token filler pool, straight from the mix's val shards
   mkdir -p "$W/mix_xl1"
@@ -40,12 +49,12 @@ if printf '%s\n' "$@" | grep -q ':xl1'; then  # the 13.4M-token filler pool, str
     aws s3 cp --only-show-errors "s3://$MC_BUCKET/data/m21mix_xl1/${s}_val_000000.bin" "$W/mix_xl1/"
   done
 fi
-CK="$W/soup_mixdocs40_3000x2_10"
+CK="${CK:-$W/soup_mixdocs40_3000x2_10}"
 [ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
 
 one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART]]]]]
   local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} mx=${8:-e40} pt=${9:-all} stream=() qa=()
-  local tag="L${2}_d${d}_rr${rr}" mixdir="$W/mix" pa=()
+  local tag="${PRE}L${2}_d${d}_rr${rr}" mixdir="$W/mix" pa=()
   [ "$qs" != "1.0" ] && tag="${tag}_q${qs}"
   [ "$pb" != "0" ] && tag="${tag}_pb${pb}"
   [ "$md" != "on" ] && tag="${tag}_${md}"
