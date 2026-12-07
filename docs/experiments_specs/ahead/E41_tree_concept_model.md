@@ -2700,6 +2700,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   is the release candidate** if its later digits at 1M and 2M are within 3 of rec256's (55, 50) and its
   summaries-only cost at 64k is at most half of rec256's (≤ +0.0018) with the normal read no worse than +0.0010;
   **the soup does not help** if the summaries-only cost stays above +0.0030 or 1M falls below 50.
+- **2026-12-07 08:40 UTC, the recall model at 4M: +14 later digits, between the marks.** Nodes `e41-recfar-a`–`d`
+  (4M parts ended 08:32–08:33 UTC; `results/rec256_L4194304_d8_rr512_qlog262144_xl1_p{0..3}of4`), the same 8 texts
+  as the published model's 4M read: **later digits 38 of 56 (68 %; published 24, 43 %)**, the first digit 6 of 8 (6),
+  the rest of the number 1 of 8 (0), whole numbers 1 of 8 (0); 3,483–3,540 s a text, peak 17.3 GB. Against the marks
+  (carries past 2M at 42; nothing past 2M at 30 or less): **between — a real gain, short of holding**. The 10M texts
+  continue on the same nodes (about 14:10 UTC).
 
 ## Result
 <Filled in after, by experiment-track.>
