@@ -2625,6 +2625,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the weakest. Node `a`'s card ran in software thermal slowdown for 9.4 h of its 11.6 h (clock 465 of 2,520 MHz when
   checked), so its text took 7.75 h; its power-off was moved to 08:03 UTC and it shut down at the job's end. A faster
   10M read is part C's upper-level work (R3).
+- **2026-12-07 06:45 UTC, 160 recall rows of 256k lift the clean far read to 55 / 55 / 50 of 56 at no language
+  cost.** The longer-rows screen's 256k arm (`rec256`: the published model + 160 rows of `recall_256k`, 41.9M
+  tokens, node `e41-long-rec256` g6e.xlarge, training ended 02:04 UTC; final in `evals/e41_long512/rec256/final/`),
+  read with the test-time scale at its row length, repeat-free 512k / 1M / 2M (8 texts; results 05:48 UTC), later
+  digits of 56 (whole numbers of 8): **512k 55 (6), 1M 55 (5), 2M 50 (2)** against the published model's 52 (5), 40
+  (3), 42 (1) on the same rows, and Qwen3.5-0.8B-Base's 31 (3), 15 (2), 6 (0). Inside 256k (home texts, 32 a length,
+  the rest of the number of 32 / whole numbers): 31 / 25 / 26 and 11 / 18 / 19 (published 31 / 25 / 24); the 512k arm
+  30 / 25 / 25 and 12 / 18 / 15. **Language no-harm** (node `e41-noharm` g6e.12xlarge 06:06–06:30 UTC, job
+  `infra/aws/jobs/e41_noharm.sh` a90bcfb9, all three models on one node; `evals/e41_noharm/results/`,
+  `Cache/ops/noharm_pair.py`): the release's real documents, bits per byte on the last 4,096 tokens, paired by
+  document against the published model — **64k (55 documents) rec256 +0.0008 [+0.0004, +0.0012], rec512 +0.0015
+  [+0.0012, +0.0019]; 128k (15) rec256 +0.0000 [−0.0007, +0.0007], rec512 +0.0005 [−0.0003, +0.0012]**; the far
+  past's worth unchanged (64k 0.0766 / 0.0772 / 0.0760). Seven core tasks: 45.27 / 45.36 / 45.04 %, LAMBADA 31.30 /
+  30.91 / 30.10 %, WikiText word perplexity 35.90 / 36.16 / 36.17 (published / rec256 / rec512; the published
+  model's release figure 45.34 %). So the recall rows (books with planted facts, lists and multi-key questions, read
+  normally) teach the far read without costing language: the 64k cost is a tenth of the summary stage's own gain
+  over the released model. The screen's marks wait for the 512k arm's far read (09:00 UTC or so); note that the
+  256k arm already reads 1M at 55 of 56, so "≥ 6 above it at 1M" cannot be met and 2M and the whole numbers decide.
+  Launched 06:45 UTC: `rec256` at 4M (8 texts) and 10M (4 texts) on the same rows as the published model's reads
+  (nodes `e41-recfar-a`–`d`, g6e.xlarge on demand, `e41_far_read.sh --model rec256`, 91913076; ≈ $60). Marks set now
+  (published: 4M later 24 of 56, 10M 20 of 28): **recall training carries past 2M** if later digits reach 75 % (42
+  of 56 at 4M, 21 of 28 at 10M); **nothing past 2M** if 4M stays within 6 of 24.
 
 ## Result
 <Filled in after, by experiment-track.>
