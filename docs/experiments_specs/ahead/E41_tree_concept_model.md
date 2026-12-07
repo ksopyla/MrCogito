@@ -2802,6 +2802,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   taught an answer format, not a worse read; recall rows asked in the test's question format are the remedy to try.
   **`recsoup60` is the release candidate** (release needs the author's go-ahead); the recall model's 10M (about
   14:10 UTC) and all 300 recall rows (`rec300`, about 21:40 UTC) are still to read.
+- **2026-12-07 14:20 UTC, the recall model at 10M: no change from the published model.** Nodes `e41-recfar-a`–`d`
+  (10M parts ended 14:04–14:08 UTC, ≈ 5.5 h a text; `results/rec256_L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4`;
+  all terminated), the same 4 texts and settings as the published model's 10M read (05:15 UTC entry). Later digits
+  of 7 by the number's distance before the question:
+
+  | | ≈ 9.2M back | ≈ 6.6M | ≈ 3.9M | ≈ 1.3M | later of 28 | whole of 4 |
+  |---|---|---|---|---|---|---|
+  | published model | 2 | 5 | 7 | 6 | 20 | 1 |
+  | `rec256` | 2 | 5 | 6 | 6 | **19** | 0 |
+
+  First digit 4 of 4 for both. Against the marks (carries past 2M at 21 of 28 here and 42 of 56 at 4M; nothing past
+  2M if 4M stays within 6 of 24): **neither** — at 4M a real gain (38 against 24, 08:40 UTC entry), at 10M a tie
+  text by text. The two numbers this read misses sit 6.6M and 9.2M tokens back; the published model already read the
+  nearer two, so 10M has room only where the recall rows did not reach. Rows of 256k teach picking the answer among
+  ≈ 2,000 summaries; a 10M row offers ≈ 80,000, and the 512k rows (twice the choice) added nothing at ≤ 2M. Untested
+  whether the miss is the choice among that many summaries or the number's distance; part C's upper levels (R3) give
+  the reader fewer, coarser choices first. The candidate (`recsoup60`) shares `rec256`'s update, so its 10M is not
+  run: the same tie is expected, and 4 × 5.5 h ≈ $42 buys no decision.
 
 ## Result
 <Filled in after, by experiment-track.>

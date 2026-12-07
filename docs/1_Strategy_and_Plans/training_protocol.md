@@ -95,8 +95,10 @@ read but not the summaries (+0.0029). This is B6's rule again: the far-read gain
 shrinks with it. At 4M the blend reads 35 of 56 later digits (the recall model 38, published 24); inside 256k the
 rest of the number 28 of 32 (published 29); seven core tasks 45.40 % (45.27), LAMBADA 30.78 % (31.30). Its one loss:
 whole numbers at 256k 26 → 21 of 32, as the answer more often starts with " the" (10 of 32 against 6) — the recall
-rows teach an answer format; next, recall rows asked in the test's question format. The recall model's 10M and the
-full 300 recall rows are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
+rows teach an answer format; next, recall rows asked in the test's question format. **Stage R does not reach 10M**
+(the recall model 19 of 28 later digits, the published model 20, text by text the same): the misses there sit 6.6M
+and 9.2M tokens back, past where 256k rows teach the choice; that is part C's upper-level work (R3). The full 300
+recall rows are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
 rows; here the facts sit inside natural books and are read normally.)
 
 **The test-time scale's reference is the reader's learned length (measured 2026-12-07).** Inside 256k the published
