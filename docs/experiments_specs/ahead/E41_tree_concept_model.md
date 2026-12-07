@@ -2592,6 +2592,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   adds nothing** if 1M and 2M are both within 4 of the 256k arm. Whole numbers reported beside. What neither arm
   tests: the summaries-only read (recall rows read normally, as the summary stage found that summaries-only rows of
   synthetic facts teach guessing) and language quality (a winning arm gets the release long-document check first).
+- **2026-12-07 01:45 UTC, past their windows on repeat-free text the published model leads both Qwens at every
+  length.** Same 512k / 1M / 2M rows as the 21:27 entry (8 texts each), each Qwen given its last window before the
+  answer (`infra/aws/jobs/e41_hf_far_read.sh`). Whole number / later digits of 56:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | published model, test-time scale | 5 / 52 | 3 / 40 | 1 / 42 |
+  | published model, no scale | 3 / 46 | 1 / 29 | 0 / 15 |
+  | Qwen3.5-0.8B-Base (last 262,144) | 3 / 31 | 2 / 15 | 0 / 6 |
+  | Qwen3-0.6B-Base (last 32,768) | 0 / 12 | 0 / 1 | 0 / 0 |
+
+  Needle inside the window: Qwen3.5 4 / 2 / 1 of 8, found 3 / 2 / 0 (it missed two numbers it could see);
+  Qwen3-0.6B 1 / 0 / 0, found 1. Qwen3-0.6B began 23 of its 24 answers with a format token (" **"); Qwen3.5's first
+  answer token was always right. Qwen3.5 31.5 s a
+  text, peak 16.5 GB; Qwen3-0.6B 22:46 UTC, Qwen3.5 at 01:45 UTC after two fixes (node `e41-hffar` could not load it:
+  transformers 4 lacks `qwen3_5`, so the job layers transformers 5.24.1 and flash-linear-attention 0.6.0 for it; then
+  32k-token chunks asked a 16 GB mask on a 44 GB card, so it reads 8k at a time; commits deb564b2, d7988f29). Ops the
+  same night: the 512k arm found no on-demand g7e.2xlarge in any zone for 3 h and runs on a spot g7e.4xlarge (same
+  single 96 GB card; training from 01:12 UTC, 72 GB held); the four 10M nodes and the 256k arm had their power-off
+  moved later by SSM (10M to 06:20 UTC, the 256k arm to 08:50) as the 10M texts take over 4 h each and the 256k arm's
+  steps take ≈ 87 s (65.6 s measured on random tokens).
 
 ## Result
 <Filled in after, by experiment-track.>
