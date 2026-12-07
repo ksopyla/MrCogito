@@ -2706,6 +2706,39 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the rest of the number 1 of 8 (0), whole numbers 1 of 8 (0); 3,483–3,540 s a text, peak 17.3 GB. Against the marks
   (carries past 2M at 42; nothing past 2M at 30 or less): **between — a real gain, short of holding**. The 10M texts
   continue on the same nodes (about 14:10 UTC).
+- **2026-12-07 09:40 UTC, the 60 % blend keeps the language and most of the summaries.** Node `e41-noharm-soup`
+  (g6e.xlarge on demand, ended 09:34 UTC; `e41_noharm.sh --kinds real64,sum64,real128,sum128 recsoup recsoup60`),
+  the release documents, bits per byte on the last 4,096 tokens, paired by document against the published model
+  (64k: 55 documents; 128k: 15):
+
+  | | normal 64k | summaries only 64k | normal 128k | summaries only 128k |
+  |---|---|---|---|---|
+  | `rec256` (06:30 / 08:00 entries) | +0.0008 | +0.0037 | +0.0000 | +0.0028 |
+  | `recsoup` (published + mean delta) | +0.0008 [+0.0004, +0.0011] | +0.0029 [+0.0023, +0.0036] | −0.0001 | +0.0014 [+0.0008, +0.0021] |
+  | `recsoup60` (published + 0.6 × mean delta) | **+0.0001** [−0.0001, +0.0004] | **+0.0015** [+0.0010, +0.0019] | **−0.0005** [−0.0010, −0.0000] | **+0.0003** [−0.0002, +0.0008] |
+
+  Against the language half of the marks (summaries-only ≤ +0.0018 at 64k, normal ≤ +0.0010): **`recsoup60` meets
+  it** (the summaries-only cost is 41 % of `rec256`'s, gone at 128k; the normal read level with the published model,
+  a hair better at 128k); **the plain soup does not halve it** (+0.0029, just under the "does not help" line of
+  +0.0030). Its far read (512k / 1M / 2M, node `e41-far-recsoup60`) decides; both blends' far reads about 11:30 UTC.
+- **2026-12-07 10:45 UTC, the 64k reference on the recall model: inside the window it lifts 256k again; past the
+  window it trades first digits for later ones.** Node `e41-recref` (g6e.xlarge on demand, ended 10:43 UTC;
+  `results/rec256_L65536+131072+262144_d32_rr512_qlog65536` and `rec256_L524288+1048576+2097152_d8_rr512_qlog65536_xl1`),
+  `rec256` read with the scale ×max(1, ln N / ln 65,536) against its own earlier read with the reference at its row
+  length (262,144; `evals/e41_long512/results/rec256_*`). First digit / later digits / whole numbers (inside: home
+  texts, of 32 / 224 / 32; past: repeat-free, of 8 / 56 / 8):
+
+  | | 64k | 128k | 256k | 512k | 1M | 2M |
+  |---|---|---|---|---|---|---|
+  | reference 256k | 12 / 223 / 11 | 21 / 212 / 18 | 21 / 211 / 19 | 7 / 55 / 6 | 6 / 55 / 5 | 4 / 50 / 2 |
+  | reference 64k | 12 / 223 / 11 | 19 / 214 / 17 | **21 / 219 / 20** | 5 / 56 / 5 | 5 / 55 / 4 | 2 / 52 / 2 |
+
+  Inside the window the published model's finding repeats on the recall model (256k +8 later digits, the rest of the
+  number 26 → 29 of 32): **the reader's learned length (64k) is the reference inside 256k**. Past the window the
+  sharper scale (×1.25 at 1M, ×1.31 at 2M against ×1.11 / ×1.17) gains 3 later digits but loses 5 first digits
+  (17 → 12 of 24) and 2 whole numbers (13 → 11): the same trade as the 12-06 14:00 entry on the repeated filler, now
+  on clean text. **Protocol:** the scale from 64k up to 256k; past the window the reference stays at 256k (the reads
+  at 4M and 10M used it). One function of N that does both is untested.
 
 ## Result
 <Filled in after, by experiment-track.>
