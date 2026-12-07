@@ -2671,6 +2671,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   repeated filler (14:00 UTC 12-06 entry)? Launched 07:00 UTC on the 256k recall-rows final (node `e41-recref`):
   home texts and repeat-free 512k–2M, both with the 64k reference (baselines: its own reads at 256k reference,
   31 / 25 / 26 inside, 55 / 55 / 50 later digits past).
+- **2026-12-07 07:05 UTC, the longer-rows screen: row length adds nothing; the recall rows carry the read.** The
+  512k arm (`rec512`: 80 rows of `recall_512k`, 41.9M tokens, spot g7e.4xlarge, training 01:12–04:58 UTC; battery
+  06:56 UTC; node gone), read with the test-time scale at its row length, repeat-free 512k / 1M / 2M (8 texts),
+  later digits of 56 (whole numbers of 8): **54 (5), 52 (2), 50 (3)** against the 256k arm's 55 (6), 55 (5), 50 (2);
+  inside 256k the rest of the number 30 / 25 / 25 of 32 (256k arm 31 / 25 / 26). Against the marks: **row length
+  adds nothing** (1M −3, 2M 0, both within 4 of the 256k arm; "carry" needed +6 at both). The 512k arm also costs a
+  little more language (64k +0.0015 bits per byte against +0.0008, LAMBADA 30.10 against 30.91 %; 06:30 entry) and
+  needs a 96 GB card for training. Caveat: by protocol each arm reads with its own row length as the reference
+  (×1.00 / 1.05 / 1.10 for the 512k arm, ×1.06 / 1.11 / 1.17 for the 256k arm), and the 07:00 entry suggests the
+  reference that fits is the reader's learned length, so the 512k arm read less sharply; the two arms trained on
+  the same tokens of the same recipe and both lifted the far read the same way, which the reference does not
+  change. **Protocol:** the long stage gets recall rows (books with planted facts, lists and multi-key questions,
+  read normally) at 256k after the summary stage; no 512k rows. Both arms together cost ≈ $50.
 
 ## Result
 <Filled in after, by experiment-track.>
