@@ -7,6 +7,8 @@
 # and the seven core lm-eval tasks (LAMBADA included). No training.
 #   launch.sh JOB words: infra/aws/jobs/e41_noharm.sh MODEL...
 #   MODEL published (evals/e41_far_read/model.tar) | <name> (a screen final, evals/e41_long512/<name>/final/)
+#   --kinds K,K,... first (default real64,real128,core7): also sum64 / sum128, the same documents read through the
+#   summaries alone (modes sumonly, no swap: stage S's deciding measure).
 # One shared queue over the node's GPUs, longest jobs first. Results: s3://BUCKET/evals/e41_noharm/results/
 #   <model>_real64.json / <model>_real128.json (long_context_use.py's layout), <model>_core7/ (lm-eval suite files).
 set -uo pipefail
@@ -21,6 +23,8 @@ say() {
   echo "[noharm] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$W/events.log"
   aws s3 cp --only-show-errors "$W/events.log" "$S3/events.log" || true
 }
+KINDS="real64 real128 core7"
+if [ "${1:-}" = "--kinds" ]; then KINDS=${2//,/ }; shift 2; fi  # comma-joined (launch.sh passes plain words)
 aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/longctx_release/" "$W/longctx/"
 [ -f "$W/longctx/spans_64k.json.gz" ] || { say "no document cache"; exit 1; }
 for m in "$@"; do
@@ -35,7 +39,7 @@ done
 say "start: $*; $(nvidia-smi -L | wc -l) GPUs"
 
 ITEMS=()
-for k in real64 real128 core7; do for m in "$@"; do ITEMS+=("$m:$k"); done; done
+for k in $KINDS; do for m in "$@"; do ITEMS+=("$m:$k"); done; done
 SRC=gutenberg,arxiv,doab,usgpo,hansard
 
 run() {  # GPU MODEL:KIND
@@ -43,11 +47,17 @@ run() {  # GPU MODEL:KIND
   local ck="$W/models/$m" o="$W/out/${m}_${k}"
   local use=(uv run python evaluation/long_context_use.py --checkpoint "$ck" --data "$W/no_raw_data" --cache "$W/longctx"
              --swap --modes off --sources "$SRC")
+  local sum=(uv run python evaluation/long_context_use.py --checkpoint "$ck" --data "$W/no_raw_data" --cache "$W/longctx"
+             --modes sumonly --sources "$SRC")
   case "$k" in
     real64) CUDA_VISIBLE_DEVICES=$g "${use[@]}" --span 65536 --contexts 1024,4096,16384 --docs 16 \
               > "$o.json.part" 2> "$o.log" && mv "$o.json.part" "$o.json" ;;
     real128) CUDA_VISIBLE_DEVICES=$g "${use[@]}" --span 131072 --contexts 4096,16384,61440 --docs 8 \
                > "$o.json.part" 2> "$o.log" && mv "$o.json.part" "$o.json" ;;
+    sum64) CUDA_VISIBLE_DEVICES=$g "${sum[@]}" --span 65536 --contexts 16384 --docs 16 \
+             > "$o.json.part" 2> "$o.log" && mv "$o.json.part" "$o.json" ;;
+    sum128) CUDA_VISIBLE_DEVICES=$g "${sum[@]}" --span 131072 --contexts 61440 --docs 8 \
+              > "$o.json.part" 2> "$o.log" && mv "$o.json.part" "$o.json" ;;
     core7) CUDA_VISIBLE_DEVICES=$g uv run python evaluation/run_lm_eval_suite.py --checkpoint "$ck" --tag "${m}_core7" \
              --tasks arc_challenge,arc_easy,hellaswag,lambada_openai,piqa,sciq,winogrande,wikitext \
              --out_dir "$o" > "$o.log" 2>&1 ;;
