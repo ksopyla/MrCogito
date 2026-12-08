@@ -2853,6 +2853,35 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   right. Both texts: **7 of 14**, exactly the baseline, text by text — inside the "not sharpness" mark (6–8 of 14).
   The 1M fix (a flat read given a margin) does not carry to 10M; the diagnostic above says whether the miss there is
   the choice.
+- **2026-12-08 20:05 UTC (read; files written 02:20 and 03:17 UTC), the 10M diagnostic: a read, and a new way to lose
+  it — the place is found on the first passes and dropped on the later ones.** Nodes `e41-why10m-a` / `-b` (both shut
+  themselves down; the laptop's sign-in was expired 21:10 UTC Dec 7 – 20:05 UTC Dec 8, so the files were read late;
+  `results/why_L10485760_d4_qlog262144_xl1_p{0,1}of4`, per-digit table `Cache/ops/why10m_table.py`). Later digits
+  2 / 7 and 5 / 7 as the baseline (the diagnostic reproduces the far read). Of the 7 missed later digits, **6 were
+  opened at some pass** (1 never: its concept ranked 2,262 at best) — against the marks, **read**, not choice. But not
+  the 1M read (opened at every pass with a tenth of the attention): on the ≈ 9.2M-back text all 5 misses were opened
+  on pass 1 (concept ranks 0–388), 3 of them on pass 2 too with the best head's weight on the digit's own token 0.11 –
+  0.77 (digits 6 and 7: 0.46 / 0.77 and 0.45 / 0.73), and **none was opened on pass 3** (ranks 7,804 – 43,154); the
+  one right digit kept its place to pass 3 (weight 0.77). On the ≈ 6.6M-back text the right digits keep the place on
+  passes 3–4 (weight 0.56 – 0.97); its misses are the never-opened one and one opened on every pass but weakly read
+  (≤ 0.25). So at 10M the first passes choose well and the **later passes' queries move off the place**: 5 of the 7
+  misses are this drift. The sharper scale cannot fix it (it sharpens the drifted query too: 12-07 20:05 / 20:35).
+  Next, a no-training test of the remedy: later passes keep the places earlier passes opened (a carried opening:
+  each pass's opened set joined with the previous pass's best places), on the two 10M texts and the home battery
+  (no-harm), then 1M / 2M.
+- **2026-12-08 20:05 UTC (read; node ended 23:26 UTC Dec 7), more recall rows do not help: `rec300` reads 2M worse
+  than `rec256`.** Node `e41-long-rec300` (ended on its own). Later digits of 56 (whole numbers of 8), repeat-free,
+  reference 256k: 512k **55 (4)**, 1M **55 (4)**, 2M **45 (1)** against `rec256`'s 55 (6) / 55 (5) / 50 (2). Neither
+  mark set at launch: not "carry" (2M below 54), and below the "saturated" band (2M 5 under 50, not within 2) — past
+  160 rows, more of the same recall data costs the 2M read. Home texts 64k / 128k / 256k: whole numbers 10 / 17 / 13
+  of 32, rest-of-number 30 / 26 / 22, first digit missed mostly on ':' and ' the' (the answer-format habit). `rec256`
+  and its 60 % blend stay the stage-R candidates; stage R is not grown further.
+- **2026-12-08 20:10 UTC, launched: the published model scored as RULER scores it.** `--generate 24` (decode the
+  answer, look for the number; commit `769c55f9`), node `e41-gen` (g6e.xlarge on demand, us-east-1c after one round
+  of no capacity, cap 6 h ≈ $11): home texts 64k / 128k / 256k (32 each, cached decoder) and repeat-free 1M (8 texts,
+  reference 256k, last window re-read per answer token). Next to each, the teacher-forced score of the same rows.
+  Main training (continued pre-training) at that time: step 52,340 ≈ 27.4B of 100B new tokens, held-out loss 2.031
+  (2.081 at its first eval), learning rate still at its constant 0.003; every node's spend $5,722 of $8,000.
 
 ## Result
 <Filled in after, by experiment-track.>
