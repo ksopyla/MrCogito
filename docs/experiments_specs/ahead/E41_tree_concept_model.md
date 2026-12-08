@@ -2907,6 +2907,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   checked at 2M (≈ $5 a run, 8 texts) instead of 10M (≈ $20, 2 texts). `e41_far_why.sh 524288+1048576+2097152 8
   262144 xl1` (the published far read's exact rows and settings), node `e41-why2m` (g6e.xlarge on demand,
   us-east-1a, cap 8 h ≈ $15).
+- **2026-12-08 22:45 UTC, launched: the carry, a no-training remedy for the 10M drift.** Built on `tree-summary`
+  (commit `e13cd16e`, with a merge of `tree-concept`): `set_tree_carry(model, N)` / `tree_read_sparse(carry=...)`,
+  each later pass of the looped reading layer also reads the first N tokens every earlier pass of the same forward
+  opened for the same query (best concepts first; each position once; the store emptied at every forward and per
+  window; test time only, the cached decoder refuses it). Tests: `tests/test_tree_carry.py` (9: a pass with the
+  same queries adds nothing, other queries' opened set is exactly theirs ∪ the first pass's, causal, chunk-free,
+  off = the model, streamed = the single forward, the kept last window = the streamed tail); the tree, streamed
+  and cached-decoder suites unchanged (133 + 121 passed). `--carry` in the far read and the diagnosis; far-read item
+  field 11. The published model, N = 64 (the first ≈ 8 concepts of each pass), everything else as its baseline read:
+  nodes `e41-carry10m-a` (text ≈ 9.2M back, g6e.2xlarge: no xlarge at 22:37 – 22:45) and `-b` (≈ 6.6M back,
+  g6e.xlarge), cap 8 h each; `e41-carry-mid` (repeat-free 512k / 1M / 2M, 8 texts, and the home texts 64k–256k,
+  32 each; g6e.xlarge, cap 7 h); ≈ $40. Marks set now: **the carry is the 10M lever** if the two texts reach 10 of
+  14 later tokens (baseline 7: 2 + 5); **no effect** within 6–8. Middle lengths, later tokens of 56 against 52 / 40
+  / 42 at 512k / 1M / 2M: **helps** if 2M gains 4 or more with 512k and 1M not lower. **No harm** at home if each
+  length's later tokens stay within 3 of 223 / 213 / 213 of 224 and whole numbers within 2 of 15 / 17 / 22 of 32
+  (teacher-forced, the same rows, 12-08 22:25 entry). If the drift is the 10M cause, the carry is a test-time switch
+  for every looped model of the family (the concept memory and topic index models are looped too) and the cards'
+  far-read rows change; if not, the later passes' queries are the training target (the routing at 10M).
 
 ## Result
 <Filled in after, by experiment-track.>
