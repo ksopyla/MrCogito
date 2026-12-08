@@ -2923,8 +2923,9 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   / 42 at 512k / 1M / 2M: **helps** if 2M gains 4 or more with 512k and 1M not lower. **No harm** at home if each
   length's later tokens stay within 3 of 223 / 213 / 213 of 224 and whole numbers within 2 of 15 / 17 / 22 of 32
   (teacher-forced, the same rows, 12-08 22:25 entry). If the drift is the 10M cause, the carry is a test-time switch
-  for every looped model of the family (the concept memory and topic index models are looped too) and the cards'
-  far-read rows change; if not, the later passes' queries are the training target (the routing at 10M).
+  for this model, and a port for the family: `concept-memory-140m-11.5bt` and `topic-index-140m-11.5bt` also loop
+  their reading layer 4 times, but read through the concept read and the topic-index read, which the carry does not
+  touch yet. If not, the later passes' queries are the training target (the routing at 10M).
 
 ## Result
 <Filled in after, by experiment-track.>
