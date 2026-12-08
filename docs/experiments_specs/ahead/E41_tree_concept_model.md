@@ -2882,6 +2882,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   reference 256k, last window re-read per answer token). Next to each, the teacher-forced score of the same rows.
   Main training (continued pre-training) at that time: step 52,340 ≈ 27.4B of 100B new tokens, held-out loss 2.031
   (2.081 at its first eval), learning rate still at its constant 0.003; every node's spend $5,722 of $8,000.
+- **2026-12-08 22:25 UTC, the published model scored as RULER scores it: inside the training length it reads far
+  more numbers than teacher forcing credits; at 1M nothing changes.** Node `e41-gen` (job exit 22:23 UTC, 2.2 h; shut
+  itself down; `results/L65536+131072+262144_d32_rr512_gen24`, `results/L1048576_d8_rr512_qlog262144_xl1_gen24`).
+  Whole numbers, same rows, teacher-forced → said in the decoded reply (greedy, up to the number's tokens + 24):
+
+  | | 64k | 128k | 256k | 1M (8 texts) |
+  |---|---|---|---|---|
+  | teacher-forced, whole number | 15 / 32 | 17 / 32 | 22 / 32 | 3 / 8 |
+  | said the number (RULER's scoring) | **27 / 32** | **24 / 32** | **24 / 32** | 3 / 8 |
+
+  The decoder agrees with teacher forcing on the first token (32 / 32, 31 / 32, 30 / 32, 8 / 8): the lift is the
+  answer-format habit (': ' or ' the' before the digits), not a different read. The 30 misses that remain are real:
+  the reply loops (' 1000000…'), gives a round number (' 100.', ' 15.'), wanders into the filler's topic, or
+  repeats the question's template about another word (' the number 100. The special magic number for falcon …',
+  copied from the planted sentences of the context: the training data never had the phrase). A longer cap (RULER's
+  own is 128 tokens) would not turn these into reads. At 1M the first digit is right in 8 of 8 and the rest in 3 of
+  8: the 1M miss is the later digits, as the far read found. These 1M rows are not the earlier 1M rows (the row draw
+  shares one random stream across the lengths of a call: a 1M-only call draws other texts), so 3 / 8 here and the
+  far read's 3 / 8 are two samples. For the cards: the planted-number tables at 64k–256k should be scored this way
+  (as RULER, and as the comparison models are), with the teacher-forced score as the strict second line.
+- **2026-12-08 22:28 UTC, launched: does 2M miss the way 10M does?** If the 2M misses are also places found on the
+  first passes and dropped on the later ones, a remedy (later passes keep the earlier passes' places) can be built and
+  checked at 2M (≈ $5 a run, 8 texts) instead of 10M (≈ $20, 2 texts). `e41_far_why.sh 524288+1048576+2097152 8
+  262144 xl1` (the published far read's exact rows and settings), node `e41-why2m` (g6e.xlarge on demand,
+  us-east-1a, cap 8 h ≈ $15).
 
 ## Result
 <Filled in after, by experiment-track.>
