@@ -74,8 +74,46 @@ queries × max(1, log N / log 256k), no training, lifts every far length (R2 in 
 29 → 40, 2M 15 → 42; whole numbers 3 → 5, 1 → 3, 0 → 1 of 8.** The earlier far filler (430k distinct tokens,
 repeated) had flattered 1M and 2M (50 and 55 with the scale, 6 of 8 whole numbers at 2M); 512k stood. So the scale is
 a real gain, larger on clean text, but **the 2M goal is not met**: the digits are mostly there (75 %), the whole
-number rarely. The 512k-row stage stays (it teaches the scale's s on longer rows and the reader under crowding), and
-training past 256k is again the lever for 1M+. The read at 4M and 10M on the clean filler runs 2026-12-06/07.
+number rarely. **Measured 2026-12-07: 4M and 10M on the clean filler** (the published model, the scale on): 4M later
+digits 24 of 56 (43 %, whole numbers 0 of 8); 10M 20 of 28 (71 %, 1 of 4), fading with distance (9.2M back 2 of 7, 1.3M
+6 of 7); a 10M read fits one 48 GB card (40 GB) at 5.6 h a text.
+
+**Stage R — recall rows at 256k after stage S (measured 2026-12-07; the far-read lever).** 160 rows of `recall_256k`
+(several public-domain books joined into one 256k text, 24–56 planted facts, lists and multi-key questions at the end;
+`scripts/build_reasoning_rows.py`), read normally, every weight, Muon 3e-4 / AdamW 2e-5 decaying, 41.9M tokens, one
+L40S for 4 h (≈ $15), from the published model: clean-filler later digits of 56 at 512k / 1M / 2M **55 / 55 / 50**
+(published 52 / 40 / 42; Qwen3.5-0.8B-Base 31 / 15 / 6), whole numbers 6 / 5 / 2 of 8. Language: the release
+documents' normal read +0.0008 bits per byte at 64k, level at 128k; seven core tasks 45.36 % (45.27). **Rows of 512k
+add nothing** (80 rows, same tokens: 54 / 52 / 50, a 96 GB card, a little more language cost): the gain is the recall
+data, not the row length, so the 512k stage is dropped. The cost: the summaries-only read +0.0037 at 64k (the
+summaries' share of the far past 35 % → 31 %), as the recall rows train the read where the answer is opened.
+**Then blend 60 % toward the model before stage R (measured 2026-12-07): the far read stays, most of the cost goes.**
+The published model + 0.6 × the mean update of the 256k and 512k arms: later digits 56 / 55 / 51 of 56 at 512k / 1M /
+2M (the 256k arm 55 / 55 / 50), whole numbers 6 / 5 / 3 of 8; the summaries-only read +0.0015 at 64k and +0.0003 at
+128k (the arm +0.0037 / +0.0028), the normal read +0.0001 / −0.0005. The full average of the two arms keeps the far
+read but not the summaries (+0.0029). This is B6's rule again: the far-read gain lies along the update, the drift
+shrinks with it. At 4M the blend reads 35 of 56 later digits (the recall model 38, published 24); inside 256k the
+rest of the number 28 of 32 (published 29); seven core tasks 45.40 % (45.27), LAMBADA 30.78 % (31.30). Its one loss:
+whole numbers at 256k 26 → 21 of 32, as the answer more often starts with " the" (10 of 32 against 6). The rows
+cannot simply be asked in the test's wording: the builder bans it ("special magic", "magic number": no training on
+the test's template), and half of their asked items already answer right after "is". The fair measure is RULER's
+own (generate the answer, look for the number in it), for every model alike. **Stage R does not reach 10M**
+(the recall model 19 of 28 later digits, the published model 20, text by text the same): the misses there sit 6.6M
+and 9.2M tokens back, past where 256k rows teach the choice. **Nor does a sharper read** (the scale's reference 64k
+instead of 256k, ×1.46 at 10M): 7 of 14 later digits on those two texts, exactly as before, while at 1M the same
+lever recovered most misses. So 10M fails differently from 1M; a diagnostic of which places the read opens at 10M
+decides between the choice (part C's upper levels, R3, or a wider choice at test time) and the read. The full 300
+recall rows are being measured. (Part B's rule against synthetic retrieval data holds for the summaries-only
+rows; here the facts sit inside natural books and are read normally.)
+
+**The test-time scale's reference is the reader's learned length (measured 2026-12-07).** Inside 256k the published
+model trailed Qwen3.5 (the rest of the number at 256k 26 of 32 against 31); queries × max(1, log N / log 64k) at test
+time lifts 256k to 29 (later digits 213 → 219 of 224, whole numbers 22 → 26); a flat ×1.1 does less and costs 64k.
+The model learned to read mostly on 64k rows, so 64k is its reference even though its last rows were 256k. The recall
+model repeats it (256k later digits 211 → 219 of 224). **Past the window the reference stays at the longest row
+(256k)**: the 64k reference there (×1.25 at 1M, ×1.31 at 2M) gains 3 later digits of 168 but loses 5 first digits of
+24 and 2 whole numbers (recall model, clean filler, 2026-12-07). So: ×max(1, log N / log 64k) up to 256k, ×max(1,
+log N / log 256k) past it; one function of N that does both is untested.
 
 **F. Training the choice: the summaries' second job (2026-12-06, in progress).** A summary does two jobs: it is read
 as an entry (stage S trains that), and it ranks its concept for opening (nothing trains that: the choice is discrete,

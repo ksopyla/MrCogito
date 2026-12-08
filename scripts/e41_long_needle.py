@@ -9,7 +9,9 @@ A row: held-out documents of a built mix (SmolLM2 tokens), joined into one text 
 of the test set is 1M tokens long, so the filler is several books in a row: fine for a lookup, not a measure of
 book understanding); RULER's number needle ("One of the special magic numbers for <word> is: <7 digits>.") planted
 at a depth; RULER's question at the end. The answer is scored teacher-forced: the model's greedy prediction at
-each answer position given the true prefix (all digits right; first token right).
+each answer position given the true prefix (all digits right; first token right). With --generate N (2026-12-08) it
+is also scored as RULER scores it: the model decodes up to the answer's tokens + N, and the row is read when the
+number appears in what it said (a model that starts " the number is ..." is a miss teacher-forced, read here).
 
   uv run python scripts/e41_long_needle.py --checkpoint CK --mix DIR_WITH_VAL_SHARDS --lengths 65536,262144,1048576 \
       --depths 8 --modes on,tree64,tree16,descent16 --out needle.json
@@ -114,13 +116,26 @@ def main() -> None:
     ap.add_argument("--part", default="",
                     help="I/N: read only the texts d with d %% N == I (every text is still drawn, so the parts of one "
                          "call's lengths and seed are the same texts as a whole run, split across cards)")
+    ap.add_argument("--generate", type=int, default=0,
+                    help="N > 0: also score the answer as RULER does - greedy decoding of up to (the answer's tokens "
+                         "+ N) tokens after the question, stopped at the end of text or as soon as the number "
+                         "appears; the row counts as read when the number appears in what was said. Rows read window "
+                         "by window decode by reading the last window again per token "
+                         "(evaluation/streamed_generate.py); shorter rows use the cached decoder (nn/incremental.py)")
+    ap.add_argument("--carry", type=int, default=0,
+                    help="N > 0 (2026-12-08): each later pass of the reading layer also reads the first N tokens every "
+                         "earlier pass opened for the same query (nn/concept_tree.py set_tree_carry; test time only). "
+                         "At 10M the published model opens a planted number on its first passes and drops it later")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
 
     from transformers import AutoTokenizer
 
+    from contextlib import nullcontext
+
     from evaluation.long_context_use import memory_mode
+    from evaluation.streamed_generate import StreamedPrefix, grid_starts, recompute_greedy
     from nn.perceiver_ar_lm import PerceiverARLM
 
     tok = AutoTokenizer.from_pretrained(a.checkpoint)
@@ -147,6 +162,9 @@ def main() -> None:
     if a.router:
         from nn.concept_router import attach_router
         attach_router(model, path=a.router)
+    if a.carry:
+        from nn.concept_tree import set_tree_carry
+        set_tree_carry(model, a.carry)
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
@@ -162,10 +180,33 @@ def main() -> None:
           f"({'no repeats' if distinct >= max(lengths) else f'repeated x{max(lengths) / distinct:.1f}'})", flush=True)
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
            "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router,
-           "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct}
+           "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
+           "carry": a.carry}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
+
+    def answer(pre, prompt: torch.Tensor, new: int, value: str) -> list[int]:
+        """RULER's scoring: greedy decoding after the question, stopped at the end of text or once the number is
+        said. A long row: its kept windowed read (`pre`); a shorter one: the cached decoder, or a full forward per
+        token for a read the cache does not reproduce."""
+        def stop(said: list[int]) -> bool:
+            return value in tok.decode(said)
+
+        if pre is not None:
+            return pre.greedy(prompt[:, pre.lo:], new, eos=eot, stop=stop), "window"
+        from nn.incremental import IncrementalDecoder
+        try:
+            dec = IncrementalDecoder(model)
+        except NotImplementedError:
+            return recompute_greedy(model, prompt, new, eos=eot, stop=stop), "recompute"
+        L0 = prompt.shape[1]
+        buf = torch.full((1, L0 + new), eot, dtype=prompt.dtype, device=prompt.device)
+        buf[:, :L0] = prompt
+        doc = torch.full_like(buf, -1)
+        doc[:, :L0] = 0
+        return dec.greedy(buf, doc, L0, new, eos=eot,
+                          check=lambda o, t, done: done | stop(o[0, L0:t].tolist()))[0, L0:].tolist(), "cached"
 
     qn = [(reader.q_norm, reader.q_norm.weight.detach().clone())] if a.q_scale_log > 0 else []
     for S in lengths:
@@ -175,11 +216,13 @@ def main() -> None:
                 for norm, w0 in qn:
                     norm.weight.copy_(w0 * f)
             print(f"L={S}: queries x{f:.4f} (log length scale, ref {a.q_scale_log})", flush=True)
-        res = {m: {"all": 0, "first": 0, "rest": 0, "said": {}, "seconds": 0.0, "n": 0, "tok": 0, "toks": 0}
-               for m in out["modes"]}
+        res = {m: {"all": 0, "first": 0, "rest": 0, "said": {}, "seconds": 0.0, "n": 0, "tok": 0, "toks": 0,
+                   "gen": 0, "gen_first": 0, "gen_seconds": 0.0, "replies": []} for m in out["modes"]}
         for d in range(a.depths):
             word = rng.choice(WORDS)
-            needle, ask, ans = (enc(t) for t in planted(rng, word, a.value))
+            needle_t, ask_t, ans_t = planted(rng, word, a.value)
+            needle, ask, ans = enc(needle_t), enc(ask_t), enc(ans_t)
+            value = ans_t.strip()
             body = S - 1 - len(needle) - len(ask) - len(ans)
             off = rng.randrange(0, max(len(text) - body, 1))
             fill = text[off:off + body].tolist()
@@ -189,25 +232,42 @@ def main() -> None:
             ids = [eot] + fill[:at] + needle + fill[at:] + ask + ans
             x = torch.tensor(ids, device="cuda")[None]
             n = len(ans)
+            streamed = bool(a.stream_from and S >= a.stream_from)
             for m in out["modes"]:
                 torch.cuda.synchronize()
                 t0 = time.time()
+                pre = None
+
                 def states():  # the states that predict the answer's tokens: positions S − n − 1 … S − 2
-                    if a.stream_from and S >= a.stream_from:
+                    if pre is not None:  # the kept read of the windows before the last, then the last window
+                        return pre.states(x[:, pre.lo:])[0][S - n - 1 - pre.lo:S - 1 - pre.lo]
+                    if streamed:
                         return model.hidden_states_streamed(x, window=a.window, overlap=a.overlap,
                                                             keep_last=n + 1)[0][:-1]
                     return model.hidden_states(x)[0][S - n - 1:S - 1]
 
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-                    with model.open_impl("list" if S >= a.list_from else None):
-                        if m == "on":
-                            h = states()
-                        else:
-                            with memory_mode(model, m):
-                                h = states()
-                    pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
+                    with model.open_impl("list" if S >= a.list_from else None), \
+                            (nullcontext() if m == "on" else memory_mode(model, m)):
+                        if a.generate and streamed:  # the streamed read's grid: its last window start before the answer
+                            upto = [s for s in grid_starts(S, a.window, a.overlap) if s <= S - n][-1]
+                            pre = StreamedPrefix(model, x, upto, window=a.window, overlap=a.overlap)
+                        h = states()
+                        pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
+                        torch.cuda.synchronize()
+                        t1 = time.time()
+                        if a.generate:
+                            said, how = answer(pre, x[:, :S - n], n + a.generate, value)
                 torch.cuda.synchronize()
                 r = res[m]
+                if a.generate:
+                    reply = tok.decode([t for t in said if t != eot])
+                    r["gen"] += int(value in reply)
+                    r["gen_first"] += int(said[:1] == pred[:1])
+                    r["gen_seconds"] += time.time() - t1
+                    r["replies"].append({"depth": d, "said": reply, "read": value in reply, "tokens": len(said), "decoder": how,
+                                         "number": value})
+                    t0 += time.time() - t1                                   # `seconds`: the teacher-forced read
                 r["all"] += int(pred == ans)
                 r["first"] += int(pred[0] == ans[0])
                 # `rest`: every token after the first right (the first one given). The planted sentence reads
@@ -226,12 +286,19 @@ def main() -> None:
             print(f"L={S} depth {d + 1}/{a.depths}: " + "  ".join(
                 f"{m} {res[m]['all']}/{res[m]['n']} ({res[m]['seconds'] / res[m]['n']:.0f}s)" for m in out["modes"])
                 + "   after the first: " + " ".join(f"{res[m]['rest']}" for m in out["modes"])
-                + "   later tokens right: " + " ".join(f"{res[m]['tok']}/{res[m]['toks']}" for m in out["modes"]),
+                + "   later tokens right: " + " ".join(f"{res[m]['tok']}/{res[m]['toks']}" for m in out["modes"])
+                + ("   said the number: " + " ".join(f"{res[m]['gen']}/{res[m]['n']} "
+                                                     f"({res[m]['gen_seconds'] / res[m]['n']:.0f}s)"
+                                                     for m in out["modes"]) if a.generate else ""),
                 flush=True)
         out["lengths"][str(S)] = {m: {"all_digits": r["all"] / max(r["n"], 1), "first_token": r["first"] / max(r["n"], 1),
                                       "digits_after_first": r["rest"] / max(r["n"], 1), "said_first_instead": r["said"],
                                       "later_tokens_right": r["tok"] / max(r["toks"], 1), "later_tokens": r["toks"],
-                                      "seconds_per_row": r["seconds"] / max(r["n"], 1), "rows": r["n"]}
+                                      "seconds_per_row": r["seconds"] / max(r["n"], 1), "rows": r["n"],
+                                      **({"said_the_number": r["gen"] / max(r["n"], 1),
+                                          "said_first_is_the_teacher_forced_first": r["gen_first"] / max(r["n"], 1),
+                                          "decode_seconds_per_row": r["gen_seconds"] / max(r["n"], 1),
+                                          "replies": r["replies"]} if a.generate else {})}
                                   for m, r in res.items()}
         out["peak_gpu_gb"] = torch.cuda.max_memory_allocated() / 2 ** 30
         Path(a.out).write_text(json.dumps(out, indent=2))

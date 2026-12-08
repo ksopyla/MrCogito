@@ -2564,6 +2564,349 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the same texts, as much as the test-time scale gave it — longer rows in the summary stage help the far read.
   **Protocol:** no `log_floor` in training; every model reads past its longest training row with the fixed
   test-time scale (reference = that length); the next 1M+ lever is rows longer than 256k in the summary stage.
+- **2026-12-06 21:40 UTC, 4M on repeat-free text: the read breaks.** Nodes `e41-far10m-c` / `-d` (results 21:21 UTC,
+  `results/L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2`), the published model with the test-time scale (×1.21 at
+  4M), 8 texts: **later digits 24 of 56 (43 %), the rest of the number 0 of 8, whole numbers 0 of 8**, the first digit
+  6 of 8. Against the marks (holds at 75 %, breaks at or below 50 %): **it breaks**. The first digit is found where
+  the rest is lost: the read reaches the needle's place, the copy of the following digits does not hold. 3,524 s a
+  text (59 min), peak 17.3 GB. The 10M texts (one per node) continue as the baseline the training must lift and as
+  the check that a 10M read fits one 48 GB card.
+- **2026-12-06 21:50 UTC, the longer-rows screen and the Qwen references on the repeat-free texts — launched.**
+  *Qwen:* node `e41-hffar` (g6e.xlarge, 21:43 UTC, cap 6 h; `infra/aws/jobs/e41_hf_far_read.sh`, branch
+  `tree-concept` 5a326700): Qwen3-0.6B-Base (its last 32k) then Qwen3.5-0.8B-Base (its last 262k) on exactly the
+  tree model's repeat-free 512k / 1M / 2M rows (same mix, seed, length list), for the card's past-the-window
+  comparison. *Longer rows:* a 512k training row wants ~60 GB (07:44 UTC entry), so the 512k arm runs on a 96 GB card
+  (g7e.2xlarge, RTX PRO 6000; the GPU image supports it). Inside a row the read stops at document edges, so joined
+  documents would not crowd it: the rows are `recall_512k` (`scripts/build_reasoning_rows.py`, new: several
+  public-domain books joined into ONE text of 524,288 tokens, 24–56 planted facts, lists and multi-key questions
+  at the end; the 256k set's recipe scaled; build node `e41-rec512-build` c7i.8xlarge 21:48 UTC, `data/rec512/`).
+  Two arms from the published model, each on one card, the normal top-down read on every row (stage 4's arm
+  `tree_xl_scan_rr_open`), Muon 3e-4 / AdamW 2e-5 decaying, 41.9M tokens each: **512k** 80 rows of `recall_512k`
+  (node `e41-long-rec512`, launched by a chain when the build lands) and **256k** 160 rows of `recall_256k` (node
+  `e41-long-rec256`, g6e.xlarge, 21:48 UTC); job `infra/aws/jobs/e41_long512_screen.sh` (branch `tree-summary`
+  e917b779); then on each final the home texts at 64k / 128k / 256k (32 texts) and the repeat-free 512k / 1M / 2M
+  (8 texts) with the test-time scale at the arm's own row length; finals saved to `evals/e41_long512/`. Caps 9 h a
+  node, ≈ $50 in all. Marks set now (later digits of 56 on repeat-free text; the published model with the scale
+  52 / 40 / 42): **longer rows carry the read** if the 512k arm reads 1M and 2M each at least 6 above the 256k arm,
+  with 512k no worse than 2 below it and the rest of the number at 64k – 256k within 3 of 32 of it; **row length
+  adds nothing** if 1M and 2M are both within 4 of the 256k arm. Whole numbers reported beside. What neither arm
+  tests: the summaries-only read (recall rows read normally, as the summary stage found that summaries-only rows of
+  synthetic facts teach guessing) and language quality (a winning arm gets the release long-document check first).
+- **2026-12-07 01:45 UTC, past their windows on repeat-free text the published model leads both Qwens at every
+  length.** Same 512k / 1M / 2M rows as the 21:27 entry (8 texts each), each Qwen given its last window before the
+  answer (`infra/aws/jobs/e41_hf_far_read.sh`). Whole number / later digits of 56:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | published model, test-time scale | 5 / 52 | 3 / 40 | 1 / 42 |
+  | published model, no scale | 3 / 46 | 1 / 29 | 0 / 15 |
+  | Qwen3.5-0.8B-Base (last 262,144) | 3 / 31 | 2 / 15 | 0 / 6 |
+  | Qwen3-0.6B-Base (last 32,768) | 0 / 12 | 0 / 1 | 0 / 0 |
+
+  Needle inside the window: Qwen3.5 4 / 2 / 1 of 8, found 3 / 2 / 0 (it missed two numbers it could see);
+  Qwen3-0.6B 1 / 0 / 0, found 1. Qwen3-0.6B began 23 of its 24 answers with a format token (" **"); Qwen3.5's first
+  answer token was always right. Qwen3.5 31.5 s a
+  text, peak 16.5 GB; Qwen3-0.6B 22:46 UTC, Qwen3.5 at 01:45 UTC after two fixes (node `e41-hffar` could not load it:
+  transformers 4 lacks `qwen3_5`, so the job layers transformers 5.24.1 and flash-linear-attention 0.6.0 for it; then
+  32k-token chunks asked a 16 GB mask on a 44 GB card, so it reads 8k at a time; commits deb564b2, d7988f29). Ops the
+  same night: the 512k arm found no on-demand g7e.2xlarge in any zone for 3 h and runs on a spot g7e.4xlarge (same
+  single 96 GB card; training from 01:12 UTC, 72 GB held); the four 10M nodes and the 256k arm had their power-off
+  moved later by SSM (10M to 06:20 UTC, the 256k arm to 08:50) as the 10M texts take over 4 h each and the 256k arm's
+  steps take ≈ 87 s (65.6 s measured on random tokens).
+- **2026-12-07 05:15 UTC, 10M on repeat-free text: between the marks, and it fades with distance.** Nodes
+  `e41-far10m-a`–`d` (g6e.xlarge, one text each, `results/L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4`; ends 05:10,
+  02:30, 02:58, 02:55 UTC), the published model with the test-time scale (×1.30 at 10M), re-rank 512, the 13.4M-token
+  pool (no repeats). **First digit 4 of 4, later digits 20 of 28 (71 %), the rest of the number 1 of 4, whole numbers
+  1 of 4.** By the number's distance before the question (depth (d + 0.5) / 4 of the row): ≈ 9.2M away 2 of 7 later
+  digits, ≈ 6.6M 5 of 7, ≈ 3.9M 7 of 7 (the whole number), ≈ 1.3M 6 of 7. Against the marks (holds at 21 of 28,
+  breaks at or below 14): **neither — one digit short of holding**; with 4M at 43 % on 8 texts, the far read swings
+  more from text to text than between 4M and 10M, so 4 texts do not order the lengths. What is settled: a 10M read
+  runs on one 48 GB card (peak 39.9 GB) in 5.6 h a text (20,004–20,218 s); the farthest number, 9.2M tokens back, is
+  the weakest. Node `a`'s card ran in software thermal slowdown for 9.4 h of its 11.6 h (clock 465 of 2,520 MHz when
+  checked), so its text took 7.75 h; its power-off was moved to 08:03 UTC and it shut down at the job's end. A faster
+  10M read is part C's upper-level work (R3).
+- **2026-12-07 06:30 UTC, 160 recall rows of 256k lift the clean far read to 55 / 55 / 50 of 56 at no language
+  cost.** The longer-rows screen's 256k arm (`rec256`: the published model + 160 rows of `recall_256k`, 41.9M
+  tokens, node `e41-long-rec256` g6e.xlarge, training ended 02:04 UTC; final in `evals/e41_long512/rec256/final/`),
+  read with the test-time scale at its row length, repeat-free 512k / 1M / 2M (8 texts; results 05:48 UTC), later
+  digits of 56 (whole numbers of 8): **512k 55 (6), 1M 55 (5), 2M 50 (2)** against the published model's 52 (5), 40
+  (3), 42 (1) on the same rows, and Qwen3.5-0.8B-Base's 31 (3), 15 (2), 6 (0). Inside 256k (home texts, 32 a length,
+  the rest of the number of 32 / whole numbers): 31 / 25 / 26 and 11 / 18 / 19 (published 31 / 25 / 24); the 512k arm
+  30 / 25 / 25 and 12 / 18 / 15. **Language no-harm** (node `e41-noharm` g6e.12xlarge 06:06–06:30 UTC, job
+  `infra/aws/jobs/e41_noharm.sh` a90bcfb9, all three models on one node; `evals/e41_noharm/results/`,
+  `Cache/ops/noharm_pair.py`): the release's real documents, bits per byte on the last 4,096 tokens, paired by
+  document against the published model — **64k (55 documents) rec256 +0.0008 [+0.0004, +0.0012], rec512 +0.0015
+  [+0.0012, +0.0019]; 128k (15) rec256 +0.0000 [−0.0007, +0.0007], rec512 +0.0005 [−0.0003, +0.0012]**; the far
+  past's worth unchanged (64k 0.0766 / 0.0772 / 0.0760). Seven core tasks: 45.27 / 45.36 / 45.04 %, LAMBADA 31.30 /
+  30.91 / 30.10 %, WikiText word perplexity 35.90 / 36.16 / 36.17 (published / rec256 / rec512; the published
+  model's release figure 45.34 %). So the recall rows (books with planted facts, lists and multi-key questions, read
+  normally) teach the far read without costing language: the 64k cost is a tenth of the summary stage's own gain
+  over the released model. The screen's marks wait for the 512k arm's far read (09:00 UTC or so); note that the
+  256k arm already reads 1M at 55 of 56, so "≥ 6 above it at 1M" cannot be met and 2M and the whole numbers decide.
+  Launched 06:33 UTC: `rec256` at 4M (8 texts) and 10M (4 texts) on the same rows as the published model's reads
+  (nodes `e41-recfar-a`–`d`, g6e.xlarge on demand, `e41_far_read.sh --model rec256`, 91913076; ≈ $60). Marks set now
+  (published: 4M later 24 of 56, 10M 20 of 28): **recall training carries past 2M** if later digits reach 75 % (42
+  of 56 at 4M, 21 of 28 at 10M); **nothing past 2M** if 4M stays within 6 of 24.
+- **2026-12-07 07:00 UTC, inside the window the reader reads like a 64k model: the test-time scale from 64k lifts
+  256k (later digits 213 → 219 of 224, whole numbers 22 → 26 of 32).** Inside 256k the published model trails
+  Qwen3.5-0.8B-Base (the rest of the number at 256k 24–26 of 32 against 31), and every training change so far landed
+  at 24–28; the test-time scale had only been tried past the window. Node `e41-inwin` (g6e.xlarge on demand,
+  05:26–06:56 UTC; spot had no g6e in any zone), the home texts at 64k / 128k / 256k (32 a length, re-rank 512),
+  three reads on one card. Marks set before: **sharpness is an inside-window lever** if 256k gains ≥ 4 of 32 in the
+  rest of the number or ≥ 6 of 224 later digits, 64k no more than 2 of 32 worse; nothing if 128k and 256k move by
+  fewer than 2 of 32 and 3 of 224. The rest of the number / later digits of 224 / whole numbers:
+
+  | | 64k | 128k | 256k |
+  |---|---|---|---|
+  | as is (same card) | 31 / 223 / 15 | 25 / 213 / 17 | 26 / 213 / 22 |
+  | ×max(1, log N / log 64k): ×1.06 at 128k, ×1.125 at 256k | 31 / 223 / 15 | 26 / 215 / 17 | **29 / 219 / 26** |
+  | ×1.1 at every length | 30 / 222 / 13 | 26 / 216 / 17 | 27 / 216 / 24 |
+
+  Against the marks: **the log-length scale from 64k is an inside-window lever** (256k +6 later digits, +3 rest, +4
+  whole numbers; 64k identical by construction; 128k +2 later); the flat ×1.1 is weaker and costs 64k (−2 whole
+  numbers). The model trained most of its long tokens on 64k rows (stages 3 and S) and only the summary stage's last
+  rows at 256k, so its reader's temperature is a 64k one: the reference that fits is the length the reader learned
+  on, not the longest row it saw. Open: does the 64k reference also serve past the window (×1.25 at 1M, ×1.31 at
+  2M against ×1.11 / ×1.17), where ×1.25 at 1M read later digits as well as ×1.1 but lost first digits on the
+  repeated filler (14:00 UTC 12-06 entry)? Launched 07:00 UTC on the 256k recall-rows final (node `e41-recref`):
+  home texts and repeat-free 512k–2M, both with the 64k reference (baselines: its own reads at 256k reference,
+  31 / 25 / 26 inside, 55 / 55 / 50 later digits past).
+- **2026-12-07 07:05 UTC, the longer-rows screen: row length adds nothing; the recall rows carry the read.** The
+  512k arm (`rec512`: 80 rows of `recall_512k`, 41.9M tokens, spot g7e.4xlarge, training 01:12–04:58 UTC; battery
+  06:56 UTC; node gone), read with the test-time scale at its row length, repeat-free 512k / 1M / 2M (8 texts),
+  later digits of 56 (whole numbers of 8): **54 (5), 52 (2), 50 (3)** against the 256k arm's 55 (6), 55 (5), 50 (2);
+  inside 256k the rest of the number 30 / 25 / 25 of 32 (256k arm 31 / 25 / 26). Against the marks: **row length
+  adds nothing** (1M −3, 2M 0, both within 4 of the 256k arm; "carry" needed +6 at both). The 512k arm also costs a
+  little more language (64k +0.0015 bits per byte against +0.0008, LAMBADA 30.10 against 30.91 %; 06:30 entry) and
+  needs a 96 GB card for training. Caveat: by protocol each arm reads with its own row length as the reference
+  (×1.00 / 1.05 / 1.10 for the 512k arm, ×1.06 / 1.11 / 1.17 for the 256k arm), and the 07:00 entry suggests the
+  reference that fits is the reader's learned length, so the 512k arm read less sharply; the two arms trained on
+  the same tokens of the same recipe and both lifted the far read the same way, which the reference does not
+  change. **Protocol:** the long stage gets recall rows (books with planted facts, lists and multi-key questions,
+  read normally) at 256k after the summary stage; no 512k rows. Both arms together cost ≈ $50.
+- **2026-12-07 08:00 UTC, the recall rows cost the summaries-only read a little; soups launched.** Node
+  `e41-noharm-sum` (g6e.xlarge, 06:57–07:53 UTC; `e41_noharm.sh --kinds sum64,sum128`, 6e336dab), the release
+  documents read through the summaries alone (nothing opened), bits per byte on the last 4,096 tokens, paired by
+  document against the published model: **64k rec256 +0.0037 [+0.0029, +0.0047] (worse on 52 of 55), rec512 +0.0030
+  [+0.0024, +0.0035]; 128k rec256 +0.0028 [+0.0020, +0.0039] (15 of 15), rec512 +0.0014 [+0.0007, +0.0022]**
+  (published 0.5940 at 64k, 0.6101 at 128k). The summaries' share of the far past's worth falls from 35 % to 31 %
+  at 64k: about a sixth of what stage S gained on this read over run 8 (−0.058 nats per token ≈ 0.020 bits per byte).
+  The recall rows train the normal read, where the answer token is opened, and the summaries drift. Remedy from
+  part B (soups and blends; OLMo 2, WiSE-FT): `recsoup` = published + the mean of both arms' deltas (delta norms 2.56
+  and 1.53, the mean's 1.74: the two updates overlap, cosine ≈ 0.40) and `recsoup60` = published + 0.6 × that mean,
+  made with `Cache/ops/soup_blend.py` on the laptop and uploaded as `evals/e41_long512/<name>/final/`. Launched about
+  08:00 UTC: each blend's repeat-free 512k / 1M / 2M (nodes `e41-far-recsoup`, `e41-far-recsoup60`) and both blends'
+  real documents, normal and summaries-only, 64k and 128k (node `e41-noharm-soup`); ≈ $15. Marks set now: **a blend
+  is the release candidate** if its later digits at 1M and 2M are within 3 of rec256's (55, 50) and its
+  summaries-only cost at 64k is at most half of rec256's (≤ +0.0018) with the normal read no worse than +0.0010;
+  **the soup does not help** if the summaries-only cost stays above +0.0030 or 1M falls below 50.
+- **2026-12-07 08:40 UTC, the recall model at 4M: +14 later digits, between the marks.** Nodes `e41-recfar-a`–`d`
+  (4M parts ended 08:32–08:33 UTC; `results/rec256_L4194304_d8_rr512_qlog262144_xl1_p{0..3}of4`), the same 8 texts
+  as the published model's 4M read: **later digits 38 of 56 (68 %; published 24, 43 %)**, the first digit 6 of 8 (6),
+  the rest of the number 1 of 8 (0), whole numbers 1 of 8 (0); 3,483–3,540 s a text, peak 17.3 GB. Against the marks
+  (carries past 2M at 42; nothing past 2M at 30 or less): **between — a real gain, short of holding**. The 10M texts
+  continue on the same nodes (about 14:10 UTC).
+- **2026-12-07 09:40 UTC, the 60 % blend keeps the language and most of the summaries.** Node `e41-noharm-soup`
+  (g6e.xlarge on demand, ended 09:34 UTC; `e41_noharm.sh --kinds real64,sum64,real128,sum128 recsoup recsoup60`),
+  the release documents, bits per byte on the last 4,096 tokens, paired by document against the published model
+  (64k: 55 documents; 128k: 15):
+
+  | | normal 64k | summaries only 64k | normal 128k | summaries only 128k |
+  |---|---|---|---|---|
+  | `rec256` (06:30 / 08:00 entries) | +0.0008 | +0.0037 | +0.0000 | +0.0028 |
+  | `recsoup` (published + mean delta) | +0.0008 [+0.0004, +0.0011] | +0.0029 [+0.0023, +0.0036] | −0.0001 | +0.0014 [+0.0008, +0.0021] |
+  | `recsoup60` (published + 0.6 × mean delta) | **+0.0001** [−0.0001, +0.0004] | **+0.0015** [+0.0010, +0.0019] | **−0.0005** [−0.0010, −0.0000] | **+0.0003** [−0.0002, +0.0008] |
+
+  Against the language half of the marks (summaries-only ≤ +0.0018 at 64k, normal ≤ +0.0010): **`recsoup60` meets
+  it** (the summaries-only cost is 41 % of `rec256`'s, gone at 128k; the normal read level with the published model,
+  a hair better at 128k); **the plain soup does not halve it** (+0.0029, just under the "does not help" line of
+  +0.0030). Its far read (512k / 1M / 2M, node `e41-far-recsoup60`) decides; both blends' far reads about 11:30 UTC.
+- **2026-12-07 10:45 UTC, the 64k reference on the recall model: inside the window it lifts 256k again; past the
+  window it trades first digits for later ones.** Node `e41-recref` (g6e.xlarge on demand, ended 10:43 UTC;
+  `results/rec256_L65536+131072+262144_d32_rr512_qlog65536` and `rec256_L524288+1048576+2097152_d8_rr512_qlog65536_xl1`),
+  `rec256` read with the scale ×max(1, ln N / ln 65,536) against its own earlier read with the reference at its row
+  length (262,144; `evals/e41_long512/results/rec256_*`). First digit / later digits / whole numbers (inside: home
+  texts, of 32 / 224 / 32; past: repeat-free, of 8 / 56 / 8):
+
+  | | 64k | 128k | 256k | 512k | 1M | 2M |
+  |---|---|---|---|---|---|---|
+  | reference 256k | 12 / 223 / 11 | 21 / 212 / 18 | 21 / 211 / 19 | 7 / 55 / 6 | 6 / 55 / 5 | 4 / 50 / 2 |
+  | reference 64k | 12 / 223 / 11 | 19 / 214 / 17 | **21 / 219 / 20** | 5 / 56 / 5 | 5 / 55 / 4 | 2 / 52 / 2 |
+
+  Inside the window the published model's finding repeats on the recall model (256k +8 later digits, the rest of the
+  number 26 → 29 of 32): **the reader's learned length (64k) is the reference inside 256k**. Past the window the
+  sharper scale (×1.25 at 1M, ×1.31 at 2M against ×1.11 / ×1.17) gains 3 later digits but loses 5 first digits
+  (17 → 12 of 24) and 2 whole numbers (13 → 11): the same trade as the 12-06 14:00 entry on the repeated filler, now
+  on clean text. **Protocol:** the scale from 64k up to 256k; past the window the reference stays at 256k (the reads
+  at 4M and 10M used it). One function of N that does both is untested.
+- **2026-12-07 10:50 UTC, launched: stage R on all the recall rows (`rec300`).** `rec256` read 160 of the 305 rows of
+  `recall_256k`; does more of the same data keep lifting the far read? `rec300`: the published model + 300 rows
+  (78.6M tokens), the same job, schedule shape and optimiser (`e41_long512_screen.sh rec300 262144 300 recall_256k
+  data/m21mix_xl1`, branch `tree-summary`), node `e41-long-rec300` (g6e.xlarge on demand, cap 13 h, ≈ $22); then the
+  home texts and repeat-free 512k / 1M / 2M (8 texts, reference 256k), as `rec256`'s. Marks set now, later numbers of
+  56 against `rec256`'s 55 / 50 at 1M / 2M: **more recall rows carry** if 2M reaches 54 with 1M at 54 or more (then
+  the 4M read, 4 nodes); **saturated at 160 rows** if 2M is within 2 of 50 and 1M within 2 of 55. Either way its
+  summaries-only and normal reads get the no-harm job, and the blend toward the published model is the remedy for
+  the summaries-only cost.
+- **2026-12-07 11:25 UTC, the 60 % blend is the release candidate: the recall gain at 40 % of the summaries' cost.**
+  Nodes `e41-far-recsoup` and `e41-far-recsoup60` (g6e.xlarge on demand, ended 11:15 / 11:17 UTC;
+  `results/{recsoup,recsoup60}_L524288+1048576+2097152_d8_rr512_qlog262144_xl1`), repeat-free 512k / 1M / 2M (8 texts,
+  reference 256k), later digits of 56 (whole numbers of 8):
+
+  | | 512k | 1M | 2M | summaries only 64k | normal 64k |
+  |---|---|---|---|---|---|
+  | published model | 52 (5) | 40 (3) | 42 (1) | 0 | 0 |
+  | `rec256` | 55 (6) | 55 (5) | 50 (2) | +0.0037 | +0.0008 |
+  | `recsoup` (soup of both arms) | 56 (6) | 54 (5) | 50 (3) | +0.0029 | +0.0008 |
+  | **`recsoup60`** (published + 0.6 × the soup's delta) | **56 (6)** | **55 (5)** | **51 (3)** | **+0.0015** | **+0.0001** |
+  | Qwen3.5-0.8B-Base (last 262,144) | 31 (3) | 15 (2) | 6 (0) | | |
+
+  Against the marks (within 3 of 55 / 50 at 1M / 2M, summaries-only ≤ +0.0018, normal ≤ +0.0010): **`recsoup60` is
+  the release candidate**; the plain soup holds the far read but not the summaries (+0.0029, just under the "does not
+  help" line). So 60 % of the recall update carries all of its far-read gain and 40 % of its summaries-only cost: the
+  far read sits in a direction the blend keeps, the drift in one it shrinks (WiSE-FT's picture). **Protocol:** stage R,
+  then blend 60 % toward the model before it. Launched 11:20 UTC, the candidate's remaining checks with marks set now:
+  repeat-free 4M (8 texts, nodes `e41-candfar-a`–`d`), the home texts at 64k / 128k / 256k with the 64k reference
+  (node `e41-cand-home`) and the seven core tasks (node `e41-cand-core`). **It keeps the recall gain at 4M** if later
+  digits reach 35 of 56 (`rec256` 38, published 24); **inside 256k it holds** if the rest of the number at 256k is 27
+  of 32 or more (published and `rec256` 29 with the 64k reference); **language holds** if the seven core tasks average
+  45.0 % or more (published 45.27) and LAMBADA 30.5 % or more (31.30). ≈ $25.
+- **2026-12-07 13:25 UTC, the 60 % blend passes all three checks; 4M exactly on its mark.** Nodes `e41-cand-core`
+  (ended 11:27 UTC; `e41_noharm/results/recsoup60_core7`), `e41-cand-home` (11:52 UTC;
+  `results/recsoup60_L65536+131072+262144_d32_rr512_qlog65536`) and `e41-candfar-a`–`d` (13:18–13:20 UTC;
+  `results/recsoup60_L4194304_d8_rr512_qlog262144_xl1_p{0..3}of4`), g6e.xlarge on demand, all terminated.
+
+  Repeat-free 4M, the same 8 texts as the other models' 4M reads (reference 256k), later digits of 56 / first digit /
+  rest of the number / whole numbers of 8:
+
+  | | later | first | rest | whole |
+  |---|---|---|---|---|
+  | published model | 24 | 6 | 0 | 0 |
+  | `rec256` | 38 | 6 | 1 | 1 |
+  | **`recsoup60`** | **35** | 5 | 1 | 1 |
+
+  Its four parts read 11 / 10 / 5 / 9 later digits of 14, so 3 of 56 below `rec256` is inside the text-to-text
+  spread. Home texts with the 64k reference, the rest of the number / later digits of 224 / whole numbers of 32:
+
+  | | 64k | 128k | 256k |
+  |---|---|---|---|
+  | published model | 31 / 223 / 15 | 26 / 215 / 17 | 29 / 219 / 26 |
+  | `rec256` | 31 / 223 / 11 | 26 / 214 / 17 | 29 / 219 / 20 |
+  | **`recsoup60`** | 30 / 222 / 13 | 26 / 214 / 16 | **28 / 218 / 21** |
+
+  Seven core tasks **45.40 %** (published 45.27, `rec256` 45.36), LAMBADA **30.78 %** (31.30, 30.91), WikiText word
+  perplexity 35.96 (35.90, 36.16). Against the marks: **4M keeps the recall gain** (35, the mark itself; published
+  24); **inside 256k holds** (28 ≥ 27); **language holds** (45.40 ≥ 45.0, 30.78 ≥ 30.5). The one loss is whole numbers
+  at 256k, 26 → 21 of 32, which `rec256` shares (20): the digits are found, the answer starts wrong — the first token
+  is " the" on 10 of 32 texts and ":" on 1 (published model: " the" on 6; first digit 26 → 21). The recall rows
+  taught an answer format, not a worse read; recall rows asked in the test's question format are the remedy to try.
+  **`recsoup60` is the release candidate** (release needs the author's go-ahead); the recall model's 10M (about
+  14:10 UTC) and all 300 recall rows (`rec300`, about 21:40 UTC) are still to read.
+- **2026-12-07 14:20 UTC, the recall model at 10M: no change from the published model.** Nodes `e41-recfar-a`–`d`
+  (10M parts ended 14:04–14:08 UTC, ≈ 5.5 h a text; `results/rec256_L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4`;
+  all terminated), the same 4 texts and settings as the published model's 10M read (05:15 UTC entry). Later digits
+  of 7 by the number's distance before the question:
+
+  | | ≈ 9.2M back | ≈ 6.6M | ≈ 3.9M | ≈ 1.3M | later of 28 | whole of 4 |
+  |---|---|---|---|---|---|---|
+  | published model | 2 | 5 | 7 | 6 | 20 | 1 |
+  | `rec256` | 2 | 5 | 6 | 6 | **19** | 0 |
+
+  First digit 4 of 4 for both. Against the marks (carries past 2M at 21 of 28 here and 42 of 56 at 4M; nothing past
+  2M if 4M stays within 6 of 24): **neither** — at 4M a real gain (38 against 24, 08:40 UTC entry), at 10M a tie
+  text by text. The two numbers this read misses sit 6.6M and 9.2M tokens back; the published model already read the
+  nearer two, so 10M has room only where the recall rows did not reach. Rows of 256k teach picking the answer among
+  ≈ 2,000 summaries; a 10M row offers ≈ 80,000, and the 512k rows (twice the choice) added nothing at ≤ 2M. Untested
+  whether the miss is the choice among that many summaries or the number's distance; part C's upper levels (R3) give
+  the reader fewer, coarser choices first. The candidate (`recsoup60`) shares `rec256`'s update, so its 10M is not
+  run: the same tie is expected, and 4 × 5.5 h ≈ $42 buys no decision.
+- **2026-12-07 14:35 UTC, launched: is 10M's miss a flat read or a missed choice?** At 1M the misses were a read
+  without a margin (the right token opened at every pass and given a tenth of the attention; 12-06 13:55 entry), and a
+  sharper scale fixed most of it (14:00 entry). If 10M misses the same way, a sharper read lifts it with no training;
+  if the number's place is not chosen among ≈ 80,000 summaries, sharpness does nothing and the upper levels (R3) are
+  the work. The published model on its two missed 10M texts (numbers ≈ 9.2M and ≈ 6.6M back: parts 0 and 1 of 4),
+  everything as its 10M read except the scale's reference, 64k (×1.46 at 10M) instead of 256k (×1.30): nodes
+  `e41-10msharp-a` (part 0, g6e.xlarge on demand, launched 14:20 UTC, cap 9 h) and `-b` (part 1; no g6e.xlarge in
+  any zone at 14:20–14:52; launched 14:56 UTC on a g6e.4xlarge, the same card). Baseline on these texts: later digits
+  2 and 5 of 7 (7 of 14). Marks set now: **sharpness is the 10M lever** if they reach 10 of 14 (on part 0 alone, 5 of
+  7); **not sharpness** if they stay within 1 of 7 (part 0: 1–3 of 7). ≈ $35.
+- **2026-12-07 20:05 UTC, the sharper read at 10M, first text: no change.** Node `e41-10msharp-a` (job exit 19:56 UTC,
+  20,096 s for the text, peak 39.9 GB; `results/L10485760_d4_rr512_qlog65536_xl1_p0of4`; terminated). The number
+  ≈ 9.2M back: later digits **2 of 7** with queries ×1.46, the same 2 as at ×1.30; first digit right, whole number no.
+  Against the marks: **not sharpness** on this text (inside 1–3 of 7), and the pass mark (10 of 14) can no longer be
+  met (part 1 would need 8 of 7). Part 1 (≈ 6.6M back, baseline 5 of 7) finishes ≈ 21:00 UTC and is kept: ≈ $3 left.
+  So 10M differs from 1M, where the same lever recovered most misses: either the place is not opened, or it is opened
+  and something other than a flat score loses it. **Launched, the diagnostic that tells these apart:**
+  `scripts/e41_needle_why.py` now reads as the far read does (windows from 512k, `--part`, the repeat-free pool,
+  `--q_scale_log`; each token's own rank only to 2M, as it scores the whole row per query); job
+  `e41_far_why.sh 10485760 4 262144 xl1 I/4` on parts 0 and 1, the baseline's exact read (reference 256k, re-rank
+  512), nodes `e41-why10m-a` (part 0, g6e.xlarge, launched 20:12 UTC, cap 9 h) and `-b` (part 1: no L40S machine of
+  any size in any zone 20:02–20:28 UTC; retried every ≈ 10 min to ≈ 22:00), ≈ $25, with a 512k smoke node
+  (`e41-whysmoke`, part 0 of 8, on an L4 as no L40S was free) that checks the windowed record. For every later digit it records whether the read opened the number's place, the
+  rank of its concept, and the attention on it. Reading set now: **choice** if most missed later digits (≥ 5 of the 7
+  missed) are not opened at any pass — then the work is the summaries' choice at 10M (part C's upper levels, R3, or a
+  wider choice at test time if the concept ranks within a few thousand); **read** if most are opened — then the read
+  at 10M loses them in another way than at 1M (the attention record says where).
+- **2026-12-07 20:35 UTC, the sharper read at 10M, second text: no change either — sharpness is not the 10M lever.**
+  Node `e41-10msharp-b` (job exit 20:31 UTC, 20,029 s, peak 39.9 GB; `results/L10485760_d4_rr512_qlog65536_xl1_p1of4`;
+  the node shut itself down). The number ≈ 6.6M back: later digits **5 of 7** with ×1.46, as with ×1.30; first digit
+  right. Both texts: **7 of 14**, exactly the baseline, text by text — inside the "not sharpness" mark (6–8 of 14).
+  The 1M fix (a flat read given a margin) does not carry to 10M; the diagnostic above says whether the miss there is
+  the choice.
+- **2026-12-08 20:05 UTC (read; files written 02:20 and 03:17 UTC), the 10M diagnostic: a read, and a new way to lose
+  it — the place is found on the first passes and dropped on the later ones.** Nodes `e41-why10m-a` / `-b` (both shut
+  themselves down; the laptop's sign-in was expired 21:10 UTC Dec 7 – 20:05 UTC Dec 8, so the files were read late;
+  `results/why_L10485760_d4_qlog262144_xl1_p{0,1}of4`, per-digit table `Cache/ops/why10m_table.py`). Later digits
+  2 / 7 and 5 / 7 as the baseline (the diagnostic reproduces the far read). Of the 7 missed later digits, **6 were
+  opened at some pass** (1 never: its concept ranked 2,262 at best) — against the marks, **read**, not choice. But not
+  the 1M read (opened at every pass with a tenth of the attention): on the ≈ 9.2M-back text all 5 misses were opened
+  on pass 1 (concept ranks 0–388), 3 of them on pass 2 too with the best head's weight on the digit's own token 0.11 –
+  0.77 (digits 6 and 7: 0.46 / 0.77 and 0.45 / 0.73), and **none was opened on pass 3** (ranks 7,804 – 43,154); the
+  one right digit kept its place to pass 3 (weight 0.77). On the ≈ 6.6M-back text the right digits keep the place on
+  passes 3–4 (weight 0.56 – 0.97); its misses are the never-opened one and one opened on every pass but weakly read
+  (≤ 0.25). So at 10M the first passes choose well and the **later passes' queries move off the place**: 5 of the 7
+  misses are this drift. The sharper scale cannot fix it (it sharpens the drifted query too: 12-07 20:05 / 20:35).
+  Next, a no-training test of the remedy: later passes keep the places earlier passes opened (a carried opening:
+  each pass's opened set joined with the previous pass's best places), on the two 10M texts and the home battery
+  (no-harm), then 1M / 2M.
+- **2026-12-08 20:05 UTC (read; node ended 23:26 UTC Dec 7), more recall rows do not help: `rec300` reads 2M worse
+  than `rec256`.** Node `e41-long-rec300` (ended on its own). Later digits of 56 (whole numbers of 8), repeat-free,
+  reference 256k: 512k **55 (4)**, 1M **55 (4)**, 2M **45 (1)** against `rec256`'s 55 (6) / 55 (5) / 50 (2). Neither
+  mark set at launch: not "carry" (2M below 54), and below the "saturated" band (2M 5 under 50, not within 2) — past
+  160 rows, more of the same recall data costs the 2M read. Home texts 64k / 128k / 256k: whole numbers 10 / 17 / 13
+  of 32, rest-of-number 30 / 26 / 22, first digit missed mostly on ':' and ' the' (the answer-format habit). `rec256`
+  and its 60 % blend stay the stage-R candidates; stage R is not grown further.
+- **2026-12-08 20:10 UTC, launched: the published model scored as RULER scores it.** `--generate 24` (decode the
+  answer, look for the number; commit `769c55f9`), node `e41-gen` (g6e.xlarge on demand, us-east-1c after one round
+  of no capacity, cap 6 h ≈ $11): home texts 64k / 128k / 256k (32 each, cached decoder) and repeat-free 1M (8 texts,
+  reference 256k, last window re-read per answer token). Next to each, the teacher-forced score of the same rows.
+  Main training (continued pre-training) at that time: step 52,340 ≈ 27.4B of 100B new tokens, held-out loss 2.031
+  (2.081 at its first eval), learning rate still at its constant 0.003; every node's spend $5,722 of $8,000.
+- **2026-12-08 22:25 UTC, the published model scored as RULER scores it: inside the training length it reads far
+  more numbers than teacher forcing credits; at 1M nothing changes.** Node `e41-gen` (job exit 22:23 UTC, 2.2 h; shut
+  itself down; `results/L65536+131072+262144_d32_rr512_gen24`, `results/L1048576_d8_rr512_qlog262144_xl1_gen24`).
+  Whole numbers, same rows, teacher-forced → said in the decoded reply (greedy, up to the number's tokens + 24):
+
+  | | 64k | 128k | 256k | 1M (8 texts) |
+  |---|---|---|---|---|
+  | teacher-forced, whole number | 15 / 32 | 17 / 32 | 22 / 32 | 3 / 8 |
+  | said the number (RULER's scoring) | **27 / 32** | **24 / 32** | **24 / 32** | 3 / 8 |
+
+  The decoder agrees with teacher forcing on the first token (32 / 32, 31 / 32, 30 / 32, 8 / 8): the lift is the
+  answer-format habit (': ' or ' the' before the digits), not a different read. The 30 misses that remain are real:
+  the reply loops (' 1000000…'), gives a round number (' 100.', ' 15.'), wanders into the filler's topic, or
+  repeats the question's template about another word (' the number 100. The special magic number for falcon …',
+  copied from the planted sentences of the context: the training data never had the phrase). A longer cap (RULER's
+  own is 128 tokens) would not turn these into reads. At 1M the first digit is right in 8 of 8 and the rest in 3 of
+  8: the 1M miss is the later digits, as the far read found. These 1M rows are not the earlier 1M rows (the row draw
+  shares one random stream across the lengths of a call: a 1M-only call draws other texts), so 3 / 8 here and the
+  far read's 3 / 8 are two samples. For the cards: the planted-number tables at 64k–256k should be scored this way
+  (as RULER, and as the comparison models are), with the teacher-forced score as the strict second line.
+- **2026-12-08 22:28 UTC, launched: does 2M miss the way 10M does?** If the 2M misses are also places found on the
+  first passes and dropped on the later ones, a remedy (later passes keep the earlier passes' places) can be built and
+  checked at 2M (≈ $5 a run, 8 texts) instead of 10M (≈ $20, 2 texts). `e41_far_why.sh 524288+1048576+2097152 8
+  262144 xl1` (the published far read's exact rows and settings), node `e41-why2m` (g6e.xlarge on demand,
+  us-east-1a, cap 8 h ≈ $15).
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -859,6 +859,21 @@ def sparse_index(tree: TreeIndex) -> dict:
     return {"kids": kids, "roots": roots}
 
 
+def set_tree_carry(model, keep: int) -> None:
+    """Test time (2026-12-08): every tree read of `model` carries the first `keep` tokens each pass of a looped
+    reading layer opened to the later passes of the same forward (`tree_read_sparse` `carry`); 0 switches it off.
+    The model empties the store at the start of every forward (`PerceiverARLM._tree_carry_stores`). Not saved with
+    the model; the cached decoder refuses it (callers fall back to a full forward per token)."""
+    stores = []
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["carry"] = int(keep)
+            mod.tree_carry_store = {} if keep > 0 else None
+            if keep > 0:
+                stores.append(mod.tree_carry_store)
+    model._tree_carry_stores = stores or None
+
+
 def reads_top_down(reads: RowReads, route: str) -> bool:
     """A read the top-down path can make: a bound at every level, every row choosing by a node's own estimate."""
     own = bool(reads.descent.all()) if reads.descent is not None else route != "lookahead"
@@ -869,7 +884,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                      width: int, variance: bool = True, summaries: bool = True, open_tokens: bool = True,
                      dv_tok: Optional[torch.Tensor] = None, sum_len: int = 0, q_offset: int = 0, chunk: int = 0,
                      index: Optional[dict] = None, reuse: Optional[torch.Tensor] = None,
-                     scan: bool = False, span: int = 0, rerank: int = 0) -> torch.Tensor:
+                     scan: bool = False, span: int = 0, rerank: int = 0,
+                     carry: Optional[dict] = None) -> torch.Tensor:
     """The bounded read made top-down, for rows of any length (2026-11-27). The table and streamed reads score every
     concept of the row for every query before they bound what is read, so their cost per query grows with the row
     (the reason no row was longer than 65,536 tokens). Here a query scores, level by level from the top, only the
@@ -902,9 +918,19 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     reading layer is lost by the next. The cost is n × 8 more keys gathered per query, whatever the row's length.
 
     `reuse` [B, Q, h, d]: this call's output, computed before from the same inputs (a gradient checkpoint's
-    recomputation of the layer): the chunks hand it on instead of computing it again; their backward is unchanged."""
+    recomputation of the layer): the chunks hand it on instead of computing it again; their backward is unchanged.
+
+    `carry` {"keep": n, "store": dict} (test time only, 2026-12-08; the model's `tree_carry`, `set_tree_carry`): the
+    passes of a looped reading layer (`message_loop_rounds`) are separate calls on the same positions, and each
+    chooses its tokens from scratch. At 10M the published model opens a planted number on its first passes and its
+    later passes' queries move off it (5 of 7 missed digits). With `carry`, every query also reads the first n
+    tokens each earlier pass of this forward opened for it (best concepts first), beside the ones this pass opens
+    (each position once); `store` holds them per chunk of queries from one pass to the next, and the model empties
+    it at the start of every forward."""
     from nn.exact_read import ChoiceList, counts
 
+    if carry is not None and torch.is_grad_enabled() and q.requires_grad:
+        raise ValueError("tree_carry is a test-time read (no gradient through the carried places)")
     B, Q, h, d = q.shape
     S = int(k.shape[1])
     q0 = int(q_offset)
@@ -1051,6 +1077,32 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 ids[:, sel] = ot.indices
                 ok[:, sel] = ot.values > NEG
         return ids, ok
+
+    @torch.no_grad()
+    def carried(pk, okp, qp, okq, s0, s1):
+        """`carry`: this pass's opened tokens [B, ch, P] joined with the first `keep` tokens every earlier pass of
+        this forward opened for the same queries (each position once); this pass's first `keep` go to the store."""
+        if carry is None:
+            return pk, okp
+        keep, store, key = int(carry["keep"]), carry["store"], (int(s0), int(s1))
+        top_p, top_ok = pk[..., :keep], okp[..., :keep]
+        prev = store.get(key)
+        if prev is None:
+            store[key] = (top_p, top_ok)
+            return pk, okp
+        cp, cok = prev
+        dup = ((cp[..., :, None] == pk[..., None, :]) & okp[..., None, :]).any(-1)       # opened again this pass
+        add = cok & ~dup & okq
+        again = ((top_p[..., :, None] == cp[..., None, :]) & cok[..., None, :]).any(-1)  # already in the store
+        store[key] = (torch.cat([cp, top_p], -1), torch.cat([cok, top_ok & ~again], -1))
+        pk, okp = torch.cat([pk, cp], -1), torch.cat([okp, add], -1)
+        if WATCH is not None:  # the recorder sees the joined set (open_from logged this pass's own)
+            sel = qp >= WATCH["q0"]
+            if bool(sel.any()) and WATCH.get("log"):
+                tgt = WATCH["pos"].to(dev)
+                hit = ((pk[:, sel][..., None] == tgt) & okp[:, sel][..., None]).any(2)
+                WATCH["log"][-1] = (qp[sel].cpu(), hit.cpu(), okp[:, sel].sum(-1).cpu())
+        return pk, okp
 
     @torch.no_grad()
     def open_from(gids, valid, qp, okq, s0, s1):
@@ -1232,6 +1284,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 f_ids, f_ok = None, None
                 if lv == 1 and scan and opens:  # nothing to summarise, but the scan still opens tokens
                     pk, okp, _ = open_from(*scan_concepts(qw, qq, qp), qp, okq, s0, s1)
+                    pk, okp = carried(pk, okp, qp, okq, s0, s1)
                     lo_t = torch.einsum("bqhd,bqpd->bqhp", qw, big(KT, pk)).float() * sc
                     opens_at.append((len(logits), pk))
                     logits.append(lo_t.masked_fill(~okp[:, :, None, :], NEG))
@@ -1261,7 +1314,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     pk, okp, off = open_from(gids, valid, qp, okq, s0, s1)
                     chosen = torch.zeros(B, ch, C1, dtype=torch.bool, device=dev).scatter_(2, gids, off < top_k)
                     taken = chosen.gather(2, ids_all)
-                    opened = (pk, okp)
+                    opened = carried(pk, okp, qp, okq, s0, s1)
                 elif opens:
                     # the tokens: the best concepts a query may open, until the row's cap
                     may = cat(None if rid is None else r_root & (_pick(gi.g_close, rid)[:, None, :] <= qp[None, :, None]),
@@ -1270,7 +1323,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     top = score.masked_fill(~may, NEG).topk(min(int(width), N), dim=-1)
                     pk, okp, off = open_from(ids_all.gather(2, top.indices), top.values > NEG, qp, okq, s0, s1)
                     taken.scatter_(2, top.indices, off < top_k)
-                    opened = (pk, okp)
+                    opened = carried(pk, okp, qp, okq, s0, s1)
                 vis = cand & ~taken
             if opened is not None:
                 pk, okp = opened

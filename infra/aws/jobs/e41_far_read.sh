@@ -8,18 +8,24 @@
 # rows it trained on. This job reads the home battery's texts (the same mix, seed and lengths, so the same rows)
 # with deeper re-ranks, one setting per item, no training.
 #   launch.sh JOB words: infra/aws/jobs/e41_far_read.sh ITEM...
-#   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE[:PERBLOCK[:MODE[:MIX[:PART]]]]]
+#   ITEM = GPU:LENGTHS:DEPTHS:RERANK[:QSCALE[:PERBLOCK[:MODE[:MIX[:PART[:GEN[:CARRY]]]]]]]
 #   (QSCALE, optional: the reading layer's queries multiplied by it, `--q_scale`; the tag then ends in _q<QSCALE>;
 #   logREF instead: per row length N by max(1, log N / log REF), `--q_scale_log REF`;
 #   PERBLOCK, optional: concepts per 512-token block, `--per_block`, tag _pb<PERBLOCK>; 0 = the checkpoint's 64;
 #   MODE, optional: the memory mode, `--modes` (on | nosum: opened tokens, no summaries), tag _<MODE> when not on;
 #   MIX, optional: the filler pool - e40 (default: mix/, about 430k distinct tokens, so rows past it repeat the text)
 #   or xl1 (the five sources' val shards of data/m21mix_xl1, 13.4M distinct tokens: no repeats up to 10M), tag _xl1;
-#   PART, optional: I/N reads the texts d with d % N == I (`--part`; the same texts as the whole run), tag _p<I>of<N>)
+#   PART, optional: I/N reads the texts d with d % N == I (`--part`; the same texts as the whole run), tag _p<I>of<N>;
+#   GEN, optional (2026-12-08): N > 0 also decodes the answer and scores it as RULER does, up to the answer's tokens
+#   + N, stopped once the number is said (`--generate N`), tag _gen<N>; PART all reads every text;
+#   CARRY, optional (2026-12-08, branch tree-summary): N > 0 has each later pass of the reading layer also read the
+#   first N tokens every earlier pass opened (`--carry N`, test time only), tag _carry<N>; GEN 0 when not decoding)
 #   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
 #   in turn, the GPUs at once. e.g.
 #   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
 #     1:524288+1048576:8:2048" tree-concept g6e.12xlarge
+# --model NAME first (2026-12-07): read a screen final (s3://BUCKET/evals/e41_long512/NAME/final/) instead of the
+#   published model; its tags start NAME_.
 # Inputs (uploaded from the home server before the launch): s3://BUCKET/evals/e41_far_read/model.tar (the model
 # folder), mix/ (the five sources' val shards of m21v2_e40, the battery's NEEDLE_MIX). Results: results/<tag>.json.
 set -uo pipefail
@@ -32,7 +38,14 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 S3="s3://$MC_BUCKET/evals/e41_far_read"
 W="$MC_DISK/far"
 mkdir -p "$W/mix" "$W/out"
-aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
+PRE=""
+if [ "${1:-}" = "--model" ]; then
+  PRE="${2}_"; CK="$W/$2"
+  aws s3 sync --only-show-errors "s3://$MC_BUCKET/evals/e41_long512/$2/final/" "$CK/"
+  shift 2
+else
+  aws s3 cp --only-show-errors "$S3/model.tar" "$W/model.tar" && tar -C "$W" -xf "$W/model.tar"
+fi
 aws s3 sync --only-show-errors "$S3/mix/" "$W/mix/"
 if printf '%s\n' "$@" | grep -q ':xl1'; then  # the 13.4M-token filler pool, straight from the mix's val shards
   mkdir -p "$W/mix_xl1"
@@ -40,17 +53,21 @@ if printf '%s\n' "$@" | grep -q ':xl1'; then  # the 13.4M-token filler pool, str
     aws s3 cp --only-show-errors "s3://$MC_BUCKET/data/m21mix_xl1/${s}_val_000000.bin" "$W/mix_xl1/"
   done
 fi
-CK="$W/soup_mixdocs40_3000x2_10"
+CK="${CK:-$W/soup_mixdocs40_3000x2_10}"
 [ -f "$CK/config.json" ] || { echo "[far] no model at $CK"; exit 1; }
 
-one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART]]]]]
-  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} mx=${8:-e40} pt=${9:-all} stream=() qa=()
-  local tag="L${2}_d${d}_rr${rr}" mixdir="$W/mix" pa=()
+one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART [GEN [CARRY]]]]]]]
+  local g=$1 lens=${2//+/,} d=$3 rr=$4 qs=${5:-1.0} pb=${6:-0} md=${7:-on} mx=${8:-e40} pt=${9:-all} gen=${10:-0}
+  local cy=${11:-0}
+  local stream=() qa=()
+  local tag="${PRE}L${2}_d${d}_rr${rr}" mixdir="$W/mix" pa=()
   [ "$qs" != "1.0" ] && tag="${tag}_q${qs}"
   [ "$pb" != "0" ] && tag="${tag}_pb${pb}"
   [ "$md" != "on" ] && tag="${tag}_${md}"
   [ "$mx" != "e40" ] && { tag="${tag}_${mx}"; mixdir="$W/mix_${mx}"; }
   [ "$pt" != "all" ] && { tag="${tag}_p${pt%/*}of${pt#*/}"; pa=(--part "$pt"); }
+  [ "$gen" != "0" ] && { tag="${tag}_gen${gen}"; pa+=(--generate "$gen"); }
+  [ "$cy" != "0" ] && { tag="${tag}_carry${cy}"; pa+=(--carry "$cy"); }
   [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
   case "$qs" in log*) qa=(--q_scale_log "${qs#log}") ;; *) qa=(--q_scale "$qs") ;; esac
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"
@@ -65,8 +82,9 @@ one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART]]]]]
 for g in $(printf '%s\n' "$@" | cut -d: -f1 | sort -u); do
   (
     for it in "$@"; do
-      IFS=: read -r gg lens d rr qs pb md mx pt <<< "$it"
-      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr" "${qs:-1.0}" "${pb:-0}" "${md:-on}" "${mx:-e40}" "${pt:-all}"
+      IFS=: read -r gg lens d rr qs pb md mx pt gen cy <<< "$it"
+      [ "$gg" = "$g" ] && one "$gg" "$lens" "$d" "$rr" "${qs:-1.0}" "${pb:-0}" "${md:-on}" "${mx:-e40}" "${pt:-all}" \
+        "${gen:-0}" "${cy:-0}"
     done
   ) &
 done

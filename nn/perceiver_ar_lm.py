@@ -3036,6 +3036,12 @@ class Attention(nn.Module):
                 and getattr(cfg, "message_enabled", False)):
             self.note_counter = NoteCounter(cfg, cfg.hidden_size, self.dh)
 
+    def _tree_carry(self) -> Optional[dict]:
+        """The top-down read's `carry` (test time, `nn.concept_tree.set_tree_carry`), or None."""
+        n = int((self.tree or {}).get("carry", 0) or 0)
+        store = getattr(self, "tree_carry_store", None)
+        return {"keep": n, "store": store} if n > 0 and store is not None else None
+
     def kv_raw(self, x: torch.Tensor, ids: Optional[torch.Tensor] = None,
                xv: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor]:
         """(k before k_norm, v incl. the value-embedding term) — the pooling inputs of the compressor. `xv`: the
@@ -3473,7 +3479,8 @@ class Attention(nn.Module):
                                    variance=c["variance"], summaries=c["summaries"],
                                    open_tokens=open_tok, dv_tok=dv_tok,
                                    sum_len=c.get("sum_len", 0), reuse=done, scan=bool(t.get("scan")),
-                                   span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0))
+                                   span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
+                                   carry=None if closed else self._tree_carry())
             if key is not None and done is None:
                 self._sparse_seen[key] = out.detach()
             if sd_on:  # the summary distillation: the same row read through summaries only, regressing `out`
@@ -3569,7 +3576,8 @@ class Attention(nn.Module):
                                 key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
                                 summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
                                 sum_len=c.get("sum_len", 0), q_offset=S_all - q.shape[1], scan=bool(t.get("scan")),
-                                span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0))
+                                span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
+                                carry=self._tree_carry())
 
     def _concept_read(self, q, k, v, x, *, doc_ids, key_valid, ids=None):
         """E37: concepts of this call's keys (encoder), the reasoner's value update, each query's exact choice, and
@@ -4825,6 +4833,8 @@ class PerceiverARLM(PreTrainedModel):
             return x
 
         self._loop_states = None
+        for store in getattr(self, "_tree_carry_stores", None) or ():  # set_tree_carry: one forward's passes only
+            store.clear()
         R = int(self._loop_rounds_override or self.loop_rounds)
         if self.loop_emb is not None and capture_input_of is None:
             # E33a: prelude (once) → core = [global read + span layers] × R (tied) → coda (once).
