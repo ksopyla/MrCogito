@@ -3091,6 +3091,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   8 texts. Read time ≈ 3,550 s a text with the carry (≈ 3,500 without), peak 17.5 GB. For the protocol: the recall
   rows stay in stages 2 – 3 of the continued pre-training (cheap, +5 on top); `recsoup60` remains a candidate, not
   a clear upgrade.
+- **2026-12-09 08:28 UTC, result: the replace mode (512 places, the first 2 passes choose) equals the add mode at
+  512k – 2M and moves the first token toward format words at home; add stays the default.** Node `e41-repl-mid`
+  (04:37 – 08:28 UTC; `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_carry512r2`,
+  `results/L65536+131072+262144_d32_rr512_carry512r2`), the same rows as the add-mode entries, teacher-forced, later
+  digits / whole numbers / first token:
+
+  | | no carry | add (64) | replace (512, 2) |
+  |---|---|---|---|
+  | 512k (of 56 / 8 / 8) | 52 / 5 / 6 | 56 / 6 / 6 | 54 / 3 / 4 |
+  | 1M | 40 / 3 / 6 | 53 / 4 / 6 | 53 / 3 / 4 |
+  | 2M | 42 / 1 / 6 | 52 / 3 / 6 | 52 / 3 / 6 |
+  | 64k (of 224 / 32 / 32) | 223 / 15 / 16 | 222 / 15 / 16 | 223 / 11 / 12 |
+  | 128k | 213 / 17 / 20 | 214 / 18 / 20 | 217 / 16 / 17 |
+  | 256k | 213 / 22 / 24 | 215 / 24 / 25 | 217 / 19 / 21 |
+
+  The later digits match or beat the add mode everywhere (the stored union holds what the last pass needs), so the
+  middle mark ("helps") is met as with add. The whole numbers drop at home by 4 / 1 / 3 - past the no-harm allowance
+  (2) at 64k and 256k - and every first-token miss but one is a format word (': ' 21, ' the' 24, one ' falcon' at
+  256k, a copy of the planted sentences' template): with only the first passes choosing, the answer's first query
+  leans to the answer-format habit, which RULER's scoring forgives and teacher forcing does not. So the replace mode
+  is kept only if the two 10M texts (≈ 10:15 UTC) show the lift the add mode could not; otherwise the add mode is the
+  carry for every length.
 
 ## Result
 <Filled in after, by experiment-track.>
