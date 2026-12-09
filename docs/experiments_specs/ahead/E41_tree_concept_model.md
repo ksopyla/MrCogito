@@ -3256,6 +3256,33 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   100B ≈ $1,800–1,940, the interim ≈ $550–650, the third probe ≈ $40: ≈ $8,500–8,700 against the $8,000 cap. The
   interim's launches fit the cap; the main run's last launch (≈ 2026-12-17) does not without a raise of ≈ $700 or a
   trunk ended near 70B.
+- **2026-12-09 23:15 UTC, result: the second cool-down probe - the summary recipe in the cool-down carries into the
+  protocol.** Node `e41-cptprobe30s` (arm `tree_xl_scan_rr_testread40`, decay 0.3B at 16k + long 0.05B at 64k from
+  the 30B trunk checkpoint; long final in S3 17:27 UTC); home tests on Odra card 0, 21:10:58 – 23:00:30 UTC
+  (`Cache/e41/release/cpt_probe30Bsum`; laptop copy `Cache/e41/release_pull/cpt_probe30Bsum`; table
+  `Cache/ops/release_table.py cpt_probe30Bsum cpt_probe30B cand_mix3000_10`). Against the first probe and the
+  published model (`cand_mix3000_10`):
+
+  | measure | second probe (summary recipe) | first probe (every row read normally) | published |
+  |---|---|---|---|
+  | 7 core tasks % | 49.34 | 49.14 | 45.34 |
+  | board overall | 78.46 | 78.24 | 76.23 |
+  | 64k documents, nats/token (last 4,096) | 2.3804 | 2.3718 | 2.2757 |
+  | 64k summaries-only read, over the normal read | +0.178 | +0.253 | +0.189 |
+  | 128k documents | 2.4851 | 2.4774 | 2.3665 |
+  | 128k summaries-only read, over the normal read | +0.140 | +0.212 | +0.177 |
+  | RULER 16k (13 tasks) | 0.495 | 0.515 | 0.443 |
+
+  Against the 12:31 marks: summaries-only read within +0.20 (+0.178) and the normal read at 64k no more than 0.010
+  worse (2.3804 ≤ 2.382) → **the recipe carries**; no harm (core 49.34 ≥ 48.6, RULER 16k 0.495 ≥ 0.49). The
+  summaries-only read is now better than the published model's at both lengths, at the price of 0.009 nats on the
+  normal read at 64k and 0.02 on RULER 16k (both inside the marks). By position (`Cache/ops/longdoc_buckets.py`,
+  64k spans, against the published model): the summaries-only gap at 32k – 64k falls from +0.153 to +0.093, now the
+  same as the normal read's gap (+0.090); the gap left is the same at every position past 2k (+0.08 – 0.09) and
+  largest in the first 512 tokens (+0.29), so what remains against the published model is the language of these
+  sources (books, arxiv, doab, usgpo, hansard; not in the trunk's mix), not the memory. Consequences: the interim
+  cool-down uses this arm; the main run's own decay should too (its run name carries the arm, so the switch needs a
+  decay-phase arm setting in the launcher, to settle before the trunk ends ≈ 2026-12-17).
 
 ## Result
 <Filled in after, by experiment-track.>
