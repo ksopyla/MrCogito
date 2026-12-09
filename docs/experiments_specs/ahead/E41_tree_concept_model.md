@@ -3073,6 +3073,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   kinds as the 12-08 22:25 baseline's misses, none a wrong 7-digit number. For scale, the published read decoded at
   1M without the carry (12-08 22:25, 8 texts mostly the same) said 3 of 8. Decode time 134 – 474 s a row on top of
   the 123 – 1016 s read; peak card memory 11.2 GB.
+- **2026-12-09 08:12 UTC, result (4M): the carry does the recall stage's work; the recall stage adds +5 on top,
+  between the marks.** Nodes `e41-carry4m-pa` / `-pb` (published, ended ≈ 07:45 UTC) and `-ra` / `-rb`
+  (`recsoup60`, ≈ 08:00 – 08:10 UTC), `results/[recsoup60_]L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2_carry64`; the
+  12-07 13:25 entry's 8 repeat-free 4M texts, later digits of 56 / first token of 8 / whole numbers of 8:
+
+  | | no carry (12-07) | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | **36** / 7 / 0 |
+  | `recsoup60` | 35 / 5 / 1 | **41** / 4 / 1 |
+
+  Against the 03:59 marks: the published model with the carry reaches 35 → **the carry does the recall stage's work
+  at 4M**, with no training; `recsoup60` with the carry beats it by 5 (adds at 6, no longer within 3) → **between:
+  the recall stage still adds a little**. The two fixes overlap (each alone +11 / +12, together +17): both mend the
+  same later-token drops. Whole numbers stay at 0 – 1 of 8 at 4M because every text still loses one or two of its 7
+  later digits (4.5 – 5.1 right a text on average); first-token counts move by 1 – 2 either way, inside the spread of
+  8 texts. Read time ≈ 3,550 s a text with the carry (≈ 3,500 without), peak 17.5 GB. For the protocol: the recall
+  rows stay in stages 2 – 3 of the continued pre-training (cheap, +5 on top); `recsoup60` remains a candidate, not
+  a clear upgrade.
 
 ## Result
 <Filled in after, by experiment-track.>
