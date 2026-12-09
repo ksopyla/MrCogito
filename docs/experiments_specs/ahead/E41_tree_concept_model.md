@@ -2972,6 +2972,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   223 / 213 / 213), whole numbers 15 / 18 / 24 of 32 (15 / 17 / 22), first token 16 / 20 / 25 (16 / 20 / 24).
   Within the allowance (3 later tokens, 2 whole numbers) at every length: **no harm**. So the carry can be on for
   every length, no length switch needed; the 10M texts remain.
+- **2026-12-09 03:41 UTC, the continued pre-training's 30B checkpoint (step 57,240) kept and under test.** The
+  laptop watcher copied it aside in S3 at 03:38 UTC (`runs/e41/cpt_keep/ckpt_30B`) and sent the weights to Odra, but
+  marked the send failed: the tokenizer folder it copies from is not on Odra, and the copy loop's last `cp` decided
+  the exit code. Tokenizer files added from `aws_models/xlrr3_final` (the same SmolLM2 tokenizer), tests started by
+  hand on card 0 at 03:41 UTC (`cpt_eval_one.sh 30B`: real documents 64k / 128k, RULER 16k, core 7, board). The
+  watcher now checks that the weights and `tokenizer.json` arrived and copies without macOS `._` files; restarted
+  03:43 UTC with 30B marked done.
+- **2026-12-09 03:59 UTC, launched: does the recall stage still add on top of the carry? (4M)** The recall stage
+  (`rec256` / `recsoup60`: 256k recall rows) lifted the 4M read from 24 to 38 / 35 later tokens of 56 (12-07 08:40
+  entry) and tied at 10M; the carry lifts 512k – 2M without training. The published model and `recsoup60`, each with
+  the carry (64), on the same 8 repeat-free 4M texts (parts `0/2`, `1/2`: every text is still drawn, so the rows are
+  the earlier 4M reads'), branch `tree-summary`: nodes `e41-carry4m-pa` / `-pb` (published) and `-ra` / `-rb`
+  (`recsoup60`), on demand (three g6e.xlarge, one g6e.4xlarge: no xlarge or 2xlarge left in any zone), cap 6 h,
+  ≈ $25 expected. Marks set now: **the carry does the recall stage's work at 4M** if the published model with the
+  carry reaches 35; **the recall stage still adds** if `recsoup60` with the carry beats the published model with the
+  carry by 6 or more later tokens; **it no longer adds** within 3 (the text-to-text spread). The answer decides
+  whether stages 2–3 of the continued pre-training keep the recall rows, and whether `recsoup60` is still worth a
+  release.
 
 ## Result
 <Filled in after, by experiment-track.>
