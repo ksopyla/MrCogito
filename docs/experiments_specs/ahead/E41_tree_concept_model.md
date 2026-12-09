@@ -3283,6 +3283,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   sources (books, arxiv, doab, usgpo, hansard; not in the trunk's mix), not the memory. Consequences: the interim
   cool-down uses this arm; the main run's own decay should too (its run name carries the arm, so the switch needs a
   decay-phase arm setting in the launcher, to settle before the trunk ends ≈ 2026-12-17).
+- **2026-12-09 23:25 UTC, budget: the decision is due ≈ 2026-12-13 20:00 UTC, not 12-17.** The main run's node
+  reaches its 96 h cap ≈ 2026-12-13 20:30 UTC (≈ 69B tokens). Its keeper's relaunch then prices spend so far
+  (`status.sh`: $6,145 now; ≈ $7,250 by then with the main run, the third probe and two days of the interim
+  cool-down) plus 96 h × the highest spot price (now $7.94/h in us-east-1c) ≈ $760 against the $8,000 cap: ≈ $8,020,
+  so the frozen keeper stops there unless the cap is raised. With no raise, the trunk ends ≈ 69B and gets the
+  cool-down from its last checkpoint (the same job as the interim's). Ready for the interim:
+  `Cache/ops/start_cool50.sh ARM [PATCH]` (frozen keeper `e41-cool50`, waits for `cpt_keep/ckpt_50B`, 60 h cap,
+  done-marker) and `Cache/ops/wait_cool_final.sh` (sends the long final to Odra for the checkpoint tests); the arm is
+  `tree_xl_scan_rr_testread40` (second probe), the data patch waits for the third probe (≈ 04:00 UTC).
 
 ## Result
 <Filled in after, by experiment-track.>
