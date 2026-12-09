@@ -8,13 +8,18 @@
 # long documents at every position (books, arxiv, doab, usgpo, hansard: none of them in the trunk's mix, which is web,
 # code and maths) and on RULER 16k (0.198 against 0.443): does a decay on the run's decay mix bring them back?
 # No tests on the node: the long phase's final is tested at home with the checkpoint tests (Cache/e41/cpt_eval_one.sh).
-# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS]
-# Results: s3://BUCKET/runs/e41/e33n_m120t_tree_xl_scan_rr_open_muon0.003-cptprobe<TAG>_tok1.0e11_seed42/
+# 2026-12-09 12:40 UTC: an optional ARM for the decay and long phases (the trunk checkpoint's weights are the same
+# for every arm; the arm only sets how training rows are read). The first probe (arm tree_xl_scan_rr_open, every row
+# read normally) left the summaries-only read weaker than the published model's (+0.253 nats over the normal read at
+# 64k, against +0.189); tree_xl_scan_rr_testread40 is the published model's summary recipe (two fifths of the rows
+# read through the summaries alone, with the release tests' summaries-only read).
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS] [ARM]
+# Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon0.003-cptprobe<TAG>_tok1.0e11_seed42/
 set -uo pipefail
 source /etc/mrcogito.env
 TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ARM=tree_xl_scan_rr_open; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG"
+ARM="${4:-tree_xl_scan_rr_open}"; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG"
 RUN="e33n_${SIZE}_${ARM}_${PTAG}_tok${TT}_seed${SEED}"
 F="$MC_DISK/runs/$RUN/trunk/cpt_$TAG/final"   # the runner skips a trunk whose final is there and decays from it
 mkdir -p "$F"
