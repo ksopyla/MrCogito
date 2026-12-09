@@ -3125,6 +3125,41 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   published read; at 512k – 4M the add mode is the fix (2M 42 → 52 later digits, 4M 24 → 36, home no harm). What
   remains at 10M - later queries that drift, numbers never found, weights spread thin - is the read itself at a
   length no training row comes near (the longest recall rows are 256k), so it goes to the training protocol.
+- **2026-12-09 12:25 UTC, result: the cool-down probe - a tenth of the planned decay brings back the lookups and
+  the memory's whole gain and keeps the short gain; long documents stay 0.09 – 0.11 nats behind, in the text itself,
+  not in the memory (the marks' "partly").** Node `e41-cptprobe30` (decay from 05:49 UTC, long phase from 09:38 UTC,
+  its final in S3 by 10:32, node terminated 10:38:54). Home tests on Odra (`Cache/e41/cpt_eval_one.sh`, the release read): the decay
+  final card 0 10:16 – 12:08 UTC, the long final card 2 10:33 – 12:25 UTC, hottest card 77 °C (limit 80)
+  (`Cache/e41/release/cpt_probe30B{decay,}`; laptop copies `Cache/e41/release_pull/`; table
+  `Cache/ops/release_table.py`, report-page rows `Cache/ops/cpt_page_rows.py`):
+
+  | | published | 30B trunk | + decay 0.3B | + long phase 0.05B |
+  |---|---|---|---|---|
+  | 7 core tasks | 45.34 % | 47.86 % | 48.82 % | **49.14 %** |
+  | board overall | 76.23 | 77.94 | 78.03 | **78.24** |
+  | RULER 16k, 13-task mean | 0.443 | 0.198 | 0.492 | **0.515** |
+  | real documents 64k (55), nats per token, last 4,096 | **2.276** | 3.238 | 2.422 | 2.372 |
+  | the same, far read off | 2.565 | 2.964 | 2.654 | 2.656 |
+  | real documents 128k (15) | **2.367** | 3.336 | 2.563 | 2.477 |
+
+  Against the marks: 64k comes within 0.096 of 2.276 (not 0.05) while RULER passes 0.40 → **partly**; the 7 core
+  tasks at 49.14 % ≥ 47.0 → **the short gain holds** (and grows: +3.8 over the published model, ARC-Easy +6.9, SciQ
+  +9.4, ARC-Challenge +3.2, PIQA +3.9, LAMBADA +2.3 with its perplexity 56.2 → 39.7). Of the 30B checkpoint's
+  long-document loss the probe recovers 90 % at 64k and 89 % at 128k. Where the rest sits (`Cache/ops/
+  longdoc_buckets.py cpt_probe30B cand_mix3000_10 64k`): the gap is +0.28 in the first 512 tokens and +0.08 – 0.09
+  at every later position, **the same with the far read on and off**; the far read's gain (off minus on, 64k) is
+  0.284 against the published model's 0.290, so the memory is back in full and what is left is next-token
+  prediction on the five sources the test is made of (books, arxiv, doab, usgpo, hansard), which the published
+  model trained on and the trunk's mix leaves out. The summaries-only read is a little weaker (+0.253 over the
+  normal read, against +0.189). RULER by task: several values for one key 0.865 (published 0.443) and several keys
+  0.735 (0.505) - the decay mix is m21mix_v4's, with its list rows - and the QA tasks up; three-key lookup with long
+  UUID keys 0.00 (0.12) and common-word counting 0.26 (0.36) down. The long phase (0.05B at 65,536) moves only the
+  far half of the 64k documents (32k – 64k: -0.037) and 128k (-0.086), and lifts RULER 16k by 0.023.
+  For the protocol: the short decay already does what the decay is for (lookups, memory use, short tasks); the
+  planned decay and long phase hold ten times the five long sources (≈ 0.9B tokens against ≈ 0.09B here), the
+  only part of the gap left. Next: the same probe on the 40B checkpoint (≈ Dec 10) shows whether more trunk still
+  pays, and the decay's share of long sources can be raised before the trunk ends if the 40B probe leaves the same
+  0.09.
 
 ## Result
 <Filled in after, by experiment-track.>
