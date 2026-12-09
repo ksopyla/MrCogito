@@ -3223,9 +3223,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   fits (commit `153f3830`); the frozen keeper was restarted at 19:53 UTC with g6e.12xlarge as its only type (pid in
   `Cache/keepers/e41-cpt.pid`). Node i-0955722e8eb57f2c5 (us-east-1d) launched 20:30 UTC; "trunk restarts from
   checkpoint-65826" at 20:40 UTC; the training code is the previous node's (no nn/ or training/ commits since
-  `780b9524`). Remaining: ≈ 65.5B trunk tokens ≈ 179 h, then the decay and long phases, ≈ 190 h ≈ $1,500 at the
-  current spot price; spend would end near $7,650 of the $8,000 cap with the probes. The 40B checkpoint (for the
-  home tests) is now due ≈ 2026-12-10 08:00 UTC. The third probe (anneal decay data) launched by hand on the freed
+  `780b9524`). Remaining (corrected 21:40 UTC): ≈ 65.4B trunk tokens at 101k tokens/s ≈ 180 h, then the 3B decay at
+  16k rows ≈ 35–38 h (the probes' decays ran ≈ 22–24k tokens/s) and the 0.5B long phase at 64k rows ≈ 9–12 h:
+  ≈ 227 h ≈ 9.5 days, ≈ $1,800–1,940 at $7.94–8.55/h, so spend would end at ≈ $7,950–8,080 with the probes — at
+  or just over the $8,000 cap; the keeper's third launch (≈ 2026-12-17) would fail its budget check. Decision due
+  before then: raise the cap ≈ $300 or end the trunk earlier (e.g. 80B saves ≈ 55 h ≈ $450), informed by the 40B
+  and 50B checkpoint tests. The 40B checkpoint (for the home tests) is now due ≈ 2026-12-10 12:30 UTC. The third probe (anneal decay data) launched by hand on the freed
   quota at 20:30 UTC (`launch_after.sh` waited on a "terminated" state that AWS had dropped from its listing; it now
   takes the missing instance as gone): node i-0bf40bb3b9a1524aa, "mix patched … m21mix_v5p" 20:38:37, decay start
   20:38:56 UTC. The second probe's long final (in S3 at 17:27 UTC) did not reach Odra: the laptop's upload stalled
