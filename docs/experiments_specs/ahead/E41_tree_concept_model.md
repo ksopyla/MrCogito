@@ -2959,11 +2959,13 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
 
   The 2M mark (4 or more) is met with +10, and 512k and 1M rise too (+4, +13): **helps**. The gains are 27 of the
   32 later-token misses that were found and dropped (the 2M diagnostic, 02:10 entry): the earlier passes' places,
-  kept for the later passes, are what the last pass needed. With 7 tokens after the first nearly always right
-  (rows with the first token right and every later one right: 6 / 5 / 4), the whole-number count is now set by the
-  first token (2 of 8 wrong at each length, teacher-forced; the 1M decode put the first token right in 8 of 8, so
-  part of it is the answer-format habit the RULER-style score forgives). Home no-harm (64k – 256k) runs on the same
-  node from 02:09 UTC; the two 10M texts on their own nodes.
+  kept for the later passes, are what the last pass needed. With the 7 tokens after the first nearly always right
+  (rows with every later token right: 8 / 5 / 4), the whole-number count is now set by the first token: 2 of 8
+  wrong at each length, teacher-forced, and all six are format tokens (': ' × 3, a newline × 2, ','), never a wrong
+  number - the answer-format habit the RULER-style score forgives. Home no-harm (64k – 256k) runs on the same node
+  from 02:09 UTC; the two 10M texts on their own nodes. **02:15 UTC, launched:** the same rows with the carry,
+  scored as RULER scores them (`...:all:24:64`, node `e41-carry-gen`, g6e.xlarge on demand, us-east-1c, cap 7 h
+  ≈ $13; long rows decode through the kept windowed read, which the carry tests cover).
 
 ## Result
 <Filled in after, by experiment-track.>
