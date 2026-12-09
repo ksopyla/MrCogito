@@ -2990,6 +2990,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   carry by 6 or more later tokens; **it no longer adds** within 3 (the text-to-text spread). The answer decides
   whether stages 2–3 of the continued pre-training keep the recall rows, and whether `recsoup60` is still worth a
   release.
+- **2026-12-09 04:24 UTC, result: the carry has no effect at 10M** (nodes `e41-carry10m-a` / `-b`, 5.6 h a text;
+  `results/L10485760_d4_rr512_qlog262144_xl1_p{0,1}of4_carry64`; terminated). Later tokens 2 and 5 of 7, exactly the
+  baseline (7 of 14: the mark's "no effect"); first token 2 of 2. The carry was active (peak card memory 40.18 GB
+  against 39.92 without it). Read with the 10M diagnosis (12-08 entries), the two texts miss for different reasons,
+  neither of which the carry reaches:
+  - text 9.2M back (wrong tokens 2, 3, 4, 6, 7): tokens 6 and 7 were read on passes 1–2 with 0.46 / 0.77 and
+    0.45 / 0.73 of the copying head's weight on the right token (scan ranks 6 / 2 and 0 / 0), then passes 3–4 put
+    nothing on the number (scan ranks ≈ 10,000 and ≈ 8,000: the later queries point elsewhere) and the answer is
+    wrong; the place carried into passes 3–4 sits among those passes' own 512 choices, which the later query prefers.
+    Tokens 2 and 3 were opened on pass 1 only, at scan ranks 146 / 388 (past the first 64 the carry keeps).
+  - text 6.6M back (wrong tokens 1 and 2): token 1 never opened at any pass (a find failure); token 2 opened on every
+    pass with 0.06 – 0.25 of the weight (a flat read). No drop to repair.
+
+  So at 2M the later queries still prefer the number once it is offered; at 10M they do not, the passes' own choices
+  outcompete it. Next (test time, no training): **replace instead of add** - passes after the second read only the
+  places passes 1–2 chose (their union), not their own choice. This removes the later passes' distractors and, if
+  it holds at home, is also a cheaper read at 10M (two scans of ≈ 80,000 summaries instead of four).
 
 ## Result
 <Filled in after, by experiment-track.>
