@@ -3175,6 +3175,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   +0.20 of the normal read and the normal read at 64k is no more than 0.010 worse (≤ 2.382); **no effect** at
   +0.24 or more; no harm if the 7 core tasks stay at 48.6 % or more and RULER 16k at 0.49 or more. If it carries,
   the run's decay and long phases switch to this arm before the trunk ends (a launcher setting, no new code).
+- **2026-12-09 12:34 UTC (read; the screen's tests ended 2026-12-08 08:29 UTC, unread while the laptop's sign-in was
+  out), result: the state-tracking screen fails its mark - state rows teach the answer's form, not the tracking; they
+  stay out of the protocol.** `e2e_mixstate40_1500` (the 12-06 00:00 entry: the published recipe, 1,500 rows of 128k,
+  15 % state rows) against its paired run without them (`e2e_mixdocs40_3000`, seed 42); files copied to
+  `Cache/e41/state_pull/` and `Cache/e41/release_pull/screen_*`, table `Cache/ops/state_screen_table.py`:
+
+  | | paired run | with state rows |
+  |---|---|---|
+  | BABILong qa1 at 4k / 16k / 32k (chance 0.17) | 0.14 / 0.10 / 0.18 | 0.20 / 0.18 / 0.22 (mean **0.20**) |
+  | BABILong qa1 with no filler (0k) | 0.42 | 0.54 |
+  | held-out state rows, whole answers at 128k: normal / summaries-only / far read off | 0.188 / 0.095 / 0.084 | 0.259 / 0.197 / 0.157 |
+  | documents 64k, last 4,096 (55) | 2.342 | 2.341 |
+  | RULER 16k: several keys / one key, third kind | 0.43 / 0.61 | 0.47 / 0.53 |
+
+  Against the marks: qa1 averaged over 4k – 32k is 0.20, under the 0.22 fail line (pass needed 0.30); the state
+  rows' normal read rises 38 %, not double; documents level (+0.000 to -0.001 at every position, all four reads);
+  several keys +0.04. The tell is the far-read-off column: with no far past at all the screen answers 16 % of the
+  state questions (the paired run 8 %), the level of naming a random one of the row's towns (13 %), and its normal
+  read (26 %) stays under the best model-free shortcut ("the person's most frequent town", 31 %). So the rows taught
+  what an answer looks like and a little of where to look (qa1 at 0k +0.12, answer loss 4.55 → 2.74 nats), not
+  following a fact through later changes inside a long text. BABILong stays at chance from 4k. For the protocol:
+  state rows are not added to stage S; the reasoning-over-read-facts gap needs another form (a reasoning stage on
+  short worked chains first, then stretched; or rows whose answer needs the chain, scored by whole answers and with
+  the shortcut floors as the bar).
 
 ## Result
 <Filled in after, by experiment-track.>
