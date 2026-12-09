@@ -92,7 +92,7 @@ while true; do
   if aws s3 ls "s3://$MC_BUCKET/$DONE_KEY" >/dev/null 2>&1; then say "done: $DONE_KEY is in S3"; exit 0; fi
   if alive; then sleep "$INTERVAL"; continue; fi
   if [ "$launches" -ge "${KEEP_MAX_LAUNCHES:-12}" ]; then say "STOP: $launches launches and still not done"; exit 3; fi
-  # try_type TYPE SPOT HOURS: budget check, then one launch attempt; 0 = launched, 1 = no capacity, exits on budget
+  # try_type TYPE SPOT HOURS: budget check, then one launch attempt; 0 = launched, 1 = no capacity, 2 = over budget
   try_type() {
     local type=$1 spot=$2 hours=$3 price spent ok
     case "${MC_BUCKET:-}" in mrcogito-train-[0-9]*) ;; *)
@@ -115,8 +115,9 @@ else:
     if [ "$ok" = unknown ]; then   # spend or price unreadable (login lost mid-loop): try again later, never launch
       say "spend or price unreadable (spent '$spent', price '$price'); not launching, next try in $INTERVAL s"; return 1
     fi
-    if [ "$ok" != 1 ]; then
-      say "STOP (budget): spent \$$spent + up to \$$price/h x $hours h would pass the \$$MC_BUDGET_USD cap"; exit 4
+    if [ "$ok" != 1 ]; then   # 2: over budget on this type (the caller stops only when no type fits)
+      say "over budget on $type: spent \$$spent + up to \$$price/h x $hours h would pass the \$$MC_BUDGET_USD cap"
+      return 2
     fi
     say "launching $type (launch $((launches + 1)); spent \$$spent of \$$MC_BUDGET_USD; $([ "$spot" = 1 ] && echo spot || echo on-demand) up to \$$price/h)"
     if MC_SPOT=$spot bash "$HERE/launch.sh" "$NAME" "$hours" "$JOB" "$BRANCH" "$type" >> "$LOG" 2>&1; then
@@ -124,10 +125,20 @@ else:
     fi
     say "no $type capacity or quota"; return 1
   }
-  if ! try_type "$TYPE" "${MC_SPOT:-0}" "$MAX_HOURS" && [ -n "${KEEP_ALT_TYPE:-}" ]; then
+  # 2026-12-09: an over-budget TYPE no longer ends the loop before KEEP_ALT_TYPE is tried (E41's keeper stopped on
+  # the 8-card type's worst-case price, a type the spot quota could not launch, while the 4-card type fit the cap)
+  try_type "$TYPE" "${MC_SPOT:-0}" "$MAX_HOURS"; rc=$?
+  if [ "$rc" != 0 ] && [ -n "${KEEP_ALT_TYPE:-}" ]; then
     alt_ok=1
     for k in ${KEEP_ALT_AFTER_KEYS:-}; do aws s3 ls "s3://$MC_BUCKET/$k" >/dev/null 2>&1 || alt_ok=0; done
-    [ "$alt_ok" = 1 ] && try_type "$KEEP_ALT_TYPE" "${KEEP_ALT_SPOT:-1}" "${KEEP_ALT_MAX_HOURS:-$MAX_HOURS}" || true
+    if [ "$alt_ok" = 1 ]; then
+      try_type "$KEEP_ALT_TYPE" "${KEEP_ALT_SPOT:-1}" "${KEEP_ALT_MAX_HOURS:-$MAX_HOURS}"; arc=$?
+      [ "$rc" = 2 ] && [ "$arc" = 2 ] && { say "STOP (budget): no type fits the \$$MC_BUDGET_USD cap"; exit 4; }
+    elif [ "$rc" = 2 ]; then
+      say "STOP (budget): $TYPE does not fit the \$$MC_BUDGET_USD cap and $KEEP_ALT_TYPE is not allowed yet"; exit 4
+    fi
+  elif [ "$rc" = 2 ]; then
+    say "STOP (budget): $TYPE does not fit the \$$MC_BUDGET_USD cap"; exit 4
   fi
   sleep "$INTERVAL"
 done
