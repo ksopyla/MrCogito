@@ -3233,7 +3233,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   takes the missing instance as gone): node i-0bf40bb3b9a1524aa, "mix patched … m21mix_v5p" 20:38:37, decay start
   20:38:56 UTC. The second probe's long final (in S3 at 17:27 UTC) did not reach Odra: the laptop's upload stalled
   twice (≈ 70 of 540 MB in 30 min); Odra now downloads it from S3 through presigned links
-  (`Cache/ops/send_probe_presign.sh`), its home tests follow.
+  (`Cache/ops/send_probe_presign.sh`), its home tests follow. (Done 21:10 UTC: Odra fetched the 540 MB from S3 in
+  24 s, `Cache/ops/send_probe_detached.sh` + `odra_fetch_probe.sh`; the 10B-checkpoint watcher now sends the same way.)
+- **2026-12-09 22:05 UTC, the author's decision: the 50B checkpoint becomes the interim model to publish.** "when we
+  hit 50B tokens, keep this checkpoint and uptrain it for long tasks, this will our interim model that we would
+  publish". The main run continues. Path (protocol stage C on the 50B trunk checkpoint):
+  1. **50B checkpoint** (step 95,400; due ≈ 2026-12-11 16:00 UTC): the watcher copies it to `cpt_keep/ckpt_50B` and
+     tests it at home as a trunk checkpoint.
+  2. **Full cool-down** (cloud, the second spot slot): 3B tokens at 16k rows and 0.5B at 64k, the protocol's own
+     decay and long phase, `e41_cpt_probe.sh 50B 3.0e9 5.0e8 <arm> <patch|-> cptcool` under a keeper (the job now
+     takes a run-name word and writes `cooldown_done.txt` when the long final exists; commit below). Arm and data
+     set by tonight's probes (second: the summary recipe in the cool-down; third: the anneal data); with neither
+     passing, the first probe's recipe. ≈ 46–50 h ≈ $380–420; done ≈ 2026-12-13 evening.
+  3. **Long uptraining**: C2, the 256k summary stage on natural documents (0.6B tokens, two fifths summaries-only,
+     cloud ≈ 1 day ≈ $150–250; the published model's lineage had run 8's 256k stage, and longer rows are the 1M+
+     lever); C3, stage S at home (the mixed pool, two runs in different orders, souped); the far-recall blend
+     (stage R's 256k recall rows, as `recsoup60`) and the test-time carry from 512k.
+  4. **Tests and card**: the full release suite, the planted-number battery to 2M (4M with the carry), BABILong, the
+     no-harm check against `concept-tree-140m-12.2bt`; card on the Meridian21 template; published with the author's
+     OK (≈ 2026-12-16/17).
+  The 40B cool-down probe is dropped (the interim cool-down answers it). Budget: $6,101.60 spent; the main run to
+  100B ≈ $1,800–1,940, the interim ≈ $550–650, the third probe ≈ $40: ≈ $8,500–8,700 against the $8,000 cap. The
+  interim's launches fit the cap; the main run's last launch (≈ 2026-12-17) does not without a raise of ≈ $700 or a
+  trunk ended near 70B.
 
 ## Result
 <Filled in after, by experiment-track.>

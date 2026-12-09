@@ -17,11 +17,16 @@
 # phases' training sources of m21mix_v5 for this probe only: the node syncs m21mix_v5 as usual, then trains on a
 # sibling folder m21mix_v5p (links to the same shards, the patched mix.json); the shared S3 mix is never touched. The
 # run name gets the patch's name (cptprobe<TAG>-<patch>), so it never resumes another probe's files.
-# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS] [ARM] [PATCH]
-# Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon0.003-cptprobe<TAG>[-<patch>]_tok1.0e11_seed42/
+# 2026-12-09 22:00 UTC: the author's interim model is the 50B checkpoint with the full cool-down (3B decay, 0.5B long):
+# an optional WORD names the run (default cptprobe; the interim uses cptcool), PATCH "-" means none, and a finished
+# run writes cooldown_done.txt to its S3 folder, so a keeper (infra/aws/keep_running.sh) can relaunch an interrupted
+# spot node until it is there (the decay and long phases resume from their S3 checkpoints).
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS] [ARM] [PATCH|-] [WORD]
+# Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon0.003-<WORD><TAG>[-<patch>]_tok1.0e11_seed42/
 set -uo pipefail
 source /etc/mrcogito.env
-TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"; PATCH="${5:-}"
+TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"; PATCH="${5:-}"; WORD="${6:-cptprobe}"
+[ "$PATCH" = "-" ] && PATCH=""
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MIX=m21mix_v5; SUF=""
 if [ -n "$PATCH" ]; then
@@ -35,7 +40,7 @@ if [ -n "$PATCH" ]; then
   MIX="${MIX}p"
   echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) mix patched: $PATCH -> $MC_DISK/data/$MIX"
 fi
-ARM="${4:-tree_xl_scan_rr_open}"; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG$SUF"
+ARM="${4:-tree_xl_scan_rr_open}"; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-$WORD$TAG$SUF"
 RUN="e33n_${SIZE}_${ARM}_${PTAG}_tok${TT}_seed${SEED}"
 F="$MC_DISK/runs/$RUN/trunk/cpt_$TAG/final"   # the runner skips a trunk whose final is there and decays from it
 mkdir -p "$F"
@@ -51,8 +56,13 @@ export E33N_EXPERIMENT=E41 E33N_SEED="$SEED" E33N_GPUS="$G" E33N_CKPT_S3=1 E33N_
   E33N_CMD_EXTRA="--fast --save_every 954 --optimizer muon --muon_peak 0.003" E33N_TAG="$PTAG" \
   E33N_DECAY_TOKENS="$DT" E33N_LONG_TOKENS="$LT"
 unset E33N_FLOW
-export E33N_PLAIN="150M tree concept model, continued pre-training, cool-down probe from $TAG, Muon"
-export MC_WANDB_TAGS="E41,$SIZE,$MIX,$ARM,opt-muon:0.003,seed$SEED,cooldown-probe"
-export MC_WANDB_NOTES="Cool-down probe of the continued pre-training from its $TAG trunk checkpoint: decay $DT, long $LT tokens. Run $RUN."
-bash "$HERE/e33n_run.sh" "$ARM" "$SIZE" "" "$TT"
-echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) done, exit $?"
+export E33N_PLAIN="150M tree concept model, continued pre-training, cool-down ($WORD) from $TAG, Muon"
+export MC_WANDB_TAGS="E41,$SIZE,$MIX,$ARM,opt-muon:0.003,seed$SEED,cooldown-$WORD"
+export MC_WANDB_NOTES="Cool-down ($WORD) of the continued pre-training from its $TAG trunk checkpoint: decay $DT, long $LT tokens. Run $RUN."
+bash "$HERE/e33n_run.sh" "$ARM" "$SIZE" "" "$TT"; RC=$?
+echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) done, exit $RC"
+# the keeper's done-marker: only when the long phase's final is there (an interrupted node leaves none)
+if [ "$RC" = 0 ] && ls "$MC_DISK/runs/$RUN"/long/*/final/model.safetensors > /dev/null 2>&1; then
+  date -u +%Y-%m-%dT%H:%M:%SZ | aws s3 cp - "s3://$MC_BUCKET/runs/e41/$RUN/cooldown_done.txt" \
+    && echo "[probe] done-marker written"
+fi
