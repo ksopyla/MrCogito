@@ -2926,6 +2926,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   for this model, and a port for the family: `concept-memory-140m-11.5bt` and `topic-index-140m-11.5bt` also loop
   their reading layer 4 times, but read through the concept read and the topic-index read, which the carry does not
   touch yet. If not, the later passes' queries are the training target (the routing at 10M).
+- **2026-12-09 02:10 UTC, result: 512k – 2M miss the way 10M does - found on the early passes, dropped on the
+  last.** Node `e41-why2m` (job exit 02:10 UTC, 3.7 h; `results/why_L524288+1048576+2097152_d8_qlog262144_xl1`;
+  the far read's rows: later tokens right 52 / 40 / 42 of 56, whole numbers 5 / 3 / 1 of 8, as published). Every
+  later answer token's own source token was opened on some pass (56 / 56 at each length), so none is a find
+  failure. Later tokens, by what the last pass held:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | open on the last pass: right / wrong | 47 / 0 | 30 / 1 | 31 / 1 |
+  | open earlier, closed on the last pass: right / wrong | 5 / 4 | 10 / 15 | 11 / 13 |
+
+  The wrong tokens' pass patterns: 512k `ooo.` × 4; 1M `ooo.` × 12, `.oo.` × 2, `..o.`, `.ooo`; 2M (read in two
+  windows, so two log entries per pass, the number open only in the second of each pair) passes 1–3 × 4, pass 2
+  only × 3, passes 1–2 × 3, 2–3 × 2, 2–4, 3 only. So 32 of the 34 later-token misses from 512k to 2M are places the
+  read held and the last pass let go, and the share of tokens let go grows with length (9 / 25 / 24 of 56); about
+  half of the let-go tokens are still copied right (the earlier passes' read survives in the hidden state). The
+  first token is the exception that confirms it: open on the last pass 4 / 2 / 0 of 8, right 6 / 6 / 6 of 8
+  (it reads from the question's last token, whose earlier passes carry it). The carry (22:45 entry) aims exactly at
+  this; its middle-lengths node reads these same rows, so the 2M mark (4 or more later tokens) has a ceiling of 13
+  (2M), 15 (1M), 4 (512k).
 
 ## Result
 <Filled in after, by experiment-track.>
