@@ -3199,6 +3199,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   state rows are not added to stage S; the reasoning-over-read-facts gap needs another form (a reasoning stage on
   short worked chains first, then stretched; or rows whose answer needs the chain, scored by whole answers and with
   the shortcut floors as the bar).
+- **2026-12-09 13:55 UTC, queued: a third cool-down probe, the decay's data (an "anneal" share).** The run's decay
+  (m21mix_v5 = v4's) gives its short share (27 %) to general web (Nemotron-CC high quality 14 %, DCLM-edu 6 %,
+  infinibyte 7 %) and none to the trunk's question-answer, reasoning and maths sources, while recent small models put
+  their best data into the cool-down (SmolLM3's decay stages, OLMo 2's Dolmino mid-training mix, MiniCPM's decay with
+  high-quality data). One change from the first probe: that 27 % becomes Nemotron-CC diverse QA 7 %, RQA 6 %,
+  Nemotron-CC math 6 %, math textbooks 4 %, infinibyte 4 %; long sources (57 %), retrieval rows (12 %), chat (4 %),
+  the long phase, arm (`tree_xl_scan_rr_open`), tokens, rate and schedule unchanged. `infra/aws/jobs/e41_cpt_probe.sh
+  30B 3.0e8 5.0e7 tree_xl_scan_rr_open infra/aws/jobs/e41_decay_anneal.json` (commit `1d183da4`: the job takes a mix
+  patch, applied by `e41_mix_patch.py` to a linked copy `m21mix_v5p` on the node, the shared mix untouched; run name
+  `cptprobe30B-anneal`). The spot quota holds one probe beside the main run, so `Cache/ops/launch_after.sh` launches
+  it (`e41-cptprobe30a`, cap 7 h ≈ $55) when the second probe's node terminates (≈ 17:30 UTC), and
+  `wait_probe_final.sh` sends its long final to Odra (tag `probe30Banneal`). Marks against the first probe (49.14 %,
+  0.515, 2.372): **the anneal share pays** if the 7 core tasks reach 50.1 % (+1.0) with RULER 16k ≥ 0.49 and 64k
+  documents ≤ 2.382; **no effect** within ±0.5; a loss on long documents above +0.010 counts against it.
 
 ## Result
 <Filled in after, by experiment-track.>
