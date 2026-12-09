@@ -3007,7 +3007,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   outcompete it. Next (test time, no training): **replace instead of add** - passes after the second read only the
   places passes 1–2 chose (their union), not their own choice. This removes the later passes' distractors and, if
   it holds at home, is also a cheaper read at 10M (two scans of ≈ 80,000 summaries instead of four).
-- **2026-12-09 ≈ 05:05 UTC, launched: the carry in replace mode.** Built on `tree-summary` (commit `250eee0e`):
+- **2026-12-09 04:31 – 04:36 UTC, launched: the carry in replace mode.** Built on `tree-summary` (commit `250eee0e`):
   `set_tree_carry(model, N, mode="replace", upto=P)`, the first P passes choose (the plain read) and every later pass
   reads exactly the stored places (the first N of each choosing pass, each position once) instead of its own choice;
   far read `--carry_mode replace --carry_upto P`, job CARRY field `NrP`. Tests: `tests/test_tree_carry.py` 12 (new:
