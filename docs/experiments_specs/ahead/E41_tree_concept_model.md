@@ -3020,6 +3020,41 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   carry's: **10M lever** at 10 or more of 14 later tokens (baseline and add both 7), no effect 6–8; **middle**:
   helps if 2M gains 4 or more over the plain read (42) with 512k / 1M not lower, and reported against add (56 / 53 /
   52); **no harm** at home within 3 later tokens of 223 / 213 / 213 and 2 whole numbers of 15 / 17 / 22.
+- **2026-12-09 05:34 UTC, result: the 30B checkpoint (trunk, step 57,240) - short tasks clearly up, long documents
+  and RULER clearly down.** Odra card 0, 03:41 – 05:34 UTC (`Cache/e41/release/cpt_30B`; laptop copy
+  `Cache/e41/release_pull/cpt_30B`; `Cache/ops/release_table.py cpt_30B cand_mix3000_10`), against the published
+  model's own release suite (`cand_mix3000_10`):
+
+  | | 30B checkpoint | published model |
+  |---|---|---|
+  | 7 core tasks | **47.86 %** | 45.34 % |
+  | board overall (BLiMP / ARC-Easy / WikiText) | **77.94** (79.65 / 54.88 / 1.9366), rank 18 | 76.23 (80.37 / 49.20 / 1.9535) |
+  | LAMBADA accuracy | 28.5 % | 31.3 % |
+  | real documents 64k / 128k, nats per token on the last 4,096 | 3.238 / 3.336 | **2.276 / 2.367** |
+  | RULER 16k, 13-task mean | 0.198 | **0.443** |
+
+  Core tasks: ARC-Easy +5.9, SciQ +7.5, HellaSwag +2.3, PIQA +3.7, ARC-Challenge +2.7. By position in the 64k
+  documents (`Cache/ops/longdoc_buckets.py`), the gap is +0.89 nats in the first 512 tokens (no far context: the
+  documents' openings, e.g. book headers the published model knew), +0.38 – 0.43 everywhere with the far read off or
+  summaries off, and with summaries on it grows to +0.88 at 32k – 64k. Two causes, both by the plan's design: (1)
+  the trunk's mix (m21mix_v5 `trunk`: nemotron-cc, DCLM, FineWeb-Edu, code, maths, wiki rewrites) has none of the
+  five sources the long-document test is made of (books, arxiv, doab, usgpo, hansard: they are kept for the decay,
+  ≈ 25 % of its 3B, and the long phase, ≈ 30 % of its 0.5B), so 30B tokens moved the model toward web text; (2) rows
+  of 4,096 never exercise the summaries over a long row, which now hurt there (they are trained again by the 16k and
+  64k phases). The open question is whether 3.5B tokens of decay and long phase undo 100B tokens of trunk.
+- **2026-12-09 06:10 UTC, launched: a cool-down probe from the 30B checkpoint.** The schedule is
+  warm-up-stable-decay, so a kept trunk checkpoint can be decayed early to see where the run would end (the practice
+  of the WSD papers, MiniCPM and DeepSeek LLM). `infra/aws/jobs/e41_cpt_probe.sh 30B 3.0e8 5.0e7` (commit
+  `c62e779a`, branch `tree-concept`, the run's own code and runner): the 30B checkpoint as the trunk's final, then
+  the decay phase of m21mix_v5 shortened to 0.3B tokens (rows of 16,384, Muon 0.003, 3 % warm-up then 1-sqrt to a
+  tenth) and the long phase to 0.05B (rows of 65,536, a tenth of the rate), no tests on the node; node
+  `e41-cptprobe30` (g6e.12xlarge spot, us-east-1c, cap 7 h ≈ $55, ≈ 5 h expected). Its long final then takes the
+  same home tests. Marks set now, against the published model: the decay **restores the long read** if 64k
+  documents come within 0.05 nats of 2.276 and RULER 16k reaches 0.40; **partly** if they recover half the gap
+  (64k ≤ 2.76, RULER ≥ 0.32); **not** otherwise; **the short gain holds** if the 7 core tasks stay at 47.0 % or more.
+  Restored at a tenth of the planned decay means the plan's 3.5B is ample and a cheaper stopping point than 100B can
+  be weighed by probing later checkpoints; not restored means the protocol changes before the trunk ends (long
+  sources in the trunk's mix, or a longer decay).
 
 ## Result
 <Filled in after, by experiment-track.>
