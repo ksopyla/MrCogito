@@ -3007,6 +3007,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   outcompete it. Next (test time, no training): **replace instead of add** - passes after the second read only the
   places passes 1–2 chose (their union), not their own choice. This removes the later passes' distractors and, if
   it holds at home, is also a cheaper read at 10M (two scans of ≈ 80,000 summaries instead of four).
+- **2026-12-09 ≈ 05:05 UTC, launched: the carry in replace mode.** Built on `tree-summary` (commit `250eee0e`):
+  `set_tree_carry(model, N, mode="replace", upto=P)`, the first P passes choose (the plain read) and every later pass
+  reads exactly the stored places (the first N of each choosing pass, each position once) instead of its own choice;
+  far read `--carry_mode replace --carry_upto P`, job CARRY field `NrP`. Tests: `tests/test_tree_carry.py` 12 (new:
+  the choosing passes are the plain read and the later passes read exactly the choosing passes' union, for upto 1
+  and 2, scan on and off; on the model, upto at the pass count is the model, upto 2 differs from it and from add, two
+  forwards agree, window by window = the single forward); tree / decoder / streamed suites 254 passed; CPU smoke of
+  the far read with decoding (both decoders). The published model, `512r2` (passes 3–4 read passes 1–2's opened
+  tokens, ≤ 1,024), everything else as before, the same rows: nodes `e41-repl10m-a` / `-b` (the two 10M texts, cap
+  8 h) and `e41-repl-mid` (512k / 1M / 2M, then home 64k – 256k; cap 7 h), on demand, ≈ $30. Marks, as the add
+  carry's: **10M lever** at 10 or more of 14 later tokens (baseline and add both 7), no effect 6–8; **middle**:
+  helps if 2M gains 4 or more over the plain read (42) with 512k / 1M not lower, and reported against add (56 / 53 /
+  52); **no harm** at home within 3 later tokens of 223 / 213 / 213 and 2 whole numbers of 15 / 17 / 22.
 
 ## Result
 <Filled in after, by experiment-track.>
