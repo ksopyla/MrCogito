@@ -3113,6 +3113,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   leans to the answer-format habit, which RULER's scoring forgives and teacher forcing does not. So the replace mode
   is kept only if the two 10M texts (≈ 10:15 UTC) show the lift the add mode could not; otherwise the add mode is the
   carry for every length.
+- **2026-12-09 10:13 UTC, result: the replace mode has no effect at 10M either; the test-time levers are spent
+  there.** Nodes `e41-repl10m-a` / `-b` (04:33 – ≈ 10:10 UTC, 20,050 – 20,080 s a text, peak 40.49 GB;
+  `results/L10485760_d4_rr512_qlog262144_xl1_p{0,1}of4_carry512r2`): later digits 1 and 5 of 7 (no carry 2 and 5,
+  add 2 and 5), first token 2 of 2, whole numbers 0 of 2 - **6 of 14, the mark's "no effect"**. The text it was
+  aimed at (9.2M back: digits 6 and 7 read well by passes 1 – 2, lost by passes 3 – 4) did not recover: with passes
+  3 – 4 limited to the 1,024 places passes 1 – 2 chose, their queries still put the weight elsewhere among those
+  places, so the later passes' drift is in the query, not only in their own distractors. The text 6.6M back (a find
+  failure and a flat read) was not expected to move and did not. No time saved either (the later passes still scan
+  before the stored set replaces their choice). Summary of the carry work at 10M: add and replace both tie the
+  published read; at 512k – 4M the add mode is the fix (2M 42 → 52 later digits, 4M 24 → 36, home no harm). What
+  remains at 10M - later queries that drift, numbers never found, weights spread thin - is the read itself at a
+  length no training row comes near (the longest recall rows are 256k), so it goes to the training protocol.
 
 ## Result
 <Filled in after, by experiment-track.>
