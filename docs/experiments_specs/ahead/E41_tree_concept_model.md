@@ -3213,6 +3213,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `wait_probe_final.sh` sends its long final to Odra (tag `probe30Banneal`). Marks against the first probe (49.14 %,
   0.515, 2.372): **the anneal share pays** if the 7 core tasks reach 50.1 % (+1.0) with RULER 16k ≥ 0.49 and 64k
   documents ≤ 2.382; **no effect** within ±0.5; a loss on long documents above +0.010 counts against it.
+- **2026-12-09 20:55 UTC, the continued pre-training's node reached its 96 h cap; the keeper stopped on a budget check
+  and was restarted; the run resumed at 34.5B tokens.** The node (launched 2026-12-05 16:17 UTC) trained to
+  checkpoint-65826 (saved ≈ 15:44 UTC; epoch 0.345 of the 100B trunk, ≈ 34.5B tokens; loss 2.45–2.53 at the end;
+  101.7k tokens/s on the four cards) and was terminated at its cap ≈ 16:15 UTC. The keeper's relaunch at 19:00 UTC
+  stopped on its budget guard: it prices the first type, g6e.48xlarge (spot up to $22.88/h × 96 h ≈ $2,197), against
+  $8,000 − $6,101.60 spent, and exited before trying g6e.12xlarge ($7.94/h × 96 h ≈ $762, which fits) — a type the
+  96-vCPU spot quota cannot launch stopped the run. `infra/aws/keep_running.sh` now stops only when no allowed type
+  fits (commit `153f3830`); the frozen keeper was restarted at 19:53 UTC with g6e.12xlarge as its only type (pid in
+  `Cache/keepers/e41-cpt.pid`). Node i-0955722e8eb57f2c5 (us-east-1d) launched 20:30 UTC; "trunk restarts from
+  checkpoint-65826" at 20:40 UTC; the training code is the previous node's (no nn/ or training/ commits since
+  `780b9524`). Remaining: ≈ 65.5B trunk tokens ≈ 179 h, then the decay and long phases, ≈ 190 h ≈ $1,500 at the
+  current spot price; spend would end near $7,650 of the $8,000 cap with the probes. The 40B checkpoint (for the
+  home tests) is now due ≈ 2026-12-10 08:00 UTC. The third probe (anneal decay data) launched by hand on the freed
+  quota at 20:30 UTC (`launch_after.sh` waited on a "terminated" state that AWS had dropped from its listing; it now
+  takes the missing instance as gone): node i-0bf40bb3b9a1524aa, "mix patched … m21mix_v5p" 20:38:37, decay start
+  20:38:56 UTC. The second probe's long final (in S3 at 17:27 UTC) did not reach Odra: the laptop's upload stalled
+  twice (≈ 70 of 540 MB in 30 min); Odra now downloads it from S3 through presigned links
+  (`Cache/ops/send_probe_presign.sh`), its home tests follow.
 
 ## Result
 <Filled in after, by experiment-track.>
