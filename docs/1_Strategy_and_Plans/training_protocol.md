@@ -1,4 +1,4 @@
-# The training protocol for our 150M memory models (v2, 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v2.1, 2026-12-09; v2 2026-12-05; v1 2026-11-29)
 
 The recipe we train our long-memory models with: stages, data, objectives and the order of experiments that
 decides each open choice. Written for the tree concept model (E41) first, then for our other 150M models
@@ -173,13 +173,45 @@ gains nothing (217 → 222 later, whole numbers 25 → 21), its exact bucket rea
 length. So every model with a summary-scored read gets the fixed scale at test time past its training length (the
 sharpness screen found nothing to gain from training it; part F, R2).
 
+**G. What 8–9 December changed (measured; E41 log of those dates).**
+1. **Read with the carry past the training length (test time, no training).** Every message-loop pass after the first
+   also reads the places the earlier passes opened (add mode, 64 a pass). Later digits of 56 on repeat-free filler,
+   published model without → with it: 512k 52 → 56, 1M 40 → 53, 2M 42 → 52, 4M 24 → 36; no harm at 64k – 256k; scored as
+   RULER scores it (decode the answer, look for the number) it says the number on 17 of 24 texts at 512k – 2M. It does
+   at 4M what stage R does (recall model without the carry 38; with both 41), so stage R stays as a small extra. The
+   replace mode (later passes read only the earlier passes' places) equals add at 512k – 2M and pushes the answer's
+   first token toward format words at home: not used.
+2. **10M is a training problem now.** Neither the sharper read nor either carry moves 10M (7 of 14 later digits on the
+   two texts tried, as without). The diagnostic: the first passes find the place, the later passes' queries drift off it,
+   and one number is never found. No training row comes near 10M (recall rows 256k; 512k rows added nothing at 1M –
+   2M). Next levers: training rows far past 256k for the read that decides (streamed windows, the later passes' queries
+   trained to keep a place: the carry as a training-time read), and the tree's upper levels (F, R3).
+3. **Continued pre-training (C1): a short cool-down shows where the run ends.** The trunk (4k rows, web + code +
+   maths, no long sources) at 30B tokens: 7 core tasks 47.86 % (published 45.34), RULER 16k 0.198 (0.443), long
+   documents far worse (64k 3.238 against 2.276), the summaries hurting on long rows. A tenth of the planned decay and
+   long phase from that checkpoint (0.3B tokens at 16k + 0.05B at 64k): core 49.14 %, board 78.24 (76.23), RULER 16k
+   0.515, the far read's gain back in full (0.284 nats against 0.290), long documents 2.372 at 64k: 90 % of the loss
+   back, the rest the same with the far read off, so it is next-token prediction on the test's five sources (books,
+   arXiv, open-access books, US government, Hansard), which the trunk leaves out. The summaries-only read is weaker
+   than the published model's (+0.253 over the normal read, against +0.189), because C1's arm reads every row
+   normally: **a second probe with stage S's recipe in the decay and long phases (two fifths summaries-only) is
+   running** (launched 2026-12-09 12:31 UTC); if it carries, C1's decay and long phases switch to it. Probes on later
+   trunk checkpoints (40B, ≈ 10 December) decide whether more trunk still pays.
+4. **State rows fail (open experiment E1 closed).** 15 % state-tracking rows in stage S: BABILong qa1 0.20 at 4k –
+   32k (fail line 0.22; chance 0.17), held-out state questions 19 % → 26 % with 16 % answered with the far read off
+   (a random town 13 %, the best shortcut 31 %): the rows teach an answer's form, not tracking. Not added.
+
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
 40 % on its easiest task with no filler), the reasoning skill missing. Built 2026-12-06 (state rows: an invented
 cast moving between towns and passing objects inside book spans, questions about the final state, none of
 BABILong's words; `scripts/build_reasoning_rows.py --only state_128k`) and queued as a 1,500-row screen at 15 % of
-the mixed pool, tests about 8 December; the marks are in the E41 log. (2) The continued-pre-training checkpoints
-every 10B tokens (does language skill grow without losing the notebook). (3) The transfer above.
+the mixed pool, tests about 8 December; the marks are in the E41 log. **Closed 2026-12-09: failed (G4).** (2) The
+continued-pre-training checkpoints every 10B tokens (does language skill grow without losing the notebook): the
+trunk checkpoints lose the long read by design (no long sources, 4k rows), so each is also judged through a short
+cool-down probe (G3). (3) The transfer above. (4) The summary recipe inside C1's decay (G3, running). (5) Reasoning
+over facts read in a long text, in a form that cannot be shortcut (G4): worked chains on short texts first, then
+stretched, scored by whole answers against the shortcut floors.
 
 ---
 
