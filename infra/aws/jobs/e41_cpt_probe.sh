@@ -1,0 +1,37 @@
+#!/bin/bash
+# E41 (2026-12-09): a cool-down probe of the continued pre-training. The run's schedule is warm-up-stable-decay, so a
+# kept trunk checkpoint can be decayed early to see where the run would end: the checkpoint (s3://BUCKET/runs/e41/
+# cpt_keep/ckpt_<TAG>/, the laptop watcher's copies) goes through a shortened decay (rows of 16,384) and long phase
+# (rows of 65,536) of the same mix (m21mix_v5), arm, optimizer, rate and schedule shape as e41_cpt.sh's own, with the
+# same code (branch tree-concept, whose nn/ and training/ stay frozen while the run trains). Why: the 30B checkpoint,
+# tested at home, beat the published model on the short tasks (7 core tasks 47.86 % against 45.34 %) and lost on the
+# long documents at every position (books, arxiv, doab, usgpo, hansard: none of them in the trunk's mix, which is web,
+# code and maths) and on RULER 16k (0.198 against 0.443): does a decay on the run's decay mix bring them back?
+# No tests on the node: the long phase's final is tested at home with the checkpoint tests (Cache/e41/cpt_eval_one.sh).
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS]
+# Results: s3://BUCKET/runs/e41/e33n_m120t_tree_xl_scan_rr_open_muon0.003-cptprobe<TAG>_tok1.0e11_seed42/
+set -uo pipefail
+source /etc/mrcogito.env
+TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ARM=tree_xl_scan_rr_open; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG"
+RUN="e33n_${SIZE}_${ARM}_${PTAG}_tok${TT}_seed${SEED}"
+F="$MC_DISK/runs/$RUN/trunk/cpt_$TAG/final"   # the runner skips a trunk whose final is there and decays from it
+mkdir -p "$F"
+aws s3 sync --only-show-errors "s3://$MC_BUCKET/runs/e41/cpt_keep/ckpt_$TAG/" "$F/" --exclude "trainer_state.json"
+[ -f "$F/model.safetensors" ] && [ -f "$F/config.json" ] || { echo "[probe] no kept checkpoint $TAG"; exit 3; }
+echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) decay $DT and long $LT tokens from the trunk checkpoint $TAG"
+G=$(nvidia-smi -L | wc -l)
+MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+if [ "${MEM:-0}" -ge 70000 ]; then MT=8; MD=2; else MT=4; MD=1; fi
+# e38_full.sh's settings for this run (e41_cpt.sh -> e38_board.sh -> e38_full.sh), the tests left out
+export E33N_EXPERIMENT=E41 E33N_SEED="$SEED" E33N_GPUS="$G" E33N_CKPT_S3=1 E33N_SKIP_EVAL=1 E33N_MIX=m21mix_v5 \
+  E33N_LONG=1 E33N_GRAD_CKPT=1 E33N_MICRO_TRUNK="$MT" E33N_MICRO_DECAY="$MD" E33N_MICRO_LONG=1 \
+  E33N_CMD_EXTRA="--fast --save_every 954 --optimizer muon --muon_peak 0.003" E33N_TAG="$PTAG" \
+  E33N_DECAY_TOKENS="$DT" E33N_LONG_TOKENS="$LT"
+unset E33N_FLOW
+export E33N_PLAIN="150M tree concept model, continued pre-training, cool-down probe from $TAG, Muon"
+export MC_WANDB_TAGS="E41,$SIZE,m21mix_v5,$ARM,opt-muon:0.003,seed$SEED,cooldown-probe"
+export MC_WANDB_NOTES="Cool-down probe of the continued pre-training from its $TAG trunk checkpoint: decay $DT, long $LT tokens. Run $RUN."
+bash "$HERE/e33n_run.sh" "$ARM" "$SIZE" "" "$TT"
+echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) done, exit $?"
