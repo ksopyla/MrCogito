@@ -2966,6 +2966,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   from 02:09 UTC; the two 10M texts on their own nodes. **02:15 UTC, launched:** the same rows with the carry,
   scored as RULER scores them (`...:all:24:64`, node `e41-carry-gen`, g6e.xlarge on demand, us-east-1c, cap 7 h
   ≈ $13; long rows decode through the kept windowed read, which the carry tests cover).
+- **2026-12-09 02:39 UTC, result: the carry does no harm at home (64k – 256k); 256k gains a little.** Node
+  `e41-carry-mid`, second item (02:09 – 02:39 UTC; `results/L65536+131072+262144_d32_rr512_carry64`; shut itself
+  down), the same rows as the 12-08 22:25 baseline, teacher-forced: later tokens 222 / 214 / 215 of 224 (baseline
+  223 / 213 / 213), whole numbers 15 / 18 / 24 of 32 (15 / 17 / 22), first token 16 / 20 / 25 (16 / 20 / 24).
+  Within the allowance (3 later tokens, 2 whole numbers) at every length: **no harm**. So the carry can be on for
+  every length, no length switch needed; the 10M texts remain.
 
 ## Result
 <Filled in after, by experiment-track.>
