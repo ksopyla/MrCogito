@@ -3160,6 +3160,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   only part of the gap left. Next: the same probe on the 40B checkpoint (≈ Dec 10) shows whether more trunk still
   pays, and the decay's share of long sources can be raised before the trunk ends if the 40B probe leaves the same
   0.09.
+- **2026-12-09 12:31 UTC, launched: a second cool-down probe with the summary recipe in the decay and long phases.**
+  The continued pre-training's arm (`tree_xl_scan_rr_open`, `tree_row_mix 0.0,1.0,0.0`) reads every training row
+  normally in every phase, so the summaries are never trained on their own after the published model's summary
+  stage, and the first probe shows it: the summaries-only read at 64k is +0.253 nats over the normal read, against
+  the published model's +0.189. One change from the first probe: the decay and long phases use the published
+  model's summary recipe, arm `tree_xl_scan_rr_testread40` (two fifths of the rows read through the summaries alone,
+  with the release tests' summaries-only read; the trials of 30 November to 5 December), the same 30B checkpoint,
+  mix, token counts (0.3B + 0.05B), rate and schedule. `infra/aws/jobs/e41_cpt_probe.sh 30B 3.0e8 5.0e7
+  tree_xl_scan_rr_testread40` (commit `2974d97a`: the job takes an optional arm), node `e41-cptprobe30s`
+  (g6e.12xlarge spot, us-east-1d, cap 7 h ≈ $55); the laptop sends its long final to Odra and starts the same home
+  tests (`Cache/ops/wait_probe_final.sh`, tag `probe30Bsum`). Marks set now, against the first probe (+0.253,
+  2.372, 49.14 %, 0.515): **the recipe carries into the protocol** if the summaries-only read at 64k is within
+  +0.20 of the normal read and the normal read at 64k is no more than 0.010 worse (≤ 2.382); **no effect** at
+  +0.24 or more; no harm if the 7 core tasks stay at 48.6 % or more and RULER 16k at 0.49 or more. If it carries,
+  the run's decay and long phases switch to this arm before the trunk ends (a launcher setting, no new code).
 
 ## Result
 <Filled in after, by experiment-track.>
