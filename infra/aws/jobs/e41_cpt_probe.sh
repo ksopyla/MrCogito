@@ -13,13 +13,29 @@
 # read normally) left the summaries-only read weaker than the published model's (+0.253 nats over the normal read at
 # 64k, against +0.189); tree_xl_scan_rr_testread40 is the published model's summary recipe (two fifths of the rows
 # read through the summaries alone, with the release tests' summaries-only read).
-# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS] [ARM]
-# Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon0.003-cptprobe<TAG>_tok1.0e11_seed42/
+# 2026-12-09 13:50 UTC: an optional PATCH (a repo JSON, e.g. infra/aws/jobs/e41_decay_anneal.json) replaces some
+# phases' training sources of m21mix_v5 for this probe only: the node syncs m21mix_v5 as usual, then trains on a
+# sibling folder m21mix_v5p (links to the same shards, the patched mix.json); the shared S3 mix is never touched. The
+# run name gets the patch's name (cptprobe<TAG>-<patch>), so it never resumes another probe's files.
+# Usage (launch.sh JOB words): infra/aws/jobs/e41_cpt_probe.sh TAG [DECAY_TOKENS] [LONG_TOKENS] [ARM] [PATCH]
+# Results: s3://BUCKET/runs/e41/e33n_m120t_<ARM>_muon0.003-cptprobe<TAG>[-<patch>]_tok1.0e11_seed42/
 set -uo pipefail
 source /etc/mrcogito.env
-TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"
+TAG="${1:?a kept checkpoint tag, e.g. 30B}"; DT="${2:-3.0e8}"; LT="${3:-5.0e7}"; PATCH="${5:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ARM="${4:-tree_xl_scan_rr_open}"; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG"
+MIX=m21mix_v5; SUF=""
+if [ -n "$PATCH" ]; then
+  [ -f "$PATCH" ] || { echo "[probe] no patch file $PATCH"; exit 3; }
+  SUF="-$(basename "$PATCH" .json | sed 's/^e41_decay_//')"
+  aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/$MIX/" "$MC_DISK/data/$MIX/"
+  mkdir -p "$MC_DISK/data/${MIX}p"
+  for f in "$MC_DISK/data/$MIX"/*; do [ "$(basename "$f")" = mix.json ] || ln -sfn "$f" "$MC_DISK/data/${MIX}p/"; done
+  uv run python "$HERE/e41_mix_patch.py" "$MC_DISK/data/$MIX/mix.json" "$PATCH" "$MC_DISK/data/${MIX}p/mix.json" \
+    || { echo "[probe] patch failed"; exit 3; }
+  MIX="${MIX}p"
+  echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) mix patched: $PATCH -> $MC_DISK/data/$MIX"
+fi
+ARM="${4:-tree_xl_scan_rr_open}"; SIZE=m120t; TT=1.0e11; SEED=42; PTAG="muon0.003-cptprobe$TAG$SUF"
 RUN="e33n_${SIZE}_${ARM}_${PTAG}_tok${TT}_seed${SEED}"
 F="$MC_DISK/runs/$RUN/trunk/cpt_$TAG/final"   # the runner skips a trunk whose final is there and decays from it
 mkdir -p "$F"
@@ -30,13 +46,13 @@ G=$(nvidia-smi -L | wc -l)
 MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
 if [ "${MEM:-0}" -ge 70000 ]; then MT=8; MD=2; else MT=4; MD=1; fi
 # e38_full.sh's settings for this run (e41_cpt.sh -> e38_board.sh -> e38_full.sh), the tests left out
-export E33N_EXPERIMENT=E41 E33N_SEED="$SEED" E33N_GPUS="$G" E33N_CKPT_S3=1 E33N_SKIP_EVAL=1 E33N_MIX=m21mix_v5 \
+export E33N_EXPERIMENT=E41 E33N_SEED="$SEED" E33N_GPUS="$G" E33N_CKPT_S3=1 E33N_SKIP_EVAL=1 E33N_MIX="$MIX" \
   E33N_LONG=1 E33N_GRAD_CKPT=1 E33N_MICRO_TRUNK="$MT" E33N_MICRO_DECAY="$MD" E33N_MICRO_LONG=1 \
   E33N_CMD_EXTRA="--fast --save_every 954 --optimizer muon --muon_peak 0.003" E33N_TAG="$PTAG" \
   E33N_DECAY_TOKENS="$DT" E33N_LONG_TOKENS="$LT"
 unset E33N_FLOW
 export E33N_PLAIN="150M tree concept model, continued pre-training, cool-down probe from $TAG, Muon"
-export MC_WANDB_TAGS="E41,$SIZE,m21mix_v5,$ARM,opt-muon:0.003,seed$SEED,cooldown-probe"
+export MC_WANDB_TAGS="E41,$SIZE,$MIX,$ARM,opt-muon:0.003,seed$SEED,cooldown-probe"
 export MC_WANDB_NOTES="Cool-down probe of the continued pre-training from its $TAG trunk checkpoint: decay $DT, long $LT tokens. Run $RUN."
 bash "$HERE/e33n_run.sh" "$ARM" "$SIZE" "" "$TT"
 echo "[probe] $(date -u +%Y-%m-%dT%H:%M:%SZ) done, exit $?"
