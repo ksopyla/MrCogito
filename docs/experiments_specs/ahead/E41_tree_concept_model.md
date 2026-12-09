@@ -3042,7 +3042,8 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   ≈ 25 % of its 3B, and the long phase, ≈ 30 % of its 0.5B), so 30B tokens moved the model toward web text; (2) rows
   of 4,096 never exercise the summaries over a long row, which now hurt there (they are trained again by the 16k and
   64k phases). The open question is whether 3.5B tokens of decay and long phase undo 100B tokens of trunk.
-- **2026-12-09 06:10 UTC, launched: a cool-down probe from the 30B checkpoint.** The schedule is
+- **2026-12-09 05:40 UTC, launched: a cool-down probe from the 30B checkpoint** (trunk staged and decay started
+  05:49 UTC; this entry was first stamped 06:10, the time it was written). The schedule is
   warm-up-stable-decay, so a kept trunk checkpoint can be decayed early to see where the run would end (the practice
   of the WSD papers, MiniCPM and DeepSeek LLM). `infra/aws/jobs/e41_cpt_probe.sh 30B 3.0e8 5.0e7` (commit
   `c62e779a`, branch `tree-concept`, the run's own code and runner): the 30B checkpoint as the trunk's final, then
@@ -3055,6 +3056,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Restored at a tenth of the planned decay means the plan's 3.5B is ample and a cheaper stopping point than 100B can
   be weighed by probing later checkpoints; not restored means the protocol changes before the trunk ends (long
   sources in the trunk's mix, or a longer decay).
+- **2026-12-09 07:29 UTC, result: with the carry, scored as RULER scores it, the published model says the number on
+  17 of 24 texts at 512k – 2M.** Node `e41-carry-gen` (02:16 – 07:29 UTC, shut itself down;
+  `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_gen24_carry64`), the 02:09 entry's rows, greedy decode up
+  to the number's tokens + 24:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | teacher-forced whole number, no carry (02:09 baseline) | 5 / 8 | 3 / 8 | 1 / 8 |
+  | teacher-forced whole number, carry (this run) | 6 / 8 | 4 / 8 | 3 / 8 |
+  | said the number, carry (RULER's scoring) | **7 / 8** | **5 / 8** | **5 / 8** |
+
+  The decoded first token equals the teacher-forced one in 24 of 24; the lift over teacher forcing is the format
+  habit again (': ' before the digits). The 7 misses: the reply wanders into the filler's topic (3: '"The Lif…',
+  ',\n\n"The nu…', '"_The Ro…'), loops on ' 100000000' (2), or gives a round number (' 1234.', ' 1001.') - the same
+  kinds as the 12-08 22:25 baseline's misses, none a wrong 7-digit number. For scale, the published read decoded at
+  1M without the carry (12-08 22:25, 8 texts mostly the same) said 3 of 8. Decode time 134 – 474 s a row on top of
+  the 123 – 1016 s read; peak card memory 11.2 GB.
 
 ## Result
 <Filled in after, by experiment-track.>
