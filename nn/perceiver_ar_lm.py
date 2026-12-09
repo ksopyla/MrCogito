@@ -3038,9 +3038,12 @@ class Attention(nn.Module):
 
     def _tree_carry(self) -> Optional[dict]:
         """The top-down read's `carry` (test time, `nn.concept_tree.set_tree_carry`), or None."""
-        n = int((self.tree or {}).get("carry", 0) or 0)
+        t = self.tree or {}
+        n = int(t.get("carry", 0) or 0)
         store = getattr(self, "tree_carry_store", None)
-        return {"keep": n, "store": store} if n > 0 and store is not None else None
+        if n <= 0 or store is None:
+            return None
+        return {"keep": n, "store": store, "mode": t.get("carry_mode", "add"), "upto": int(t.get("carry_upto", 2))}
 
     def kv_raw(self, x: torch.Tensor, ids: Optional[torch.Tensor] = None,
                xv: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor]:

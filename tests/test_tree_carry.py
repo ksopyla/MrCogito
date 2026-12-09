@@ -120,3 +120,71 @@ def test_streamed_reading_carries_as_the_single_forward(window, overlap, scan):
         pre = StreamedPrefix(m, ids, upto, window=window, overlap=overlap)
         torch.testing.assert_close(pre.states(ids[:, pre.lo:])[:, upto - pre.lo:], tail, atol=1e-5, rtol=1e-5)
         set_tree_carry(m, 0)
+
+
+@pytest.mark.parametrize("scan", [False, True])
+def test_replace_reads_only_the_first_passes_places(scan):
+    """"replace" (2026-12-09): the first `upto` passes read their own choice (the plain read) and fill the store;
+    every later pass reads exactly the stored places (the earlier passes' opened tokens, each once), not its own."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=31, docs=True)
+    B, S = doc.shape
+    tree = _tree(k, v, x, doc, sink)
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    g = torch.Generator().manual_seed(3)
+    q2 = q + 0.7 * torch.randn(q.shape, generator=g)
+    q3 = q + 0.7 * torch.randn(q.shape, generator=g)
+    logs = []
+    try:
+        for qq in (q, q2, q3):
+            ct.WATCH = _watch_all(S)
+            tree_read_sparse(qq, k, v, **kw)
+            logs.append(ct.WATCH["log"])
+        for upto in (1, 2):
+            store: dict = {}
+            c = {"keep": 24, "store": store, "mode": "replace", "upto": upto}
+            seen = []
+            for i, qq in enumerate((q, q2, q3)):
+                ct.WATCH = _watch_all(S)
+                out = tree_read_sparse(qq, k, v, carry=c, **kw)
+                seen.append(ct.WATCH["log"])
+                ct.WATCH = None                                 # the plain reads below are not recorded
+                if i < upto:                                    # a choosing pass: the plain read
+                    torch.testing.assert_close(out, tree_read_sparse(qq, k, v, **kw), atol=0, rtol=0)
+                else:
+                    assert not torch.allclose(out, tree_read_sparse(qq, k, v, **kw), atol=1e-4)
+            for j in range(len(seen[2])):
+                own = [logs[p][j][1] for p in range(upto)]
+                want = own[0] if upto == 1 else own[0] | own[1]
+                assert torch.equal(seen[2][j][1], want)          # the third pass reads the choosing passes' places
+                assert torch.equal(seen[2][j][2], want.sum(-1))
+                if upto == 1:
+                    assert torch.equal(seen[1][j][1], want)
+    finally:
+        ct.WATCH = None
+
+
+def test_replace_switch_on_the_model():
+    """With `upto` at the number of passes nothing is replaced (the model); with 2 the later passes read the first
+    two passes' places: it differs from the model and from "add", two forwards agree, and window by window it
+    agrees with the single forward."""
+    m = _model(warm=True, **{**TREE, **SPARSE, "tree_scan": True})
+    rounds = int(m.config.message_loop_rounds)
+    ids = _ids(S=592, B=1)
+    with torch.no_grad():
+        ref = m.hidden_states(ids)
+        set_tree_carry(m, 24, mode="replace", upto=rounds)
+        torch.testing.assert_close(m.hidden_states(ids), ref, atol=0, rtol=0)
+        set_tree_carry(m, 8)
+        add = m.hidden_states(ids)
+        set_tree_carry(m, 24, mode="replace", upto=min(2, rounds - 1))
+        a = m.hidden_states(ids)
+        b = m.hidden_states(ids)
+        out = m.hidden_states_streamed(ids, window=128, overlap=64)
+        set_tree_carry(m, 0)
+    torch.testing.assert_close(a, b, atol=0, rtol=0)
+    assert not torch.allclose(a, ref, atol=1e-4) and not torch.allclose(a, add, atol=1e-4)
+    d = (out - a).abs()
+    assert float((d > 3e-4).float().mean()) < 2e-3 and float(d.max()) < 0.05, (float(d.max()), int((d > 3e-4).sum()))
+    with pytest.raises(ValueError):
+        set_tree_carry(m, 8, mode="keep")

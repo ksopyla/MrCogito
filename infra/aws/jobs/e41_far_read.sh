@@ -19,7 +19,9 @@
 #   GEN, optional (2026-12-08): N > 0 also decodes the answer and scores it as RULER does, up to the answer's tokens
 #   + N, stopped once the number is said (`--generate N`), tag _gen<N>; PART all reads every text;
 #   CARRY, optional (2026-12-08, branch tree-summary): N > 0 has each later pass of the reading layer also read the
-#   first N tokens every earlier pass opened (`--carry N`, test time only), tag _carry<N>; GEN 0 when not decoding)
+#   first N tokens every earlier pass opened (`--carry N`, test time only), tag _carry<N>; GEN 0 when not decoding;
+#   2026-12-09: N r P, e.g. 512r2, the first P passes choose and every later pass reads only their places, replacing
+#   its own choice: `--carry N --carry_mode replace --carry_upto P`, tag _carry<N>r<P>)
 #   LENGTHS joined by '+', read as the battery reads them (rows from 524,288 on window by window); a GPU's items run
 #   in turn, the GPUs at once. e.g.
 #   MC_SPOT=0 bash infra/aws/launch.sh e41-far 8 "infra/aws/jobs/e41_far_read.sh 0:524288+1048576:8:4096 \
@@ -67,7 +69,11 @@ one() {  # GPU LENGTHS DEPTHS RERANK [QSCALE [PERBLOCK [MODE [MIX [PART [GEN [CA
   [ "$mx" != "e40" ] && { tag="${tag}_${mx}"; mixdir="$W/mix_${mx}"; }
   [ "$pt" != "all" ] && { tag="${tag}_p${pt%/*}of${pt#*/}"; pa=(--part "$pt"); }
   [ "$gen" != "0" ] && { tag="${tag}_gen${gen}"; pa+=(--generate "$gen"); }
-  [ "$cy" != "0" ] && { tag="${tag}_carry${cy}"; pa+=(--carry "$cy"); }
+  case "$cy" in
+    0) ;;
+    *r*) tag="${tag}_carry${cy}"; pa+=(--carry "${cy%r*}" --carry_mode replace --carry_upto "${cy#*r}") ;;
+    *) tag="${tag}_carry${cy}"; pa+=(--carry "$cy") ;;
+  esac
   [ "${lens##*,}" -ge 524288 ] && stream=(--stream_from 524288)
   case "$qs" in log*) qa=(--q_scale_log "${qs#log}") ;; *) qa=(--q_scale "$qs") ;; esac
   echo "[far] $(date -u +%Y-%m-%dT%H:%M:%SZ) gpu $g: $tag"

@@ -126,6 +126,10 @@ def main() -> None:
                     help="N > 0 (2026-12-08): each later pass of the reading layer also reads the first N tokens every "
                          "earlier pass opened for the same query (nn/concept_tree.py set_tree_carry; test time only). "
                          "At 10M the published model opens a planted number on its first passes and drops it later")
+    ap.add_argument("--carry_mode", default="add", choices=["add", "replace"],
+                    help="(2026-12-09) add: beside each later pass's own choice; replace: the first --carry_upto "
+                         "passes choose, every later pass reads only their places")
+    ap.add_argument("--carry_upto", type=int, default=2)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
@@ -164,7 +168,7 @@ def main() -> None:
         attach_router(model, path=a.router)
     if a.carry:
         from nn.concept_tree import set_tree_carry
-        set_tree_carry(model, a.carry)
+        set_tree_carry(model, a.carry, mode=a.carry_mode, upto=a.carry_upto)
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
@@ -181,7 +185,7 @@ def main() -> None:
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
            "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router,
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
-           "carry": a.carry}
+           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

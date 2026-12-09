@@ -859,15 +859,22 @@ def sparse_index(tree: TreeIndex) -> dict:
     return {"kids": kids, "roots": roots}
 
 
-def set_tree_carry(model, keep: int) -> None:
+def set_tree_carry(model, keep: int, mode: str = "add", upto: int = 2) -> None:
     """Test time (2026-12-08): every tree read of `model` carries the first `keep` tokens each pass of a looped
     reading layer opened to the later passes of the same forward (`tree_read_sparse` `carry`); 0 switches it off.
-    The model empties the store at the start of every forward (`PerceiverARLM._tree_carry_stores`). Not saved with
-    the model; the cached decoder refuses it (callers fall back to a full forward per token)."""
+    `mode` "add": a later pass reads them beside its own choice; "replace" (2026-12-09): the first `upto` passes
+    choose, every later pass reads only their places (at 10M the later passes' own choices outcompete the place
+    the first passes found). The model empties the store at the start of every forward
+    (`PerceiverARLM._tree_carry_stores`). Not saved with the model; the cached decoder refuses it (callers fall back
+    to a full forward per token)."""
+    if mode not in ("add", "replace") or int(upto) < 1:
+        raise ValueError("tree carry: mode add | replace, upto >= 1")
     stores = []
     for mod in model.modules():
         if isinstance(getattr(mod, "tree", None), dict):
             mod.tree["carry"] = int(keep)
+            mod.tree["carry_mode"] = mode
+            mod.tree["carry_upto"] = int(upto)
             mod.tree_carry_store = {} if keep > 0 else None
             if keep > 0:
                 stores.append(mod.tree_carry_store)
@@ -926,7 +933,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     later passes' queries move off it (5 of 7 missed digits). With `carry`, every query also reads the first n
     tokens each earlier pass of this forward opened for it (best concepts first), beside the ones this pass opens
     (each position once); `store` holds them per chunk of queries from one pass to the next, and the model empties
-    it at the start of every forward."""
+    it at the start of every forward. That lifts 512k – 2M and leaves 10M where it was: there the later passes' own
+    choices outcompete the carried place (2026-12-09). `"mode": "replace"` with `"upto": p`: the first p passes
+    choose, every later pass reads only their places (the union of their first n each) instead of its own."""
     from nn.exact_read import ChoiceList, counts
 
     if carry is not None and torch.is_grad_enabled() and q.requires_grad:
@@ -1078,30 +1087,42 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 ok[:, sel] = ot.values > NEG
         return ids, ok
 
-    @torch.no_grad()
-    def carried(pk, okp, qp, okq, s0, s1):
-        """`carry`: this pass's opened tokens [B, ch, P] joined with the first `keep` tokens every earlier pass of
-        this forward opened for the same queries (each position once); this pass's first `keep` go to the store."""
-        if carry is None:
-            return pk, okp
-        keep, store, key = int(carry["keep"]), carry["store"], (int(s0), int(s1))
-        top_p, top_ok = pk[..., :keep], okp[..., :keep]
-        prev = store.get(key)
-        if prev is None:
-            store[key] = (top_p, top_ok)
-            return pk, okp
-        cp, cok = prev
-        dup = ((cp[..., :, None] == pk[..., None, :]) & okp[..., None, :]).any(-1)       # opened again this pass
-        add = cok & ~dup & okq
-        again = ((top_p[..., :, None] == cp[..., None, :]) & cok[..., None, :]).any(-1)  # already in the store
-        store[key] = (torch.cat([cp, top_p], -1), torch.cat([cok, top_ok & ~again], -1))
-        pk, okp = torch.cat([pk, cp], -1), torch.cat([okp, add], -1)
-        if WATCH is not None:  # the recorder sees the joined set (open_from logged this pass's own)
+    def relog(pk, okp, qp):
+        """The recorder sees the set this pass reads (open_from logged this pass's own choice)."""
+        if WATCH is not None:
             sel = qp >= WATCH["q0"]
             if bool(sel.any()) and WATCH.get("log"):
                 tgt = WATCH["pos"].to(dev)
                 hit = ((pk[:, sel][..., None] == tgt) & okp[:, sel][..., None]).any(2)
                 WATCH["log"][-1] = (qp[sel].cpu(), hit.cpu(), okp[:, sel].sum(-1).cpu())
+
+    @torch.no_grad()
+    def carried(pk, okp, qp, okq, s0, s1):
+        """`carry`: this pass's opened tokens [B, ch, P] and the first `keep` tokens every earlier pass of this
+        forward opened for the same queries (each position once). "add": read both; "replace": the first `upto`
+        passes read their own choice, every later pass reads only the earlier passes' (their first `keep` each)."""
+        if carry is None:
+            return pk, okp
+        keep, store, key = int(carry["keep"]), carry["store"], (int(s0), int(s1))
+        replace = carry.get("mode", "add") == "replace"
+        top_p, top_ok = pk[..., :keep], okp[..., :keep]
+        prev = store.get(key)
+        if prev is None:
+            store[key] = (top_p, top_ok, 1)
+            return pk, okp
+        cp, cok, n = prev
+        if replace and n >= int(carry.get("upto", 2)):
+            pk, okp = cp, cok & okq
+            relog(pk, okp, qp)
+            return pk, okp
+        again = ((top_p[..., :, None] == cp[..., None, :]) & cok[..., None, :]).any(-1)  # already in the store
+        store[key] = (torch.cat([cp, top_p], -1), torch.cat([cok, top_ok & ~again], -1), n + 1)
+        if replace:
+            return pk, okp
+        dup = ((cp[..., :, None] == pk[..., None, :]) & okp[..., None, :]).any(-1)       # opened again this pass
+        add = cok & ~dup & okq
+        pk, okp = torch.cat([pk, cp], -1), torch.cat([okp, add], -1)
+        relog(pk, okp, qp)
         return pk, okp
 
     @torch.no_grad()
