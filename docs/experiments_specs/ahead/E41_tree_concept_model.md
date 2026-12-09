@@ -2946,6 +2946,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (it reads from the question's last token, whose earlier passes carry it). The carry (22:45 entry) aims exactly at
   this; its middle-lengths node reads these same rows, so the 2M mark (4 or more later tokens) has a ceiling of 13
   (2M), 15 (1M), 4 (512k).
+- **2026-12-09 02:09 UTC, result: the carry helps 512k – 2M, well past the mark - the later tokens are nearly all
+  read; the first token is now the limit.** Node `e41-carry-mid`, first item (22:47 – 02:09 UTC, 3.4 h;
+  `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_carry64`), the published model, its far read and the
+  same rows, only `--carry 64` added (teacher-forced):
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | later tokens right, of 56: published read → with the carry | 52 → **56** | 40 → **53** | 42 → **52** |
+  | whole number, of 8 | 5 → 6 | 3 → 4 | 1 → 3 |
+  | first token, of 8 | 6 → 6 | 6 → 6 | 6 → 6 |
+
+  The 2M mark (4 or more) is met with +10, and 512k and 1M rise too (+4, +13): **helps**. The gains are 27 of the
+  32 later-token misses that were found and dropped (the 2M diagnostic, 02:10 entry): the earlier passes' places,
+  kept for the later passes, are what the last pass needed. With 7 tokens after the first nearly always right
+  (rows with the first token right and every later one right: 6 / 5 / 4), the whole-number count is now set by the
+  first token (2 of 8 wrong at each length, teacher-forced; the 1M decode put the first token right in 8 of 8, so
+  part of it is the answer-format habit the RULER-style score forgives). Home no-harm (64k – 256k) runs on the same
+  node from 02:09 UTC; the two 10M texts on their own nodes.
 
 ## Result
 <Filled in after, by experiment-track.>
