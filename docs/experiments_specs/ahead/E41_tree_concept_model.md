@@ -3330,6 +3330,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   points. For scale, the same tests give Qwen3-0.6B-Base 60.50 % and Qwen3.5-0.8B-Base 62.46 % (board 82.5 and 83.9;
   4–6× our parameters, ≈ 36T tokens): the short-task gap stays ≈ 11 points at any budget we hold. Budget: $6,281 spent
   (status.sh, 14:21 UTC); the main node launched 2026-12-09 20:30 UTC, 96 h cap.
+- **2026-12-10 14:25 UTC, launched at home: a rehearsal of the home stage (stage S, the interim's C3) on the cooled
+  30B model.** Odra cards 0 and 2 were idle until the 50B checkpoint (≈ 2026-12-11 13:00–16:00 UTC). The second
+  probe's final (`cpt_ckpt/ckpt_probe30Bsum`: 30B trunk + 0.3B decay + 0.05B long, summary recipe) gets the published
+  model's home recipe unchanged: 3,000 rows of 128k from the mixed pool (natural long documents 80 %; pdfs, code,
+  arXiv 20 %), arm `tree_xl_scan_rr_testread40`, Muon 3e-4 / AdamW 2e-5 decaying, two runs in different orders
+  (`cptS30_a` card 0 seed 42 / manifest 5042; `cptS30_b` card 2 seed 43 / manifest 5043), then their plain soup;
+  each final and the soup get the checkpoint tests (`Cache/e41/cpt_eval_one.sh`, tags `S30a`, `S30b`, `S30soup`).
+  Queue `Cache/e41/queue_cptS.sh` (laptop copy `Cache/ops/queue_cptS.sh`); training ≈ 15.5 h each, the soup's tests
+  ≈ 2026-12-11 10:30 UTC. Why: the cooled 30B model trails the published one on long documents by +0.087 nats at 64k
+  (the language of books, arXiv and records, which the trunk leaves out), and the interim path puts this stage after
+  the 50B cool-down. Marks for the soup, set now, against the starting model (49.34 %, 64k 2.3804, 128k 2.4851,
+  summaries-only cost +0.178, RULER 16k 0.495) and the published model (45.34 %, 2.2757, 2.3665, +0.189, 0.443):
+  **closes the gap** if 64k ≤ 2.286 (within 0.010 of the published model); **helps** if 64k ≤ 2.350; **no harm** if
+  the 7 core tasks ≥ 48.3 % (−1.0), RULER 16k ≥ 0.44 and the summaries-only cost ≤ 0.19. Use: closes and no harm →
+  the interim's C3 runs as is and C2 (the 256k cloud stage) is judged on lengths past 128k only; core tasks down
+  more than a point → blend the soup back toward the cooled model (70 % / 85 %, as in the published model's trials).
 
 ## Result
 <Filled in after, by experiment-track.>
