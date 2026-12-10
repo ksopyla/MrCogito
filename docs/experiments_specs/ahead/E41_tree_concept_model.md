@@ -3306,6 +3306,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   decay mix. Keeper started 03:16:33 UTC (`Cache/ops/start_cool50.sh tree_xl_scan_rr_testread40 -`, pid 79962,
   run `e33n_m120t_tree_xl_scan_rr_testread40_muon0.003-cptcool50B_tok1.0e11_seed42`, waiting for
   `cpt_keep/ckpt_50B`); `Cache/ops/wait_cool_final.sh` (72 h) sends its long final to Odra (tag `cool50B`).
+- **2026-12-10 14:25 UTC, result: the 40B checkpoint (trunk, step 76,320) - the short tasks still climb, ≈ +1.3
+  points per 10B tokens; the long reads keep drifting until the cool-down.** Kept in S3 12:24 UTC
+  (`cpt_keep/ckpt_40B`); home tests on Odra card 0, 12:24:53 – 14:19:22 UTC (`Cache/e41/release/cpt_40B`; laptop copy
+  `Cache/e41/release_pull/cpt_40B`; `Cache/ops/release_table.py cpt_40B cpt_30B cpt_probe30Bsum cand_mix3000_10`,
+  `Cache/ops/core7_refs.py`). Against the 30B checkpoint (both raw trunk, no cool-down):
+
+  | | 40B trunk | 30B trunk | 30B + cool-down (2nd probe) | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.18 | 47.86 | 49.34 | 45.34 |
+  | board overall | 78.33 | 77.94 | 78.46 | 76.23 |
+  | 64k documents, nats/token ↓ | 3.328 | 3.238 | 2.380 | 2.276 |
+  | 128k documents ↓ | 3.437 | 3.336 | 2.485 | 2.367 |
+  | summaries-only cost at 64k ↓ | +0.206 | +0.206 | +0.178 | +0.189 |
+  | RULER 16k | 0.257 | 0.198 | 0.495 | 0.443 |
+
+  The core gain (+1.32) sits on SciQ (+4.8), LAMBADA (+2.5, perplexity 65.5 → 57.7) and ARC-Easy (+1.3); PIQA −0.6,
+  the rest flat. The raw 40B trunk already equals the cooled 30B on the short tasks; the cool-down added +1.5 at 30B,
+  so a cooled 40B would sit near 50.5 % (an estimate, not measured: the 40B cool-down probe was dropped for the
+  interim's). The long documents drift further in the trunk (+0.09 nats at 64k, rows of 4,096 and no book or arxiv
+  sources) and the cool-down repaired that drift at 30B (3.24 → 2.38). For the budget decision: if the gain is
+  linear in log tokens (one pair of points, each core mean ±≈0.5), 50B → 69B adds ≈ +1.5 and 69B → 100B ≈ +1.7 core
+  points. For scale, the same tests give Qwen3-0.6B-Base 60.50 % and Qwen3.5-0.8B-Base 62.46 % (board 82.5 and 83.9;
+  4–6× our parameters, ≈ 36T tokens): the short-task gap stays ≈ 11 points at any budget we hold. Budget: $6,281 spent
+  (status.sh, 14:21 UTC); the main node launched 2026-12-09 20:30 UTC, 96 h cap.
 
 ## Result
 <Filled in after, by experiment-track.>
