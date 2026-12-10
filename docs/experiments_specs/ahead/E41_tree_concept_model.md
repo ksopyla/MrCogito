@@ -3346,6 +3346,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 7 core tasks ≥ 48.3 % (−1.0), RULER 16k ≥ 0.44 and the summaries-only cost ≤ 0.19. Use: closes and no harm →
   the interim's C3 runs as is and C2 (the 256k cloud stage) is judged on lengths past 128k only; core tasks down
   more than a point → blend the soup back toward the cooled model (70 % / 85 %, as in the published model's trials).
+- **2026-12-10 21:30 UTC, ops: the main run's node ended after 19.1 h (≈ 15:34 UTC; most likely a spot reclaim, the
+  instance record is gone) and its keeper relaunched it at 15:46 UTC (first try: no capacity); the run resumed from
+  step 78,228 (saved 14:51 UTC), ≈ 1.5 h lost.** New checkpoints 79,182 (17:35 UTC), 80,136 (18:50), 81,090
+  (20:20): ≈ 700 steps/h on this node (≈ 760 on the last). Consequences: (1) the 50B checkpoint (step 95,400) moves
+  to ≈ 2026-12-11 15:00–17:00 UTC and the interim cool-down's final to ≈ 2026-12-13 15:00–19:00 UTC (its waiter
+  restarted with a 100 h limit; the 72 h one would have expired first). (2) The 96 h node clock restarted, so the
+  main run's next planned relaunch, and the budget decision, move to ≈ 2026-12-14 15:45 UTC (trunk ≈ 75B). Spend
+  $6,331 (`status.sh`, 21:00 UTC). With no raise: this node to its end ≈ $7,040, the interim (cool-down + 256k stage)
+  ≈ $550–650, the trunk's own cool-down from ≈ 75B ≈ $390: ≈ $7,980–8,080, at the cap (end the trunk a few hours
+  early to fit). To 100B: ≈ 25B more ≈ 68 h ≈ $530, a raise of ≈ $600; by the 30B → 40B slope (log-linear) it buys
+  ≈ +1.3 core points. Rehearsal speed check: both runs have 1,500 steps of 131,072 tokens (the launcher counts 3,000
+  rows of 64k), as the published model's home runs, ≈ 15.5 h each; training ends ≈ 06:00 UTC, soup tests ≈ 10:30 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
