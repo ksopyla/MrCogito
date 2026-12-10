@@ -3292,6 +3292,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `Cache/ops/start_cool50.sh ARM [PATCH]` (frozen keeper `e41-cool50`, waits for `cpt_keep/ckpt_50B`, 60 h cap,
   done-marker) and `Cache/ops/wait_cool_final.sh` (sends the long final to Odra for the checkpoint tests); the arm is
   `tree_xl_scan_rr_testread40` (second probe), the data patch waits for the third probe (≈ 04:00 UTC).
+- **2026-12-10 03:20 UTC, result: the third cool-down probe - the anneal data share has no effect on the core tasks;
+  the interim cool-down starts with the summary recipe and the run's own decay data.** Node `e41-cptprobe30a` (decay
+  from 20:38:56 UTC, long final in S3 01:25 UTC); home tests on Odra 01:26 – 03:15:41 UTC
+  (`Cache/e41/release/cpt_probe30Banneal`; laptop copy `Cache/e41/release_pull/`). Against the first probe (same arm,
+  the run's decay data): 7 core tasks 49.02 % against 49.14 % (−0.12, within the ±0.5 "no effect" band; ARC-Challenge
+  +0.5, HellaSwag +0.3, LAMBADA −0.7, PIQA −0.6); board overall 78.93 against 78.24 (ARC-Easy 56.31 against 55.01,
+  BLiMP 81.08 against 80.17, WikiText 1.922 against 1.908, worse); 64k documents 2.3788 against 2.3718 (+0.007, under
+  the +0.010 line); 128k 2.4802 against 2.4774; RULER 16k 0.484 against 0.515 (under 0.49). Against the marks: **no
+  effect** (core +1.0 needed). A fifth of the decay's tokens moved from general web to QA, reasoning and maths does
+  not lift the 7 core tasks at this decay length (0.3B tokens); the small board gain sits on the multiple-choice tests
+  closest to the QA sources (ARC). Decision: the interim cool-down uses the second probe's arm with the run's own
+  decay mix. Keeper started 03:16:33 UTC (`Cache/ops/start_cool50.sh tree_xl_scan_rr_testread40 -`, pid 79962,
+  run `e33n_m120t_tree_xl_scan_rr_testread40_muon0.003-cptcool50B_tok1.0e11_seed42`, waiting for
+  `cpt_keep/ckpt_50B`); `Cache/ops/wait_cool_final.sh` (72 h) sends its long final to Odra (tag `cool50B`).
 
 ## Result
 <Filled in after, by experiment-track.>
