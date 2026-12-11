@@ -3393,7 +3393,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 75B copy-aside, its home tests and the 75B cool-down (they wait for the author's return if the login has
   lapsed), and sending the 256k stage's final to Odra. The 50B cool-down (≈ 11 Dec 20:00 → 13 Dec 20:00) and its 256k
   stage's launch (≈ 13 Dec 20:00) fall inside the login; every node powers itself off after its job.
-- **2026-12-11 10:05 UTC, result: the home stage rehearsal on the cooled 30B model helps and does no harm, but does not
+- **2026-12-11 10:00 UTC, result: the home stage rehearsal on the cooled 30B model helps and does no harm, but does not
   close the long-document gap; the summaries alone now recover 42 % of the far past's worth (published 35 %).**
   Tests on Odra (`cpt_eval_one.sh`): S30a 06:00–08:04 UTC card 0, S30b card 2 and the soup card 2, done 09:54:45 UTC
   (`Cache/e41/release/cpt_S30*`; laptop copies `Cache/e41/release_pull/cpt_S30*`; `Cache/ops/release_table.py
