@@ -3379,6 +3379,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Qwen3.5-0.8B-Base. Budget: $6,386 spent at 03:59 UTC; the trunk to 75B ≈ $730, two cool-downs ≈ $800, two 256k
   stages ≈ $300–500: ≈ $8,200–8,400 of $9,000. The trunk to 100B later (≈ $550 + its cool-down ≈ $400) would pass
   the new cap by ≈ $150–350.
+- **2026-12-11 07:10 UTC, ops: the trunk now pauses itself at 75B, on the node.** The AWS session reported the
+  laptop's login now lasts until ≈ 2026-12-14 07:00 UTC (author away 11–14 Dec; nobody can renew it), before 75B
+  arrives, so the laptop watcher alone could not stop the node, and a spot relaunch before then would train up to
+  96 h past 75B unattended. `infra/aws/jobs/e41_cpt.sh` (commit `f09179a1`) gained a pause step: if the run's S3
+  folder holds `pause_at_step.txt` (now `143100`), the node waits until checkpoint-N is in S3 (same file count on two
+  listings 5 min apart), writes `trunk_paused.txt` and powers off (= terminate), on the node's own role. The keeper
+  `e41-cpt` was restarted with `trunk_paused.txt` as its done-marker (`Cache/ops/restart_cpt_keeper.sh
+  trunk_paused.txt`). The node running now (i-00076d9d1a5c68e74, launched 03:59 UTC on the older script) got the
+  same loop through Systems Manager (`Cache/ops/ssm_pause.sh`; ssh from the laptop timed out and the security group
+  stays as it is): unit `e41-pause`, "waiting (pause step '143100')" at 07:04:41 UTC. To resume the trunk later:
+  delete `pause_at_step.txt` and run `restart_cpt_keeper.sh` with no argument. What still needs the laptop's login:
+  the 75B copy-aside, its home tests and the 75B cool-down (they wait for the author's return if the login has
+  lapsed), and sending the 256k stage's final to Odra. The 50B cool-down (≈ 11 Dec 20:00 → 13 Dec 20:00) and its 256k
+  stage's launch (≈ 13 Dec 20:00) fall inside the login; every node powers itself off after its job.
 
 ## Result
 <Filled in after, by experiment-track.>
