@@ -3393,6 +3393,46 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 75B copy-aside, its home tests and the 75B cool-down (they wait for the author's return if the login has
   lapsed), and sending the 256k stage's final to Odra. The 50B cool-down (≈ 11 Dec 20:00 → 13 Dec 20:00) and its 256k
   stage's launch (≈ 13 Dec 20:00) fall inside the login; every node powers itself off after its job.
+- **2026-12-11 10:05 UTC, result: the home stage rehearsal on the cooled 30B model helps and does no harm, but does not
+  close the long-document gap; the summaries alone now recover 42 % of the far past's worth (published 35 %).**
+  Tests on Odra (`cpt_eval_one.sh`): S30a 06:00–08:04 UTC card 0, S30b card 2 and the soup card 2, done 09:54:45 UTC
+  (`Cache/e41/release/cpt_S30*`; laptop copies `Cache/e41/release_pull/cpt_S30*`; `Cache/ops/release_table.py
+  cpt_S30soup cpt_S30a cpt_S30b cpt_probe30Bsum cand_mix3000_10`). Hottest card 78 °C.
+
+  | | start (cooled 30B) | run a | run b | soup | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.48 | 48.40 | 45.34 |
+  | LAMBADA last word % | 34.0 | 29.6 | 31.1 | 30.3 | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.58 | 78.61 | 76.23 |
+  | 64k documents, nats/token ↓ | 2.3804 | 2.3516 | 2.3517 | 2.3487 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4215 | 2.4195 | 2.3665 |
+  | far past's worth at 64k (off cost) | +0.272 | +0.292 | +0.292 | +0.292 | +0.290 |
+  | summaries-only cost at 64k ↓ | +0.178 | +0.170 | +0.169 | +0.168 | +0.189 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 42 / 40 % | 42 / 39 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.486 | 0.477 | 0.443 |
+
+  Share = (off cost − summaries-only cost) / off cost. Against the marks set 2026-12-10: **helps** (64k 2.3487 ≤
+  2.350, by 0.0013), **does not close** (≤ 2.286 needed: 30 % of the 64k gap to the published model closed, 55 % at
+  128k), **no harm** (core 48.40 ≥ 48.3, by 0.1; RULER 0.477 ≥ 0.44; summaries-only +0.168 ≤ 0.19). Core fell 0.94,
+  under the one-point blend trigger, but nearly all of it is LAMBADA (−3.7 points, perplexity 39.2 → 49.0); ARC, PIQA,
+  SciQ and HellaSwag held. The soup beats either run by only ≈ 0.003 at 64k and 128k. The held-out loss was still
+  falling at the end (2.3791 at step 150 → 2.3363 at 1,350 → 2.3339 at 1,500, under a decaying rate;
+  `Cache/ops/eval_curve.py`). Reading: stage S does its own job on a continued pre-training model (the summaries' share
+  rises by 7 points at both lengths, from a start that already had the summary recipe; run 8 → the published model
+  was 17 → 35 % from a start without it); the language gap is a data
+  gap: the rehearsal's start had 0.35B tokens of cool-down (0.3B at 16k + 0.05B at 64k; ≈ 0.17B of book, PDF, arXiv
+  and record tokens), the full cool-down has 3.5B (45 % such sources at 16k, 60 % at 64k; ≈ 1.65B, ten times more),
+  then C2's 0.6B of natural documents at 256k. **Follow-ups launched 09:58 UTC on Odra:** (1) card 0,
+  `Cache/e41/queue_cptS2x.sh`: the same start, order and recipe at twice the length (3,000 true rows, `LONG_STEPS`
+  6000, its first 1,500 rows the same as run a), ≈ 31 h, tests ≈ 2026-12-12 19:00 UTC, tag `S30x2`. Mark: **longer
+  helps** if 64k is ≥ 0.005 better than run a on most documents with no harm (as above) → C3 runs 3,000 rows per order;
+  else C3 stays at 1,500. (2) card 2, `Cache/e41/queue_cptSblend.sh`: the soup blended back toward the start at 85 % and
+  70 % (`Cache/e41/soup_blend.py`, moved out of /tmp), tags `S30soup85`, `S30soup70`, ≈ 13:30 UTC. Mark: a blend is
+  used for C3's output if it keeps ≥ 70 % of the soup's 64k gain (64k ≤ 2.3582) and wins back ≥ 2 LAMBADA points
+  (≥ 32.3 %); else the plain soup. Ops: `cpt_eval_one.sh` now takes a card only with its lock (`Cache/e41/card<N>.lock`,
+  `flock`), and a queue that holds its card's lock tests on it with `CPT_EVAL_CARD=N`: the 2026-12-10 race (two tests on
+  one card) cannot recur, and the 50B / 60B trunk tests wait for card 2 instead of landing on a training card. The
+  main run's checkpoint 89,676 was saved 09:50 UTC (≈ 760 steps/h), so 50B (95,400) ≈ 17:20 UTC today.
 
 ## Result
 <Filled in after, by experiment-track.>
