@@ -3418,8 +3418,8 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   SciQ and HellaSwag held. The soup beats either run by only ≈ 0.003 at 64k and 128k. The held-out loss was still
   falling at the end (2.3791 at step 150 → 2.3363 at 1,350 → 2.3339 at 1,500, under a decaying rate;
   `Cache/ops/eval_curve.py`). Reading: stage S does its own job on a continued pre-training model (the summaries' share
-  rises by 7 points at both lengths, from a start that already had the summary recipe; run 8 → the published model
-  was 17 → 35 % from a start without it); the language gap is a data
+  rises by 7 points at both lengths, from a start whose cool-down already had the summary recipe; the published
+  model's own home stage took run 8 from 17 to 35 %); the language gap is a data
   gap: the rehearsal's start had 0.35B tokens of cool-down (0.3B at 16k + 0.05B at 64k; ≈ 0.17B of book, PDF, arXiv
   and record tokens), the full cool-down has 3.5B (45 % such sources at 16k, 60 % at 64k; ≈ 1.65B, ten times more),
   then C2's 0.6B of natural documents at 256k. **Follow-ups launched 09:58 UTC on Odra:** (1) card 0,
