@@ -3358,6 +3358,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   early to fit). To 100B: ≈ 25B more ≈ 68 h ≈ $530, a raise of ≈ $600; by the 30B → 40B slope (log-linear) it buys
   ≈ +1.3 core points. Rehearsal speed check: both runs have 1,500 steps of 131,072 tokens (the launcher counts 3,000
   rows of 64k), as the published model's home runs, ≈ 15.5 h each; training ends ≈ 06:00 UTC, soup tests ≈ 10:30 UTC.
+- **2026-12-11 07:30 UTC, the author's decision: the cap rises by $1,000 and the trunk pauses at 75B; the 50B and
+  75B checkpoints are up-trained on long documents with the summaries first and evaluated, then more trunk is
+  decided.** "Let's raise by $1000, but before we go further with training, let's up-train on long documents and
+  focus on creating good concept summaries, then properly evaluate the 50B and 75B models; then we will decide if
+  further training makes sense." Done 06:55 UTC: cap $9,000 in `infra/aws/env.sh`; the keepers `e41-cpt` and
+  `e41-cool50` restarted under it (`Cache/ops/restart_cpt_keeper.sh`, `Cache/ops/start_cool.sh`; the running node
+  untouched, PIDs in `Cache/keepers/*.pid`); `e41-cool75` waits for `cpt_keep/ckpt_75B` (the same cool-down: 3B at 16k
+  + 0.5B at 64k, arm `tree_xl_scan_rr_testread40`, the run's own decay data); `Cache/ops/e41_pause_at_75B.sh` (log
+  `Cache/ops/e41_pause_at_75B.log`) stops the keeper by its PID and terminates the node once checkpoint-143,100
+  (75.0B) is complete in S3, copies it aside and has Odra test it as a trunk checkpoint; the run folder keeps that
+  checkpoint with its optimizer state, so the trunk can resume. A second spot reclaim ≈ 03:55 UTC (relaunched 04:00,
+  resumed from 85,860 saved 03:06; ≈ 1.5 h lost); ≈ 640–700 steps/h, so 50B ≈ 19:00–20:00 UTC today and 75B
+  ≈ 2026-12-14 evening to 12-15 morning (the 10B watcher still tests 60B and 70B at home). Path for each checkpoint
+  (protocol v2, the summary recipe throughout): the full cool-down (two fifths of the rows summaries-only in the decay
+  and long phases) → C2, 0.6B tokens of natural documents in rows of 256k, two fifths summaries-only (cloud ≈ 1 day)
+  → C3, stage S at home (mixed pool, two orders, soup; its length from the rehearsal above and its follow-up) → stage
+  R's recall rows blended 60 % → the full release suite, the planted-number battery to 2M (4M with the carry) and
+  BABILong, against `concept-tree-140m-12.2bt`, `concept-memory-140m-11.5bt`, SmolLM2-135M, Qwen3-0.6B-Base and
+  Qwen3.5-0.8B-Base. Budget: $6,386 spent at 03:59 UTC; the trunk to 75B ≈ $730, two cool-downs ≈ $800, two 256k
+  stages ≈ $300–500: ≈ $8,200–8,400 of $9,000. The trunk to 100B later (≈ $550 + its cool-down ≈ $400) would pass
+  the new cap by ≈ $150–350.
 
 ## Result
 <Filled in after, by experiment-track.>
