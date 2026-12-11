@@ -1349,8 +1349,9 @@ def _mix(logits: list, vals: list) -> torch.Tensor:
     return o
 
 
-def token_update(tree: TreeIndex, dv1: torch.Tensor, S: int) -> torch.Tensor:
-    """Level-1 value corrections spread to the member tokens (the concept read's rule): [B, C1, d] → [B, S, 1, d]."""
+def spread_concept_values(tree: TreeIndex, dv1: torch.Tensor, S: int) -> torch.Tensor:
+    """Level-1 value corrections spread to the member tokens (the concept read's rule): [B, C1, d] → [B, S, 1, d].
+    Not named `token_update`: nn/concept_memory.py has one, and the Hub export puts both modules in one file."""
     from nn.concept_memory import token_update as _tu
 
     return _tu(tree.cidx, dv1, S)
