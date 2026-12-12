@@ -3433,7 +3433,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `flock`), and a queue that holds its card's lock tests on it with `CPT_EVAL_CARD=N`: the 2026-12-10 race (two tests on
   one card) cannot recur, and the 50B / 60B trunk tests wait for card 2 instead of landing on a training card. The
   main run's checkpoint 89,676 was saved 09:50 UTC (≈ 760 steps/h), so 50B (95,400) ≈ 17:20 UTC today.
-- **2026-12-12 18:15 UTC, result: blending the home stage's soup back toward its start does not win LAMBADA back at
+- **2026-12-12 18:05 UTC, result: blending the home stage's soup back toward its start does not win LAMBADA back at
   the written mark, so C3 keeps the plain soup; the raw 50B trunk checkpoint holds the 40B one's short-text scores;
   a home stage with short web text replayed is launched.** Blend tests (`Cache/e41/queue_cptSblend.sh`, card 2):
   85 % 09:58–11:52 UTC, 70 % 11:52–13:46 UTC 2026-12-11 (`Cache/e41/release_pull/cpt_S30soup85`, `cpt_S30soup70`).
