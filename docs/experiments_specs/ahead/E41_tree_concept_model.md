@@ -3481,7 +3481,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   an 18 h upload stall; fixed (`sort` by time). The trunk is at checkpoint 111,618 (58.5B, in S3 17:40 UTC), ≈ 690
   steps/h since 2026-12-11 09:50 UTC: 60B (114,480) ≈ 21:45 UTC today; 75B (143,100) ≈ 2026-12-14 15:00 UTC, after
   the laptop's AWS login lapses, so the node's own pause step stops it.
-- **2026-12-12 18:30 UTC, result: the home stage at twice the length reads long documents better but falls under the
+- **2026-12-12 18:25 UTC, result: the home stage at twice the length reads long documents better but falls under the
   no-harm line on the short tasks, so C3 stays at 1,500 rows for now; replay at twice the length is launched.** S30x2
   (`Cache/e41/queue_cptS2x.sh`, card 0: training 09:58 UTC 2026-12-11 → 16:31 UTC today, tests → 18:22 UTC;
   `Cache/e41/release_pull/cpt_S30x2`; paired by document with `Cache/ops/pair_docs.py`):
