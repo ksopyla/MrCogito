@@ -3481,6 +3481,37 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   an 18 h upload stall; fixed (`sort` by time). The trunk is at checkpoint 111,618 (58.5B, in S3 17:40 UTC), ≈ 690
   steps/h since 2026-12-11 09:50 UTC: 60B (114,480) ≈ 21:45 UTC today; 75B (143,100) ≈ 2026-12-14 15:00 UTC, after
   the laptop's AWS login lapses, so the node's own pause step stops it.
+- **2026-12-12 18:30 UTC, result: the home stage at twice the length reads long documents better but falls under the
+  no-harm line on the short tasks, so C3 stays at 1,500 rows for now; replay at twice the length is launched.** S30x2
+  (`Cache/e41/queue_cptS2x.sh`, card 0: training 09:58 UTC 2026-12-11 → 16:31 UTC today, tests → 18:22 UTC;
+  `Cache/e41/release_pull/cpt_S30x2`; paired by document with `Cache/ops/pair_docs.py`):
+
+  | | start (cooled 30B) | run a (1,500 rows) | twice as long (3,000) | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.04 | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.6 (51.6) | 29.8 (51.9) | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.49 | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3516 | 2.3396 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4042 | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 44 / 41 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.459 | 0.443 |
+
+  Twice as long against run a: 64k −0.0119 (better on 40 of 55 documents), 128k −0.0194 (15 of 15); 39 % of the 64k
+  gap to the published model closed and 68 % at 128k (run a: 28 / 52 %). Against the mark: the document gain passes
+  (≥ 0.005 on most documents), **no harm fails** (core 48.04 < 48.3; five of seven tasks a little lower than run a's,
+  each within its own noise; RULER 0.459 ≥ 0.44 and summaries-only +0.166 ≤ 0.19 pass). So by the rule C3 stays at
+  1,500 rows. Reading: length keeps buying long-document reading and summaries' share, and the short-task cost grows
+  with it; the same lever (short text in the mix) is the candidate fix for both. An earlier replay screen (B1,
+  2026-11-30: 180 rows from the recall run, 40 % short web text) tied its control (core 46.07 vs 45.99 %, LAMBADA
+  +1.4) when the control lost little; the home stage now loses 3.7–4.2 LAMBADA points, so replay is tested where the
+  loss is. **Launched 18:26 UTC on Odra card 0** (`Cache/e41/queue_cptS2xrep.sh`, tag `S30x2rep`): S30x2's start,
+  order, recipe and length with a quarter of the rows short text (dclm-edu and Nemotron-CC high quality from the e40
+  mix, FineWeb-Edu and Nemotron's Wikipedia rewrites from the m21 check build; same tokenizer, md5 checked;
+  `Cache/e41/m21xl128_mixreplay4_home`, one pass 3,044 rows, no repeat). ≈ 30.5 h, tests ≈ 2026-12-14 03:00 UTC.
+  Marks: passes if core ≥ 48.3 %, LAMBADA ≥ 32.3 % and 64k ≤ 2.3518 (70 % of S30x2's gain over the start); if it and
+  S30rep both pass, C3 takes the longer one when its 64k is ≥ 0.005 better than S30rep's on most documents. Both home
+  cards now hold training: the 60B trunk test (its checkpoint ≈ 21:45 UTC) waits for a card lock until S30rep's tests
+  end (≈ 2026-12-13 11:30 UTC), then the cooled 50B's tests (≈ 2026-12-13 evening) follow on card 2.
 
 ## Result
 <Filled in after, by experiment-track.>
