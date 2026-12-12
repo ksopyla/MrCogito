@@ -3433,6 +3433,54 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `flock`), and a queue that holds its card's lock tests on it with `CPT_EVAL_CARD=N`: the 2026-12-10 race (two tests on
   one card) cannot recur, and the 50B / 60B trunk tests wait for card 2 instead of landing on a training card. The
   main run's checkpoint 89,676 was saved 09:50 UTC (≈ 760 steps/h), so 50B (95,400) ≈ 17:20 UTC today.
+- **2026-12-12 18:15 UTC, result: blending the home stage's soup back toward its start does not win LAMBADA back at
+  the written mark, so C3 keeps the plain soup; the raw 50B trunk checkpoint holds the 40B one's short-text scores;
+  a home stage with short web text replayed is launched.** Blend tests (`Cache/e41/queue_cptSblend.sh`, card 2):
+  85 % 09:58–11:52 UTC, 70 % 11:52–13:46 UTC 2026-12-11 (`Cache/e41/release_pull/cpt_S30soup85`, `cpt_S30soup70`).
+
+  | | start (cooled 30B) | blend 70 % | blend 85 % | soup (100 %) |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.83 | 48.66 | 48.40 |
+  | LAMBADA last word % (perplexity) | 34.0 (39.2) | 32.1 (44.2) | 31.3 (46.6) | 30.3 (49.0) |
+  | board overall | 78.46 | 78.61 | 78.57 | 78.61 |
+  | 64k documents ↓ (share of the soup's gain kept) | 2.3804 | 2.3525 (88 %) | 2.3495 (97 %) | 2.3487 |
+  | 128k documents ↓ (share kept) | 2.4851 | 2.4331 (79 %) | 2.4256 (91 %) | 2.4195 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 40 / 36 % | 41 / 38 % | 42 / 39 % |
+  | RULER 16k | 0.495 | 0.484 | 0.481 | 0.477 |
+
+  Against the mark (≥ 70 % of the 64k gain and LAMBADA ≥ 32.3 %): 85 % keeps the gain but wins back only 1.0 point;
+  70 % keeps 88 % and wins back 1.8 points (32.1 %, 0.2 short; one standard error on LAMBADA's 5,153 items is ≈ 0.65
+  points). **Neither passes; the plain soup stays C3's output.** Reading: blending trades along a line (each 15 % of
+  blend-back buys ≈ 1 LAMBADA point for 0.001–0.003 nats at 64k and loses the summaries' share point by point); it is
+  not a cheap fix for the language loss. The raw trunk checkpoints (`cpt_30B`, `cpt_40B`, `cpt_50B`; 50B tests card 2
+  18:08–20:05 UTC 2026-12-11):
+
+  | trunk checkpoint (no cool-down) | 30B | 40B | 50B | cooled 30B |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.86 | 49.18 | 48.92 | 49.34 |
+  | LAMBADA % (perplexity) | 28.5 (65.5) | 31.0 (57.7) | 31.8 (50.3) | 34.0 (39.2) |
+  | HellaSwag % | 36.0 | 36.0 | 36.6 | 35.8 |
+  | board overall | 77.94 | 78.33 | 78.12 | 78.46 |
+  | 64k documents ↓ (far read off cost) | 3.2382 (−0.27) | 3.3280 (−0.37) | 3.4553 (−0.50) | 2.3804 (+0.27) |
+  | RULER 16k | 0.198 | 0.257 | 0.248 | 0.495 |
+
+  40B → 50B: core −0.26 and board −0.21 (within noise), LAMBADA +0.8 points and its perplexity 57.7 → 50.3,
+  HellaSwag +0.6. The trunk reads rows of 4,096 as normal (no top-down path), so the tests' bounded top-down read at
+  64k is outside its training and the far read hurts more as the trunk drifts (off cost negative, growing); the
+  cool-down restores it (the cooled 30B). At the held peak rate the trunk's gain shows after the cool-down: the cooled
+  30B still beats the raw 50B on core; the cooled 50B (on AWS since 18:08 UTC 2026-12-11; decay at step 3,432 of
+  5,722 at 14:41 UTC today, ≈ 176 steps/h, then the 64k phase; at home ≈ 2026-12-13 evening) is the real reading.
+  **Launched 18:02 UTC on Odra card 2** (`Cache/e41/queue_cptSreplay.sh`, tag `S30rep`): run a of the rehearsal
+  (same start, seed, recipe, 1,500 rows) with a quarter of its rows short web text (dclm-edu and Nemotron-CC high
+  quality from the e40 mix, packed into rows of 128k; `Cache/e41/m21xl128_mixreplay_home`,
+  `Cache/ops/make_replay_pool.py`; one pass 1,611 rows, so no repeats), as long-context recipes keep short text in
+  their long stage (ProLong, arXiv 2410.02660, 40 %; our AWS mixes replay web text in their long phases; the home pool
+  had none). ≈ 15.5 h, tests ≈ 2026-12-13 11:30 UTC. Marks: replay becomes C3's recipe if LAMBADA ≥ 32.3 % and 64k ≤
+  2.3602 (70 % of run a's gain) with core ≥ 48.47 % (run a's); else the plain mixed pool stays. Ops: the status
+  script listed the trunk's checkpoints by name (checkpoint-99216 sorted after checkpoint-111618), which looked like
+  an 18 h upload stall; fixed (`sort` by time). The trunk is at checkpoint 111,618 (58.5B, in S3 17:40 UTC), ≈ 690
+  steps/h since 2026-12-11 09:50 UTC: 60B (114,480) ≈ 21:45 UTC today; 75B (143,100) ≈ 2026-12-14 15:00 UTC, after
+  the laptop's AWS login lapses, so the node's own pause step stops it.
 
 ## Result
 <Filled in after, by experiment-track.>
