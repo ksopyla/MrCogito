@@ -3543,6 +3543,42 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (tests on card 2 since 14:35 UTC, ≈ 16:30 UTC), `start_c2.sh` seeded and launched C2-50B (spot, 13:54 UTC, keeper
   `e41-c2-50`; spend $7,172.68 of $9,000 at launch, at most 30 h), and the 10B watcher kept checkpoint-114480 aside as
   60B (13:50 UTC), whose test waits for a card. The trunk was at step 125,650 (65.9B) at 13:47 UTC.
+- **2026-12-13 16:35 UTC, result: the cooled 50B (the interim model before its long stages) already reads long
+  documents better than the published model and than every 30B home stage, and keeps the short-text lead; the
+  7 core tasks fall 0.9 points against the raw 50B trunk, nearly all of it SciQ.** Full cool-down
+  (`e41_cpt_probe.sh 50B 3.0e9 5.0e8 tree_xl_scan_rr_testread40 - cptcool`: 3B tokens at 16k rows, then 0.5B at 64k,
+  the run's own decay mix, the summary recipe); long final in S3 12:30 UTC; tests on Odra card 2, 14:35 – 16:27:55
+  UTC (`Cache/e41/release/cpt_cool50B`; laptop copy `Cache/e41/release_pull/cpt_cool50B`; `release_table.py
+  cpt_cool50B cpt_probe30Bsum cpt_50B`, `docs_pair.py`):
+
+  | | raw 50B trunk | cooled 30B (0.35B cool-down) | 30B + home stage with replay | **cooled 50B** | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 48.92 | 49.34 | 48.65 | **47.98** | 45.34 |
+  | LAMBADA % (perplexity) | 31.8 (50.3) | 34.0 (39.2) | 33.4 (40.8) | **35.5 (35.8)** | 31.3 |
+  | board overall | 78.12 | 78.46 | 78.49 | **77.87** | 76.23 |
+  | 64k documents ↓ | 3.4553 | 2.3804 | 2.3570 | **2.2469** | 2.2757 |
+  | 128k documents ↓ | 3.6456 | 2.4851 | 2.4303 | **2.3556** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | - | 35 / 32 % | 39 / 38 % | **52 / 27 %** | 35 / 32 % |
+  | RULER 16k | 0.248 | 0.495 | 0.475 | **0.501** | 0.443 |
+
+  Paired by document: against the published model (`concept-tree-140m-12.2bt`) 64k −0.0288 [−0.0355, −0.0223],
+  better on 49 of 55; 128k −0.0110 [−0.0309, +0.0058], better on 8 of 15 (a tie). Against the cooled 30B 64k −0.1335,
+  better on 55 of 55; 128k −0.1296, 15 of 15. Against the 30B home stage with replay 64k −0.1101 (55 of 55), 128k
+  −0.0748 (15 of 15). The summaries-only read at 64k is 0.090 better than the published model's (2.375 against
+  2.465). Core tasks against the raw 50B trunk: SciQ 73.3 against 79.1 (−5.8), ARC-Easy −1.6, HellaSwag −1.1, PIQA
+  −0.8, ARC-Challenge −0.8, Winogrande −0.3, LAMBADA +3.7; against the published model +2.6 points, board +1.6, RULER
+  16k +0.058. No marks were written for this step (the plan of 2026-12-09 22:05 set only the no-harm check against
+  the published model at the end); read against that check, it already passes on every measure but 128k, a tie.
+  Reading: the long-document gain the 30B home stages chased (−0.023 at 64k with replay) is six times smaller than
+  what 20B more trunk tokens and a ten-times longer cool-down gave together (−0.134); the two are confounded here (no
+  short cool-down of the 50B, no full cool-down of the 30B). The core loss sits on the science-question test, the
+  furthest from the decay mix's long documents, while the story test (LAMBADA) gains: the same forgetting the home
+  stage showed, so the 50B's C3 takes the replay recipe. The 128k share falling to 27 % while 64k rises to 52 % says
+  the summaries were trained at 64k and no longer; the 256k stage (C2-50B, running since 13:54 UTC, continuing from
+  this model) is where that should move. Marks for C2-50B, set now, against this model: 64k ≤ 2.2569 (no harm, +0.010),
+  128k ≤ 2.3556, the summaries' share at 128k ≥ 32 % (the published model's), core ≥ 47.48 % (no more than 0.5
+  below). The 60B trunk checkpoint's tests started on card 2 at 16:29:25 UTC (≈ 18:25 UTC). Spend $7,213.89 of
+  $9,000 at 16:35 UTC (the trunk node 60.6 h up, C2-50B 2.7 h).
 
 ## Result
 <Filled in after, by experiment-track.>
