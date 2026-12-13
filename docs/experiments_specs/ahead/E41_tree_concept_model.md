@@ -3579,6 +3579,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   128k ≤ 2.3556, the summaries' share at 128k ≥ 32 % (the published model's), core ≥ 47.48 % (no more than 0.5
   below). The 60B trunk checkpoint's tests started on card 2 at 16:29:25 UTC (≈ 18:25 UTC). Spend $7,213.89 of
   $9,000 at 16:35 UTC (the trunk node 60.6 h up, C2-50B 2.7 h).
+- **2026-12-13 18:30 UTC, result: the 60B trunk checkpoint - the short tasks have stopped climbing in the trunk since
+  40B; the long read keeps drifting until a cool-down.** checkpoint-114480 (kept aside 13:50 UTC); tests on Odra card
+  2, 16:29:25 – 18:26:46 UTC (`Cache/e41/release/cpt_60B`; laptop copy `Cache/e41/release_pull/cpt_60B`;
+  `release_table.py cpt_60B cpt_50B cpt_40B`). Raw trunk checkpoints, 30B / 40B / 50B / 60B: 7 core tasks 47.86 /
+  49.18 / 48.92 / 48.79 %; board overall 77.94 / 78.33 / 78.12 / 78.13; HellaSwag 36.0 / 36.0 / 36.6 / 36.3; WikiText
+  (board unit) 1.9366 / 1.9328 / 1.9330 / 1.9306; LAMBADA 28.5 / 31.0 / 31.8 / 29.9; SciQ 77.4 / 82.2 / 79.1 / 76.4;
+  ARC-Challenge 27.6 / 27.7 / 28.7 / 29.7; Winogrande 50.0 / 51.1 / 51.0 / 53.5; 64k documents 3.2382 / 3.3280 /
+  3.4553 / 3.4034; RULER 16k 0.198 / 0.257 / 0.248 / 0.162. Reading: +1.3 core points from 30B to 40B, then flat
+  (−0.4 over 20B, inside the ±0.5 noise of a 7-task mean); language modelling itself (HellaSwag, WikiText) flat since
+  30B. At the trunk's constant rate the short measures have levelled; a warmup-stable-decay run usually banks its
+  gain in the decay, so the question for more trunk is the cooled 75B against the cooled 50B through the same path
+  (the 75B cool-down is the 50B's: same arm, no data patch; keeper `e41-cool75`, checked 18:30 UTC). Protocol note
+  (for later runs, not the 75B path, which must stay comparable): the 0.35B probe decay on 30B lifted the core tasks
+  +1.5 while the 3B decay on 50B lowered them −0.9, SciQ falling in the trunk and again in the cool-down; a long decay
+  on the long-document mix forgets short question-style text, the same forgetting the home stage showed, so the
+  decay is the next place for short-text replay (with the anneal patch's question-answer share).
+  Card 2 then took the home stage with replay straight on the cooled 50B (`Cache/e41/queue_c3cool50rep.sh`, tag
+  `C3c50rep`, started 18:29:32 UTC, S30rep's recipe and length, ≈ 16 – 19 h, tests ≈ 2026-12-14 14:00 UTC): with
+  C2-50B and C2 → C3 later, the three-way comparison of the two long levers for the summaries. Marks, written in the
+  script before the run, against the cooled 50B: helps if 64k ≤ 2.2369 and the summaries' share at 128k ≥ 32 %; no
+  harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %.
 
 ## Result
 <Filled in after, by experiment-track.>
