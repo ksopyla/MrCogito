@@ -3512,6 +3512,37 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   S30rep both pass, C3 takes the longer one when its 64k is ≥ 0.005 better than S30rep's on most documents. Both home
   cards now hold training: the 60B trunk test (its checkpoint ≈ 21:45 UTC) waits for a card lock until S30rep's tests
   end (≈ 2026-12-13 11:30 UTC), then the cooled 50B's tests (≈ 2026-12-13 evening) follow on card 2.
+- **2026-12-13 14:35 UTC, result: short web text in the home stage wins LAMBADA back and passes all three marks, so
+  replay becomes C3's recipe (1,500 rows, a quarter short text) unless the twice-as-long replay run beats it.** S30rep
+  (`Cache/e41/queue_cptSreplay.sh`, card 2: training 18:02 UTC 2026-12-12 → 12:40 UTC today, 18.6 h rather than the
+  15.5 h planned, both cards training at once; tests → 14:33 UTC; `Cache/e41/release_pull/cpt_S30rep`):
+
+  | | start (cooled 30B) | run a (1,500 rows) | blend 70 % | replay (1,500, a quarter short) | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.83 | 48.65 | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.6 (51.6) | 32.1 | 33.4 (40.8) | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.61 | 78.49 | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3516 | 2.3525 | 2.3570 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4331 | 2.4303 | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 40 / 36 % | 39 / 38 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.484 | 0.475 | 0.443 |
+
+  Against the marks: LAMBADA 33.4 ≥ 32.3 %, 64k 2.3570 ≤ 2.3602, core 48.65 ≥ 48.47 %: **all three pass**. Paired by
+  document: against the start 64k −0.0234 (better on 50 of 55), 128k −0.0548 (14 of 15); against run a 64k +0.0055
+  (better on 12 of 55), 128k +0.0067 (1 of 15). Replay keeps 81 % of run a's 64k gain and 89 % at 128k, and wins back
+  3.8 of the 4.4 LAMBADA points run a lost (perplexity 40.8 against 51.6, start 39.2); 22 % of the 64k gap to the
+  published model closed, 46 % at 128k. Against the 70 % blend (the cheap fix, 2026-12-12): LAMBADA +1.3 points, 64k
+  +0.0045, 128k −0.0028, core −0.18: about the same trade-off, a little further toward short text, but replay is a
+  training recipe (one run, no second model to blend) that carries to longer stages and to the 50B / 75B paths.
+  Reading: the home stage's short-text loss was forgetting, not capacity; a quarter short text holds it while the
+  summaries keep most of their gain (share 39 % against 42 %). The test that decides the length is the twice-as-long
+  replay run (S30x2rep, card 0; at epoch 0.52 after 19.4 h, so ≈ 37 h: training ends ≈ 2026-12-14 07:30 UTC, tests
+  ≈ 09:30 UTC), where plain length broke the core line. Ops: the laptop's AWS login lapsed ≈ 2026-12-12 18:35 UTC
+  (not 2026-12-14 as assumed) and the author renewed it at 13:48 UTC today. Meanwhile the cooled 50B's long final
+  reached S3 at 12:30 UTC and its node powered itself off; within minutes of the renewal its waiter sent it to Odra
+  (tests on card 2 since 14:35 UTC, ≈ 16:30 UTC), `start_c2.sh` seeded and launched C2-50B (spot, 13:54 UTC, keeper
+  `e41-c2-50`; spend $7,172.68 of $9,000 at launch, at most 30 h), and the 10B watcher kept checkpoint-114480 aside as
+  60B (13:50 UTC), whose test waits for a card. The trunk was at step 125,650 (65.9B) at 13:47 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
