@@ -10,8 +10,8 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
 
 * `modeling_perceiver_ar.py` — the source modules the checkpoint's config uses, pasted in order into one flat file
   with their `nn.` imports resolved inside it (nn/exact_read.py, nn/latent_memory.py, nn/perceiver_ar_lm.py,
-  nn/incremental.py, nn/perceiver_ar_hub.py, plus nn/concept_memory.py for the concept read and nn/lsa_buckets.py
-  for LSA's read). Generated, never edited: the source stays the one place to change. Imports of training-only
+  nn/incremental.py, nn/perceiver_ar_hub.py, plus nn/concept_memory.py for the concept read, nn/concept_tree.py for
+  the concept tree on top of it (E41, `concept_tree: true`) and nn/lsa_buckets.py for LSA's read). Generated, never edited: the source stays the one place to change. Imports of training-only
   packages (Liger, flash-attn, the repo's data modules) sit inside `try` blocks, so 🤗's remote-code check asks only
   for `torch` and `transformers`.
 * `configuration_perceiver_ar.py` — `PerceiverARConfig` and the constants it reads.
@@ -62,8 +62,8 @@ AUTO_MAP = {
 HUB_TOKENIZER = "HuggingFaceTB/SmolLM2-135M"
 
 # Order matters: a module comes after every module whose names it uses at import time.
-SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "perceiver_ar_lm", "incremental",
-                "perceiver_ar_hub")
+SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "concept_tree", "perceiver_ar_lm",
+                "incremental", "perceiver_ar_hub")
 ALLOWED_PACKAGES = set(sys.stdlib_module_names) | {"torch", "transformers"}
 TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.json", "merges.txt",
                    "added_tokens.json", "chat_template.jinja", "tokenizer.model")
@@ -76,7 +76,8 @@ PUBLIC_NAMES = {"Odra": "our GPU server", "Polonez": "our GPU server"}
 # ---------------------------------------------------------------------------------------------- which modules
 def vendored_modules(cfg: dict) -> list[str]:
     """The source modules a checkpoint's config needs, in import order. The reading layer picks the optional ones:
-    nn/concept_memory.py for the concept read (E37/E38), nn/lsa_buckets.py for LSA's read (E33p)."""
+    nn/concept_memory.py for the concept read (E37/E38), plus nn/concept_tree.py when the concept tree sits on it
+    (E41: `par_global_read: concept` with `concept_tree: true`), nn/lsa_buckets.py for LSA's read (E33p)."""
     family = cfg.get("checkpoint_family") or cfg.get("model_type")
     if family != "perceiver_ar" or cfg.get("model_type") != "perceiver_ar":
         raise SystemExit(f"only perceiver_ar checkpoints export (checkpoint_family {family!r}, "
@@ -85,6 +86,8 @@ def vendored_modules(cfg: dict) -> list[str]:
     want = {"exact_read", "latent_memory", "perceiver_ar_lm", "incremental", "perceiver_ar_hub"}
     if read == "concept":
         want.add("concept_memory")
+        if bool(cfg.get("concept_tree")):
+            want.add("concept_tree")
     elif read == "lsa":
         want.add("lsa_buckets")
     return [m for m in SOURCE_ORDER if m in want]
@@ -308,6 +311,13 @@ def build_configuration(prov: dict) -> str:
         elif name in imports:
             used_imports.append(imports[name])
     parts = sorted(need.values(), key=lambda mn: (SOURCE_ORDER.index(mn[0]), mn[1].lineno))
+    # The closure is by name: a top-level function or class named like one of the config's own fields (E41's
+    # `tree_token_update` flag) would be pulled into the configuration file with the nn. imports in its body.
+    stray = [f"nn/{m}.py: {node.name}" for m, node in parts
+             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name != CONFIG_CLASS]
+    if stray:
+        raise SystemExit(f"{CONFIG_CLASS} reads names that are top-level functions or classes ({', '.join(stray)}): "
+                         f"a config field probably shares its name with one of them; rename the function or class")
     body = ""
     for m, node in parts:
         gap = "\n\n\n" if isinstance(node, (ast.ClassDef, ast.FunctionDef)) else "\n\n"
@@ -318,7 +328,27 @@ def build_configuration(prov: dict) -> str:
     return f"{head}from __future__ import annotations\n\n{imps}\n\n\n{body}\n\n\n__all__ = [\"{CONFIG_CLASS}\"]\n"
 
 
+def _check_unique_names(modules: list[str]) -> None:
+    """The flat file holds every vendored module's top-level names in one namespace: a name two modules define would
+    silently resolve to the later module's object everywhere (E41: `token_update` in both nn/concept_memory.py and
+    nn/concept_tree.py, the tree's own version calling the concept read's). Refuse the export instead; rename one."""
+    owner: dict[str, str] = {}
+    for m in modules:
+        src = _Source(m)
+        for node in src.tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)) or _is_main_guard(node):
+                continue
+            for name in _bound_names(node):
+                if name == "__all__" or (m == "perceiver_ar_lm" and name == CONFIG_CLASS):
+                    continue
+                if name in owner and owner[name] != m:
+                    raise SystemExit(f"top-level name {name!r} is defined in both nn/{owner[name]}.py and nn/{m}.py; "
+                                     f"the Hub export puts them in one file: rename one of them")
+                owner.setdefault(name, m)
+
+
 def build_modeling(modules: list[str], prov: dict) -> str:
+    _check_unique_names(modules)
     vendored = set(modules)
     header: list[str] = []
     bodies: list[str] = []
