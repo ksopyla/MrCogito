@@ -3723,6 +3723,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   keeps language modelling with its replay. Whether they add up is C2C3c50 (the home stage at 3,000 rows on this
   model), whose marks are set against C3c50x2rep (the same home stage straight on the cooled 50B, card 0, tests ≈
   2026-12-16 01:00 UTC).
+- **2026-12-14 21:10 UTC, protocol: the main checkpoints against SmolLM2-135M, Qwen3-0.6B and Qwen3.5-0.8B.** Author:
+  "add comparision agains smoll and qwen". The report page has a new part under the continued pre-training table:
+  each main checkpoint (published, 30–75B raw, the cooled 50B and its two long stages) on the 7 core tasks and RULER
+  16k with the three reference models as lines, the cross-model long-document test (55 spans of 64k, bits per byte:
+  published 0.789, SmolLM2-135M 0.832 at its 8k limit, Qwen3-0.6B 0.732 at its 32k limit, Qwen3.5-0.8B 0.712), and
+  the summaries' share at 64k / 128k. References from the earlier comparison (`Cache/e41/compare150m`). Every
+  checkpoint ready for long reading now also gets the cross-model test in its tests (`Cache/e41/cpt_eval_one.sh`:
+  all tags but the raw trunk ones, ≈ 21 min more); the cooled 50B and its two long stages get it from
+  `Cache/e41/compare_backfill.sh`, waiting for a free card (≈ 2026-12-16).
 
 ## Result
 <Filled in after, by experiment-track.>
