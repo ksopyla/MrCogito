@@ -3600,6 +3600,40 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   C2-50B and C2 → C3 later, the three-way comparison of the two long levers for the summaries. Marks, written in the
   script before the run, against the cooled 50B: helps if 64k ≤ 2.2369 and the summaries' share at 128k ≥ 32 %; no
   harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %.
+- **2026-12-14 09:05 UTC, result: replay at twice the length passes every mark and beats replay at one length on
+  long documents, so C3 becomes 3,000 rows of 128k with a quarter short web text.** S30x2rep
+  (`Cache/e41/queue_cptS2xrep.sh`, card 0: training 18:26 UTC 2026-12-12 → 07:07:42 UTC today, 36.7 h; tests on card
+  0 → 08:59:18 UTC; `Cache/e41/release_pull/cpt_S30x2rep`; `release_table.py`, `docs_pair.py`):
+
+  | | start (cooled 30B) | twice the length, no replay | replay, 1,500 rows | **replay, 3,000 rows** | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.04 | 48.65 | **48.84** | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.8 (51.9) | 33.4 (40.8) | **34.0 (39.7)** | 31.3 |
+  | board overall | 78.46 | 78.49 | 78.49 | **78.51** | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3396 | 2.3570 | **2.3463** | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4042 | 2.4303 | **2.4108** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 44 / 41 % | 39 / 38 % | **41 / 39 %** | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.459 | 0.475 | **0.472** | 0.443 |
+
+  Against the marks (written 2026-12-12): core 48.84 ≥ 48.3 %, LAMBADA 34.0 ≥ 32.3 %, 64k 2.3463 ≤ 2.3518: **all
+  pass**; the length rule (keep the longer run if its 64k is ≥ 0.005 better on most documents): against replay at
+  1,500 rows 64k −0.0107 [−0.0137, −0.0077], better on 43 of 55; 128k −0.0196 [−0.0228, −0.0163], better on 15 of 15:
+  **passes**. Against the start 64k −0.0340 (better on 47 of 55), 128k −0.0743 (15 of 15); the summaries-only read
+  −0.040 / −0.066. Against twice the length without replay 64k +0.0067 (better on 19 of 55), 128k +0.0066 (1 of 15)
+  for +0.8 core points and +4.2 LAMBADA points (perplexity 39.7 against 51.9). Reading: at twice the length replay
+  keeps 84 % of the plain run's 64k gain and 92 % at 128k, and the short-text loss of the long home stage is gone
+  (LAMBADA back to the start's 34.0 %, core −0.5, the board +0.05); 33 % of the 64k gap to the published model
+  closed, 63 % at 128k. Length still pays with replay (−0.011 / −0.020 for the second 1,500 rows), so the home stage
+  is not saturated at 3,000 rows; the marks kept it from growing further without a test. Protocol: **C3 = 3,000
+  rows of 128k (≈ 393M tokens), a quarter short web text, two fifths read through the summaries alone, Muon 3e-4 /
+  AdamW 2e-5 decaying over the run.** It applies to C2 → C3 on the 50B and to the 75B path. The 70B trunk checkpoint
+  took card 0 at 09:01:18 UTC for its tests (waiting since 01:30 UTC for a card). Card 0 then takes the home stage
+  at 3,000 rows straight on the cooled 50B (`Cache/e41/queue_c3cool50x2rep.sh`, tag `C3c50x2rep`, queued on card 0's
+  lock at 09:02 UTC, ≈ 36 h, tests ≈ 2026-12-16 01:00 UTC), so that C3 alone and C2 → C3 compare at the same length.
+  Marks, written in the script before the run, against the cooled 50B: helps if 64k ≤ 2.2369 and the summaries'
+  share at 128k ≥ 32 %; no harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %; against C3c50rep, the longer one is kept if
+  its 64k is ≥ 0.005 better on most documents. C3c50rep (1,500 rows, card 2) was at step ≈ 1,130 of 1,500 at
+  09:00 UTC (≈ 78 steps an hour with both cards training): tests ≈ 15:30 – 16:00 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
