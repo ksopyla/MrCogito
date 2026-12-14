@@ -72,8 +72,16 @@ for ARM in "$@"; do
   DECAY=$(ls -d "$R"/decay/*/final 2>/dev/null | tail -1)
   LONG=$(ls -d "$R"/long/*/final 2>/dev/null | tail -1)
   [ -n "$LONG" ] || { echo "[e38_full] $ARM has no 64k model"; continue; }
+  # only the sources this mix has held-out shards for (2026-12-14: m21mix_xl1_nat has no hansard_val_*.bin, so the
+  # long-document test failed in 17 s on every relaunch of E41's 256k stage and its keeper stopped after 8 launches)
+  LSRC=""
+  for s in books arxiv doab usgpo hansard pdfs code_repos; do
+    ls "$D/$MIX/${s}_val_"*.bin > /dev/null 2>&1 && LSRC="$LSRC,$s"
+  done
+  LSRC="${LSRC#,}"
+  echo "[e38_full] $(ts) long-document sources with held-out shards: $LSRC"
   export E33N_TOKENIZER="$D/$MIX/tokenizer" E33N_LONGDOCS="$D/$MIX" \
-    E33N_LONGDOC_ARGS="--sources books,arxiv,doab,usgpo,hansard,pdfs,code_repos --eot 0 --tokenizer $D/$MIX/tokenizer"
+    E33N_LONGDOC_ARGS="--sources $LSRC --eot 0 --tokenizer $D/$MIX/tokenizer"
   echo "[e38_full] $(ts) $ARM tests"
   if [ -n "$DECAY" ] && [ ! -f "$R/eval_longdoc_decay.json" ]; then   # what the 64k phase changed: the 16k model's loss
     # before the main tests and alone on its card (about a quarter of an hour): two evaluations on one card can
