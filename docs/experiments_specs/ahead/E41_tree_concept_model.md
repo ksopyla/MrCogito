@@ -3644,6 +3644,45 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   40B moved the core mean by −0.3 (noise) and language modelling not at all; what the last 25B buy shows only after
   the cool-down (cooled 75B against cooled 50B). The home stage at 3,000 rows on the cooled 50B took card 0 at
   10:57:39 UTC (≈ 36 h, tests ≈ 2026-12-16 01:00 UTC).
+- **2026-12-14 15:40 UTC, result: the home stage straight on the cooled 50B trains the summaries for 128k (their
+  share of the far past 27 → 47 %, 128k −0.026 on 15 of 15) but barely moves 64k (−0.005, short of the −0.010
+  mark); no harm on the short tasks.** C3c50rep (`Cache/e41/queue_c3cool50rep.sh`, card 2: training 18:29:39 UTC
+  2026-12-13 → 13:23:35 UTC today, 18.9 h; tests → 15:18:13 UTC; `Cache/e41/release_pull/cpt_C3c50rep`):
+
+  | | cooled 50B (start) | **+ home stage with replay, 1,500 rows** | published |
+  |---|---|---|---|
+  | 7 core tasks % | 47.98 | **47.76** | 45.34 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | **36.6 (33.3)** | 31.3 |
+  | board overall | 77.87 | **78.44** | 76.23 |
+  | 64k documents ↓ | 2.2469 | **2.2415** | 2.2757 |
+  | 128k documents ↓ | 2.3556 | **2.3298** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | **55 / 47 %** | 35 / 32 % |
+  | RULER 16k | 0.501 | **0.482** | 0.443 |
+
+  Against the marks (written 2026-12-13 18:29 UTC): helps - 64k 2.2415 against ≤ 2.2369: **missed** by 0.005;
+  128k share 47 % ≥ 32 %: **met**; no harm - core 47.76 ≥ 47.48 %, LAMBADA 36.6 ≥ 34.5 %: **both pass**. Paired by
+  document against the start: 64k −0.0054 [−0.0072, −0.0036], better on 41 of 55; 128k −0.0257 [−0.0306, −0.0206],
+  15 of 15; the summaries-only read −0.014 at 64k and −0.062 at 128k. Against the published model
+  (`concept-tree-140m-12.2bt`): 64k −0.0342 [−0.0405, −0.0280], better on 51 of 55; 128k −0.0367 [−0.0555, −0.0207],
+  14 of 15; summaries-only −0.104 / −0.090. Core per task against the start: LAMBADA +1.1, PIQA +0.5, HellaSwag +0.1,
+  ARC-Easy −0.1, Winogrande −0.3, ARC-Challenge −1.3, SciQ −1.5; board +0.57 (BLiMP +0.7, ARC-Easy +0.9, WikiText
+  −0.005). Reading: the home stage trains at 128k, and that is where it acts: the summaries-only read at 128k moves
+  four times as much as at 64k, and the 128k share the cool-down had left at 27 % (trained at 64k) rises past the
+  64k one of the 30B home stages. At 64k the cooled 50B had already spent its last 0.5B tokens on 64k rows, so the
+  home stage has little left to add there; at 30B the same stage gained −0.023 at 64k from a start that had had a
+  0.35B cool-down only. The 64k mark was set from the 30B effect and was too strict for this start; it is reported
+  as missed. RULER 16k −0.019 (the 30B home stages also lost 0.02, short exact-answer tasks at 16k). Ops: (1) the
+  256k stage on the cooled 50B (C2-50B) **trained to its end at 04:13 UTC** (14.3 h, `long/.../final` in S3), then
+  the node's own long-document test failed in 17 s on every relaunch (`FileNotFoundError: no shard matches
+  .../m21mix_xl1_nat/hansard_val_*.bin`: the _nat mix has no hansard held-out shard), so the keeper relaunched 8
+  times (≈ $20) and stopped at 06:47 UTC. Fix, commit 13fb0ad3: `e38_full.sh` keeps only the sources the mix has
+  held-out shards for, so C2-75B ends cleanly. The final was sent to Odra (`send_probe_detached.sh C2c50`, 15:20
+  UTC); its tests wait for a card. (2) The trunk paused at 75B: `e41_pause_at_75B.sh` saw checkpoint-143100 complete
+  at 15:19:25 UTC, terminated the node, copied the checkpoint to `cpt_keep/ckpt_75B` and sent it to Odra (tests on
+  card 2 since 15:20:03 UTC); the main keeper had already ended at 15:11 UTC on `trunk_paused.txt`. The cool-down
+  keeper `e41-cool75` found `cpt_keep/ckpt_75B` at 15:21:24 UTC and launched the 75B's full cool-down (the 50B's
+  recipe, spot, i-0623b2276c9a0630b, 15:21:37 UTC; the 50B's took 42 h on its node with a 22 h login gap, so ≈ 20 –
+  24 h). Spend $7,484.63 of $9,000 at 15:21 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
