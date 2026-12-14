@@ -3634,6 +3634,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   share at 128k ≥ 32 %; no harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %; against C3c50rep, the longer one is kept if
   its 64k is ≥ 0.005 better on most documents. C3c50rep (1,500 rows, card 2) was at step ≈ 1,130 of 1,500 at
   09:00 UTC (≈ 78 steps an hour with both cards training): tests ≈ 15:30 – 16:00 UTC.
+- **2026-12-14 11:00 UTC, result: the 70B trunk checkpoint - still level on the short tasks (48.89 %), the board at
+  its highest raw value (78.46).** Tests on Odra card 0, 09:01:18 – 10:57 UTC (`Cache/e41/release/cpt_70B`; laptop
+  copy `Cache/e41/release_pull/cpt_70B`; `release_table.py cpt_40B cpt_50B cpt_60B cpt_70B`). Raw trunk checkpoints,
+  40B / 50B / 60B / 70B: 7 core tasks 49.18 / 48.92 / 48.79 / 48.89 %; board overall 78.33 / 78.12 / 78.13 / 78.46;
+  WikiText (board unit) 1.9328 / 1.9330 / 1.9306 / 1.9309; HellaSwag 36.0 / 36.6 / 36.3 / 36.3; SciQ 82.2 / 79.1 /
+  76.4 / 79.6; PIQA 64.7 / 64.5 / 64.3 / 66.3; LAMBADA 31.0 / 31.8 / 29.9 / 29.9; 64k documents 3.3280 / 3.4553 /
+  3.4034 / 3.3439; RULER 16k 0.257 / 0.248 / 0.162 / 0.254. Reading: the 60B reading holds - 30B of trunk tokens since
+  40B moved the core mean by −0.3 (noise) and language modelling not at all; what the last 25B buy shows only after
+  the cool-down (cooled 75B against cooled 50B). The home stage at 3,000 rows on the cooled 50B took card 0 at
+  10:57:39 UTC (≈ 36 h, tests ≈ 2026-12-16 01:00 UTC).
 
 ## Result
 <Filled in after, by experiment-track.>
