@@ -3683,6 +3683,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   keeper `e41-cool75` found `cpt_keep/ckpt_75B` at 15:21:24 UTC and launched the 75B's full cool-down (the 50B's
   recipe, spot, i-0623b2276c9a0630b, 15:21:37 UTC; the 50B's took 42 h on its node with a 22 h login gap, so ≈ 20 –
   24 h). Spend $7,484.63 of $9,000 at 15:21 UTC.
+- **2026-12-14 17:25 UTC, result: the 75B trunk checkpoint (where the trunk paused) - the short tasks still level
+  (48.48 %), so 40B → 75B moved nothing a raw checkpoint can show.** Tests on Odra card 2, 15:20:03 – 17:18:17 UTC
+  (`Cache/e41/release/cpt_75B`; laptop copy `Cache/e41/release_pull/cpt_75B`; `release_table.py cpt_60B cpt_70B
+  cpt_75B`). Raw trunk checkpoints, 40B / 50B / 60B / 70B / 75B: 7 core tasks 49.18 / 48.92 / 48.79 / 48.89 / 48.48 %;
+  board overall 78.33 / 78.12 / 78.13 / 78.46 / 78.29; WikiText (board unit) 1.9328 / 1.9330 / 1.9306 / 1.9309 /
+  1.9347; BLiMP 80.03 (70B) → 79.38; SciQ 79.6 → 79.7; PIQA 66.3 → 64.9; LAMBADA 29.9 → 30.4 (perplexity 55.8 → 54.1);
+  64k documents 3.3439 → 3.2938, 128k 3.5116 → 3.3986 (both still worse than reading without the far past: off
+  2.9496 / 2.9172, as for every raw trunk checkpoint, so no summaries' share is given); RULER 16k 0.254 → 0.230.
+  Reading: the 75B is level with 40–70B within the core mean's noise (≈ ±0.5); 35B trunk tokens since 40B bought no
+  short-task gain a raw checkpoint shows. The cooled 75B (AWS, since 15:21 UTC) against the cooled 50B is the real
+  test of the last 25B; the more-trunk decision waits for it and the 75B's long stages.
 
 ## Result
 <Filled in after, by experiment-track.>
