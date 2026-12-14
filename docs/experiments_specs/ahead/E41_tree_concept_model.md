@@ -3694,6 +3694,35 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Reading: the 75B is level with 40–70B within the core mean's noise (≈ ±0.5); 35B trunk tokens since 40B bought no
   short-task gain a raw checkpoint shows. The cooled 75B (AWS, since 15:21 UTC) against the cooled 50B is the real
   test of the last 25B; the more-trunk decision waits for it and the 75B's long stages.
+- **2026-12-14 19:25 UTC, result: the 256k stage on the cooled 50B passes every mark and reads long documents a
+  little better than the home stage at 1,500 rows (128k −0.008 on 9 of 15, 64k a tie), with the best summaries yet
+  (share of the far past 59 / 57 % at 64k / 128k); short tasks level.** C2c50 (AWS, trained 2026-12-13 13:56 →
+  2026-12-14 04:13 UTC, 0.6B tokens in rows of 262,144 on m21mix_xl1_nat; final sent home 15:20 UTC; tests on Odra
+  card 2, 17:19:22 – 19:13:46 UTC; `Cache/e41/release_pull/cpt_C2c50`):
+
+  | | cooled 50B (start) | home stage, 1,500 rows | **256k stage** | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.76 | **47.68** | 45.34 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 36.6 (33.3) | **34.9 (36.8)** | 31.3 |
+  | board overall | 77.87 | 78.44 | **77.83** | 76.23 |
+  | 64k documents ↓ | 2.2469 | 2.2415 | **2.2393** | 2.2757 |
+  | 128k documents ↓ | 2.3556 | 2.3298 | **2.3216** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 55 / 47 % | **59 / 57 %** | 35 / 32 % |
+  | RULER 16k | 0.501 | 0.482 | **0.518** | 0.443 |
+
+  Against the marks (written 2026-12-13 before the launch): 64k 2.2393 ≤ 2.2569 **met**; 128k 2.3216 ≤ 2.3556
+  **met**; 128k share 57 % ≥ 32 % **met**; core 47.68 ≥ 47.48 % **met**. Paired by document against the start: 64k
+  −0.0076 [−0.0105, −0.0050], better on 42 of 55; 128k −0.0339 [−0.0418, −0.0267], 15 of 15; summaries-only read
+  −0.025 / −0.087. Against the home stage at 1,500 rows (C3c50rep): 64k −0.0022 [−0.0047, +0.0001], 29 of 55 (a
+  tie); 128k −0.0082 [−0.0146, −0.0028], 9 of 15; summaries-only −0.011 / −0.026. Against the published model: 64k
+  −0.0364 [−0.0424, −0.0303], 51 of 55; 128k −0.0449 [−0.0626, −0.0294], 14 of 15; summaries-only −0.114 / −0.116.
+  Short tasks against the start: core −0.3 (noise), board −0.04, LAMBADA −0.6 (perplexity 35.8 → 36.8), RULER 16k
+  +0.017; the home stage with short-text replay kept language modelling better (board +0.61, LAMBADA +1.7 over the
+  256k stage). Reading: both long stages, alone, help the cooled 50B at 128k; the 256k stage trains the summaries
+  harder (summaries-only −0.087 at 128k against −0.062 for the home stage) and costs a little LAMBADA, the home stage
+  keeps language modelling with its replay. Whether they add up is C2C3c50 (the home stage at 3,000 rows on this
+  model), whose marks are set against C3c50x2rep (the same home stage straight on the cooled 50B, card 0, tests ≈
+  2026-12-16 01:00 UTC).
 
 ## Result
 <Filled in after, by experiment-track.>
