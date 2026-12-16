@@ -3852,6 +3852,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   drop (0.458, below the 0.475 – 0.518 of every 50B arm) is reported as measured. The 75B's long stages go on as
   planned (home stage on Odra card 2 since 19:13 UTC; 256k stage waiting for spot capacity) to check that the stages
   add the same on top of it.
+- **2026-12-16 21:38 UTC, ops: C2rep50 trains at half C2c50's speed, and why.** ≈ 5,600 tokens/s against C2c50's
+  11,200 – 13,600 at the same steps (W&B system metrics: all four GPUs at 90 – 100 % in both runs, so it is compute,
+  not the loader); 572 steps ≈ 27 – 30 h, ending near the node's 30 h cap (launched 20:18 UTC; checkpoints every 100
+  steps, the keeper relaunches and resumes), ≈ $200 – 230 instead of ≈ $100 – 150, inside the cap. Cause, from
+  `nn/concept_tree.py`: a container holding more than one document is never built, so its children stay **roots**,
+  and every query scores every root of the row (`r_lg = einsum(q, key[roots])`) before the document mask drops the
+  other documents' ones. A 262,144-token row packed with ≈ 300 – 500 short web documents has hundreds of times more
+  roots than a row of one book, so the quarter of rows with short text costs ≈ 5× the rest. Not a correctness
+  problem; a cost one for the protocol (the replay 256k stage ≈ 2× the plain one) and for the 10M vision (any row
+  that mixes many documents). Fix for `tree-summary`: score a query only against its own document's roots (a
+  per-document root list, or the roots sorted by document with a per-query range), or pack short text into its own
+  shorter rows.
 
 ## Result
 <Filled in after, by experiment-track.>
