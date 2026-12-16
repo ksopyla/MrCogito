@@ -3810,7 +3810,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   quarter short web text — not a longer sequence of stages. Protocol for the 75B: the home stage at 1,500 rows straight
   on the cooled 75B (queued on Odra, `Cache/e41/queue_c3cool75rep.sh`, starts when the cooled 75B's tests start) next
   to the 256k stage on AWS (`Cache/ops/start_c2.sh 75B`), as on the 50B.
-- **2026-12-16 20:20 UTC, protocol: the 256k stage with short web text replayed (C2rep50), one stage with both
+- **2026-12-16 19:10 UTC, protocol: the 256k stage with short web text replayed (C2rep50), one stage with both
   levers.** Author: "yes, build and run the 256k stage with replay". Data `m21mix_xl1_natrep` in S3, built without a
   download (`Cache/ops/make_natrep_mix.py`; shards copied S3 → S3 from the laptop): C2's natural long documents
   (`m21mix_xl1_nat`: books, US government publications, open-access books as single documents; PDFs, code
