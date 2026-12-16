@@ -3732,6 +3732,47 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   checkpoint ready for long reading now also gets the cross-model test in its tests (`Cache/e41/cpt_eval_one.sh`:
   all tags but the raw trunk ones, ≈ 21 min more); the cooled 50B and its two long stages get it from
   `Cache/e41/compare_backfill.sh`, waiting for a free card (≈ 2026-12-16).
+- **2026-12-16 03:30 UTC, result: the home stage at twice the length (3,000 rows) on the cooled 50B gives small further
+  gains at 128k (−0.007 against 1,500 rows, 12 of 15) and on LAMBADA (+0.9), 64k level; it misses the mark for keeping
+  the longer run, so 1,500 rows is the efficient length for the home stage alone.** C3c50x2rep (Odra card 0, trained
+  2026-12-14 10:57 → 2026-12-15 23:46 UTC, 3,000 rows of 128k, a quarter short web text, Muon 3e-4 / AdamW 2e-5 decay;
+  tests 23:46 – 01:57 UTC; `Cache/e41/release_pull/cpt_C3c50x2rep`). The cross-model long-document test for the cooled
+  50B and its three long stages ran after it (`Cache/e41/compare_backfill.sh`, card 0, 01:59 – 03:01 UTC):
+
+  | | cooled 50B (start) | home stage, 1,500 rows | **home stage, 3,000 rows** | 256k stage |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.76 | **47.93** | 47.68 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 36.6 (33.3) | **37.5 (32.1)** | 34.9 (36.8) |
+  | board overall | 77.87 | 78.44 | **78.27** | 77.83 |
+  | 64k documents ↓ | 2.2469 | 2.2415 | **2.2395** | 2.2393 |
+  | 128k documents ↓ | 2.3556 | 2.3298 | **2.3230** | 2.3216 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 55 / 47 % | **56 / 48 %** | 59 / 57 % |
+  | RULER 16k | 0.501 | 0.482 | **0.475** | 0.518 |
+  | cross-model test, bits per byte at 61k ↓ | 0.7787 | 0.7769 | **0.7762** | 0.7761 |
+
+  Against the marks (set 2026-12-14 before the launch): against the cooled 50B, 64k 2.2395 ≤ 2.2369 **missed** (by
+  0.003; −0.0074 against the start), 128k share 48 % ≥ 32 % **met**, core 47.93 ≥ 47.48 % **met**, LAMBADA 37.5 ≥ 34.5
+  % **met**; against the home stage at 1,500 rows (keep the longer run if 64k is ≥ 0.005 better on most documents):
+  64k −0.0020 [−0.0041, +0.0001], better on 37 of 55, **not met**; 128k −0.0068 [−0.0103, −0.0033], 12 of 15;
+  summaries-only −0.002 / −0.006. Against the 256k stage: 64k +0.0002 [−0.0030, +0.0034], 28 of 55, and 128k +0.0014
+  [−0.0041, +0.0083], 7 of 15 (both ties), but the 256k stage's summaries carry more (summaries-only +0.009 / +0.019
+  in its favour) while the home stage keeps LAMBADA (+2.6) and loses RULER 16k (−0.043).
+
+  Cross-model test (55 spans of 64k, bits per byte on the last 4,096 tokens, lower is better): all four 50B models at
+  0.776 – 0.779, ≈ 0.012 better than the published tree model (0.7887) and ≈ 0.055 better than SmolLM2-135M at its 8k
+  limit (0.832); 0.044 behind Qwen3-0.6B at its 32k limit (0.7323) and 0.065 behind Qwen3.5-0.8B (0.7115). Where the gap
+  sits: with only 1,024 tokens of past the 256k stage scores 0.8259, Qwen3-0.6B 0.7772 and Qwen3.5-0.8B 0.7801, so
+  almost the whole gap to Qwen is short-range language modelling (model size and data). The gain from the far past
+  (1k → 61k): ours −0.050, Qwen3-0.6B −0.045 (to its 32k limit), Qwen3.5-0.8B −0.069, the published tree model −0.054:
+  level with Qwen3-0.6B, and the continued pre-training lowered the short-range score (0.8424 → 0.8259) without growing
+  the gain from the far past. Reading: the long stages train the summaries (share 27 → 48–57 % at 128k), but the
+  measure the reference models are judged on moves with short-range modelling; more far-past gain needs either more of
+  the far past to reach the prediction (the summaries' share is still ≈ half) or data that rewards it.
+
+  Operations: the 75B cool-down (AWS) lost its spot node on 2026-12-15 15:30 UTC (no capacity) while the laptop's AWS
+  login had expired since ≈ 12:15 UTC; its keeper relaunched at 20:42 UTC after the author renewed the login and the
+  run resumed from its 60 % checkpoint (step 3,432). Cooled 75B tests ≈ 2026-12-16 21:00 UTC; C2C3c50 tests ≈
+  2026-12-16 11:00 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
