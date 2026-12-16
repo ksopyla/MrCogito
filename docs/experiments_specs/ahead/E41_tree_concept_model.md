@@ -3810,6 +3810,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   quarter short web text — not a longer sequence of stages. Protocol for the 75B: the home stage at 1,500 rows straight
   on the cooled 75B (queued on Odra, `Cache/e41/queue_c3cool75rep.sh`, starts when the cooled 75B's tests start) next
   to the 256k stage on AWS (`Cache/ops/start_c2.sh 75B`), as on the 50B.
+- **2026-12-16 20:20 UTC, protocol: the 256k stage with short web text replayed (C2rep50), one stage with both
+  levers.** Author: "yes, build and run the 256k stage with replay". Data `m21mix_xl1_natrep` in S3, built without a
+  download (`Cache/ops/make_natrep_mix.py`; shards copied S3 → S3 from the laptop): C2's natural long documents
+  (`m21mix_xl1_nat`: books, US government publications, open-access books as single documents; PDFs, code
+  repositories, arXiv packed) with every weight × 0.75, plus a quarter of the rows short web text packed into rows of
+  262,144 (dclm-edu 0.1086, Nemotron-CC-v2 High-Quality 0.1414, the home replay pool's split; two shards each from
+  `m21mix_v5`, ≈ 400M tokens for ≈ 150M needed, no repeat). Everything else as C2c50: `e41_long.sh`, arm
+  `tree_xl_scan_rr_testread40` (two fifths of the rows summaries-only), Muon peak 0.003 starting at 3e-4 and
+  decaying, 0.6B tokens, on the cooled 50B; spot g6e.12xlarge under keeper `e41-c2rep-50`
+  (`Cache/ops/start_c2rep50.sh`), ≈ 15 h, ≈ $100–150; then home tests (tag C2rep50) with the cross-model test.
+  Marks (set now, before the launch; each one is reached by one of the 50B arms, so all are within reach):
+  **the summaries hold** — share of the far past at 128k ≥ 52 % (C2 alone 57 %, any home stage 48 %); **language skill
+  holds** — LAMBADA ≥ 36.6 % (the home stage at 1,500 rows; C2 alone 34.9 %); **long reading holds** — 64k ≤ 2.2443
+  and 128k ≤ 2.3266 (C2 alone + 0.005); **no harm** against the cooled 50B — core ≥ 47.48 %. All met: the protocol's
+  long uptraining becomes this one stage (in place of C2 then C3), on the 75B too. Share met, LAMBADA missed: replay
+  at a quarter is too little at 256k, and the home stage stays the language-skill step. LAMBADA met, share missed:
+  the short text, not the row length, sets the summaries' level, and the summaries need a stage without it.
 
 ## Result
 <Filled in after, by experiment-track.>
