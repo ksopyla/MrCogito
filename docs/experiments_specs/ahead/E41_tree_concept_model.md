@@ -3827,6 +3827,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   long uptraining becomes this one stage (in place of C2 then C3), on the 75B too. Share met, LAMBADA missed: replay
   at a quarter is too little at 256k, and the home stage stays the language-skill step. LAMBADA met, share missed:
   the short text, not the row length, sets the summaries' level, and the summaries need a stage without it.
+- **2026-12-16 21:36 UTC, the cooled 75B (cool75B): 25B more trunk tokens buy almost nothing once cooled.** The 75B
+  trunk checkpoint after the same full cool-down as the 50B (3B tokens at 16k rows, 0.5B at 64k, the run's decay mix;
+  AWS, done 18:51 UTC); tests on Odra card 0, 19:13 – 21:25 UTC (`Cache/e41/release_pull/cpt_cool75B`). C2rep50
+  started training on AWS at 20:20 UTC (spot found at 20:18 after an hour without capacity; 1,974 rows, a quarter
+  short web text as built: dclm-edu 214, Nemotron-CC HQ 279; 572 steps as C2c50).
+
+  | | cooled 50B | cooled 75B | 75B minus 50B, paired per document |
+  |---|---|---|---|
+  | 7 core tasks % | 47.98 | 48.09 | +0.11 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 35.8 (35.7) | +0.3 |
+  | board overall (BLiMP, ARC-Easy) | 77.87 (80.2, 53.8) | 77.67 (80.1, 53.3) | −0.20 |
+  | 64k documents ↓ | 2.2469 | 2.2444 | −0.0025 [−0.0049, −0.0002], better on 60 % of 55 |
+  | 128k documents ↓ | 2.3556 | 2.3504 | −0.0052 [−0.0090, −0.0014], better on 12 of 15 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 52 / 30 % | summaries-only −0.0108 at 128k |
+  | RULER 16k | 0.501 | 0.458 | −0.043 |
+  | cross-model test, bits per byte at 1k / 61k ↓ | 0.8266 / 0.7787 | 0.8259 / 0.7779 | −0.0007 / −0.0008 |
+
+  Reading: half again as many trunk tokens (50B → 75B) give a real but tiny gain on long documents
+  (−0.005 at 128k, a seventh of what one long stage gives the cooled 50B, −0.033 to −0.038) and nothing measurable on
+  short-range modelling (−0.0007 bits per byte at 1k context, where the gap to Qwen3-0.6B sits, ≈ 0.05) or the
+  language tasks. With this size, tokenizer and data the trunk has flattened: more trunk tokens are not the way to
+  the Qwen models' short-range level, and the summaries are trained by the long stages, not the trunk. The RULER 16k
+  drop (0.458, below the 0.475 – 0.518 of every 50B arm) is reported as measured. The 75B's long stages go on as
+  planned (home stage on Odra card 2 since 19:13 UTC; 256k stage waiting for spot capacity) to check that the stages
+  add the same on top of it.
 
 ## Result
 <Filled in after, by experiment-track.>
