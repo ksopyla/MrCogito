@@ -3773,6 +3773,43 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   login had expired since ≈ 12:15 UTC; its keeper relaunched at 20:42 UTC after the author renewed the login and the
   run resumed from its 60 % checkpoint (step 3,432). Cooled 75B tests ≈ 2026-12-16 21:00 UTC; C2C3c50 tests ≈
   2026-12-16 11:00 UTC.
+- **2026-12-16 11:55 UTC, result: the 256k stage then the home stage (C2C3c50) is the best 50B model on every long
+  measure, but the two stages barely add up (128k −0.006 against the home stage alone, under the 0.010 mark), and the
+  home stage pulls the summaries back to its own level (share at 128k 57 → 48 %).** C2C3c50 (Odra card 2, trained
+  2026-12-14 19:17 → 2026-12-16 08:59 UTC from C2c50, 3,000 rows of 128k, a quarter short web text, Muon 3e-4 / AdamW
+  2e-5 decay; tests 08:59 – 11:10 UTC; `Cache/e41/release_pull/cpt_C2C3c50`):
+
+  | | cooled 50B | 256k stage | home stage, 3,000 rows | **256k then home, 3,000 rows** |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.68 | 47.93 | **47.84** |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 34.9 (36.8) | 37.5 (32.1) | **37.4 (32.4)** |
+  | board overall | 77.87 | 77.83 | 78.27 | **78.35** |
+  | 64k documents ↓ | 2.2469 | 2.2393 | 2.2395 | **2.2380** |
+  | 128k documents ↓ | 2.3556 | 2.3216 | 2.3230 | **2.3173** |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 59 / 57 % | 56 / 48 % | **57 / 48 %** |
+  | RULER 16k | 0.501 | 0.518 | 0.475 | **0.479** |
+  | cross-model test, bits per byte at 61k ↓ | 0.7787 | 0.7761 | 0.7762 | **0.7757** |
+
+  Against the marks (set 2026-12-14 before the launch), against the home stage alone at 3,000 rows (C3c50x2rep): keep
+  the 256k stage if 128k is ≥ 0.010 better on most documents: −0.0057 [−0.0103, −0.0024], better on 13 of 15, **not
+  met** (a real gain, smaller than the mark); 64k no worse than +0.005: −0.0015 [−0.0029, −0.0002], 33 of 55, **met**;
+  core within 0.5: −0.09 **met**. Against the cooled 50B: core 47.84 ≥ 47.48 **met**, LAMBADA 37.4 ≥ 34.5 **met**;
+  128k share 48 % ≥ 32 % **met**. Against the 256k stage alone: 64k −0.0013 [−0.0048, +0.0024], 128k −0.0043
+  [−0.0081, +0.0001], 11 of 15 (a tie leaning better), LAMBADA +2.5, board +0.52, RULER 16k −0.039, and the summaries
+  weaker (summaries-only +0.004 / +0.014).
+
+  Reading, the 50B factorial (C2 alone, C3 alone at two lengths, C2 then C3):
+  1. **Long reading saturates near 2.32 at 128k**: any long stage gets there (2.3173 – 2.3298); stacking adds ≈ 0.005.
+  2. **The summaries' share follows the last stage's recipe, not the start or the length**: the 256k stage (rows of
+     262,144, no short text) leaves it at 57 % at 128k; the home stage (rows of 128k, a quarter short web text) at
+     47–48 % whether it starts from the cooled 50B (27 %) or the 256k stage (57 %), at 1,500 or 3,000 rows.
+  3. **Language skill follows the replay**: every home stage with short web text lifts LAMBADA by 1–2.6 points and the
+     board by ≈ 0.4–0.6; the 256k stage without it costs 0.6.
+  So the levers pull apart: longer rows train the summaries, short-text replay keeps language skill, and a second stage
+  overwrites the first's balance. The next arm that follows from this is one stage with both — rows of 256k with a
+  quarter short web text — not a longer sequence of stages. Protocol for the 75B: the home stage at 1,500 rows straight
+  on the cooled 75B (queued on Odra, `Cache/e41/queue_c3cool75rep.sh`, starts when the cooled 75B's tests start) next
+  to the 256k stage on AWS (`Cache/ops/start_c2.sh 75B`), as on the 50B.
 
 ## Result
 <Filled in after, by experiment-track.>
