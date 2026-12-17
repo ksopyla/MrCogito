@@ -833,19 +833,33 @@ def sparse_index(tree: TreeIndex) -> dict:
     count [B, n_{ℓ+1}] long): the entries of level ℓ sorted by parent, and where each node of level ℓ + 1 finds its
     children in that order (a node has 8 children on average and up to 64: packed, not padded). `roots[ℓ]` = (ids
     [B, R] long, ok [B, R] bool): the level's nodes that never get a parent (the top level, a document's last
-    containers, the children of a container that holds two documents), or None when the level has none."""
+    containers, the children of a container that holds two documents), or None when the level has none.
+    `doc_roots[ℓ]` = (ids [B, R'] long, frm [B, R'] long, off int) or None (2026-12-17): the roots of a document
+    (doc ≥ 0, the only ones a query may follow or read as a summary) in entry order, their first readable positions
+    (BIG where a row has fewer) and the level's distance from a container's first position to its first readable
+    one. In entry order both a root's container start and its first readable position only grow (containers follow
+    the row; documents are contiguous), so a block of queries finds its documents' roots as one range of them
+    (`_root_blocks`): a row packed with hundreds of short documents has hundreds of times the roots of a row of one
+    book, and a query may read only its own document's."""
     B = tree.n.shape[0]
     dev = tree.n.device
-    kids, roots = {}, {}
+    kids, roots, doc_roots = {}, {}, {}
     for lv in range(1, tree.levels + 1):
         lo, hi = tree.span(lv)
         frm, pfrm = tree.frm[:, lo:hi], tree.pfrm[:, lo:hi]
         fr = (frm < BIG) & (pfrm >= BIG)
         R = int(fr.sum(1).max()) if hi > lo else 0
-        roots[lv] = None
+        roots[lv] = doc_roots[lv] = None
         if R:
             idx = fr.to(torch.int8).argsort(dim=1, descending=True, stable=True)[:, :R]
             roots[lv] = (idx + lo, fr.gather(1, idx))
+            fd = fr & (tree.doc[:, lo:hi] >= 0)
+            Rd = int(fd.sum(1).max())
+            if Rd:
+                di = fd.to(torch.int8).argsort(dim=1, descending=True, stable=True)[:, :Rd]
+                cb = 1 if lv <= 2 else tree.fan ** (lv - 2)                     # blocks a container of the level spans
+                doc_roots[lv] = (di + lo, torch.where(fd.gather(1, di), frm.gather(1, di), torch.full_like(di, BIG)),
+                                 (cb + 1) * tree.cidx.block)
         if lv == tree.levels:
             break
         plo, phi = tree.span(lv + 1)
@@ -856,7 +870,32 @@ def sparse_index(tree: TreeIndex) -> dict:
         cnt = torch.zeros(B, n_par + 1, dtype=torch.long, device=dev).scatter_add_(1, key, torch.ones_like(key))
         start = cnt.cumsum(1) - cnt
         kids[lv] = (order + lo, start[:, :n_par], cnt[:, :n_par])
-    return {"kids": kids, "roots": roots}
+    return {"kids": kids, "roots": roots, "doc_roots": doc_roots}
+
+
+# The top-down read scores, per block of queries, only the roots of the block's documents (`_root_blocks`). False:
+# every query scores every root of the row, as before 2026-12-17 (the reference of tests/test_concept_tree.py).
+ROOTS_BY_DOC = True
+
+
+@torch.no_grad()
+def _root_blocks(doc_roots: tuple, doc_start: torch.Tensor, blk: int) -> tuple:
+    """Each block of queries' range of one level's roots of a document (`sparse_index` `doc_roots`): the roots whose
+    container starts at or after the start of the document at the block's first position (the block's documents
+    and none before them), readable by the block's last position. That holds every root any of the block's queries
+    may follow or read (its own document's, readable at its position); the read's masks stay as they are. Positions
+    only, no sort and no document ids: values below 2²⁴ for rows up to 16M (MPS sorts int64 through fp32).
+    doc_start [B, S] (each position's document start) → (ids [B, R'], start [B, T], count [B, T], the largest count
+    of each block over the rows: a list of T ints), T = ⌈S / blk⌉."""
+    ids, frm, off = doc_roots
+    B, S = doc_start.shape
+    T = -(-S // blk)
+    first = torch.arange(T, device=frm.device) * blk
+    last = (first + blk).clamp(max=S) - 1
+    start = torch.searchsorted(frm, (doc_start[:, first] + off).contiguous())
+    end = torch.searchsorted(frm, last[None].expand(B, T).contiguous(), right=True)
+    cnt = (end - start).clamp_min(0)
+    return ids, start, cnt, cnt.amax(0).tolist()
 
 
 def set_tree_carry(model, keep: int, mode: str = "add", upto: int = 2) -> None:
@@ -898,6 +937,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     (the reason no row was longer than 65,536 tokens). Here a query scores, level by level from the top, only the
     nodes it may reach: the children of the nodes it followed one level up, and the level's roots (nodes whose
     parent is not closed yet, or never will be). Its cost is `follow` × children per level whatever the row's length.
+    A container that holds two documents is never built, so its children stay roots: a row packed with hundreds of
+    short documents has hundreds of times the roots of a row of one book. Each block of queries scores only the roots
+    of its own documents (2026-12-17, `_root_blocks`), so the cost does not grow with the documents in a row either.
 
     The same read as `tree_read_stream` for rows that choose by a node's own estimate (`descent`) with a bound at
     every level (`reads_top_down`): the same followed nodes, opened tokens and readable summaries, one fp32 softmax
@@ -973,10 +1015,25 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     rr = int(rerank) if (scan and opens) else 0
     if rr > 0:
         members[0] = member_table(gi)
+    # the roots a block of queries scores (2026-12-17): its documents' share of the level's roots (`_root_blocks`),
+    # whatever the row's number of documents; every root of the row only where the walk down opens the tokens (level
+    # 1 without the scan: a concept of another document may take one of a query's `width` places there, as in the
+    # streamed and table reads, so the read must score them all to stay that read)
+    rblk = {}
+    if ROOTS_BY_DOC and "doc_roots" in ix:
+        for lv in range(1, L + 1):
+            if ix["roots"][lv] is not None and not (lv == 1 and opens and not scan):
+                dr = ix["doc_roots"][lv]
+                rblk[lv] = None if dr is None else _root_blocks(dr, gi.doc_start, blk)
+
+    def n_roots(lv: int) -> int:
+        if lv in rblk:
+            return max(rblk[lv][3]) if rblk[lv] is not None else 0
+        return ix["roots"][lv][0].shape[1] if ix["roots"][lv] is not None else 0
+
     # a query's own candidates: about 8 children per followed node (the chunk size's estimate, with a margin)
     n_own = sum(max(kmax[lv + 1], 1) * 12 + 8 for lv in range(1, L))
-    n_sh = sum((ix["roots"][lv][0].shape[1] if ix["roots"][lv] is not None else 0) + (2 * fan + 1) * P
-               for lv in range(1, L + 1))
+    n_sh = sum(n_roots(lv) + (2 * fan + 1) * P for lv in range(1, L + 1))
     per = (2 * blk + n_sh) * h + (n_sinks + top_k + n_own) * (h + 2 * d) + (n_own * h * d if wide else 0)
     C1 = tree.n_concepts
     if scan:
@@ -1251,9 +1308,28 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         f_ids, f_ok = None, None                                                         # followed one level up
         for lv in range(L, 0, -1):
             lo, hi = tree.span(lv)
-            # roots every query of the row shares: nodes that never get a parent
-            rid, nr, r_root, r_cand, r_lg = None, 0, None, None, None
-            if ix["roots"][lv] is not None:
+            # roots: nodes that never get a parent. Each block of queries its documents' (`rblk`), or every query
+            # of the row all of them
+            rid, nr, r_root, r_cand, r_lg, r_blk = None, 0, None, None, None, lv in rblk
+            if r_blk:
+                if rblk[lv] is not None:
+                    ids_d, st_d, cnt_d, cmax = rblk[lv]
+                    nr = max(cmax[t0:t0 + nbk])
+                if nr:
+                    jr = torch.arange(nr, device=dev)
+                    at_r = (st_d[:, tb, None] + jr).clamp(max=ids_d.shape[1] - 1)          # [B, nbk, nr]
+                    rid = ids_d.gather(1, at_r.view(B, -1)).view(B, nbk, nr)
+                    rok = jr < cnt_d[:, tb, None]
+                    r_root = (rok[:, :, None, :] & (_pick(tree.frm, rid)[:, :, None, :] <= qpb[None, :, :, None])
+                              ).reshape(B, ch, nr)
+                    r_cand = r_root & (_pick(tree.doc, rid)[:, :, None, :] == qd.view(B, nbk, blen)[..., None]
+                                       ).reshape(B, ch, nr) & okq
+                    r_lg = torch.einsum("bnqhd,bnkd->bnqhk", qw.view(B, nbk, blen, h, d), big(KEY, rid)).float() \
+                        * sc + _pick(logn, rid)[:, :, None, None, :]
+                    if variance:
+                        r_lg = r_lg + qq.view(B, nbk, blen, h, 1) * _pick(var, rid)[:, :, None, None, :]
+                    r_lg = r_lg.reshape(B, ch, h, nr)
+            elif ix["roots"][lv] is not None:
                 rid, rok = ix["roots"][lv]
                 nr = rid.shape[1]
                 r_root = rok[:, None, :] & (_pick(tree.frm, rid)[:, None, :] <= qp[None, :, None])
@@ -1315,8 +1391,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 amax = lambda x: None if x is None else x.detach().amax(2)
                 cand = cat(r_cand, t_cand, o_cand)
                 score = cat(amax(r_lg), amax(t_lg), amax(o_lg))                          # [B, ch, N]
-                ids_all = cat(None if rid is None else rid[:, None, :].expand(B, ch, nr),
-                              None if tid is None else tid[:, :, None, :].expand(B, nbk, blen, nt).reshape(B, ch, nt),
+                per_q = lambda x, n_: (x[:, :, None, :].expand(B, nbk, blen, n_).reshape(B, ch, n_)  # [B, nbk, n]
+                                       if x.dim() == 3 else x[:, None, :].expand(B, ch, n_))       # or [B, n]
+                ids_all = cat(None if rid is None else per_q(rid, nr),
+                              None if tid is None else per_q(tid, nt),
                               oid)
                 N = cand.shape[-1]
                 taken = torch.zeros(B, ch, N, dtype=torch.bool, device=dev)              # followed / opened
@@ -1338,7 +1416,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     opened = carried(pk, okp, qp, okq, s0, s1)
                 elif opens:
                     # the tokens: the best concepts a query may open, until the row's cap
-                    may = cat(None if rid is None else r_root & (_pick(gi.g_close, rid)[:, None, :] <= qp[None, :, None]),
+                    may = cat(None if rid is None else r_root & (per_q(_pick(gi.g_close, rid), nr) <= qp[None, :, None]),
                               None if oid is None else o_cand & (_pick(gi.g_close, oid) <= qp[None, :, None]))
                     may = may & (reads.cap > 0)[:, None, None]
                     top = score.masked_fill(~may, NEG).topk(min(int(width), N), dim=-1)
@@ -1355,8 +1433,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if summaries:
                 if rid is not None:
                     logits.append((r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
-                    vals.append(("heads", big(VAL, rid)[:, :, None] + big(VALH, rid)) if wide
-                                else ("shared", big(VAL, rid)))
+                    if r_blk:
+                        vals.append(("blockheads", big(VAL, rid)[:, :, :, None] + big(VALH, rid)) if wide
+                                    else ("block", big(VAL, rid)))
+                    else:
+                        vals.append(("heads", big(VAL, rid)[:, :, None] + big(VALH, rid)) if wide
+                                    else ("shared", big(VAL, rid)))
                 if tid is not None:
                     logits.append((t_lg + rho).masked_fill(~vis[:, :, None, nr:nr + nt], NEG))
                     vals.append(("blockheads", big(VAL, tid)[:, :, :, None] + big(VALH, tid)) if wide
