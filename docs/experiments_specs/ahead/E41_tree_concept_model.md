@@ -3864,6 +3864,32 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   that mixes many documents). Fix for `tree-summary`: score a query only against its own document's roots (a
   per-document root list, or the roots sorted by document with a per-query range), or pack short text into its own
   shorter rows.
+- **2026-12-17 20:31 UTC, the 75B's home stage (C3c75rep): it adds what it added to the 50B, and the 75B stays a
+  hair ahead.** The home stage on the cooled 75B, the same recipe as C3c50rep (1,500 rows of 128k, a quarter short web
+  text packed into rows, two fifths read through the summaries alone; Odra card 2, 19:13 UTC Dec 16 – 13:47 UTC
+  Dec 17, tests done 15:58 UTC).
+
+  | | cooled 75B | 75B + home stage | 50B + home stage | 75B + home minus 50B + home, paired |
+  |---|---|---|---|---|
+  | 7 core tasks % | 48.09 | 48.05 | 47.76 | +0.29 |
+  | LAMBADA % (perplexity) | 35.8 (35.7) | 36.2 (33.9) | 36.6 (33.3) | −0.5 |
+  | board overall | 77.67 | 78.26 | 78.44 | −0.18 |
+  | 64k documents ↓ | 2.2444 | 2.2386 | 2.2415 | −0.0029 [−0.0049, −0.0010], better on 67 % of 55 |
+  | 128k documents ↓ | 2.3504 | 2.3242 | 2.3298 | −0.0056 [−0.0107, −0.0011], better on 10 of 15 |
+  | summaries' share of the far past, 64k / 128k | 52 / 30 % | 55 / 49 % | 55 / 48 % | |
+  | RULER 16k | 0.458 | 0.463 | 0.482 | |
+  | cross-model test, bits per byte at 1k / 61k ↓ | 0.8259 / 0.7779 | 0.8247 / 0.7759 | 0.8258 / 0.7769 | −0.0011 / −0.0010 |
+
+  The stage's own gain on the 75B, paired against the cooled 75B: 128k −0.0261 [−0.0329, −0.0202], better on 15 of
+  15 (summaries alone −0.0577); 64k −0.0059 [−0.0081, −0.0036]. On the 50B the same stage gave −0.026 at 128k.
+  Reading: stage and trunk add without interfering, so the 75B keeps its small trunk lead (≈ 0.005 at 128k) through
+  the stage, and the summaries' share again follows the stage's recipe (48 – 49 % at 128k on both trunks). The trunk
+  lead is worth about as much as running the 50B's home stage twice as long (+0.2B tokens at 128k: 2.3230 at 128k,
+  LAMBADA 37.5 %), against 25B more trunk tokens for the 75B (both trunks had the same cool-down). For long reading
+  at this size a long-stage token is worth on the order of 100 trunk tokens. The best long reading so far is still
+  the 50B's 256k stage then home stage (2.3173 at 128k). Still waiting: the 75B's 256k stage and the 50B's 256k
+  stage with replay, both on AWS; the laptop's AWS login lapsed at 07:02 UTC Dec 17, so their finals are fetched and
+  tested after it is renewed (the nodes train on without it).
 
 ## Result
 <Filled in after, by experiment-track.>
