@@ -3864,7 +3864,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   that mixes many documents). Fix for `tree-summary`: score a query only against its own document's roots (a
   per-document root list, or the roots sorted by document with a per-query range), or pack short text into its own
   shorter rows.
-- **2026-12-17 20:31 UTC, the 75B's home stage (C3c75rep): it adds what it added to the 50B, and the 75B stays a
+- **2026-12-17 20:30 UTC, the 75B's home stage (C3c75rep): it adds what it added to the 50B, and the 75B stays a
   hair ahead.** The home stage on the cooled 75B, the same recipe as C3c50rep (1,500 rows of 128k, a quarter short web
   text packed into rows, two fifths read through the summaries alone; Odra card 2, 19:13 UTC Dec 16 – 13:47 UTC
   Dec 17, tests done 15:58 UTC).
