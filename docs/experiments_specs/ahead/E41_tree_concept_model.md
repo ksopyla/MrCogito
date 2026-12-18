@@ -3907,6 +3907,41 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Dec 16 entry inferred from the run's 2× slowdown. On this hardware the roots explain part of C2rep50's cost; the
   rest is unexplained until the CUDA timing. The fix still matters for the protocol and the 10M vision: a packed
   262k row drops from 1.3× to 0.5× a one-document row.
+- **2026-12-18 11:44 UTC, the two AWS 256k stages, tested (Odra, 10:38 and 10:41 UTC): one 256k stage with a quarter
+  short web text matches the two-stage 50B on long reading and keeps the summaries carrying 55 % of the far past;
+  the 75B's 256k stage reads best of all, by a hair.** Fetched 08:26 UTC after the AWS login was renewed (08:23 UTC);
+  tests on cards 0 and 2 (both 38 – 40 °C at the end). Cost from the nodes' records: the 50B's 256k stage $116, the
+  75B's $103, the 50B's 256k stage with short text $195 (1.7×; 26.3 h against ≈ 13 h). E41 cloud total ≈ $4,204;
+  every node ≈ $7,945 of the $9,000 cap.
+
+  | | 50B: 256k | 50B: home | 50B: 256k then home | **50B: 256k with short text** | 75B: 256k |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 47.68 | 47.76 | 47.84 | **48.13** | 48.03 |
+  | LAMBADA % (perplexity) | 34.9 (36.8) | 36.6 (33.3) | 37.4 (32.4) | 36.4 (33.7) | 35.2 (36.1) |
+  | board | 77.83 | 78.44 | 78.35 | 77.98 | 77.59 |
+  | 64k, nats per token ↓ | 2.2393 | 2.2415 | 2.2380 | 2.2378 | 2.2361 |
+  | 128k, nats per token ↓ | 2.3216 | 2.3298 | 2.3173 | 2.3198 | 2.3168 |
+  | summaries' share of the far past, 64k / 128k | 59 / 57 % | 55 / 48 % | 57 / 48 % | 58 / 55 % | 59 / 55 % |
+  | RULER 16k | 0.518 | 0.482 | 0.479 | 0.489 | 0.426 |
+  | bits per byte at 1k / 61k ↓ | 0.8259 / 0.7761 | 0.8258 / 0.7769 | 0.8255 / 0.7757 | 0.8248 / 0.7756 | 0.8248 / 0.7750 |
+
+  The 50B's 256k stage with short text against its pre-set marks: summaries' share at 128k ≥ 52 % (55 %, met);
+  LAMBADA ≥ 36.6 % (36.4 %, missed by 0.2; perplexity 33.7 against the home stage's 33.3); 64k ≤ 2.2443 (met);
+  128k ≤ 2.3266 (met); 7 core tasks ≥ 47.48 % (48.13 %, met). Paired, against the two-stage 50B (256k then home): 64k
+  −0.0002 [−0.0041, +0.0035], 128k +0.0025 [−0.0024, +0.0069] (ties); with the raw far past removed (summaries
+  only) the one-stage model reads better at 128k by 0.0135 [0.0052, 0.0243], better on 12 of 15 — the home stage
+  at the end is what moved the work from the summaries back to the raw pages. Against the plain 256k stage: 64k
+  −0.0014 [−0.0028, −0.0002], 128k −0.0018 [−0.0056, +0.0018], LAMBADA +1.5, core +0.45. Reading: one stage with
+  both ingredients gets the language gain of the short text without giving up the summaries' share; it loses 1.0
+  LAMBADA point to the two-stage path and costs 1.7× the plain 256k stage on AWS (the two-stage path's second half
+  ran on our own cards). The per-document root fix should cut that cost.
+
+  The 75B's 256k stage, paired against the 50B's 256k stage: 64k −0.0031 [−0.0051, −0.0012], 128k −0.0048
+  [−0.0085, −0.0018], better on 11 of 15; against the 75B's home stage: 128k −0.0074 [−0.0147, −0.0013], summaries
+  only −0.0209 [−0.0336, −0.0097]; against the cooled 75B: 128k −0.0336 [−0.0424, −0.0256], better on 15 of 15. Its
+  128k (2.3168) is the best so far, level with the two-stage 50B (2.3173). Its RULER 16k (0.426) is the lowest of the
+  long-stage models; the 50B's 256k stage's 0.518 is the outlier high. Reading: 25B more trunk tokens still buy
+  ≈ 0.005 at 128k and +0.35 core after the same 256k stage — the trunk has flattened; the long stage moves 7× more.
 
 ## Result
 <Filled in after, by experiment-track.>
