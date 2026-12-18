@@ -11,13 +11,16 @@
 #   and the home texts at 64k / 128k / 256k (32 texts). The final model goes to S3.
 #   launch.sh JOB words: infra/aws/jobs/e41_long512_screen.sh NAME SEQ ROWS SET S3_SOURCE_FOLDER
 #   e.g. rec512 524288 80 recall_512k data/rec512 (g7e.2xlarge, 96 GB) | rec256 262144 160 recall_256k data/m21mix_xl1
+#   2026-12-18: optional 6th word INIT_KEY, an S3 folder under the bucket holding a model (model.safetensors and
+#   config.json), e.g. a continued pre-training checkpoint after its long stages: the job starts from it instead of
+#   the published model (stage R of the training protocol on any checkpoint).
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 1
 [ -f scripts/run_e33n.py ] || { echo "[long512] not at the repo root: $PWD"; exit 1; }
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1
-NAME=$1 SEQ=$2 ROWS=$3 SET=$4 SRC=$5
+NAME=$1 SEQ=$2 ROWS=$3 SET=$4 SRC=$5 INIT_KEY=${6:-}
 S3E="s3://$MC_BUCKET/evals/e41_far_read"
 S3R="s3://$MC_BUCKET/evals/e41_long512"
 W="$MC_DISK/long512"
@@ -39,9 +42,15 @@ cat > "$MIX/mix.json" << EOF
  "train": [{"name": "$SET", "weight": 1.0, "rule": "stream"}], "eval": [{"name": "$SET", "rows": 4, "rule": "stream"}]}}}
 EOF
 INIT="$W/soup_mixdocs40_3000x2_10"
+if [ -n "$INIT_KEY" ]; then
+  INIT="$W/init_$NAME"
+  mkdir -p "$INIT"
+  aws s3 sync --only-show-errors "s3://$MC_BUCKET/$INIT_KEY/" "$INIT/" --exclude "optimizer*" --exclude "rng_state*" \
+    --exclude "scheduler*" --exclude "training_args.bin" --exclude "trainer_state.json"
+fi
 [ -f "$INIT/model.safetensors" ] || { say "no model at $INIT"; exit 1; }
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | tee -a "$W/events.log"
-say "start: $ROWS rows of $SEQ ($TOK tokens) of $SET, init the published model"
+say "start: $ROWS rows of $SEQ ($TOK tokens) of $SET, init ${INIT_KEY:-the published model}"
 
 out="$W/$NAME"
 mkdir -p "$out"
