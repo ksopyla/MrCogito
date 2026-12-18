@@ -3890,6 +3890,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the 50B's 256k stage then home stage (2.3173 at 128k). Still waiting: the 75B's 256k stage and the 50B's 256k
   stage with replay, both on AWS; the laptop's AWS login lapsed at 07:02 UTC Dec 17, so their finals are fetched and
   tested after it is renewed (the nodes train on without it).
+- **2026-12-18 08:12 UTC, ops: the per-document root fix, measured; the 21:38 UTC Dec 16 cost entry corrected.** Both
+  AWS stages finished all 572 steps (W&B: the 75B's 256k stage at 12:20 UTC Dec 17, C2rep50 at 22:42 UTC Dec 17,
+  ≈ 26.3 h). The fix session (branch `tree-read-per-doc`, cut from `tree-summary`, commit 1b448031, local only, not
+  merged) made each block of queries score only its own documents' roots; outputs and gradients match the old read
+  to float rounding (≤ 5e-7). Seconds per read call on the Mac GPU (MPS, not CUDA; CUDA tests not run yet):
+
+  | row | old, one document | old, packed | new, one document | new, packed |
+  |---|---|---|---|---|
+  | 32k, 60 documents | 8.5 | 6.2 | 7.9 | 4.7 |
+  | 64k, 60 documents | 20.5 | 14.8 | 19.0 | 10.1 |
+  | 128k, 250 documents | 53.5 | 49.6 | 45.7 | 22.4 |
+  | 262k, 450 documents | 113.6 | 144.9 | 109.4 | 53.8 |
+
+  Correction: the roots make a packed row slower than a one-document row only at 262k, and by 1.3×, not the ≈ 5× the
+  Dec 16 entry inferred from the run's 2× slowdown. On this hardware the roots explain part of C2rep50's cost; the
+  rest is unexplained until the CUDA timing. The fix still matters for the protocol and the 10M vision: a packed
+  262k row drops from 1.3× to 0.5× a one-document row.
 
 ## Result
 <Filled in after, by experiment-track.>
