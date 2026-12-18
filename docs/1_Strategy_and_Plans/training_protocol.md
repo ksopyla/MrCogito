@@ -1,4 +1,14 @@
-# The training protocol for our 150M memory models (v2.1, 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v2.2, 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+
+> **v2.2 in one paragraph (2026-12-18; part H has the evidence).** Base: a trunk of high-quality short text in rows of
+> 4,096 pays to about 40B tokens at 141.5M weights and then stops (more trunk is not the lever). Decay: 3B tokens at
+> 16k rows and 0.5B at 64k with the summary recipe (two fifths of the rows read through the summaries alone); a
+> quarter short question-style text in it is the next change to test (the long-data decay forgets SciQ / ARC).
+> Long stage: **one** stage of 0.6B tokens in rows of 262,144, natural long documents in three quarters of the rows
+> and short high-quality web text packed into the other quarter, two fifths summaries-only, each query block scoring
+> only its own documents' summaries. Then stage R (160 recall rows of 256k) and a 60 % blend back. At test time the
+> log-length scale and the carry past the training length. The summaries' share of the far past follows the last
+> stage's recipe, so whatever comes last must keep the summaries-only rows.
 
 The recipe we train our long-memory models with: stages, data, objectives and the order of experiments that
 decides each open choice. Written for the tree concept model (E41) first, then for our other 150M models
@@ -200,6 +210,91 @@ sharpness screen found nothing to gain from training it; part F, R2).
 4. **State rows fail (open experiment E1 closed).** 15 % state-tracking rows in stage S: BABILong qa1 0.20 at 4k –
    32k (fail line 0.22; chance 0.17), held-out state questions 19 % → 26 % with 16 % answered with the far read off
    (a random town 13 %, the best shortcut 31 %): the rows teach an answer's form, not tracking. Not added.
+
+**H. What 10–18 December changed (measured; E41 log of those dates).** The continued pre-training (C1) ran its trunk
+to 75B tokens and took the 50B and 75B checkpoints through the same cool-down and long stages, all on the release
+tests (7 core tasks, the Tiny-ML board, RULER 16k, the release documents at 64k / 128k with summaries-only and
+memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen3.5-0.8B).
+1. **The trunk stops paying at about 40B tokens.** Raw trunk checkpoints (4k rows of m21mix_v5, constant rate), 30B /
+   40B / 50B / 60B / 70B / 75B: 7 core tasks 47.86 / 49.18 / 48.92 / 48.79 / 48.89 / 48.48 %; HellaSwag and WikiText
+   flat from 30B. A cool-down does not unlock a hidden gain: through the same full cool-down and 256k stage the 75B
+   ends 0.005 nats better at 128k and +0.35 core points than the 50B (25B more tokens, ≈ $250). SmolLM2-135M, the same
+   size, keeps gaining to 2T tokens (core 53.5 %), so the plateau is ours: the mix, the model's short-text path, or
+   both — not the token count. **More trunk is not the lever; the next short-task gain has to come from the data in
+   the decay or from the model.** (Each 50B → 75B comparison is one run each; the core mean moves ±≈ 0.5 by chance.)
+   Ruled out: repetition — at 75B every trunk source was read less than once (`m21mix_v5` trunk: 100B needed, 106.9B
+   built, 0.91–0.99 of a pass per source). Not yet separated: (a) the constant-rate trunk banking a short-skill gain
+   that our long-data cool-down then spends (part H2) — a 0.35B decay at 4k on the trunk's own short mix from the 50B
+   and from the 75B measures it for ≈ $75 (the 30B probe of this form gained +1.5 core); (b) the model's shape — 13
+   layers of width 896 with one key-value head and a 384-wide factorised embedding, against SmolLM2-135M's 30 layers
+   of 576 with three key-value heads; at 125M, MobileLLM measured deep-and-thin ahead of shallow-and-wide on
+   zero-shot common sense ([2402.14905](https://arxiv.org/abs/2402.14905)), which a protocol cannot fix.
+2. **The long-data decay forgets short question-style text.** The full cool-down (3B at 16k + 0.5B at 64k, the run's
+   decay mix, two fifths summaries-only) took the raw 50B from 48.92 to 47.98 % core (SciQ −5.8, ARC-Easy −1.6) while
+   LAMBADA rose +3.7 and long documents improved by 1.2 nats at 64k; a 0.35B decay on the 30B had lifted core +1.5.
+   This is part A2's forgetting (OLMo 3, ProLong: long stages keep a majority of short rows). The decay mix already
+   holds 20 % short web text (Nemotron-CC high quality 14 %, DCLM-edu 6 %) and 4 % chat, but none of the trunk's
+   question-answer rewrites (17 % of the trunk), maths (10 %) or wiki rewrites, the kinds SciQ and ARC reward.
+   Proposed change, to test: the decay's short quarter as question-answer rewrites, maths and DCLM-edu, the summary
+   recipe on the rest.
+3. **The summaries' share of the far past follows the last stage's recipe, and one stage can have both
+   ingredients.** On the cooled 50B (share = how much of the far past's worth the summaries alone recover, 128k):
+
+   | long stage(s) after the cooled 50B | 128k ↓ | share at 128k | core % | LAMBADA % | AWS cost |
+   |---|---|---|---|---|---|
+   | none (the cooled 50B) | 2.3556 | 27 % | 47.98 | 35.5 | — |
+   | 128k rows at home, a quarter short web text | 2.3298 | 48 % | 47.76 | 36.6 | home cards |
+   | 256k rows, natural documents only | 2.3216 | 57 % | 47.68 | 34.9 | $116 |
+   | 256k, then the 128k home stage | 2.3173 | 48 % | 47.84 | 37.4 | $116 + home |
+   | **one 256k stage, a quarter short web text** | **2.3198** | **55 %** | **48.13** | 36.4 | $195 |
+
+   The second of two stacked stages overwrites the first's share (57 → 48 %); one 256k stage with the short text
+   packed into a quarter of its rows keeps the share (55 %), reads as well as the two stages (paired 64k −0.0002,
+   128k +0.0025, both inside ±0.007), reads better with the summaries alone (128k −0.0135 [−0.024, −0.005], 12 of 15
+   documents), and has the best core score of the line. It is part A2 confirmed on our model: short rows inside the
+   long stage cost nothing on long reading and keep language. Not yet tried: a larger short share (ProLong's best is
+   60 % short), and the short share as separate 4k rows instead of packed text.
+4. **A long-stage token is worth on the order of 100 trunk tokens for long reading.** The 256k stage (0.6B tokens)
+   moved the cooled 75B by 0.034 nats at 128k; 25B trunk tokens moved the end point by 0.005. At this size the
+   budget belongs in long stages, recall rows and their data, once the trunk is past ≈ 40B.
+5. **Packed short documents cost read time: score each query only against its own documents' summaries.** Packing
+   short web text into 262k rows left hundreds of tree roots that every query scored; the replay stage ran 26.3 h
+   against ≈ 13 h. The per-document read (branch `tree-read-per-doc`, outputs equal to ≤ 5e-7) takes a packed 262k
+   row from 1.3× to 0.5× the time of a one-document row on the Mac GPU (CUDA timing pending). It is the same rule
+   as the per-document masking with best-fit packing that OLMo 3 and DeepSeek-V4 use (part 2, lesson 3).
+6. **Where the best checkpoint stands (2026-12-18).** The one-stage 50B against our 150M models and the rivals, on
+   the same harness (core: 7 tasks, chance ≈ 29 %; RULER: 13-task mean at 16k; documents: bits per byte on the
+   last 4,096 tokens of 55 spans of 64k, lower is better):
+
+   | model | weights | training tokens | core % | RULER 16k | documents |
+   |---|---|---|---|---|---|
+   | **one-stage 50B (this protocol)** | 141.5M | ≈ 66B | **48.1** | **0.489** | **0.776** |
+   | concept-tree-140m-12.2bt (published) | 141.5M | 12.2B | 45.7 | 0.373 | 0.789 |
+   | our other 150M models on the same data (topic index, catalogue, full attention and three more) | ≈ 140–150M | ≈ 11.5–12B | 45.5–46.0 | 0.26–0.44 | — |
+   | SmolLM2-135M | 135M | 2T | 53.5 | — (8k window) | 0.832 (8k window) |
+   | Qwen3-0.6B-Base | 0.6B | 36T | 60.5 | 0.679 | 0.732 (32k window) |
+   | Qwen3.5-0.8B-Base | 0.8B | trillions | 62.5 | 0.790 | 0.712 |
+
+   It beats every 150M model of ours on all three, and SmolLM2-135M on long documents; it trails SmolLM2 by 5.4 core
+   points and both Qwen models everywhere inside their windows. Almost all of the documents gap to Qwen is short-range
+   modelling: with only 1,024 tokens of past, 0.825 against 0.777 / 0.780; the gain from the far past (1k → 61k) is
+   −0.049 for ours, −0.045 for Qwen3-0.6B (to its 32k window) and −0.069 for Qwen3.5-0.8B. Past their windows the
+   order flips: planted numbers at 2M, later digits of 56, published tree + stage R 50, Qwen3.5-0.8B 6 (part C).
+   No DeepSeek model is under 1B (part 6). **So the summaries now carry over half the far past at 128k, and the
+   remaining gap to the rivals is short-text skill per weight, which more of the same trunk data does not close.**
+7. **Next, in order (2026-12-18).** Marks are set before each run; costs are AWS estimates.
+
+   | # | what | cost | decides | mark |
+   |---|---|---|---|---|
+   | N1 | stage R (160 recall rows of 256k) and the 60 % blend on the one-stage 50B and on the two-stage 50B (running since 15:15 UTC) | ≈ $15 each + far reads | the interim model; does stage R carry over to a continued pre-training checkpoint | far read at 512k / 1M / 2M within 3 later digits of 56 of `rec256`'s 55 / 55 / 50; summaries-only at 64k no worse than its start by 0.002 after the blend; core within 0.5 |
+   | N2 | the full release tests on N1's choice, then the card (publishing on the author's word) | Odra, free | the interim release | no harm against the published model on every release measure |
+   | N2b | a short 0.35B decay at 4k on the trunk's own short mix, from the raw 50B and from the raw 75B (part H1 (a)) | ≈ $75 | is the trunk still banking short skill | the 75B's probe ≥ 1.0 core point above the 50B's means the trunk pays and the long cool-down hides it |
+   | N3 | a decay with a quarter short question-style text (Nemotron-CC diverse QA, DCLM-edu, maths; the rest the summary recipe), on the 50B trunk | ≈ $340 (one full cool-down) | does the decay keep short skill (part H2) | core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
+   | N4 | the 256k stage with 50 % short rows (ProLong's region), with the per-document read | ≈ $120 once the read fix is in | the long stage's short share | share at 128k ≥ 52 %, 128k ≤ 2.3198, core ≥ 48.13 |
+   | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
+   | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2) | design first | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits |
+
+   N2b–N6 wait for the author's decision on further training (cap $9,000; ≈ $7,945 spent at 11:08 UTC 2026-12-18).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
