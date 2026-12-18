@@ -228,7 +228,18 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    and from the 75B measures it for ≈ $75 (the 30B probe of this form gained +1.5 core); (b) the model's shape — 13
    layers of width 896 with one key-value head and a 384-wide factorised embedding, against SmolLM2-135M's 30 layers
    of 576 with three key-value heads; at 125M, MobileLLM measured deep-and-thin ahead of shallow-and-wide on
-   zero-shot common sense ([2402.14905](https://arxiv.org/abs/2402.14905)), which a protocol cannot fix.
+   zero-shot common sense (30 × 512: 45.8 against 12 × 768: 44.9; [2402.14905](https://arxiv.org/abs/2402.14905)),
+   which a protocol cannot fix; (c) **the output head's rank**: the head is tied to the 384-wide factorised
+   embedding, so the next-token distribution comes from a 384-dimensional vector (SmolLM2-135M: 576). Small models
+   with a hidden size under 1,000 saturate late in training as their head's representations degenerate (Pythia-160M,
+   LAMBADA included; [2404.07647](https://arxiv.org/abs/2404.07647)) — a plateau at a fixed token count is what that
+   predicts. **Measured 2026-12-18 (N2a; `Cache/ops/head_rank.py`): not this cause.** The head's effective rank
+   (exp of the entropy of its normalised singular values) on the raw trunk at 30B / 40B / 50B / 60B / 70B / 75B:
+   341.8 / 342.5 / 342.7 / 342.4 / 342.4 / 342.1 of 384, the top singular value's share of the energy 0.47 – 0.48,
+   flat; SmolLM2-135M's head reads 504.7 of 576 with 0.51 — the same share of its width (89 % against 88 %) and the
+   same anisotropy. So the head does not degenerate as the trunk goes on; it is only narrower (≈ 342 usable directions
+   against ≈ 505), a fixed capacity gap a wider or untied head would close in a new run. The cool-down and long stages
+   concentrate it a little (effective rank 335, top share 0.555 – 0.567).
 2. **The long-data decay forgets short question-style text.** The full cool-down (3B at 16k + 0.5B at 64k, the run's
    decay mix, two fifths summaries-only) took the raw 50B from 48.92 to 47.98 % core (SciQ −5.8, ARC-Easy −1.6) while
    LAMBADA rose +3.7 and long documents improved by 1.2 nats at 64k; a 0.35B decay on the 30B had lifted core +1.5.
@@ -288,13 +299,14 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    |---|---|---|---|---|
    | N1 | stage R (160 recall rows of 256k) and the 60 % blend on the one-stage 50B and on the two-stage 50B (running since 15:15 UTC) | ≈ $15 each + far reads | the interim model; does stage R carry over to a continued pre-training checkpoint | far read at 512k / 1M / 2M within 3 later digits of 56 of `rec256`'s 55 / 55 / 50; summaries-only at 64k no worse than its start by 0.002 after the blend; core within 0.5 |
    | N2 | the full release tests on N1's choice, then the card (publishing on the author's word) | Odra, free | the interim release | no harm against the published model on every release measure |
+   | N2a | the output head's singular-value spectrum on the published model and the 30B / 50B / 75B trunk checkpoints (part H1 (c)) | Odra CPU, free; **done 2026-12-18: flat (342 of 384 at every trunk checkpoint), not the cause** | whether the head's rank explains the plateau | effective rank falling from 30B to 75B points at the head; flat clears it |
    | N2b | a short 0.35B decay at 4k on the trunk's own short mix, from the raw 50B and from the raw 75B (part H1 (a)) | ≈ $75 | is the trunk still banking short skill | the 75B's probe ≥ 1.0 core point above the 50B's means the trunk pays and the long cool-down hides it |
-   | N3 | a decay with a quarter short question-style text (Nemotron-CC diverse QA, DCLM-edu, maths; the rest the summary recipe), on the 50B trunk | ≈ $340 (one full cool-down) | does the decay keep short skill (part H2) | core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
-   | N4 | the 256k stage with 50 % short rows (ProLong's region), with the per-document read | ≈ $120 once the read fix is in | the long stage's short share | share at 128k ≥ 52 %, 128k ≤ 2.3198, core ≥ 48.13 |
+   | N3 | a decay whose short part is question-answer rewrites, STEM web and DCLM-edu (OLMo 3's microanneals at 7B: QA rewrites +1.5 – 3 on multiple-choice tasks), the summary recipe on the rest, on the 50B trunk; first as two 0.35B microanneals (half target data, half web), then the full decay with the winner | ≈ $75, then ≈ $340 | does the decay keep short skill (part H2) | microanneal: core ≥ 0.5 above the trunk-mix probe of N2b; full: core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
+   | N4 | the 256k stage with 50 – 60 % short rows (ProLong 60 / 40 at 8B; OLMo 3: 34 % long cost 0.8 short points against 2.5 at 66 %), the short part high-quality (FineWeb-Edu alone cost ProLong 2.5 points against its mix), with the per-document read | ≈ $120 once the read fix is in | the long stage's short share | share at 128k ≥ 52 %, 128k ≤ 2.3198, core ≥ 48.13 |
    | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
    | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2) | design first | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits |
 
-   N2b–N6 wait for the author's decision on further training (cap $9,000; ≈ $7,945 spent at 11:08 UTC 2026-12-18).
+   N2a is done; N2b–N6 wait for the author's decision on further training (cap $9,000; ≈ $7,945 spent at 11:08 UTC 2026-12-18).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
