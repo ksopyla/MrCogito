@@ -3942,6 +3942,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   128k (2.3168) is the best so far, level with the two-stage 50B (2.3173). Its RULER 16k (0.426) is the lowest of the
   long-stage models; the 50B's 256k stage's 0.518 is the outlier high. Reading: 25B more trunk tokens still buy
   ≈ 0.005 at 128k and +0.35 core after the same 256k stage — the trunk has flattened; the long stage moves 7× more.
+- **2026-12-18 16:40 UTC, launched: stage R on both 50B candidates (the protocol's recall step), with marks.** The
+  job `e41_long512_screen.sh` gained an optional start checkpoint (branch `tree-summary`, commit e0fd1ff2): `rec256`'s
+  recipe (160 rows of `recall_256k`, 41.9M tokens, arm `tree_xl_scan_rr_open`, Muon 3e-4 / AdamW 2e-5 decaying, one
+  L40S, then the home texts 64k – 256k and the repeat-free 512k / 1M / 2M batteries). Nodes, on demand, cap 10 h
+  (≈ $19 each): `e41-recR_c2rep50` from the one-stage 50B (C2rep50), training since 15:17 UTC; `e41-recR_c2c3c50`
+  from the two-stage 50B (C2C3c50, copied Odra → laptop → S3 `evals/e41_long512/init_C2C3c50`, weights checked by
+  md5), launched 16:18 UTC. The first launch's describe call failed (AuthFailure) after the node had started, and the
+  launcher went on to the next type; it was stopped before a second node came up (`Cache/ops/launch_recR.sh` now
+  checks for a running node of the name first). After each: `Cache/ops/after_recR.sh` blends 60 % back toward the
+  start, uploads the blend (`recR60_c2rep50`, `recR60_c2c3c50`), starts its far read (one node each, ≈ $6) and its
+  release tests on Odra (tags `R60c2rep50`, `R60c2c3c50`). The one-stage 50B's own far read, the reference for what
+  stage R adds after the long stages: `e41-far-c2rep50` (model copied to `evals/e41_long512/c2rep50`). Marks, set now,
+  for each blend: far read later digits of 56 at 512k / 1M / 2M within 3 of `rec256`'s 55 / 55 / 50; summaries-only
+  at 64k no worse than its start by 0.002 nats; 7 core tasks within 0.5 of its start; the 64k / 128k normal read no
+  worse than its start by 0.003. The interim model is the blend that passes with the better 128k read; if both pass
+  within 0.003, the one-stage model (it keeps the summaries' share). Spend before these launches ≈ $7,945 of $9,000.
 
 ## Result
 <Filled in after, by experiment-track.>
