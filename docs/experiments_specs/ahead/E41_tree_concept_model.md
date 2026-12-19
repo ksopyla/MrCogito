@@ -4137,6 +4137,33 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (projects ≤ 21 GB at 10M) → the interim model's 10M read with the carry on Odra (4 texts at depth 4, as the AWS
   10M reads; published model 20 of 28 later digits). A peak above 9 GB → find the next per-token term (the tree
   read itself) before any 10M launch.
+- **2026-12-19 20:30 UTC, the sliced build checked (card 0, 17:50 – 19:15 UTC): exact, but 4M above the mark; the
+  next term found and fixed; the 10M read queued behind a 4M recheck.** Peaks (`peak_gpu_gb`, GiB, max allocated):
+
+  | read | whole-row build | sliced (128 blocks) |
+  |---|---|---|
+  | 1M, 2 texts | 6.12, 14 of 14 later digits | 5.28, 14 of 14 (first numbers 2 of 2 in both) |
+  | 4M, 1 text | 17.5 (the 13:18 UTC carry read) | 11.60, 7 of 7 |
+
+  The sliced build changes no answer, but 1M → 4M still adds ≈ 2.2 KB a token (≈ 24.3 GiB at 10M: over the card).
+  The 9 GB mark failed, so the next term was looked for before any 10M launch: a CPU profile of the same streamed read
+  (`Cache/ops/memprobe/probe.py`: the same weights and settings, a dispatch mode tracking every storage of the
+  reading layer's calls in the last window, rows of 64k and 128k) shows the GroupIndex prefix counts kept as int64
+  (cumsum promotes the int32 one-hot), [B, spans, 513, 64] = 513 B a token, and the sliced build joining its
+  chunks' tables with a cat (two copies at once, ≈ 1 KB a token); with the kept keys and values (4 passes × 256
+  B), that is the measured slope. Every other row-sized tensor is small: concept statistics ≈ 130 B a token, the
+  tree's node keys and values ≈ 110, the member table ≈ 37 (its largest group ≈ 37 members), the scan's matrices
+  bounded by the query-chunk budget (≈ 1.5 GiB whatever the length). Fix (`tree-stream-lowmem` `4e022d8d`, Odra's
+  tree-summary worktree moved there): the sliced build writes each chunk's counts (≤ 512) into one preallocated
+  int16 table (128 B a token, no join); `counts()` and `ChoiceList.members()` cast what they gather to long, so
+  every downstream result keeps the int64 index's value and type. Tests: the counts' values, member counts in
+  random ranges and the member table equal the whole-row build's; 165 passed (concept memory, tree, streamed
+  generation, carry, sliced build). Expected ≈ 1.45 KB a token at the peak: ≈ 8.5 – 9 GiB at 4M, ≈ 18 – 19 GiB at
+  10M. Queued (`Cache/ops/odra_tenm.sh`, the card locks; behind the graft's card-0 job): the 4M recheck on card 0
+  (the same text), mark 7 of 7 later digits and a peak ≤ 10 GiB (≈ 3.2 GiB plus 2.5 × the rest: ≈ 20 GiB at 10M);
+  passing, the 10M read with the carry, 4 texts at depth 4 (texts 0 and 2 on card 0, 1 and 3 on card 2 once the
+  recheck passes), ≈ 6 h a text (the 4M text took 1 h; the read's cost grows with the square of the length).
+  Failing, no 10M read.
 
 ## Result
 <Filled in after, by experiment-track.>
