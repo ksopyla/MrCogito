@@ -209,7 +209,11 @@ sharpness screen found nothing to gain from training it; part F, R2).
    one 256k stage and no recall rows) reads 56 / 50 / 50 later digits of 56 at 512k / 1M / 2M, within 5 of the recall
    model, but 29 at 4M (recall model 38, its blend 35, published 24); it finds the number on all 8 texts (first token
    8 of 8) and loses later digits. So the recall rows do work past 2M that natural 256k rows do not, even though they
-   cost the summaries at 64k (N1); the carry on this model is under test.
+   cost the summaries at 64k (N1). **With the carry (measured 2026-12-19 13:55 UTC) the same model reads 48 of 56
+   at 4M** (whole numbers 4 of 8; the recall model's blend with the carry 41, the published model's 36): the carry
+   mends exactly this drift, so a long stage of natural documents plus the carry at test time reaches 4M without
+   recall rows. The carry ships switched on past 512k once its 512k – 2M read shows no harm (running). 10M with this
+   model is still unmeasured (it needs a 48 GB card).
 3. **Continued pre-training (C1): a short cool-down shows where the run ends.** The trunk (4k rows, web + code +
    maths, no long sources) at 30B tokens: 7 core tasks 47.86 % (published 45.34), RULER 16k 0.198 (0.443), long
    documents far worse (64k 3.238 against 2.276), the summaries hurting on long rows. A tenth of the planned decay and
@@ -329,14 +333,14 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N3 | (**low priority since 2026-12-19: already tested at 30B on 2026-12-10** — a fifth of a 0.3B decay moved from general web to the trunk's QA, reasoning and maths sources gave core 49.02 against 49.14, no effect, only ARC-Easy +1.3 on the board; SmolLM2's 135M also gained nothing from an anneal, item 5 below) a decay whose short part is question-answer rewrites, STEM web and DCLM-edu (OLMo 3's microanneals at 7B: QA rewrites +1.5 – 3 on multiple-choice tasks), the summary recipe on the rest, on the 50B trunk; first as two 0.35B microanneals (half target data, half web), then the full decay with the winner | ≈ $75, then ≈ $340 | does the decay keep short skill (part H2) | microanneal: core ≥ 0.5 above the trunk-mix probe of N2b; full: core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
    | N4 | the 256k stage with 50 – 60 % short rows (ProLong 60 / 40 at 8B; OLMo 3: 34 % long cost 0.8 short points against 2.5 at 66 %), the short part high-quality (FineWeb-Edu alone cost ProLong 2.5 points against its mix), with the per-document read | ≈ $120 once the read fix is in | the long stage's short share | share at 128k ≥ 52 %, 128k ≤ 2.3198, core ≥ 48.13 |
    | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
-   | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2); **the start is the interim model's 4M fade (2026-12-19: 29 of 56 later digits, recall model 38)**; data design in part 4, Stage 4 (self-mined hard-negative interleaving, shuffled chunks, recall rows small and late) | ≈ $120 + a free embedding pass | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits; 4M ≥ 38 |
+   | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2); **the start is the interim model's 4M fade (2026-12-19: 29 of 56 later digits, recall model 38; with the test-time carry 48)**; data design in part 4, Stage 4 (self-mined hard-negative interleaving, shuffled chunks, recall rows small and late) | ≈ $120 + a free embedding pass | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits; 4M ≥ 48 with the carry |
 
    **Proposed 2026-12-19 (after the polish result and the scan, part 2 items 11–16), each waiting for the author:**
 
    | # | what | cost | decides | mark |
    |---|---|---|---|---|
    | N7 | reasoning traces as summary data: long worked solutions (open, permissively licensed trace sets) packed into 64k – 256k rows, two fifths summaries-only, so the later steps and the answer read the earlier steps through the summaries; 10 % of the next long stage | inside N4 / N6's stage | do summaries carry a reasoning state | held-out traces: the answer's loss with summaries only within 50 % of the full read's gain; no long-read harm |
-   | N8 | RL on the read, not on the text: the choice of places to open and the carry across passes as the action, reward = the planted answer's probability at 2 – 4× the training length (TAMTRL's per-step form), the summaries kept on the exact gradient | Odra, free (slow) | can a trained choice reach 4M – 10M | 4M ≥ 38 later digits, 10M above 20 of 28 |
+   | N8 | RL on the read, not on the text: the choice of places to open and the carry across passes as the action, reward = the planted answer's probability at 2 – 4× the training length (TAMTRL's per-step form), the summaries kept on the exact gradient | Odra, free (slow) | can a trained choice reach 4M – 10M | 4M above the test-time carry's 48 later digits, 10M above 20 of 28 |
    | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
    | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
 

@@ -4080,6 +4080,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   not come back from a short final pass (the 0.35B cool-down that lifted the 30B trunk by 1.5 was on a model with no
   long stage yet). The interim model stays C2rep50; its 4M carry read runs on cards 0 / 2 since 09:26 / 09:44 UTC
   (≈ 13:15 – 13:35 UTC).
+- **2026-12-19 13:55 UTC, result: with the carry the interim model reads 48 later digits of 56 at 4M - the best 4M
+  read of any model, 12 above the published model's carry read.** Odra cards 0 / 2 (09:26 – 13:18 and 09:44 – 13:37
+  UTC, 3,483 / 3,493 s a text, no slower than without the carry; `Cache/e41/far/C2rep50_L4194304_d8_rr512_qlog262144_
+  xl1_p{0,1}of2_carry64.json`), the same 8 repeat-free 4M texts; later digits of 56 / first token of 8 / whole
+  numbers of 8:
+
+  | | no carry | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | 36 / 7 / 0 |
+  | `rec256` (recall stage) | 38 / 6 / 1 | - |
+  | `recsoup60` (its 60 % blend) | 35 / 5 / 1 | 41 / 4 / 1 |
+  | **C2rep50 (interim)** | 29 / 8 / 0 | **48 / 8 / 4** (halves 23 and 25 of 28) |
+
+  Against the 04:31 marks (≥ 36 closes the gap; ≤ 32 does not mend the fade): **passes by 12**. The carry adds 19
+  later digits here (published +12, `recsoup60` +6), and the first whole numbers at 4M (4 of 8; no model had more
+  than 1). It fits the 04:31 reading: this model finds the number on every text and its later passes drift off it;
+  the carry keeps them on the place the first passes opened. So the one 256k natural-document stage plus the carry
+  reads 4M better than the recall stage with it, without the recall rows' cost to the summaries at 64k (N1) - the
+  recall rows are not needed for the far read to 4M. **Ship rule:** the interim model reads with the carry past 512k,
+  once the 512k – 2M read with the carry is no worse than without it (56 / 50 / 50, within 3 later digits each):
+  launched 13:44 UTC on Odra cards 0 / 2 (free, `Cache/ops/odra_farmid_carry.sh` → tags
+  `…L524288+1048576+2097152…_p{0,1}of2_carry64`, ≈ 3.5 h, ≈ 17:15 UTC). Still open: 10M (the row needs ≈ 40 GB, not a
+  3090; on the published model the carry did nothing at 10M, 2026-12-09 04:24, but its gain at 4M was a third
+  smaller). Page: `far_v6.json` (model `c2rep50carry`, after `c2rep50` in the far panel).
 
 ## Result
 <Filled in after, by experiment-track.>
