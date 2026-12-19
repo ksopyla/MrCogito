@@ -23,6 +23,13 @@ JOB=$1 G=$2
 shift 2
 say() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $JOB card $G: $*" >> "$E/events.log"; }
 case $G in 0|2) ;; *) say "refused: card $G (only 0 and 2)"; exit 1 ;; esac
+if [ "$JOB" = smoke ]; then  # the re-tokenized mix must be complete (both arms read the same rows), before the card
+  until grep -q "retokenize: exit 0" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null; do
+    grep -q "retokenize: exit [1-9]" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null \
+      && { say "the mix conversion failed"; exit 1; }
+    sleep 60
+  done
+fi
 exec 9> "$T/Cache/e41/card$G.lock"
 say "waiting for the card lock"
 flock 9
@@ -39,12 +46,6 @@ case $JOB in
     ;;
   smoke)
     ARM=$1 BASE=$2 SEQ=$3 ROWS=$4
-    # the re-tokenized mix must be complete (both arms read the same rows and held-out rows)
-    until grep -q "retokenize: exit 0" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null; do
-      grep -q "retokenize: exit [1-9]" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null \
-        && { say "smoke $ARM: the mix conversion failed"; exit 1; }
-      sleep 60
-    done
     out="$E/smoke/${ARM}_$(basename "$BASE")_L$SEQ"
     mkdir -p "$out"
     cmd=$("${PY[@]}" scripts/e42_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$E/m21mix_xl1_natrep_dolma2" \
