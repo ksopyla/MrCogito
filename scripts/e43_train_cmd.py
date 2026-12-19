@@ -1,9 +1,9 @@
-"""E42: the training command of the graft (E41's tree read in Olmicro's attention layers) or of the matched dense
+"""E43: the training command of the graft (E41's tree read in Olmicro's attention layers) or of the matched dense
 control (the same rows, steps and optimizer, the base's own dense read), on a built mix re-tokenized for the base
 (scripts/retokenize_mix.py). Prints the command (one line); the manifests go under --out.
 
-  uv run python scripts/e42_train_cmd.py --arm graft --base allenai/olmicro-810m-base \
-      --mix Cache/e42/m21mix_xl1_natrep_dolma2 --out runs/e42/graft_810m --tokens 600000000 --rows_per_step 4 \
+  uv run python scripts/e43_train_cmd.py --arm graft --base allenai/olmicro-810m-base \
+      --mix Cache/e43/m21mix_xl1_natrep_dolma2 --out runs/e43/graft_810m --tokens 600000000 --rows_per_step 4 \
       --gpus 4 --lr 5e-5 [--seq 262144] [--wandb]
 
 Every weight trains: AdamW (β 0.9 / 0.95, WD 0.1, clip 1.0), linear warm-up over 5 % of the steps and linear decay to

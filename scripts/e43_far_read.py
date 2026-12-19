@@ -1,4 +1,4 @@
-"""E42: the planted-number battery for the base and the graft (`olmicro_graft` folders, nn/olmicro.py), on exactly
+"""E43: the planted-number battery for the base and the graft (`olmicro_graft` folders, nn/olmicro.py), on exactly
 the texts of our battery and of the rivals' runs.
 
 The rows are those of scripts/e41_long_needle.py / e41_long_needle_hf.py (same mix, sources, seed and lengths, so the
@@ -13,7 +13,7 @@ teacher-forced in the base's tokens:
   over 8 rows).
 - `all_digits`: every answer token right (a whole number); `first_token`.
 
-  uv run python scripts/e42_far_read.py --model Cache/e42/ckpt/810m_tree --smol_tokenizer DIR \
+  uv run python scripts/e43_far_read.py --model Cache/e43/ckpt/810m_tree --smol_tokenizer DIR \
       --mix ~/dev/MrCogito-tree/Cache/e41/far/mix_xl1 --lengths 524288,1048576,2097152 --depths 8 \
       [--log_scale_ref 262144] [--last 65536] --out far.json
 Lengths are in SmolLM2 tokens (the battery's); the row in the base's tokens is about 15 % shorter and is reported.

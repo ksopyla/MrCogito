@@ -1,6 +1,6 @@
-# E42 — Implementation Plan
+# E43 — Implementation Plan
 
-- **Spec:** [E42_memory_graft.md](E42_memory_graft.md) · **Status:** implemented in part (model, trainer family,
+- **Spec:** [E43_memory_graft.md](E43_memory_graft.md) · **Status:** implemented in part (model, trainer family,
   checks; 2026-12-19) — data, smoke launcher and the AWS job in progress
 - **Authored by:** `implementation-plan` · for → `research-implement`
 
@@ -61,15 +61,15 @@ summaries learn through the summaries-only rows (E41's measured recipe).
   --tree_scan true --tree_sparse true --tree_rerank 512`; `nn/olmicro.py` `E41_READ` holds the same values).
 - **Optimizer:** `--optimizer adam` (AdamW β 0.9 / 0.95, WD 0.1), peak 5e-5, `linear` schedule, 5 % warm-up,
   gradient clip 1.0, bf16, gradient checkpointing, 4 rows a step (one per card), ≈ 572 steps.
-- **Launch (to be written):** `infra/aws/jobs/e42_stage.sh {graft|control}` (sync, `uv pip install
+- **Launch (to be written):** `infra/aws/jobs/e43_stage.sh {graft|control}` (sync, `uv pip install
   flash-linear-attention==0.5.2`, data from S3, train, checkpoints to S3, evaluations); home smoke
-  `scripts/e42_smoke.sh`.
+  `scripts/e43_smoke.sh`.
 
 ## 7. Tests & smoke
 - `tests/test_olmicro_graft.py` (CPU, 10 tests, passing): chunked delta rule = recurrence; packed rows read as
   alone (dense and tree); no new weights; step 0 with every concept opened = the base (logits and loss); the bounded
   graft trains and never reads ahead; save / load.
-- `scripts/e42_check_olmicro.py` (P0): ours vs Ai2's code — 450M, CPU fp32, 1,024 tokens: loss equal to 1e-6, top-1
+- `scripts/e43_check_olmicro.py` (P0): ours vs Ai2's code — 450M, CPU fp32, 1,024 tokens: loss equal to 1e-6, top-1
   agreement 100 %, max logit difference 6e-5 (2026-12-19). Tokenizer ids identical to Ai2's.
 - To add: a CUDA test (`fla` path = PyTorch path on packed rows; bf16 vs fp32 loss on an 8k text), the step-0 cost
   of the bounded read on the release spans (P1), the home smoke (P3).

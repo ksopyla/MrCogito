@@ -1,12 +1,12 @@
-"""E42 pre-flight P0: our PyTorch Olmicro (nn/olmicro.py, dense read) against Ai2's own Hugging Face code on the same
+"""E43 pre-flight P0: our PyTorch Olmicro (nn/olmicro.py, dense read) against Ai2's own Hugging Face code on the same
 text. Ai2's code needs Transformers ≥ 5.12, our environment pins < 5, so the check runs in two processes:
 
     # 1. Ai2's code in a throwaway environment: logits of the text -> a .pt file
     uv run --no-project --with "transformers>=5.12,<5.16" --with torch==2.11.0 --with safetensors \
-        --with huggingface_hub --with tokenizers python scripts/e42_check_olmicro.py hf --repo allenai/olmicro-450m-base \
-        --out Cache/e42/p0_hf_450m.pt [--tokens 1024] [--device cpu]
+        --with huggingface_hub --with tokenizers python scripts/e43_check_olmicro.py hf --repo allenai/olmicro-450m-base \
+        --out Cache/e43/p0_hf_450m.pt [--tokens 1024] [--device cpu]
     # 2. ours, in the project environment, compared with it
-    uv run python scripts/e42_check_olmicro.py ours --repo allenai/olmicro-450m-base --ref Cache/e42/p0_hf_450m.pt
+    uv run python scripts/e43_check_olmicro.py ours --repo allenai/olmicro-450m-base --ref Cache/e43/p0_hf_450m.pt
 
 The text is fixed (a public-domain passage repeated with variations, `TEXT`), so both sides see the same ids. Pass marks
 (spec, P0): next-token loss within 1e-3 nats and top-1 agreement ≥ 99.5 %. Prints one JSON line.
@@ -90,8 +90,8 @@ def main() -> None:
     p.add_argument("--tokens", type=int, default=1024)
     p.add_argument("--device", default="cpu")
     p.add_argument("--dtype", default="float32")
-    p.add_argument("--out", default="Cache/e42/p0_hf.pt")
-    p.add_argument("--ref", default="Cache/e42/p0_hf.pt")
+    p.add_argument("--out", default="Cache/e43/p0_hf.pt")
+    p.add_argument("--ref", default="Cache/e43/p0_hf.pt")
     a = p.parse_args()
     side_hf(a) if a.side == "hf" else side_ours(a)
 

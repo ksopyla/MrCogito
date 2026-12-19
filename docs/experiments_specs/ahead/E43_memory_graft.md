@@ -1,4 +1,4 @@
-# E42 — Memory graft: our tree of summaries as the long read of a pretrained modern model (Olmicro-810M)
+# E43 — Memory graft: our tree of summaries as the long read of a pretrained modern model (Olmicro-810M)
 
 - **Status:** draft 2026-12-19 (spec + alignment page; waiting for the author). Free work (implementation, the
   pre-flight measures and the Odra smoke test) goes ahead; no paid run before the author's go-ahead and budget cap.
@@ -11,12 +11,13 @@
 - **Asked for by the author (2026-12-19, his words):** "spin another agent and traning for graft our memory onto
   other modern model (not SmolLM it is old) - smollm v3, qwen, deepseek ? What would be the best model for such
   experiment, I would like to see how our memory improve the model itself".
-- **Implementation plan:** [E42_plan.md](E42_plan.md)
-- **Alignment page:** `docs/3_Evaluations_and_Baselines/e42_architecture.html`
+- **Implementation plan:** [E43_plan.md](E43_plan.md)
+- **Alignment page:** `docs/3_Evaluations_and_Baselines/e43_architecture.html`
 - **Owner / dates:** Krzysztof Sopyla · opened 2026-12-19 · closed —
 - **ID:** a new family: a different body (another lab's pretrained 810M weights and tokenizer) carrying E41's memory.
-  IDs on every branch and worktree on 2026-12-19 ~16:30 UTC: up to E41, no E41 flavour letters, no E42+.
-  Claimed in the side-session notes so the parallel 0.5B session does not take it.
+  First written as E42 (2026-12-19 15:27 UTC); the 0.5B from-scratch session had committed E42 25 s earlier
+  (`E42_concept_tree_05b`, branch `claude/tree-05b-8ec331`), so this experiment is **E43** (renumbered 2026-12-19
+  ~16:10 UTC; E43 checked unused on every local and origin branch, every worktree and the side-session notes).
 
 ## The question, in one line
 How much does our memory improve a strong modern small model **itself**: same weights, same tokenizer, the same
@@ -43,7 +44,7 @@ per step, documents packed best-fit with no document masking.
   approximation of the base's own attention, measured before any training (pre-flight P1).
 - **Why not the others.** Qwen3-0.6B: all 28 layers carry rotary positions and a 32k window, so a graft must first
   turn some layers into position-free reading layers and the rest into local ones (a large change to the base
-  before our memory does anything), and its data is closed (no matched control). It is the second base if E42
+  before our memory does anything), and its data is closed (no matched control). It is the second base if E43
   works. Qwen3.5-0.8B: a multimodal wrapper, 248k vocabulary, already reads 262k. SmolLM3: 3B (≈ 5× the cost).
   DeepSeek: no model under 1B. SmolLM2: old (the author).
 - **Which checkpoint: the final one (`main`, after Ai2's 64k stage), not the one before it.** The brief proposed
@@ -84,7 +85,7 @@ neither dense attention nor a fixed-size state gives past the training length.
   (summaries-only rows, natural long documents, one 256k stage, nothing short after).
 - **Nearest published work.** RecSA (preprint 2611.07232): a tree of summary keys sharing one softmax with exact
   tokens on Qwen3-4B, RULER 60.5 at 1M after 0.62B tokens at 32k. Its keys are distilled from a frozen dense teacher
-  with no gradient through the choice, and it found LM-loss training of the summaries worse than mean pooling. E42
+  with no gradient through the choice, and it found LM-loss training of the summaries worse than mean pooling. E43
   trains the summaries by the LM loss through summaries-only rows (our measured recipe), on a hybrid base, at 256k.
 - **Materially new:** our memory on a body we did not train (a pretrained hybrid of linear recurrence and attention),
   with the dense control that says how much of any gain is the memory and how much the extra long training.
@@ -125,7 +126,7 @@ neither dense attention nor a fixed-size state gives past the training length.
   dense (document-masked flex attention) at 262,144.
 
 ## Why this is not a safe retread
-E36 grafted a frozen reader with a new writer; E42 grafts no new weights and freezes nothing. Every E41 result so
+E36 grafted a frozen reader with a new writer; E43 grafts no new weights and freezes nothing. Every E41 result so
 far was on bodies we trained ourselves from scratch at 141.5M on ≈ 66B tokens; whether the tree read transfers to a
 body trained by someone else on 1.62T tokens, with linear recurrence doing most of the local work, is untested
 anywhere (RecSA used a plain transformer and a distilled router). The analogy: a reader who already knows the
@@ -182,7 +183,7 @@ language well (the base) is given an index of a library (the tree) and learns to
   RTX PRO 6000 nodes, then the evaluations (2M / 4M dense reads for base and control need a 96 GB card).
 - **Cost (to confirm by the smoke test's throughput):** graft ≈ $150–370, control ≈ $50–120, evaluations ≈ $50–100,
   data ≈ $20: **≈ $300–600 in all**; the 450M instead of the 810M would roughly halve it. The author sets the cap.
-- **Launch (after the go-ahead):** `MC_SPOT=1 bash infra/aws/launch.sh e42-graft <hours> "infra/aws/jobs/e42_stage.sh
+- **Launch (after the go-ahead):** `MC_SPOT=1 bash infra/aws/launch.sh e43-graft <hours> "infra/aws/jobs/e43_stage.sh
   graft" claude/memory-graft-1e4c3e g6e.12xlarge` and the same with `control` (job script written by
   research-implement).
 - **New foundation code:** `nn/olmicro.py` (the Olmicro body in plain PyTorch, Gated DeltaNet via

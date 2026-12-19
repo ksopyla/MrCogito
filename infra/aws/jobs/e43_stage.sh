@@ -1,5 +1,5 @@
 #!/bin/bash
-# E42 paid stage (docs/experiments_specs/ahead/E42_memory_graft.md): ONE arm on one multi-GPU node, then its tests.
+# E43 paid stage (docs/experiments_specs/ahead/E43_memory_graft.md): ONE arm on one multi-GPU node, then its tests.
 #   graft    Olmicro-810M (Ai2's final weights) with E41's tree read in its three attention layers, every weight trained
 #   control  the same model, rows, steps and optimizer with its own dense attention (the matched dense control)
 # Data: m21mix_xl1_natrep (our 256k stage's mix) re-tokenized for the base; the first job to run converts it from
@@ -10,23 +10,23 @@
 # filler, the test-time scale at 262,144), the release documents (64k spans), the 7 core tasks; the control job also
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
-#   launch.sh words: infra/aws/jobs/e42_stage.sh ARM [TOKENS] [LR] [SAVE]
-#   e.g. MC_SPOT=1 bash infra/aws/launch.sh e42-graft 40 "infra/aws/jobs/e42_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
+#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE]
+#   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 1
-[ -f scripts/e42_train_cmd.py ] || { echo "[e42] not at the repo root: $PWD"; exit 1; }
+[ -f scripts/e43_train_cmd.py ] || { echo "[e43] not at the repo root: $PWD"; exit 1; }
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50}
 BASE=allenai/olmicro-810m-base
 S3D="s3://$MC_BUCKET/data"
-S3R="s3://$MC_BUCKET/runs/e42/$ARM"
-W="$MC_DISK/e42"
+S3R="s3://$MC_BUCKET/runs/e43/$ARM"
+W="$MC_DISK/e43"
 MIX="$W/m21mix_xl1_natrep_dolma2"
 R="$W/$ARM"
 mkdir -p "$W" "$R" "$W/results"
-say() { echo "[e42] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
+say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
 uv pip install --quiet flash-linear-attention==0.5.2 || { say "fla install failed"; exit 1; }
@@ -51,7 +51,7 @@ aws s3 cp --only-show-errors "$S3D/longctx_release/spans_64k.json.gz" "$W/spans_
 
 # -- training (resumes from the newest checkpoint in S3) --------------------------------------------------------
 aws s3 sync --only-show-errors "$S3R/train/" "$R/" --exclude "*/final/*" || true
-cmd=$(uv run --no-sync python scripts/e42_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$MIX" --out "$R" \
+cmd=$(uv run --no-sync python scripts/e43_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$MIX" --out "$R" \
       --tokens "$TOKENS" --rows_per_step 4 --gpus "$G" --lr "$LR" --eval_rows 4 --save_every "$SAVE" --wandb --lenient \
       2> "$R/cmd.err") || { say "command failed: $(tail -2 "$R/cmd.err")"; exit 1; }
 CKPT=$(ls -d "$R"/long/*/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -rn | head -1 | cut -d' ' -f2)
@@ -73,7 +73,7 @@ aws s3 sync --only-show-errors "$FINAL/" "$S3R/final/" --exclude "training_args.
 
 # -- tests, one per card ------------------------------------------------------------------------------------------
 far() {  # GPU MODEL TAG LENGTHS SCALE_REF
-  CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python scripts/e42_far_read.py --model "$2" --smol_tokenizer "$W/smol_tokenizer" \
+  CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python scripts/e43_far_read.py --model "$2" --smol_tokenizer "$W/smol_tokenizer" \
     --mix "$W/filler" --lengths "$4" --depths 8 --log_scale_ref "$5" --out "$W/results/far_$3.json" \
     > "$W/results/far_$3.log" 2>&1
   aws s3 cp --only-show-errors "$W/results/far_$3.json" "$S3R/results/" || true
@@ -87,7 +87,7 @@ spans() {  # GPU MODEL TAG
 }
 core() {  # GPU MODEL TAG
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/run_lm_eval_suite.py --hf_model "$2" --dtype bfloat16 \
-    --tag "e42_$3_core7" --tasks arc_challenge,arc_easy,hellaswag,lambada_openai,piqa,sciq,winogrande,wikitext \
+    --tag "e43_$3_core7" --tasks arc_challenge,arc_easy,hellaswag,lambada_openai,piqa,sciq,winogrande,wikitext \
     --out_dir "$W/results/core7_$3" > "$W/results/core7_$3.log" 2>&1
   aws s3 sync --only-show-errors "$W/results/core7_$3/" "$S3R/results/core7_$3/" || true
   say "core7 $3 exit $?"
@@ -99,7 +99,7 @@ spans 2 "$F" "$ARM" &
 core 3 "$F" "$ARM" &
 wait
 if [ "$ARM" = control ]; then  # the base itself (Ai2's final model) on the same tests
-  uv run --no-sync python scripts/e42_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
+  uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
   far 0 "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536 &
   far 1 "$W/base_810m" base_plain 524288,1048576,2097152 0 &
   spans 2 "$W/base_810m" base &

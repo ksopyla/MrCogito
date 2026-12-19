@@ -1,12 +1,12 @@
-"""E42 — Ai2's Olmicro in plain PyTorch, with each attention layer's read selectable: dense (the base) or our tree read
+"""E43 — Ai2's Olmicro in plain PyTorch, with each attention layer's read selectable: dense (the base) or our tree read
 (the graft, `nn/concept_tree.py`).
 
 Olmicro (`allenai/olmicro-*-base`, Apache-2.0, Nov 2026): Gated DeltaNet (linear recurrent) layers and gated
 full-attention layers at 4:1, no positional encoding anywhere, peri-norm blocks (pre- and post-norm on both
 sub-blocks), SwiGLU feed-forward, an embedding scale + norm, an untied head. Parameter names follow Ai2's Hugging Face
 checkpoint exactly, so `load_olmicro_weights` is a plain `load_state_dict`. The forward follows Ai2's
-`modeling_olmicro.py` (Transformers 5.12) line by line; `scripts/e42_check_olmicro.py` compares the two (pre-flight
-P0 of the E42 spec).
+`modeling_olmicro.py` (Transformers 5.12) line by line; `scripts/e43_check_olmicro.py` compares the two (pre-flight
+P0 of the E43 spec).
 
 Differences from Ai2's code, all deliberate:
 - Packed rows: every layer restarts at document starts (`doc_ids`): the recurrent state and the short convolution

@@ -1,10 +1,10 @@
-"""E42: time and memory of one training step of the base (dense read) or the graft (E41's tree read) at a row length,
+"""E43: time and memory of one training step of the base (dense read) or the graft (E41's tree read) at a row length,
 on random tokens (the cost does not depend on the text): forward, loss, backward, AdamW step, gradient
 checkpointing, bf16 autocast over fp32 weights (the trainer's setting). For the cost of the paid stage and to pick
 the smoke test's row length.
 
-  uv run python scripts/e42_step_bench.py --base allenai/olmicro-450m-base --read tree --lengths 16384,32768,65536 \
-      --steps 3 --out Cache/e42/bench_450m_tree.json
+  uv run python scripts/e43_step_bench.py --base allenai/olmicro-450m-base --read tree --lengths 16384,32768,65536 \
+      --steps 3 --out Cache/e43/bench_450m_tree.json
 A row of the graft draws its read per step (`--draws bounded,cut`): bounded = follow 16, cut = summaries only.
 """
 from __future__ import annotations

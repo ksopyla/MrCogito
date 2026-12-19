@@ -20,7 +20,7 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
-- **2026-12-19 — E42, the memory graft (asked for by the author: "graft our memory onto other modern model … I
+- **2026-12-19 — E43, the memory graft (asked for by the author: "graft our memory onto other modern model … I
   would like to see how our memory improve the model itself"; spec and alignment page waiting for the author; free
   checks running on Odra; no paid run before his go-ahead and budget cap).** E41's tree of summaries and its read go
   into the three attention layers of Ai2's Olmicro-810M (a hybrid of linear-recurrent and position-free attention
@@ -29,8 +29,8 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   (same rows and steps, its own attention). Marks: far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56
   digits and above the control; 128k documents better than both; core within 0.5 points and 64k documents within
   0.005 bits per byte of the base. Our PyTorch Olmicro equals Ai2's code (loss to 1e-6, 1,024 tokens). Spec
-  [E42](../experiments_specs/ahead/E42_memory_graft.md) · plan [E42_plan](../experiments_specs/ahead/E42_plan.md)
-  · alignment page [e42_architecture.html](../3_Evaluations_and_Baselines/e42_architecture.html).
+  [E43](../experiments_specs/ahead/E43_memory_graft.md) · plan [E43_plan](../experiments_specs/ahead/E43_plan.md)
+  · alignment page [e43_architecture.html](../3_Evaluations_and_Baselines/e43_architecture.html).
 - **2026-11-26 — E41, the tree concept model (asked for by the author: "Build and train 150M … go all in", AWS up
   to $2,000; in build and checks, first 150M run next).** Concept memory's concepts become the leaves of a tree of
   exact summaries (512 → 4k → 32k … tokens per container); a reader walks it top-down and reads what it does not

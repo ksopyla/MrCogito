@@ -1,9 +1,9 @@
-"""E42: a local checkpoint folder of the base (dense read) or the untrained graft (tree read) from Ai2's weights, so
+"""E43: a local checkpoint folder of the base (dense read) or the untrained graft (tree read) from Ai2's weights, so
 every evaluation script loads the base and the graft through the same code (nn/olmicro.py, `model_type`
 olmicro_graft) and the same tokenizer files.
 
-    uv run python scripts/e42_make_checkpoint.py --base allenai/olmicro-810m-base --read tree \
-        --out Cache/e42/ckpt/810m_tree_step0 [--revision main] [--log_scale_ref 0]
+    uv run python scripts/e43_make_checkpoint.py --base allenai/olmicro-810m-base --read tree \
+        --out Cache/e43/ckpt/810m_tree_step0 [--revision main] [--log_scale_ref 0]
 """
 from __future__ import annotations
 

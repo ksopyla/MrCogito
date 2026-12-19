@@ -400,13 +400,13 @@ class ModelArguments:
     a2a_tx_request: str = field(default="none", metadata={"help": "E35: none (broadcast) | question (B's question steers A's message)."})
     a2a_loss_on: str = field(default="all", metadata={"help": "E35: loss on all receiver tokens | answers only."})
     a2a_freeze_receiver: bool = field(default=False, metadata={"help": "E35: keep agent B frozen (only A learns)."})
-    # E42 (model_family='graft'): a pretrained Olmicro (nn/olmicro.py) whose attention layers read dense (the base,
+    # E43 (model_family='graft'): a pretrained Olmicro (nn/olmicro.py) whose attention layers read dense (the base,
     # `graft_read=dense`) or through E41's tree (`graft_read=tree`; the read's settings are the concept_* / tree_*
     # flags of the E41 arms, `par_global_read=concept`, `concept_tree=true`). Every weight trains.
-    graft_base: str = field(default="allenai/olmicro-810m-base", metadata={"help": "E42: Ai2 Olmicro Hub id or local folder."})
-    graft_revision: str = field(default="main", metadata={"help": "E42: Hub revision (branch) of graft_base, e.g. main or stage2-step0023842."})
-    graft_read: str = field(default="tree", metadata={"help": "E42: tree (the graft) | dense (the base / the matched dense control)."})
-    graft_log_scale_ref: int = field(default=0, metadata={"help": "E42: test-time query scale max(1, log(p+1)/log ref) on the attention layers; 0 = off (training)."})
+    graft_base: str = field(default="allenai/olmicro-810m-base", metadata={"help": "E43: Ai2 Olmicro Hub id or local folder."})
+    graft_revision: str = field(default="main", metadata={"help": "E43: Hub revision (branch) of graft_base, e.g. main or stage2-step0023842."})
+    graft_read: str = field(default="tree", metadata={"help": "E43: tree (the graft) | dense (the base / the matched dense control)."})
+    graft_log_scale_ref: int = field(default=0, metadata={"help": "E43: test-time query scale max(1, log(p+1)/log ref) on the attention layers; 0 = off (training)."})
     # E36 (model_family='frozen_reader'): a trained span writer read by a frozen pretrained decoder
     fr_reader: str = field(default="HuggingFaceTB/SmolLM2-360M", metadata={"help": "E36: frozen reader (Hub id)."})
     fr_writer_init: str = field(default="HuggingFaceTB/SmolLM2-135M", metadata={"help": "E36: the writer starts from this model's lower layers (same tokenizer as the reader)."})

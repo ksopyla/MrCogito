@@ -1,4 +1,4 @@
-"""E42: load an `olmicro_graft` checkpoint folder (nn/olmicro.py: the base with its dense read, or the graft with
+"""E43: load an `olmicro_graft` checkpoint folder (nn/olmicro.py: the base with its dense read, or the graft with
 E41's tree read) for the evaluation scripts. `is_graft(folder)` tells the scripts which loader to use."""
 from __future__ import annotations
 

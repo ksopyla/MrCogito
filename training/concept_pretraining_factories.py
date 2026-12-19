@@ -562,7 +562,7 @@ def _build_a2a_model(tokenizer, model_args, data_args):
 
 
 def _graft_reader_kwargs(model_args) -> dict:
-    """E42: the E41 read's settings (the concept_* / tree_* flags) as `PerceiverARConfig` keyword arguments."""
+    """E43: the E41 read's settings (the concept_* / tree_* flags) as `PerceiverARConfig` keyword arguments."""
     import copy
 
     shim = copy.copy(model_args)
@@ -575,7 +575,7 @@ def _graft_reader_kwargs(model_args) -> dict:
 
 
 def _build_graft_model(tokenizer, model_args, data_args):
-    """E42 — a pretrained Olmicro (nn/olmicro.py), Ai2's weights, attention read dense or the E41 tree."""
+    """E43 — a pretrained Olmicro (nn/olmicro.py), Ai2's weights, attention read dense or the E41 tree."""
     import torch
 
     from nn.olmicro import build_olmicro_graft
@@ -746,7 +746,7 @@ def build_training_wandb_identity(
             ],
         )
     if getattr(model_args, "model_family", "auto") == "graft":
-        resolved_experiment = experiment_id or "E42"
+        resolved_experiment = experiment_id or "E43"
         base = model_args.graft_base.rstrip("/").split("/")[-1]
         architecture_id = f"graft_{base}_{model_args.graft_read}"
         return WandbRunIdentity(

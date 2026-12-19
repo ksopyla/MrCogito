@@ -1,4 +1,4 @@
-"""32-bit token shards (E42, 2026-12-19: Olmicro's dolma2 vocabulary has 100,278 ids) and scripts/retokenize_mix.py.
+"""32-bit token shards (E43, 2026-12-19: Olmicro's dolma2 vocabulary has 100,278 ids) and scripts/retokenize_mix.py.
 
 Header slot 3 holds the bytes per id (0 = every older shard, uint16; 4 = uint32). Old uint16 shards must read exactly
 as before; uint32 shards must carry ids above 65,535 through data.bin_token_dataset (the trainer's reader) and the

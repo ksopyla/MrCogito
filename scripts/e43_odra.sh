@@ -1,23 +1,23 @@
 #!/bin/bash
-# E42 on Odra (free work before any paid run), from ~/dev/MrCogito-graft. Every job takes its card through the shared
+# E43 on Odra (free work before any paid run), from ~/dev/MrCogito-graft. Every job takes its card through the shared
 # lock (~/dev/MrCogito-tree/Cache/e41/card<G>.lock, flock on fd 9, held until the job ends), so it waits for whatever
 # holds the card and nothing else starts on it meanwhile. Cards 0 and 2 only (card 1 is another session's).
-#   setsid nohup bash scripts/e42_odra.sh JOB GPU [args...] > /dev/null 2>&1 < /dev/null &
+#   setsid nohup bash scripts/e43_odra.sh JOB GPU [args...] > /dev/null 2>&1 < /dev/null &
 # Jobs:
-#   bench GPU BASE READ LENGTHS        one training step by row length (scripts/e42_step_bench.py)
+#   bench GPU BASE READ LENGTHS        one training step by row length (scripts/e43_step_bench.py)
 #   smoke GPU ARM BASE SEQ ROWS        P3: ARM (graft | control) trained on ROWS rows of SEQ tokens of the re-tokenized
 #                                      256k-stage mix, 4 rows a step, AdamW LR (env, 5e-5) linear warm-up 5 % and decay,
 #                                      held-out loss at the start and every 25 steps
 #   ckpt GPU BASE READ NAME            a local checkpoint folder of the base (dense) or the untrained graft (tree)
 #   spans GPU NAME [MAX_DOCS]          P1/P2: the release documents (64k spans, bits per byte at every context budget)
-#   far GPU NAME LENGTHS [EXTRA...]    the planted-number battery (scripts/e42_far_read.py) on the repeat-free filler
-# Log: Cache/e42/events.log (UTC); outputs under Cache/e42/.
+#   far GPU NAME LENGTHS [EXTRA...]    the planted-number battery (scripts/e43_far_read.py) on the repeat-free filler
+# Log: Cache/e43/events.log (UTC); outputs under Cache/e43/.
 set -uo pipefail
 cd ~/dev/MrCogito-graft || exit 1
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 T=~/dev/MrCogito-tree
-E=Cache/e42
+E=Cache/e43
 mkdir -p "$E"/{smoke,bench,ckpt,evals}
 JOB=$1 G=$2
 shift 2
@@ -40,7 +40,7 @@ case $JOB in
   bench)
     BASE=$1 READ=$2 LENS=$3
     tag="$(basename "$BASE")_${READ}"
-    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e42_step_bench.py --base "$BASE" --read "$READ" --lengths "$LENS" \
+    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_step_bench.py --base "$BASE" --read "$READ" --lengths "$LENS" \
       --steps 3 --out "$E/bench/$tag.json" > "$E/bench/$tag.log" 2>&1 || rc=$?
     say "bench $tag exit $rc"
     ;;
@@ -48,7 +48,7 @@ case $JOB in
     ARM=$1 BASE=$2 SEQ=$3 ROWS=$4
     out="$E/smoke/${ARM}_$(basename "$BASE")_L$SEQ"
     mkdir -p "$out"
-    cmd=$("${PY[@]}" scripts/e42_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$E/m21mix_xl1_natrep_dolma2" \
+    cmd=$("${PY[@]}" scripts/e43_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$E/m21mix_xl1_natrep_dolma2" \
           --out "$out" --tokens $(( ROWS * SEQ )) --rows_per_step 4 --seq "$SEQ" --lr "${LR:-5e-5}" --eval_rows 4 \
           --eval_every 25 --save_every 125 --workers 2 --lenient 2> "$out/cmd.err") \
       || { say "smoke $ARM: command failed: $(tail -2 "$out/cmd.err")"; exit 1; }
@@ -59,7 +59,7 @@ case $JOB in
     ;;
   ckpt)
     BASE=$1 READ=$2 NAME=$3
-    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e42_make_checkpoint.py --base "$BASE" --read "$READ" \
+    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_make_checkpoint.py --base "$BASE" --read "$READ" \
       --out "$E/ckpt/$NAME" > "$E/ckpt/$NAME.log" 2>&1 || rc=$?
     say "ckpt $NAME exit $rc"
     ;;
@@ -74,7 +74,7 @@ case $JOB in
     NAME=$1 LENS=$2
     shift 2
     tag="far_${NAME}_L${LENS//,/+}${*:+_$(echo "$*" | tr -c 'a-z0-9' '_')}"
-    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e42_far_read.py --model "$E/ckpt/$NAME" \
+    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_far_read.py --model "$E/ckpt/$NAME" \
       --smol_tokenizer "$E/m21mix_xl1_natrep/tokenizer" --mix "$T/Cache/e41/far/mix_xl1" --lengths "$LENS" \
       --depths 8 "$@" --out "$E/evals/$tag.json" > "$E/evals/$tag.log" 2>&1 || rc=$?
     say "far $tag exit $rc: $(tail -1 "$E/evals/$tag.log" | cut -c1-300)"

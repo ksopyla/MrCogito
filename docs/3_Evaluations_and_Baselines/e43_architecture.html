@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E42 — Memory graft onto Olmicro-810M</title>
+<title>E43 — Memory graft onto Olmicro-810M</title>
 <style>
 /* Colour carries one meaning everywhere on the page:
    teal = exact window · indigo = opened tokens and followed nodes · ochre = summaries · pink = sinks · green = recurrent state.
@@ -113,10 +113,10 @@ textarea{font:12.5px/1.45 var(--mono);min-height:160px}
 </style>
 </head>
 <body><main>
-<div class="note">E42 · alignment page · written 19 Dec 2026 from the draft spec (<code>docs/experiments_specs/ahead/E42_memory_graft.md</code>,
+<div class="note">E43 · alignment page · written 19 Dec 2026 from the draft spec (<code>docs/experiments_specs/ahead/E43_memory_graft.md</code>,
 data bullet as revised the same day) · nothing is built or trained yet · every count below is arithmetic from the spec and the code of
 the tree read, except the toy, which is hand-built</div>
-<h1>E42 — Memory graft onto Olmicro-810M</h1>
+<h1>E43 — Memory graft onto Olmicro-810M</h1>
 <p class="lead"><b>The question:</b> how much does our memory improve a strong modern small model <b>itself</b>? Same weights, same
 tokenizer, the same amount of extra training, with and without our tree read in its attention layers.</p>
 <ul>
@@ -255,7 +255,7 @@ answers</b> and paste the text into the chat. <span class="note" id="dcount"></s
 
 <h2 id="open">Open points found while drawing this page</h2>
 <div id="openpts"></div>
-<p class="note">Sources: the E42 spec for every decision, mark and cost; Ai2's published config and model code for the base's shapes
+<p class="note">Sources: the E43 spec for every decision, mark and cost; Ai2's published config and model code for the base's shapes
 (15 layers, embed scale 32, Gated DeltaNet 16 heads with keys of 128 and values of 256, per-head query/key norms, sigmoid gate, peri-norm,
 untied output table); <code>nn/concept_memory.py</code> and <code>nn/concept_tree.py</code> for the tree read. Rival figures are the ones
 quoted in the spec. The toy is hand-built and says so.</p>
@@ -877,7 +877,7 @@ const DECISIONS = [
    why: "Each extends a result that must exist first.", alt: "Reorder, or run one in parallel."},
 ];
 const ANS = DECISIONS.map(() => ({c: "", note: ""}));
-const STORE = "e42-memory-graft-alignment-v1";
+const STORE = "e43-memory-graft-alignment-v1";
 function saveAns() { try { localStorage.setItem(STORE, JSON.stringify({a: ANS, g: $("gnote").value})); } catch (e) { /* storage may be unavailable */ } }
 function loadAns() {
   try {
@@ -906,7 +906,7 @@ function setAnswer(i, c) {
 }
 function collect() {
   const n = {agree: 0, change: 0, question: 0, none: 0};
-  const lines = ["E42 memory graft, alignment page: my answers", ""];
+  const lines = ["E43 memory graft, alignment page: my answers", ""];
   DECISIONS.forEach((d, i) => {
     const a = ANS[i];
     n[a.c || "none"]++;

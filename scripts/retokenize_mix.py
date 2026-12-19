@@ -1,4 +1,4 @@
-"""Re-tokenize a built data mix with another tokenizer (E42, 2026-12-19: m21mix_xl1_natrep, SmolLM2 -> Olmicro's dolma2).
+"""Re-tokenize a built data mix with another tokenizer (E43, 2026-12-19: m21mix_xl1_natrep, SmolLM2 -> Olmicro's dolma2).
 
 Input: a mix directory written by scripts/build_m21_mix.py (or assembled like it): DIR/mix.json, the shards
 DIR/<source>_{train,val}_NNNNNN.bin (data/bin_token_dataset.py layout; <|endoftext|> STARTS every document), and the

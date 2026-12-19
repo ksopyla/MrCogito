@@ -1,4 +1,4 @@
-"""E42 on CUDA (run on a GPU machine with flash-linear-attention installed): the fla path of the recurrent layers
+"""E43 on CUDA (run on a GPU machine with flash-linear-attention installed): the fla path of the recurrent layers
 equals the PyTorch reference, packed rows included; the flex dense read and its streamed form equal SDPA; a real
 Olmicro checkpoint in bf16 gives the fp32 loss within 0.01 nats on an 8k text."""
 from __future__ import annotations
@@ -53,11 +53,11 @@ def test_streamed_dense_flex_equals_one_forward():
     torch.testing.assert_close(st, full, atol=2e-3, rtol=2e-3)
 
 
-@pytest.mark.skipif(not os.environ.get("E42_REAL"), reason="set E42_REAL=allenai/olmicro-450m-base to run")
+@pytest.mark.skipif(not os.environ.get("E43_REAL"), reason="set E43_REAL=allenai/olmicro-450m-base to run")
 def test_real_checkpoint_bf16_is_close_to_fp32():
-    from scripts.e42_check_olmicro import _ids
+    from scripts.e43_check_olmicro import _ids
 
-    repo = os.environ["E42_REAL"]
+    repo = os.environ["E43_REAL"]
     tok = om.load_olmicro_tokenizer(repo)
     ids = torch.tensor([[tok.eos_token_id] + _ids(tok, 8191)]).cuda()
     m = om.build_olmicro_graft(repo, read="dense", dtype=torch.float32).cuda().eval()

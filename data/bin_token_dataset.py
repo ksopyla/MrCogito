@@ -2,7 +2,7 @@
 
 Format of a shard: 256 int32 header [20240520, 1, n_tokens, token_bytes, 0, ...], then n_tokens ids; <|endoftext|>
 (50256) starts every document (FineWeb-Edu `kjj0/finewebedu10B-gpt2`; LongDocs-lite from scripts/build_longdocs_lite.py).
-Header slot 3 (`TOKEN_BYTES_SLOT`, added 2026-12-19 for E42's 100k-id dolma2 vocabulary) is the width of one id:
+Header slot 3 (`TOKEN_BYTES_SLOT`, added 2026-12-19 for E43's 100k-id dolma2 vocabulary) is the width of one id:
   0  every shard written before it (modded-nanogpt leaves the slot zero) -> uint16, read exactly as before
   2  uint16 (accepted; the writers here still leave 0 for uint16, so old and new uint16 shards are byte-identical)
   4  uint32 (vocabularies over 65,536 ids; written by write_shard / scripts/build_m21_mix.py / scripts/retokenize_mix.py)

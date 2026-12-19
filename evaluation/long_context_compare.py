@@ -121,7 +121,7 @@ def load_model(name: str, device: str, max_len: int | None, lead_mode: str, dtyp
     from transformers import AutoTokenizer
 
     cfg = Path(name) / "config.json"
-    if cfg.exists() and json.loads(cfg.read_text()).get("model_type") == "olmicro_graft":  # E42: base or graft
+    if cfg.exists() and json.loads(cfg.read_text()).get("model_type") == "olmicro_graft":  # E43: base or graft
         sys.path.insert(0, str(Path.cwd()))
         from evaluation.graft_loader import load_graft_for_eval
         from nn.olmicro import load_olmicro_tokenizer

@@ -1,4 +1,4 @@
-"""E42 — the Olmicro body and the memory graft (nn/olmicro.py). What must hold (CPU, tiny random models):
+"""E43 — the Olmicro body and the memory graft (nn/olmicro.py). What must hold (CPU, tiny random models):
   G1  the chunked Gated DeltaNet port equals the step-by-step recurrence;
   G2  packed rows: every layer restarts at document starts (a document inside a packed row reads exactly as alone);
   G3  the graft adds no weight: the tree model's state dict is the base's, key for key;
@@ -6,7 +6,7 @@
   G5  the bounded tree read (the deployed read: scan, re-rank, top-down, summaries-only rows drawn per step) trains:
       finite loss, gradients reach the attention layers' projections, a document never reads another;
   G6  save / load round trip keeps the read and the outputs.
-(The comparison with Ai2's own code needs Transformers 5 and runs in scripts/e42_check_olmicro.py.)
+(The comparison with Ai2's own code needs Transformers 5 and runs in scripts/e43_check_olmicro.py.)
 """
 from __future__ import annotations
 
