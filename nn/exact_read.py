@@ -40,7 +40,8 @@ class GroupIndex:
     span_start: torch.Tensor   # [n_s] long — first position of each span
     span_len: int              # L
     per_span: int              # groups per span
-    prefix: torch.Tensor       # [B, n_s, L + 1, per_span] int32 — members of group (s, l) at span offsets < o
+    prefix: torch.Tensor       # [B, n_s, L + 1, per_span] int64 (cumsum's type; int16 from the sliced build) —
+    #                            members of group (s, l) at span offsets < o; readers cast what they gather to long
     codes: torch.Tensor        # [n_layers, B, S] int32 — gid · 512 + ord, −1 not a member, −2 sink (layer 0)
     doc_start: torch.Tensor    # [B, S] long — first position of each token's document
     g_close: torch.Tensor      # [B, G] long — the group is visible to queries i ≥ g_close (−1 = never)
@@ -141,15 +142,23 @@ def groups_from_spans_sliced(member: torch.Tensor, span_start: list[int], *, S: 
     newest member) depends only on its own span and on `doc_start`, so slicing the spans changes nothing but the peak
     memory: the whole-row build holds ≈ 2 KB of [B, n_s, L, K] temporaries per token at K = 64 (int64 positions,
     their masked copies, the gathered prefix), the sliced one only a chunk's. Non-overlapping spans only (one code
-    layer, as the concept blocks are); anything else goes to `groups_from_spans`. No gradient (evaluation)."""
+    layer, as the concept blocks are); anything else goes to `groups_from_spans`. No gradient (evaluation).
+
+    The prefix counts (at most L ≤ 512) are kept as int16, written chunk by chunk into one table: as cumsum's int64
+    they were 513 B a token, and joining the chunks' tables held two copies at once (≈ 1 KB a token, the peak of the
+    streamed read at 4M, CPU profile 2026-12-19); now 128 B. `counts` and `ChoiceList.members` cast what they gather
+    to long, so every result downstream is the int64 index's, value and type."""
     B, n_s, L = member.shape
     if n_s <= chunk or max(span_layers(list(span_start), L), default=0) > 0:
         return groups_from_spans(member, span_start, S=S, per_span=per_span, doc_start=doc_start, g_close=g_close,
                                  g_doc=g_doc, any_doc=any_doc, sink=sink, block=block)
+    if L >= 1 << 15:
+        raise ValueError(f"span length {L}: prefix counts above int16")
     dev = member.device
     st = torch.tensor(span_start, device=dev, dtype=torch.long)
     codes = torch.full((1, B, S + 1), -1, dtype=torch.int32, device=dev)
-    prefixes, minposes, maxposes = [], [], []
+    prefix_all = torch.empty((B, n_s, L + 1, per_span), dtype=torch.int16, device=dev)
+    minposes, maxposes = [], []
     for s0 in range(0, n_s, chunk):
         s1 = min(n_s, s0 + chunk)
         n_c = s1 - s0
@@ -177,10 +186,9 @@ def groups_from_spans_sliced(member: torch.Tensor, span_start: list[int], *, S: 
         p4 = pos[None, :, :, None].expand(B, n_c, L, per_span)
         minposes.append(torch.where(onehot, p4, big).amin(2).reshape(B, n_c * per_span))
         maxposes.append(torch.where(onehot, p4, -torch.ones_like(p4)).amax(2).reshape(B, n_c * per_span))
-        prefixes.append(prefix)
-        del onehot, before, ds, o_ds, at_ds, ordv, gid, code, dest, big, p4
-    prefix = torch.cat(prefixes, 1)
-    del prefixes
+        prefix_all[:, s0:s1] = prefix
+        del prefix, onehot, before, ds, o_ds, at_ds, ordv, gid, code, dest, big, p4
+    prefix = prefix_all
     minpos = torch.cat(minposes, 1)
     maxpos = torch.cat(maxposes, 1)
     codes = codes[..., :S].contiguous()
@@ -205,7 +213,7 @@ def counts(index: GroupIndex, gid: torch.Tensor, lo: torch.Tensor, hi: torch.Ten
 
     def at(o):
         i = ((s * (L + 1) + o) * K + l).reshape(B, -1)
-        return flat.gather(1, i).view(gid.shape)
+        return flat.gather(1, i).view(gid.shape).long()  # the sliced build's int16 counts: the same values, as long
 
     return (at(o_hi) - at(o_lo)).clamp(min=0)
 
@@ -318,7 +326,7 @@ class ChoiceList:
             l = gid - s * K
             j = torch.arange(S, device=c.device)[None].expand(B, S)
             o = (j - gi.span_start[s]).clamp(0, L)
-            rank = gi.prefix.reshape(B, -1).gather(1, (s * (L + 1) + o) * K + l)          # members of g before j
+            rank = gi.prefix.reshape(B, -1).gather(1, (s * (L + 1) + o) * K + l).long()   # members of g before j
             Fm = max(1, int(gi.prefix[:, :, L].max())) if gi.prefix.numel() else 1
             mem = torch.full((B, G * Fm + 1), -1, dtype=torch.long, device=c.device)
             dest = torch.where(is_m & (rank < Fm), gid * Fm + rank, torch.full_like(gid, G * Fm))
