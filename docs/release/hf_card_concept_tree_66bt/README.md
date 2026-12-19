@@ -35,7 +35,7 @@ model-index:
     results:
       - task: {type: text-generation, name: Finding facts in long text (RULER, 13 tasks, 8k tokens)}
         dataset: {type: ruler, name: RULER}
-        metrics: [{type: accuracy, value: ⟨TBD⟩, name: share of expected answers found (%)}]
+        metrics: [{type: accuracy, value: 56.3, name: share of expected answers found (%)}]
       - task: {type: text-generation, name: Grammar (BLiMP, 67 sets, 0-shot)}
         dataset: {type: blimp, name: BLiMP}
         metrics: [{type: accuracy, value: 80.47, name: accuracy (%)}]
@@ -47,7 +47,7 @@ model-index:
 # concept-tree-140m-66.1bt: a small base model that reads a planted fact four million tokens back
 
 **`Meridian21Lab/concept-tree-140m-66.1bt`** · [Project page](https://ai.ksopyla.com/projects/concept-reasoning/) ·
-[Code](https://github.com/ksopyla/MrCogito/tree/⟨COMMIT⟩) · [Evaluation details](EVALUATION.md) ·
+[Code](https://github.com/ksopyla/MrCogito/tree/09f22039) · [Evaluation details](EVALUATION.md) ·
 Training on W&B: [continued pre-training](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261205_162451_tree_xl_scan_rr_open_m120t_trunk),
 [cool-down at 16k](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261211_181728_tree_xl_scan_rr_testread40_m120t_decay),
 [at 64k](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261213_041643_tree_xl_scan_rr_testread40_m120t_long),
@@ -123,7 +123,7 @@ Long documents: our cross-model test (below). Accuracy in %, higher is better; b
 | Wikipedia text (WikiText-2), bits per byte ↓ | — | 0.921 | 0.966 | 0.905 | 1.078 | **0.789** | 0.797 |
 | **Long documents**, bits per byte ↓ (most context the model reads) | — | 0.776 (61k) | 0.789 (61k) | 0.933 (2k) | 0.879 (4k, its best) | 0.732 (32k) | **0.711** (61k) |
 | **Gain from far context**, 1k → most, bits per byte ↑ | 0 | 0.049 | 0.054 | 0 (reads 2k) | −0.035 (worse with more) | 0.045 | **0.069** |
-| **Finding facts far back** (RULER at 8k, mean of 13) ↑ | ≈0 | ⟨TBD⟩ | 0.53 | — (reads 2k) | 0.42 | 0.73 | **0.83** |
+| **Finding facts far back** (RULER at 8k, mean of 13) ↑ | ≈0 | 0.56 | 0.53 | — (reads 2k) | 0.42 | 0.73 | **0.83** |
 | **A planted number at 1M tokens**, digits right of 56 ↑ | ≈6 | **55** (50 without the carry) | 53 (40 without) ³ | — (reads 2k) | — (reads 32k) | 1 (its last 32k) | 15 (its last 262k) |
 | Tiny-ML Leaderboard place (of 101) ⁴ | | 18th | 23rd | 9th | 12th (over the 150M cap) | over the 150M cap | over the 150M cap |
 
@@ -154,7 +154,7 @@ counts bytes rather than tokens, so models with different tokenizers compare fai
 **Against concept-tree-140m-12.2bt** (same tests, documents and settings): long documents 0.013 bits per byte better
 ([+0.011, +0.015], on 93 % of the documents), and 0.047 nats per token better at 128k; the summaries alone keep 58 %
 of the far past's worth instead of 35 %; the seven standard tests +2.8 points, ARC-Easy +4.6, LAMBADA +5.0, WikiText
-0.045 bits per byte better; RULER ⟨TBD⟩. Paired differences with intervals:
+0.045 bits per byte better; RULER +0.03 to +0.05 at 4k–32k. Paired differences with intervals:
 [EVALUATION.md](EVALUATION.md#what-the-continued-training-changed).
 
 ## Long documents
@@ -238,14 +238,38 @@ up to 256k).
 
 The standard long-context suite: 13 tasks, 100 prompts per task and length, greedy decoding, each task's own answer
 length; score = share of the expected answers found in the reply (0 to 1, higher is better). Every model runs through
-the same harness, its prompts sized in its own tokens; RTX 3090 cards. Not zero-shot for our models: the earlier
+the same harness, its prompts sized in its own tokens; RTX 3090 cards, 2026-11-18 and 2026-12-04 (reference models),
+2026-12-05 (concept-tree-140m-12.2bt), 2026-12-18/19 (this model). Not zero-shot for our models: the earlier
 training stages included planted-fact lookups and recall rows of a similar shape.
 
-| RULER, by task family | **concept-tree-140m-66.1bt** | concept-tree-140m-12.2bt | SmolLM2-135M | Gemma 3 270M | Granite 4.0 350M | LFM2.5-350M-Base | Qwen3-0.6B-Base | Qwen3.5-0.8B-Base |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| ⟨TBD⟩ | | | | | | | | |
+<p align="center"><img src="figures/ruler_radar.png" width="900" alt="Four small radar charts of RULER at 8k tokens by task family, this model and concept-tree-140m-12.2bt each against one reference model: SmolLM2-135M, Gemma 3 270M, Granite 4.0 350M and LFM2.5-350M-Base. This model is outside every reference on distractor keys and several values, inside Granite 4.0 350M on following variables and questions."></p>
 
-- ⟨TBD⟩
+| RULER at 8k, by task family | **concept-tree-140m-66.1bt** | concept-tree-140m-12.2bt | SmolLM2-135M | Gemma 3 270M | Granite 4.0 350M | LFM2.5-350M-Base | Qwen3-0.6B-Base | Qwen3.5-0.8B-Base |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| One needle | 0.90 | **1.00** | 0.72 | 0.55 | **1.00** | 0.83 | **1.00** | **1.00** |
+| Needle among distractor keys | 0.62 | 0.56 | 0.20 | 0.34 | 0.42 | 0.36 | 0.69 | **0.97** |
+| Several values or keys at once | 0.72 | 0.57 | 0.28 | 0.29 | 0.70 | 0.51 | 0.82 | **0.95** |
+| Count words | 0.46 | 0.39 | 0.11 | 0.34 | 0.31 | 0.05 | 0.49 | **0.59** |
+| Follow variables | 0.04 | 0.00 | 0.06 | 0.00 | 0.17 | 0.13 | **0.81** | 0.77 |
+| Answer questions | 0.18 | 0.17 | 0.15 | 0.15 | 0.27 | 0.31 | 0.46 | **0.49** |
+| **Mean of the 13 tasks, 8k** | 0.56 | 0.53 | 0.30 | 0.33 | 0.54 | 0.42 | 0.73 | **0.83** |
+| Mean of the 13 tasks, 4k | 0.61 | 0.58 | 0.40 | 0.48 | 0.62 | 0.47 | 0.84 | **0.87** |
+| Mean of the 13 tasks, 16k | 0.49 | 0.44 | — | — | — | — | 0.68 | **0.79** |
+| Mean of the 13 tasks, 32k | 0.47 | 0.43 | — | — | — | — | 0.60 | **0.77** |
+
+- **Above concept-tree-140m-12.2bt at every length:** +0.034, +0.031, +0.046 and +0.035 at 4k, 8k, 16k and 32k (by
+  prompt, every interval clear of zero), most on several values at once (0.72 against 0.57 at 8k) and on one pair
+  among many alike (0.87 against 0.62).
+- **Ahead of the same-size references at 8k:** SmolLM2-135M (0.30), Gemma 3 270M (0.33) and LFM2.5-350M-Base
+  (0.42); level with Granite 4.0 350M (0.54). Qwen3-0.6B-Base and Qwen3.5-0.8B-Base (4–5× our size) lead every
+  family, most of all on following variables, where this model scores near 0.
+- **One task moved down:** copying a 36-character ID, 0.71 at 8k against 0.99; nearly every miss repeats the question
+  ("the special magic uuid for …") instead of giving the ID. Every task at every length:
+  [EVALUATION.md](EVALUATION.md#ruler).
+
+<p align="center"><img src="figures/ruler_lengths.png" width="860" alt="Six small charts, one per RULER task family, share of answers found against context length from 4k to 32k tokens for this model and concept-tree-140m-12.2bt. This model is above on distractor keys, several values and counting words, below on one needle, level on following variables and questions."></p>
+
+*RULER by task family, 4k to 32k tokens: this model (violet) and concept-tree-140m-12.2bt (red, dashed).*
 
 ## Tiny-ML Leaderboard
 
@@ -301,7 +325,32 @@ with the same harness.
 Nucleus sampling (temperature 0.7, top-p 0.9, repetition penalty 1.1), 60 new tokens, seed 0, not picked; prompt in
 bold, unedited, cut at a sentence end (…). More seeds and beam-search outputs: `samples/samples_ours.json`.
 
-⟨TBD samples⟩
+> **The capital of France is** Paris. It is the largest city in France and the capital of France. The capital of
+> France is the largest city in France and the capital of France. …
+>
+> **In 1905, Albert Einstein published** his famous theory of special relativity, which states that light travels at
+> the speed of light. This was a major breakthrough in physics and revolutionized the way we view the world around
+> us.
+>
+> In 1907, Einstein was awarded the Nobel Prize in Physics for his work on special relativity. …
+>
+> **def fibonacci(n):**
+> ```python
+> return fibonacci(n-1)+fibonacci(n-2)
+> ```
+> How do I calculate the nth Fibonacci number?
+>
+> The nth Fibonacci number is:
+> ```python
+> n = 0
+> for i in range(1, n+1):
+> n = n
+> ```
+> …
+
+On-topic English and code-shaped output. The first reply repeats itself; the second gets the 1905 paper right
+(special relativity) and invents the prize (Einstein's Nobel Prize came in 1921, for the photoelectric effect); the
+code calls itself with no base case and drops the indentation.
 
 ## How the tree of summaries works
 
@@ -387,13 +436,17 @@ held-out long documents and the planted-number texts) are not in the training da
   (seven tests 48.9 % against 50.5 %; its final model 53.9 %), and below LFM2.5-350M-Base, Qwen3-0.6B-Base and
   Qwen3.5-0.8B-Base (56.2–60.9 %; 2.5–5.3× our size, ≈420–550× our text where stated).
 - **Against larger models inside their windows:** Qwen3-0.6B-Base and Qwen3.5-0.8B-Base read long documents 0.04–0.06
-  bits per byte better and find more facts (RULER ⟨TBD⟩); Qwen3.5-0.8B-Base holds 256k-token texts whole and gets
+  bits per byte better and find more facts (RULER at 8k 0.73 and 0.83 against 0.56); Qwen3.5-0.8B-Base holds 256k-token texts whole and gets
   223 of 224 digits of the planted numbers there.
 - **Past 2M tokens** the read fades without the carry (29 of 56 digits at 4M) and keeps 48 with it, the whole number
   in 4 of 8 texts; 8 texts per length past 256k, so a difference of a few digits is within chance. The first answer token
   (a space before the number) is often a newline or a colon, which is why the digits are the measure.
-- **Hard RULER tasks:** ⟨TBD⟩.
-- **BABILong** (bAbI facts hidden in book text, the answer one of six rooms): ⟨TBD⟩.
+- **Hard RULER tasks:** following a chain of variables stays at 0.02–0.04 at every length; copying a 36-character
+  ID falls with length (0.89 at 4k, 0.29 at 16k; concept-tree-140m-12.2bt 0.99 and 0.59), the misses repeating the
+  question instead of giving the ID.
+- **BABILong** (bAbI facts hidden in book text, the answer one of six rooms): 0.48 / 0.22 / 0.22 on its first three
+  tasks with no filler text (Qwen3-0.6B-Base 0.56 / 0.44 / 0.16), 0.30 / 0.22 / 0.10 at 4k, then near the guessing
+  rate (1 in 6) at 16k and 32k; so are both Qwen models from 4k, inside their windows too.
 - **The search still grows with length:** the opened tokens are chosen from a score of every group (one per 8
   earlier tokens), a small cost next to the read, but not a bounded one.
 - **One training seed;** differences of a point or two between our models are within what a second seed could move.
@@ -440,7 +493,7 @@ loss = model(**inputs, labels=inputs["input_ids"]).loss
   model, not a chat model.
 - **Long documents:** add `attn_backend="flex"` to `from_pretrained` (PyTorch flex attention on CUDA). The default,
   `sdpa`, builds a dense attention mask and suits short inputs. To score a long document, pass `labels` and
-  `logits_to_keep=1`: the loss is computed in chunks; a 16k-token document takes ⟨TBD⟩ on an RTX 3090.
+  `logits_to_keep=1`: the loss is computed in chunks; a 16k-token document takes ≈4.4 s and 1.7 GB of GPU memory on an RTX 3090.
 - **Past 256k tokens, the two switches** (each a test-time change of the loaded model; texts up to 256k read the
   same with the scale on):
 
@@ -460,7 +513,7 @@ loss = model(**inputs, labels=inputs["input_ids"]).loss
 - For exact scores, batch prompts of one length or score them one at a time: left padding moves the block edges and
   changes scores slightly.
 - `modeling_perceiver_ar.py` is generated from the MrCogito source (`export_manifest.json` names the commit) and holds
-  only MrCogito code. Training and evaluation code: [`⟨COMMIT⟩`](https://github.com/ksopyla/MrCogito/tree/⟨COMMIT⟩).
+  only MrCogito code. Training and evaluation code: [`09f22039`](https://github.com/ksopyla/MrCogito/tree/09f22039).
 
 ## Citation
 

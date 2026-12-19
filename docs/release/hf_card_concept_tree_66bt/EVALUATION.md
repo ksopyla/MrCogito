@@ -30,9 +30,9 @@ head-to-head can be recomputed from this repository alone: concept-tree-140m-12.
 ## Harness and settings
 
 - **Machine:** one NVIDIA RTX 3090 (24 GB) per job. This model 2026-12-18 08:27–10:41 UTC (long documents at 64k
-  and 128k, RULER 16k, the 7 core tasks, the board tier, the cross-model test) and 2026-12-19 ⟨TBD⟩ UTC (RULER 4k,
-  8k and 32k, 16k documents, samples, the board tier through the stock loader, planted numbers to 256k, BABILong);
-  its planted numbers past 256k ⟨TBD⟩. concept-tree-140m-12.2bt 2026-12-05/06; the reference models 2026-11-17 to
+  and 128k, RULER 16k, the 7 core tasks, the board tier, the cross-model test) and 2026-12-19 15:27–17:50 UTC (RULER
+  4k, 8k and 32k, 16k documents, samples, the board tier through the stock loader, planted numbers to 256k,
+  BABILong); its planted numbers past 256k 2026-12-18 and 2026-12-19, on one NVIDIA L40S and RTX 3090 cards. concept-tree-140m-12.2bt 2026-12-05/06; the reference models 2026-11-17 to
   2026-11-18, Qwen3-0.6B-Base and Qwen3.5-0.8B-Base 2026-12-04 to 2026-12-06, on the same cards.
 - **Benchmarks:** EleutherAI lm-evaluation-harness 0.4.11, 0-shot, all test items, max length 2,048, `acc` for
   every task. Our models through our adapter (`evaluation/lm_eval_perceiver_ar.py`, `--model perceiver_ar`), the
@@ -62,12 +62,12 @@ data and the later stages; one seed of each.
 | Test | Unit, direction | **concept-tree-140m-66.1bt** | concept-tree-140m-12.2bt | paired difference [95 %] |
 |---|---|---:|---:|---:|
 | Training tokens | | 66.1B | 12.2B | |
-| RULER at 4k, mean of 13 | share found ↑ | ⟨TBD⟩ | 0.578 | ⟨TBD⟩ |
-| RULER at 8k | share found ↑ | ⟨TBD⟩ | 0.532 | ⟨TBD⟩ |
-| RULER at 16k | share found ↑ | 0.489 | 0.443 | ⟨TBD⟩ |
-| RULER at 32k | share found ↑ | ⟨TBD⟩ | 0.433 | ⟨TBD⟩ |
+| RULER at 4k, mean of 13 | share found ↑ | **0.612** | 0.578 | +0.034 [+0.016, +0.051] |
+| RULER at 8k | share found ↑ | **0.563** | 0.532 | +0.031 [+0.013, +0.050] |
+| RULER at 16k | share found ↑ | **0.489** | 0.443 | +0.046 [+0.026, +0.065] |
+| RULER at 32k | share found ↑ | **0.468** | 0.433 | +0.035 [+0.015, +0.055] |
 | Long documents, 61k context, cross-model test | bits per byte ↓ | **0.776** | 0.789 | −0.013 [−0.015, −0.011] |
-| Our tokens, 16k spans (120 documents) | nats per token ↓ | ⟨TBD⟩ | 2.116 | ⟨TBD⟩ |
+| Our tokens, 16k spans (120 documents) | nats per token ↓ | **2.079** | 2.116 | −0.038 [−0.042, −0.033] |
 | Our tokens, 64k spans (55 documents) | nats per token ↓ | **2.238** | 2.276 | −0.038 [−0.045, −0.031] |
 | Our tokens, 128k spans, whole document (15) | nats per token ↓ | **2.320** | 2.367 | −0.047 [−0.067, −0.029] |
 | Gain from far context, 1k → 61k, cross-model test | bits per byte ↑ | 0.049 | 0.054 | |
@@ -286,7 +286,11 @@ detail and the intervals; `python long_context/paired.py <file> ct12_<file>` the
 | summaries only | 2.351 | +0.113 [+0.085, +0.143] | 100 % | 2.465 |
 | another document's far past | 2.346 | +0.108 [+0.080, +0.141] | 100 % | 2.390 |
 
-**At 16k** (120 documents, 12,287 tokens of full context): ⟨TBD⟩.
+**At 16k** (120 documents, 12,287 tokens of full context): full 2.079 nats per token (concept-tree-140m-12.2bt
+2.116, this model better on 93 % of documents); cut to 4k +0.037 [0.030, 0.046]; cut to 1k +0.086 [0.072, 0.101]
+(94 % of documents worse); another document's far past +0.050; far read off +0.246 [0.200, 0.300]; summaries off
++0.016; summaries only +0.084 [0.070, 0.099] (concept-tree-140m-12.2bt +0.157), so the summaries alone keep 66 % of
+what the far read is worth (concept-tree-140m-12.2bt 41 %).
 
 **At 128k** (15 documents: 4 books, 8 DOAB, 2 US GPO, 1 arXiv):
 
@@ -320,9 +324,33 @@ The arXiv document has no swap row: no other arXiv validation document is long e
 `evaluation/run_lsa_suite.py --suite ruler` (lm-eval's RULER tasks with our adapter), 100 prompts per task and
 length, greedy, each task's own answer length (counted in our tokenizer: the longest reference answer fits every
 task's limit), every reply saved in `ruler/*_answers.jsonl`; score = share of expected answers found in the reply.
-In brackets: concept-tree-140m-12.2bt, the same prompts.
+In brackets: concept-tree-140m-12.2bt, the same prompts. Paired differences of the means, by prompt (95 % bootstrap
+interval over the 100 prompts of each task): +0.034 [+0.016, +0.051] at 4k, +0.031 [+0.013, +0.050] at 8k, +0.046
+[+0.026, +0.065] at 16k, +0.035 [+0.015, +0.055] at 32k.
 
-⟨TBD RULER table⟩
+<p align="center"><img src="figures/ruler_heat.png" width="520" alt="Heatmap of this model's 13 RULER tasks at 4k, 8k, 16k and 32k: the two single-number needles at 1.00 at every length, several-values and distractor-key tasks between 0.55 and 0.90, copying a long ID falling from 0.89 to 0.29, variable tracking near zero."></p>
+
+| Task | 4k | 8k | 16k | 32k |
+|---|---:|---:|---:|---:|
+| One number, noise filler (`niah_single_1`) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) |
+| One number, essays (`niah_single_2`) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (0.99) |
+| Copy a long ID (36 characters) (`niah_single_3`) | 0.89 (0.99) | 0.71 (0.99) | 0.29 (0.59) | 0.40 (0.80) |
+| One key among distractors (`niah_multikey_1`) | 0.93 (0.96) | 0.86 (0.95) | 0.85 (0.82) | 0.67 (0.75) |
+| One pair among many alike (`niah_multikey_2`) | 0.90 (0.74) | 0.87 (0.62) | 0.82 (0.49) | 0.81 (0.53) |
+| Long IDs among long IDs (`niah_multikey_3`) | 0.25 (0.28) | 0.13 (0.10) | 0.10 (0.12) | 0.17 (0.10) |
+| Every value of one key (`niah_multivalue`) | 0.70 (0.61) | 0.67 (0.52) | 0.65 (0.44) | 0.57 (0.35) |
+| Several keys at once (`niah_multiquery`) | 0.77 (0.66) | 0.77 (0.61) | 0.65 (0.51) | 0.55 (0.36) |
+| Follow a chain of variables (`ruler_vt`) | 0.04 (0.01) | 0.04 (0.00) | 0.02 (0.01) | 0.03 (0.01) |
+| Most common words (`ruler_cwe`) | 0.51 (0.62) | 0.46 (0.56) | 0.28 (0.35) | 0.20 (0.20) |
+| Most frequent words (`ruler_fwe`) | 0.43 (0.19) | 0.45 (0.22) | 0.38 (0.05) | 0.32 (0.13) |
+| Question on one passage (`ruler_qa_squad`) | 0.36 (0.25) | 0.19 (0.17) | 0.16 (0.19) | 0.20 (0.21) |
+| Question across passages (`ruler_qa_hotpot`) | 0.16 (0.20) | 0.17 (0.17) | 0.16 (0.18) | 0.16 (0.19) |
+| **Mean of 13** | **0.612** (0.578) | **0.563** (0.532) | **0.489** (0.443) | **0.468** (0.433) |
+
+**Copying a long ID** is the one task that moved down. Its misses are almost all a format slip, not a lost needle: 7
+of 11 at 4k, 29 of 29 at 8k, 69 of 71 at 16k and 58 of 60 at 32k start by repeating the question ("the special magic
+uuid for …") instead of giving the ID; concept-tree-140m-12.2bt misses 1 of 100 at 4k and at 8k. Every reply is in
+`ruler/ruler_*_answers.jsonl`.
 
 The references at 4k and 8k and the two Qwen models at 4k–32k (Qwen3.5-0.8B-Base also at 64k) are in
 `ruler/ref_*.json`. Our models trained on planted-fact lookups and recall rows, so their needle and several-values
@@ -385,7 +413,23 @@ Result files: `long_context/beyond_window/` (`python summarise.py` there prints 
 
 ## BABILong
 
-⟨TBD⟩
+`evaluation/babilong_eval.py`, one RTX 3090, 2026-12-19 17:27–17:50 UTC: bAbI stories hidden in book text; qa1, qa2
+and qa3 need one, two and three facts combined, the answer is one of six rooms (chance 0.17), scored as the most likely
+of the six rooms' first tokens after "Answer: The answer is". 50 questions per task and length, the same questions
+for every model; the other models' results from concept-tree-140m-12.2bt's card (2026-12-05/06), each Qwen model given
+its last window. qa1 / qa2 / qa3:
+
+| Length | **concept-tree-140m-66.1bt** | concept-tree-140m-12.2bt | Qwen3-0.6B-Base (its last 32k) | Qwen3.5-0.8B-Base (its last 262k) |
+|---|---|---|---|---|
+| no filler text | 0.48 / 0.22 / 0.22 | 0.44 / 0.22 / 0.18 | 0.56 / 0.44 / 0.16 | 0.46 / 0.42 / 0.18 |
+| 4k | 0.30 / 0.22 / 0.10 | 0.14 / 0.18 / 0.16 | 0.22 / 0.28 / 0.22 | 0.26 / 0.22 / 0.14 |
+| 16k | 0.24 / 0.18 / 0.12 | 0.14 / 0.26 / 0.24 | 0.20 / 0.20 / 0.10 | 0.20 / 0.16 / 0.22 |
+| 32k | 0.22 / 0.16 / 0.10 | 0.18 / 0.20 / 0.18 | 0.20 / 0.14 / 0.20 | 0.26 / 0.08 / 0.18 |
+
+With no filler text both Qwen models answer qa2 about twice as often as our models. From 16k every model is near the
+guessing rate, the Qwen models also inside their windows, where the whole story is visible: at this size the test
+separates no model past a few thousand tokens (concept-tree-140m-12.2bt's card runs it to 1M with the same result), so
+this model was run to 32k only. Result files: `long_context/beyond_window/babilong_*.json`.
 
 ## Loading with from_pretrained
 
@@ -393,8 +437,15 @@ The release folder is written by `scripts/export_hub_model.py` (modeling code ge
 with `nn/concept_tree.py` for the tree read and its two test-time switches; `auto_map`, weights, tokenizer,
 `export_manifest.json`). Checks:
 
-- ⟨TBD CUDA tests⟩
-- ⟨TBD board through stock hf⟩
+- `tests/test_hub_export.py` with this checkpoint on an RTX 3090 (2026-12-19 15:27 UTC; the CPU tests, with
+  `tests/test_tree_carry.py`, 44 of 44): the export's loss on a fixed 182-token text equals our evaluation loader's
+  (2.67434 both, largest per-token difference 0.0003); on a 16,384-token book with flex attention, where the tree is
+  built and walked, 3.08872 both (4.4 s, 1.7 GB peak); 🤗 greedy decoding after the 16k prefix equals our cached
+  decoder token for token; seeded sampling repeats; beam search runs.
+- The board tests through lm-eval's stock `hf` model on the release folder (`from_pretrained`, bf16, 2026-12-19
+  17:24–17:32 UTC): BLiMP 80.47 %, ARC-Easy 53.79 %, WikiText-2 byte perplexity 1.89386; through our adapter
+  80.47 %, 53.79 %, 1.89386 (`eval_results/e41_tree66_final_hf.json`). A reader running lm-eval on the Hub id gets
+  this card's numbers.
 - ⟨TBD smoke tests⟩
 - **The switches in the export:** `set_tree_carry(model, 64)` (a function of the generated `modeling_perceiver_ar.py`)
   sets the carry on every tree read of the loaded model and `set_tree_carry(model, 0)` removes it; the length scale is
@@ -402,7 +453,7 @@ with `nn/concept_tree.py` for the tree read and its two test-time switches; `aut
 
 ## Text samples
 
-`evaluation/sample_text.py`, one RTX 3090, ⟨TBD⟩; prompts start with `<|endoftext|>` as in training. Nucleus
+`evaluation/sample_text.py`, one RTX 3090, 2026-12-19 17:26 UTC; prompts start with `<|endoftext|>` as in training. Nucleus
 sampling: temperature 0.7, top-p 0.9, repetition penalty 1.1 over prompt and reply, seeds 0, 1 and 2. Beam search: 4
 beams, no repeated 3-gram, best by mean log-probability. 60 new tokens. All outputs, unedited:
 `samples/samples_ours.json`. The card shows seed 0 for each prompt.
@@ -462,9 +513,9 @@ over the tree (`tree_reasoner_layers`), the plan vector and the next-concept los
   The earlier stages: the concept-tree-140m-12.2bt card.
 - **In this repository:** `eval_results/` (full lm-eval outputs for every model and checkpoint above),
   `long_context/` (per-document results and the summarisers `summarise.py`, `summarise_compare.py` and `paired.py`;
-  `beyond_window/` the planted numbers), `ruler/` (scores and every reply), `samples/`, `figures/make_figures.py`,
+  `beyond_window/` the planted numbers and BABILong), `ruler/` (scores and every reply), `samples/`, `figures/make_figures.py`,
   `release_evals.sh`.
-- **Code:** [commit `⟨COMMIT⟩`](https://github.com/ksopyla/MrCogito/tree/⟨COMMIT⟩). Experiment spec and log:
+- **Code:** [commit `09f22039`](https://github.com/ksopyla/MrCogito/tree/09f22039). Experiment spec and log:
   `docs/experiments_specs/ahead/E41_tree_concept_model.md`; training protocol: `docs/1_Strategy_and_Plans/training_protocol.md`;
   the tree read and the carry: `nn/concept_tree.py` with `nn/concept_memory.py` and `nn/perceiver_ar_lm.py`; the
   continued pre-training `infra/aws/jobs/e41_cpt.sh` (arm `tree_xl_scan_rr_open`, mix `m21mix_v5`), the cool-down
