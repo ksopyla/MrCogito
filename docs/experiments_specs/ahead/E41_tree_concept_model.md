@@ -4004,6 +4004,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Spend this step ≈ $54 (two stage R nodes ≈ 8.1 h each on one L40S, three far reads ≈ 3.4 h); total ≈ $8,000 of
   $9,000. All nodes ended by 00:26 UTC. Page: cpt_v23 (two blend rows), far_v4 (the 50B and its blend on the far
   panel).
+- **2026-12-19 00:34 UTC, launched on Odra (free): the interim model's far read at 4M.** The one-stage 50B
+  (`cpt_ckpt/ckpt_C2rep50`) on the AWS battery's 4M item (8 texts, repeat-free filler `data/m21mix_xl1` val shards
+  fetched by presigned links, scale referenced to 256k, re-rank 512), half the texts on card 0 (part 0/2) and half
+  on card 2 (1/2), each under its card lock (`Cache/ops/send_far4m.sh` → Odra `Cache/e41/odra_far4m.sh`; results
+  `Cache/e41/far/out/C2rep50_L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2.json`). The 4M row peaked at 17.3 GB on the
+  published model, inside a 3090's 24 GB; ≈ 3,500 s a text on an L40S, so ≈ 6 – 7 h here. Why: 10M is the vision and
+  the interim model has only been read to 2M; the 10M row (≈ 40 GB) does not fit a 3090. Reference, later digits of
+  56 at 4M: published 24, published + carry 36, `rec256` 38, `recsoup60` 35. Marks: ≥ 35 means the 256k stage carries
+  the far read to 4M as well as the recall recipe did; ≤ 28 means it fades past 2M, and the 10M work (N6, training
+  rows past 256k) starts from that fade. Also why not a second cool-down data probe: the 2026-12-10 probe already
+  moved a fifth of the decay to the trunk's QA / reasoning / maths sources at 30B with no core effect (49.02 against
+  49.14), so N3's microanneal would repeat it at a different checkpoint.
 
 ## Result
 <Filled in after, by experiment-track.>
