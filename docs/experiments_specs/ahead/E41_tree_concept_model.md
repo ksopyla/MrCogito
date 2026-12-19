@@ -3958,6 +3958,52 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   at 64k no worse than its start by 0.002 nats; 7 core tasks within 0.5 of its start; the 64k / 128k normal read no
   worse than its start by 0.003. The interim model is the blend that passes with the better 128k read; if both pass
   within 0.003, the one-stage model (it keeps the summaries' share). Spend before these launches ≈ $7,945 of $9,000.
+- **2026-12-19 00:30 UTC, stage R tested on both 50B candidates: neither blend passes; the recall step adds nothing
+  after a 256k stage, and the interim model is the one-stage 50B as it stands.** Stage R trained 160 rows on each
+  (ends 19:34 and 20:37 UTC). The waiters were switched at 19:55 UTC to blend as soon as the weights reached S3
+  (`after_recR.sh` with `TRIGGER="final model in"`) instead of after the node's own batteries. Blends 19:58 and
+  ≈ 20:45 UTC; Odra tests (cards 0 and 2) done 22:32 and 23:10 UTC; far reads landed 20:49 (the one-stage 50B
+  itself), 23:40 and 00:25 UTC. Far reads, later digits right of 56 at 512k / 1M / 2M (whole numbers of 8), repeat-free
+  filler, scale referenced to 256k:
+
+  | model | 512k | 1M | 2M |
+  |---|---|---|---|
+  | `rec256` (the mark's reference) | 55 (6) | 55 (5) | 50 (2) |
+  | one-stage 50B (C2rep50), no stage R | **56 (8)** | **50 (5)** | **50 (6)** |
+  | one-stage 50B + stage R, raw (node battery) | 56 (8) | 49 (3) | 42 (1) |
+  | one-stage 50B + stage R, 60 % blend | 55 (7) | 46 (3) | 45 (2) |
+  | two-stage 50B + stage R, raw (node battery) | 55 (7) | 46 (2) | 44 (2) |
+  | two-stage 50B + stage R, 60 % blend | 52 (6) | 45 (2) | 40 (1) |
+
+  The first digit was right on 8 of 8 at every length for every 50B model (`rec256`: 7 / 6 / 4 of 8). Inside 256k
+  the raw stage R models found the planted number whole on 88–94 % (one-stage) and 84–97 % (two-stage) of 32 home
+  texts at 64k / 128k / 256k (`rec256`: 34 / 56 / 59 %; the starts have no home battery). Release tests, blend minus
+  its start, paired over documents (negative = blend better):
+
+  | measure | one-stage blend | two-stage blend |
+  |---|---|---|
+  | 7 core tasks (start) | 47.93 (48.13), −0.20 | 47.77 (47.84), −0.07 |
+  | LAMBADA | 34.9 (36.4) | 35.9 (37.4) |
+  | board overall | 78.19 (77.98) | 78.29 (78.35) |
+  | RULER 16k | 0.492 (0.489) | 0.484 (0.479) |
+  | 64k normal read | −0.0012 [−0.0027, +0.0002] | −0.0006 [−0.0021, +0.0006] |
+  | 64k summaries only | +0.0030 [+0.0009, +0.0056] | +0.0026 [+0.0007, +0.0047] |
+  | 128k normal read | −0.0009 [−0.0038, +0.0016] | −0.0027 [−0.0059, +0.0002] |
+  | 128k summaries only | +0.0033 [+0.0005, +0.0062] | −0.0076 [−0.0126, −0.0028] |
+  | bits per byte at 61k (start) | 0.7752 (0.7756) | 0.7754 (0.7757) |
+
+  Marks: far read within 3 of 55 / 55 / 50 — **missed by both** (one-stage 46 and 45 at 1M and 2M, two-stage 45 and
+  40); summaries-only 64k within 0.002 of the start — **missed by both by ≈ 0.001** (intervals exclude zero); core
+  within 0.5 — met; 64k / 128k normal read within 0.003 — met. Blend against blend: the two-stage reads 128k better
+  by 0.0043 [0.0005, 0.0079], 64k a tie. Reading: the 256k stage (natural long documents, 572 steps) already teaches
+  the far read that stage R gave the published 12.2B model (`treesum` 52 / 40 / 42 → `recsoup60` 56 / 55 / 51); on top
+  of it, 42M tokens of planted-fact books sharpen in-window recall but cost far recall at 1M–2M, 1.5 LAMBADA points
+  and ≈ 0.003 of the summaries' reach. Decision by the rule set at launch: no blend passes, so the interim model is
+  the one-stage 50B without stage R (C2rep50: core 48.13, RULER 16k 0.489, 128k 2.3198, far read 56 / 50 / 50).
+  Protocol consequence: the recall step is kept only for models whose long stage has no 256k natural documents.
+  Spend this step ≈ $54 (two stage R nodes ≈ 8.1 h each on one L40S, three far reads ≈ 3.4 h); total ≈ $8,000 of
+  $9,000. All nodes ended by 00:26 UTC. Page: cpt_v23 (two blend rows), far_v4 (the 50B and its blend on the far
+  panel).
 
 ## Result
 <Filled in after, by experiment-track.>

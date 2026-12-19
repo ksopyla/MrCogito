@@ -1,5 +1,10 @@
-# The training protocol for our 150M memory models (v2.2, 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v2.3, 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
 
+> **v2.3 (2026-12-19): stage R is dropped after a 256k stage.** On the 50B with the 256k stage, the far read is
+> already 56 / 50 / 50 later digits of 56 at 512k / 1M / 2M; stage R and its 60 % blend give 55 / 46 / 45, 1.5
+> LAMBADA points and ≈ 0.003 of the summaries-only read (part H7, N1). It stays for a model with no 256k stage of
+> natural documents, where it was measured to help (published 12.2B: 52 / 40 / 42 → 56 / 55 / 51).
+>
 > **v2.2 in one paragraph (2026-12-18; part H has the evidence).** Base: a trunk of high-quality short text in rows of
 > 4,096 pays to about 40B tokens at 141.5M weights and then stops (more trunk is not the lever). Decay: 3B tokens at
 > 16k rows and 0.5B at 64k with the summary recipe (two fifths of the rows read through the summaries alone); a
@@ -297,8 +302,8 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
 
    | # | what | cost | decides | mark |
    |---|---|---|---|---|
-   | N1 | stage R (160 recall rows of 256k) and the 60 % blend on the one-stage 50B and on the two-stage 50B (running since 15:15 UTC) | ≈ $15 each + far reads | the interim model; does stage R carry over to a continued pre-training checkpoint | far read at 512k / 1M / 2M within 3 later digits of 56 of `rec256`'s 55 / 55 / 50; summaries-only at 64k no worse than its start by 0.002 after the blend; core within 0.5 |
-   | N2 | the full release tests on N1's choice, then the card (publishing on the author's word) | Odra, free | the interim release | no harm against the published model on every release measure |
+   | N1 | stage R (160 recall rows of 256k) and the 60 % blend on the one-stage 50B and on the two-stage 50B; **done 2026-12-19: neither blend passes** — far read 55 / 46 / 45 and 52 / 45 / 40 against the start's own 56 / 50 / 50; summaries-only at 64k +0.0030 and +0.0026; core −0.20 and −0.07 (LAMBADA −1.5 both); normal read a tie | ≈ $54 in all | the interim model; does stage R carry over to a continued pre-training checkpoint | far read at 512k / 1M / 2M within 3 later digits of 56 of `rec256`'s 55 / 55 / 50; summaries-only at 64k no worse than its start by 0.002 after the blend; core within 0.5 |
+   | N2 | the full release tests on N1's choice, then the card (publishing on the author's word); **N1's choice: the one-stage 50B without stage R** (core 48.13, RULER 16k 0.489, 128k 2.3198, far read 56 / 50 / 50; its release tests done 2026-12-18) | Odra, free | the interim release | no harm against the published model on every release measure |
    | N2a | the output head's singular-value spectrum on the published model and the 30B / 50B / 75B trunk checkpoints (part H1 (c)) | Odra CPU, free; **done 2026-12-18: flat (342 of 384 at every trunk checkpoint), not the cause** | whether the head's rank explains the plateau | effective rank falling from 30B to 75B points at the head; flat clears it |
    | N2b | a short 0.35B decay at 4k on the trunk's own short mix, from the raw 50B and from the raw 75B (part H1 (a)) | ≈ $75 | is the trunk still banking short skill | the 75B's probe ≥ 1.0 core point above the 50B's means the trunk pays and the long cool-down hides it |
    | N3 | a decay whose short part is question-answer rewrites, STEM web and DCLM-edu (OLMo 3's microanneals at 7B: QA rewrites +1.5 – 3 on multiple-choice tasks), the summary recipe on the rest, on the 50B trunk; first as two 0.35B microanneals (half target data, half web), then the full decay with the winner | ≈ $75, then ≈ $340 | does the decay keep short skill (part H2) | microanneal: core ≥ 0.5 above the trunk-mix probe of N2b; full: core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
@@ -306,7 +311,8 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
    | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2) | design first | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits |
 
-   N2a is done; N2b–N6 wait for the author's decision on further training (cap $9,000; ≈ $7,945 spent at 11:08 UTC 2026-12-18).
+   N1 and N2a are done; the N2 card and N2b–N6 wait for the author's decision (cap $9,000; ≈ $8,000 spent at
+   00:30 UTC 2026-12-19, so ≈ $1,000 left: N2b–N4 together ≈ $610, with N5's two runs ≈ $850).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
