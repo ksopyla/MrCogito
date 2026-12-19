@@ -446,7 +446,13 @@ with `nn/concept_tree.py` for the tree read and its two test-time switches; `aut
   17:24–17:32 UTC): BLiMP 80.47 %, ARC-Easy 53.79 %, WikiText-2 byte perplexity 1.89386; through our adapter
   80.47 %, 53.79 %, 1.89386 (`eval_results/e41_tree66_final_hf.json`). A reader running lm-eval on the Hub id gets
   this card's numbers.
-- ⟨TBD smoke tests⟩
+- Clean environments with only torch 2.16 and Transformers (`python -I scripts/hub_smoke_test.py <folder> --local`,
+  CPU, fp32, 2026-12-19): passed on Transformers 4.57.6 and 5.23.0, the same sentence loss (2.0986 nats per token)
+  and the same seed-0 sample on both.
+- From the Hub id, in the same clean environments (`python -I scripts/hub_smoke_test.py
+  Meridian21Lab/concept-tree-140m-66.1bt`, the repository still private, 2026-12-19 18:00 UTC, CPU, fp32): passed on
+  Transformers 4.57.6 and 5.23.0, the same sentence loss (2.0986 nats per token) and the same seed-0 sample on both
+  (`hub_smoke_test.json`).
 - **The switches in the export:** `set_tree_carry(model, 64)` (a function of the generated `modeling_perceiver_ar.py`)
   sets the carry on every tree read of the loaded model and `set_tree_carry(model, 0)` removes it; the length scale is
   a multiplication of the reading layer's `q_norm.weight`, as in How to use.
