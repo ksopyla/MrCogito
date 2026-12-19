@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from nn.concept_memory import build_concepts, build_concepts_sliced
-from nn.exact_read import doc_starts
+from nn.exact_read import ChoiceList, counts, doc_starts
 
 BLOCK, K, D = 512, 64, 64
 
@@ -52,9 +52,22 @@ def test_sliced_build_equals_whole_row(B, n_blocks, docs, pad, chunk):
     for f in ("centroid", "n", "mu_k", "var", "mu_v", "block_of", "c_doc", "labels", "block", "per_block"):
         _same(getattr(whole, f), getattr(part, f), f)
     assert part.z is None and whole.z is None
-    for f in ("span_start", "span_len", "per_span", "prefix", "codes", "doc_start", "g_close", "g_doc", "g_minpos",
-              "g_kb", "any_doc"):
+    for f in ("span_start", "span_len", "per_span", "codes", "doc_start", "g_close", "g_doc", "g_minpos", "g_kb",
+              "any_doc"):
         _same(getattr(whole.groups, f), getattr(part.groups, f), f"groups.{f}")
+    # the prefix counts: int16 in the sliced build (several chunks), the same values
+    wp, pp = whole.groups.prefix, part.groups.prefix
+    assert pp.dtype == (torch.int16 if part.groups.span_start.numel() > chunk else wp.dtype)
+    _same(wp, pp.to(wp.dtype), "groups.prefix")
+    # what the read takes from them: member counts in position ranges and the member table, value and type
+    g = torch.Generator().manual_seed(1)
+    G = whole.groups.n_groups
+    gid = torch.randint(0, G, (B, 40), generator=g)
+    lo = torch.randint(0, S, (B, 40), generator=g)
+    hi = lo + torch.randint(0, 4 * BLOCK, (B, 40), generator=g)
+    _same(counts(whole.groups, gid, lo, hi), counts(part.groups, gid, lo, hi), "counts")
+    _same(ChoiceList(whole.groups, S, 1, cap=1, m=1).members(), ChoiceList(part.groups, S, 1, cap=1, m=1).members(),
+          "members")
 
 
 def test_too_short_row_is_none():
