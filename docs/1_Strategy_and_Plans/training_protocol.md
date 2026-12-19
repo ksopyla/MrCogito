@@ -331,6 +331,15 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
    | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2); **the start is the interim model's 4M fade (2026-12-19: 29 of 56 later digits, recall model 38)**; data design in part 4, Stage 4 (self-mined hard-negative interleaving, shuffled chunks, recall rows small and late) | ≈ $120 + a free embedding pass | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits; 4M ≥ 38 |
 
+   **Proposed 2026-12-19 (after the polish result and the scan, part 2 items 11–16), each waiting for the author:**
+
+   | # | what | cost | decides | mark |
+   |---|---|---|---|---|
+   | N7 | reasoning traces as summary data: long worked solutions (open, permissively licensed trace sets) packed into 64k – 256k rows, two fifths summaries-only, so the later steps and the answer read the earlier steps through the summaries; 10 % of the next long stage | inside N4 / N6's stage | do summaries carry a reasoning state | held-out traces: the answer's loss with summaries only within 50 % of the full read's gain; no long-read harm |
+   | N8 | RL on the read, not on the text: the choice of places to open and the carry across passes as the action, reward = the planted answer's probability at 2 – 4× the training length (TAMTRL's per-step form), the summaries kept on the exact gradient | Odra, free (slow) | can a trained choice reach 4M – 10M | 4M ≥ 38 later digits, 10M above 20 of 28 |
+   | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
+   | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
+
    N1 and N2a are done; the N2 card and N2b–N6 wait for the author's decision (cap $9,000; ≈ $8,000 spent at
    00:30 UTC 2026-12-19, so ≈ $1,000 left: N2b–N4 together ≈ $610, with N5's two runs ≈ $850; N6's first stage
    ≈ $120).
@@ -445,6 +454,39 @@ in order of expected gain:
 10. **Data quality can stand in for scale.** MobileLLM-R1-950M beats Qwen3-0.6B on common sense with 4.2T tokens
     against 36T ([2509.24945](https://arxiv.org/html/2509.24945v3)). Our rivals saw 2–36T tokens; we saw 0.012T:
     short-text knowledge gaps are a data budget, not a design flaw.
+
+**Scan of 2026-12-19 (releases of August – December 2026; several only as cards or abstracts).**
+11. **Two frontier designs converge on ours.** Qwen4's sparse attention averages keys over 4-token groups and keeps
+    up to 512 groups per query ([card](https://huggingface.co/Qwen/Qwen4-35B-A3B)): our concepts (the mean of ≈ 8
+    member keys, re-rank 512). GLM-5.4 runs its layers twice and the second pass reuses the first pass's sparse
+    picks, converted from the trained model by continued training ([docs](https://docs.z.ai/guides/llm/glm-5.4)):
+    our carry, trained. So N6's "carry as a training-time read" has a precedent at scale.
+12. **Long context at the frontier is hybrid and stops at 1M.** Linear attention with sparse full attention every
+    4th–8th layer (Qwen4 3:1, Kimi K3 3:1, the next OLMo 7:1, Olmicro 4:1 already at 275M with no positions and 64k
+    rows, [blog](https://huggingface.co/blog/allenai/olmicro)); DeepSeek V4.1 and Kimi K3 reach 1M. No lab reports
+    training rows past 1M; 10M stays ours to show.
+13. **Reasoning traces belong in the trunk from the start, at our size.** Olmo-3 150M on 10B tokens: a 10–20 %
+    reasoning share is best, and delaying it hurts steadily ([2611.19042](https://arxiv.org/html/2611.19042v1)); at
+    1.7B, traces in pre-training are what later reasoning fine-tuning builds on
+    ([2612.10296](https://arxiv.org/abs/2612.10296)). Our trunk (`m21mix_v5`) has none: question-answer rewrites
+    17 %, maths 10 %, reasoning-QA 4 %, no worked traces. (Our 2026-12-10 anneal moved short QA / maths into the
+    decay, not traces, and changed nothing.)
+14. **RL works on small models, but labs finish their smallest with distillation.** GRPO on a 1B base helps from
+    ≈ 4B training tokens (GSM8K 2 → 18 %, keeping general skills where fine-tuning eroded them;
+    [2606.04272](https://arxiv.org/html/2606.04272v1)); 400 RL steps doubled MATH-500 at 275M (Olmicro, blog only);
+    MobileLLM-R1.5-140M used on-policy distillation instead ([card](https://huggingface.co/facebook/MobileLLM-R1.5-140M)).
+15. **RL that rewards memory.** TAMTRL, the one result below 1B (Qwen3-0.6B): a chunk-by-chunk memory writer whose
+    per-step reward is the answer's probability given the chunk times the outcome beats MemAgent, 39.3 against 37.3
+    on 7 benchmarks ([2603.21663](https://arxiv.org/html/2603.21663v1)). MEMENTO (8B): notes written in hindsight,
+    then RL; book questions to 2.5M tokens 36.9 → 67.8 % with at most 20k tokens in view
+    ([2611.00244](https://arxiv.org/abs/2611.00244)). RECAP rewards a summary by how little the model's later behaviour
+    changes against the full context ([2611.31258](https://arxiv.org/abs/2611.31258)) — the differentiable form of
+    that (the normal read as the summaries' teacher) failed here (part 0, B2), because our summaries already get the
+    exact gradient. CompactionRL (Zhipu) trains summary writing and the task jointly
+    ([2607.05378](https://arxiv.org/abs/2607.05378)). Caution: a compaction study found no strategy beating the
+    model's default self-summary ([2610.31778](https://arxiv.org/abs/2610.31778)).
+16. **Token budgets of current small open models.** Olmicro 275M: 623B tokens (≈ 2,300 a weight), 100B of them in
+    64k rows; 810M: 1.62T ([card](https://huggingface.co/allenai/olmicro-275m-base)).
 
 ---
 
