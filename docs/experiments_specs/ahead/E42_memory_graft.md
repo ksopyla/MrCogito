@@ -1,0 +1,189 @@
+# E42 — Memory graft: our tree of summaries as the long read of a pretrained modern model (Olmicro-810M)
+
+- **Status:** draft 2026-12-19 (spec + alignment page; waiting for the author). Free work (implementation, the
+  pre-flight measures and the Odra smoke test) goes ahead; no paid run before the author's go-ahead and budget cap.
+- **Serves:** Vision priority 2 (about 10M tokens of context through a read whose cost does not grow with the text)
+  and the meridian21 goal; protocol row S1 ("does the recipe carry to a stronger base; short skill bought, not
+  trained"), with a modern base instead of SmolLM2-360M at the author's request.
+- **Asked for by the author (2026-12-19, his words):** "spin another agent and traning for graft our memory onto
+  other modern model (not SmolLM it is old) - smollm v3, qwen, deepseek ? What would be the best model for such
+  experiment, I would like to see how our memory improve the model itself".
+- **Implementation plan:** [E42_plan.md](E42_plan.md)
+- **Alignment page:** `docs/3_Evaluations_and_Baselines/e42_architecture.html`
+- **Owner / dates:** Krzysztof Sopyla · opened 2026-12-19 · closed —
+- **ID:** a new family: a different body (another lab's pretrained 810M weights and tokenizer) carrying E41's memory.
+  IDs on every branch and worktree on 2026-12-19 ~16:30 UTC: up to E41, no E41 flavour letters, no E42+.
+  Claimed in the side-session notes so the parallel 0.5B session does not take it.
+
+## The question, in one line
+How much does our memory improve a strong modern small model **itself**: same weights, same tokenizer, the same
+amount of extra training, with and without the tree read in its attention layers.
+
+## Why this base (checked 2026-12-19)
+**Ai2's Olmicro-810M** (`allenai/olmicro-810m-base`, Apache-2.0, Nov 2026; Hub config and Ai2's recipe file read):
+15 layers = 12 Gated DeltaNet (linear recurrent) + 3 gated full-attention layers (layers 4, 9, 14), **no
+positional encoding anywhere**, hidden 1,024, 16 query / 8 key-value heads of 128, feed-forward 8,192, vocabulary
+100,352 (`dolma2`), 64k window; 1.62T tokens in three stages (1.42T at 8k, 100B mid-training, 100B at 64k), every
+intermediate checkpoint public. AdamW (β 0.9 / 0.95, WD 0.1); stage 3: peak 2e-4, linear decay to 0, 64 rows of 64k
+per step, documents packed best-fit with no document masking.
+
+- **It already has our shape.** Our 141.5M model is local layers + one reading layer with no word positions. Olmicro
+  is recurrent layers (a fixed-size state, any length) + three attention layers with no word positions. The graft
+  replaces exactly the three layers that read the whole past, nothing else; their keys carry no position, as our
+  read requires.
+- **No new weights.** Our tree has no parameters (the concepts are k-means groups of the layer's own keys; their
+  statistics carry the gradient into the layer's projections). The grafted model has exactly the base's 810.4M
+  weights, so every difference is the read.
+- **Step 0 is the base.** Our read is one softmax over the exact local window, opened tokens and summary entries
+  whose logit (`log n + q·μk/√d + |q|²σ²/2d`) is the Gaussian estimate of their members' summed attention, with
+  the members' mean value. With every branch followed it equals dense attention (a unit test); bounded, it is an
+  approximation of the base's own attention, measured before any training (pre-flight P1).
+- **Why not the others.** Qwen3-0.6B: all 28 layers carry rotary positions and a 32k window, so a graft must first
+  turn some layers into position-free reading layers and the rest into local ones (a large change to the base
+  before our memory does anything), and its data is closed (no matched control). It is the second base if E42
+  works. Qwen3.5-0.8B: a multimodal wrapper, 248k vocabulary, already reads 262k. SmolLM3: 3B (≈ 5× the cost).
+  DeepSeek: no model under 1B. SmolLM2: old (the author).
+- **Which checkpoint: the final one (`main`, after Ai2's 64k stage), not the one before it.** The brief proposed
+  grafting onto the stage-2 checkpoint and comparing with Ai2's stage 3. That is not a matched control: stage 3 is
+  100B tokens, our stage ≈ 0.6B (160×; Ai2's earliest stage-3 checkpoint is already 21B). From `main`, the base has
+  the best long training Ai2 could give it, and our own dense control on the same rows isolates the memory.
+  (Stage 2 + graft vs Ai2's stage 3 stays a possible later run: "our memory with 1 % of the long tokens".)
+
+## Hypothesis
+Grafting the E41 tree read into Olmicro-810M's three attention layers and training **every weight** for one 256k
+stage (0.6B tokens, two fifths of the rows read through summaries only) gives the model a far read to 2M tokens
+(planted numbers at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 later digits of 56 **and** above the same model
+trained on the same rows with its own dense attention), 128k documents better than both, and no harm inside the
+base's window (core 7 tasks within 0.5 points, 64k documents within 0.005 bits per byte), because the base's
+recurrent layers already carry the local text and the tree adds an addressable, bounded read of the far past that
+neither dense attention nor a fixed-size state gives past the training length.
+
+## Builds-on
+- **Foundation:** E41's tree read (`nn/concept_tree.py`, `nn/concept_memory.py`: `build_concepts`, `build_tree`,
+  `row_reads`, `tree_read_sparse`, per-document root scoring merged from `tree-read-per-doc`), the shared trainer
+  (`training/train_concept_pretraining.py`) and the data loader (`data/bin_token_dataset.py`). New, reusable and
+  config-selected: a host-model family (`--model_family graft`) that loads a pretrained Olmicro checkpoint into our
+  own PyTorch implementation and swaps its attention layers' dense read for the tree read; 32-bit token shards for
+  vocabularies over 65,536.
+- **Init:** `allenai/olmicro-810m-base`, revision `main` (= `stage3-step0023842`). Smoke test: `olmicro-450m-base`.
+- **Baselines:** (1) the base itself, dense attention, on our whole harness (measured in pre-flight P2);
+  (2) **the matched dense control**: the base trained on exactly the same rows, steps and optimizer, its attention
+  unchanged; (3) rivals already on our harness: Qwen3.5-0.8B (core 62.5 / RULER 16k 0.790 / documents 0.712; far
+  read 31 / 15 / 6 of 56 at 512k / 1M / 2M), Qwen3-0.6B (60.5 / 0.679 / 0.732), our interim 141.5M model
+  (48.13 / 0.489 / 0.776; far read 56 / 50 / 50).
+- **How it differs from E36 (October, the only earlier graft).** E36 froze SmolLM2-360M and trained only a separate
+  10.6M writer that pooled 512-token spans into one vector each; it recovered 18–27 % of the raw text's gain. Here
+  (a) nothing is frozen: every weight trains, which our protocol found is the condition for summaries that carry
+  content (writer-only training failed, part 0, B2); (b) there is no writer: the summaries are statistics of the
+  base's own keys and values, so they start as an estimate of the base's attention instead of a vector the reader
+  has never seen; (c) the summaries share one softmax with the exact window and opened tokens, so the base's
+  attention, not a new pathway, reads them; (d) the recipe is the one measured on our 141.5M model
+  (summaries-only rows, natural long documents, one 256k stage, nothing short after).
+- **Nearest published work.** RecSA (preprint 2611.07232): a tree of summary keys sharing one softmax with exact
+  tokens on Qwen3-4B, RULER 60.5 at 1M after 0.62B tokens at 32k. Its keys are distilled from a frozen dense teacher
+  with no gradient through the choice, and it found LM-loss training of the summaries worse than mean pooling. E42
+  trains the summaries by the LM loss through summaries-only rows (our measured recipe), on a hybrid base, at 256k.
+- **Materially new:** our memory on a body we did not train (a pretrained hybrid of linear recurrence and attention),
+  with the dense control that says how much of any gain is the memory and how much the extra long training.
+
+## The architectural bet
+- **Where:** layers 4, 9 and 14 (the base's full-attention layers). Their projections, per-head query/key norms,
+  sigmoid output gate and output projection are the base's. Only the read between them changes: one fp32 softmax
+  over the query's own 512-token block and the block before (exact, causal), the document's first 4 tokens, at most
+  512 opened tokens (scan of every closed concept, re-rank 512 by the best member's own score, width 128), and a
+  summary entry for every readable node not followed, at every level of the tree. Reads stop at document edges.
+- **Heads:** each of the 8 key/value heads builds its own tree from its own keys and makes its own choice; its query
+  heads (2 in the 810M, 1 in the 450M) read it. This is today's one-head read applied per head (the heads folded
+  into the batch), not a new read. A shared choice across heads is a later speed lever, not part of this bet.
+- **Recurrent layers:** unchanged; their state restarts at every document start in packed rows (the condition every
+  test sees: each test text starts from a fresh state).
+- **Training:** every weight; one stage, rows of 262,144 tokens, on exactly our 256k stage's mix
+  (`m21mix_xl1_natrep`, re-tokenized for the base: the documents decoded from our shards and encoded with `dolma2`,
+  so the same documents and the same held-out exclusions): natural long documents in three quarters of the rows
+  (books 19.5 %, government documents 15 %, open-access books 10.5 % one document per row; PDFs 18.75 %, code 7.5 %,
+  arXiv 3.75 % packed) and short high-quality web text packed into the other quarter (DCLM-edu 10.9 %, Nemotron-CC
+  high quality 14.1 %); per row a draw of the read: bounded (follow 4–64) three fifths,
+  summaries-only two fifths (`tree_row_mix 0,0.6,0.4`, every row of a step the same read); each query block scores
+  only its own documents' roots. Nothing short after the long stage (protocol v2.3).
+- **Optimizer:** AdamW β (0.9, 0.95), WD 0.1 (none on embeddings), gradient clip 1.0, peak LR 5e-5 (a quarter of Ai2's
+  stage-3 peak, as the base sits at the end of a decay to zero), 5 % warm-up, linear decay to 0; 4 rows of 262,144
+  per step (1.05M tokens), ≈ 572 steps for 0.6B tokens; bf16, gradient checkpointing.
+- **Test time:** the reading layers' queries × max(1, log N / log 256k) past the training length (our measured
+  test-time scale). The base and the control get the same scale on their attention layers as a second line, so
+  the comparison past the window is not won by a trick the rivals were denied.
+- **The control:** identical rows, read draws ignored, steps, optimizer and seed; its three attention layers stay
+  dense (document-masked flex attention) at 262,144.
+
+## Why this is not a safe retread
+E36 grafted a frozen reader with a new writer; E42 grafts no new weights and freezes nothing. Every E41 result so
+far was on bodies we trained ourselves from scratch at 141.5M on ≈ 66B tokens; whether the tree read transfers to a
+body trained by someone else on 1.62T tokens, with linear recurrence doing most of the local work, is untested
+anywhere (RecSA used a plain transformer and a distilled router). The analogy: a reader who already knows the
+language well (the base) is given an index of a library (the tree) and learns to use it in one term.
+
+## What we measure (base · matched dense control · graft; every number on our release harness)
+| measure | what it tells | how |
+|---|---|---|
+| 7 core tasks, board (BLiMP, ARC-Easy, WikiText-2) | short skill kept | lm-eval, our harness |
+| RULER 13-task mean at 4k / 8k / 16k / 32k | inside the window: what a bounded read costs | `evaluation/run_lsa_suite.py` |
+| documents at 64k and 128k (bits per byte, last 4,096 tokens of 55 held-out spans) | long text, cross-tokenizer | `evaluation/long_doc_loss.py` / `long_context_compare.py` |
+| the summaries' share of the far past at 128k | do the summaries carry the document | on a hybrid: (attention layers read the far past only through summaries − attention layers read only their local window) / (full read − local window), the recurrent layers seeing everything in all three, so the share is the attention layers' far read only |
+| far read: planted 7-digit number on repeat-free text at 128k, 256k, 512k, 1M, 2M, 4M (8 texts each; later digits of 56, whole numbers of 8) | the read past the window | `scripts/e41_long_needle.py` path, RULER-style scoring |
+| read cost at 1M: peak memory and seconds per text | why a bounded read matters | same runs |
+
+## Pre-flight (free, before any paid run)
+- **P0 — our implementation is the base.** Our PyTorch Olmicro (dense read) against Ai2's Hugging Face code
+  (Transformers 5.12+, flash-linear-attention) on the same 8k text: next-token loss within 1e-3, top-1 agreement
+  ≥ 99.5 %. Gate for everything after it.
+- **P1 — step 0 of the graft.** No training: the tree read in place of dense attention on 16k / 64k documents and
+  RULER 4k / 16k. With every branch followed it must equal the dense read (unit test, ≤ 1e-4 relative); bounded,
+  the gap is reported as the price of the read before training. If it is above 0.05 bits per byte at 64k, the read
+  settings (width, re-rank, follow) are checked before the smoke test.
+- **P2 — the base on our harness** (all the measures above; the far read as far as a 24 GB card allows densely,
+  ≈ 1M; 2M and 4M dense on a 96 GB cloud card with the evaluation runs).
+- **P3 — smoke test, 450M on Odra** (cards 0 and 2, under their lock files): the graft trained 1,000–2,000 steps on
+  rows of 32k–64k (what fits 24 GB) from the same data; throughput, memory, and held-out loss against its step 0
+  and the base.
+
+## Success criteria (set before running; all on the 810M after the stage)
+1. **Far read:** later digits of 56 at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 **and** above the matched
+   dense control at each length. Ceiling: the same recipe on our 141.5M reads 56 / 50 / 50, so the mark is far
+   below what the read has reached.
+2. **Long documents:** 128k bits per byte better than both the base and the control.
+3. **No harm in the window:** 7 core tasks within 0.5 points of the base; 64k documents within 0.005 bits per byte
+   of the base (the base's dense read is the ceiling there).
+- **Reported, not gated:** RULER 4k–32k gaps to the base and control (a sparse read inside the window may cost
+  points; we report the price), the summaries' share at 128k (our 141.5M: 55 %), the read cost at 1M, 4M far read.
+
+## Kill criteria (set before running)
+- **P0 fails** (loss off by more than 1e-3): fix the implementation; nothing else runs.
+- **Smoke test:** after 1,000 steps the graft's held-out loss has not closed at least half of its step-0 gap to the
+  base at the smoke row length, or the loss diverges: stop and report before any paid run.
+- **Paid run:** at a quarter of the stage, the graft's 128k held-out documents are not better than its own step 0:
+  stop (≈ a quarter of the cost spent).
+- Any NaN or loss spike that does not recover within 20 steps: stop.
+
+## Plan
+- **Data:** `m21mix_xl1_natrep` (3.6B SmolLM2 tokens on S3, 600M of them drawn for the stage) re-tokenized with
+  `dolma2` into 32-bit shards by `scripts/retokenize_mix.py` (decode each document, encode again; SmolLM2's
+  byte-level tokenizer round-trips). Built on Odra's CPU (free; Odra pulls the shards through presigned links), then
+  copied to S3 from the laptop. Ai2's own long data (Longmino) is not used: it holds no document past 64k.
+- **Compute:** pre-flight and smoke on Odra (free). Paid: graft and control on spot 4 × L40S (`g6e.12xlarge`) or
+  RTX PRO 6000 nodes, then the evaluations (2M / 4M dense reads for base and control need a 96 GB card).
+- **Cost (to confirm by the smoke test's throughput):** graft ≈ $150–370, control ≈ $50–120, evaluations ≈ $50–100,
+  data ≈ $20: **≈ $300–600 in all**; the 450M instead of the 810M would roughly halve it. The author sets the cap.
+- **Launch (after the go-ahead):** `MC_SPOT=1 bash infra/aws/launch.sh e42-graft <hours> "infra/aws/jobs/e42_stage.sh
+  graft" claude/memory-graft-1e4c3e g6e.12xlarge` and the same with `control` (job script written by
+  research-implement).
+- **New foundation code:** `nn/olmicro.py` (the Olmicro body in plain PyTorch, Gated DeltaNet via
+  flash-linear-attention with document restarts, loads Ai2's safetensors); a `graft` model family whose attention
+  layers call `tree_read_sparse` per key/value head; 32-bit shards in the data builder and loader; an lm-eval / RULER
+  / long-document adapter for the family. All config-selected; nothing forks the trainer.
+
+## Follow-ups (only after a positive result)
+Qwen3-0.6B as a second base; the carry across the three reading layers (later layers also read where earlier ones
+looked; our 4M lever, 29 → 48 later digits); a shared choice across key/value heads for speed; grafting onto Ai2's
+stage-2 checkpoint against their 100B-token stage 3.
+
+## Result
+Filled in after, by experiment-track.

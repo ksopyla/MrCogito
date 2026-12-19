@@ -400,6 +400,13 @@ class ModelArguments:
     a2a_tx_request: str = field(default="none", metadata={"help": "E35: none (broadcast) | question (B's question steers A's message)."})
     a2a_loss_on: str = field(default="all", metadata={"help": "E35: loss on all receiver tokens | answers only."})
     a2a_freeze_receiver: bool = field(default=False, metadata={"help": "E35: keep agent B frozen (only A learns)."})
+    # E42 (model_family='graft'): a pretrained Olmicro (nn/olmicro.py) whose attention layers read dense (the base,
+    # `graft_read=dense`) or through E41's tree (`graft_read=tree`; the read's settings are the concept_* / tree_*
+    # flags of the E41 arms, `par_global_read=concept`, `concept_tree=true`). Every weight trains.
+    graft_base: str = field(default="allenai/olmicro-810m-base", metadata={"help": "E42: Ai2 Olmicro Hub id or local folder."})
+    graft_revision: str = field(default="main", metadata={"help": "E42: Hub revision (branch) of graft_base, e.g. main or stage2-step0023842."})
+    graft_read: str = field(default="tree", metadata={"help": "E42: tree (the graft) | dense (the base / the matched dense control)."})
+    graft_log_scale_ref: int = field(default=0, metadata={"help": "E42: test-time query scale max(1, log(p+1)/log ref) on the attention layers; 0 = off (training)."})
     # E36 (model_family='frozen_reader'): a trained span writer read by a frozen pretrained decoder
     fr_reader: str = field(default="HuggingFaceTB/SmolLM2-360M", metadata={"help": "E36: frozen reader (Hub id)."})
     fr_writer_init: str = field(default="HuggingFaceTB/SmolLM2-135M", metadata={"help": "E36: the writer starts from this model's lower layers (same tokenizer as the reader)."})
@@ -904,14 +911,20 @@ def validate_training_configuration(
     is_causal_ar = model_args.decoder_type == DECODER_CAUSAL_AR
     is_backbone = model_args.backbone_model is not None
     model_family = getattr(model_args, "model_family", "auto")
-    if model_family not in {"auto", "perceiver_ar", "perceiver_concept", "a2a", "frozen_reader"}:
+    if model_family not in {"auto", "perceiver_ar", "perceiver_concept", "a2a", "frozen_reader", "graft"}:
         raise ValueError(
-            f"Unknown model_family: {model_family!r} (expected 'auto', 'perceiver_ar', 'perceiver_concept', 'a2a' "
-            "or 'frozen_reader')."
+            f"Unknown model_family: {model_family!r} (expected 'auto', 'perceiver_ar', 'perceiver_concept', 'a2a', "
+            "'frozen_reader' or 'graft')."
         )
+    if model_family == "graft":
+        if model_args.graft_read not in {"tree", "dense"}:
+            raise ValueError("graft_read must be 'tree' or 'dense'.")
+        if model_args.graft_read == "tree" and not (str(getattr(model_args, "par_global_read", "")) == "concept"
+                                                    and bool(getattr(model_args, "concept_tree", False))):
+            raise ValueError("graft_read='tree' takes the E41 read's flags: --par_global_read concept --concept_tree true.")
     if model_family == "a2a" and not (model_args.a2a_sender_init and model_args.a2a_receiver_init):
         raise ValueError("model_family='a2a' needs --a2a_sender_init and --a2a_receiver_init (warm-started agents).")
-    if model_family in {"perceiver_ar", "perceiver_concept", "a2a", "frozen_reader"}:
+    if model_family in {"perceiver_ar", "perceiver_concept", "a2a", "frozen_reader", "graft"}:
         if model_args.objective_variant != OBJECTIVE_CAUSAL_LM:
             raise ValueError(f"model_family={model_family!r} requires objective_variant='causal_lm'.")
         if is_backbone:

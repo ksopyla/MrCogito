@@ -255,6 +255,8 @@ def build_pretraining_model(
         return _build_frozen_reader_model(tokenizer, model_args, data_args, training_args)
     if getattr(model_args, "model_family", "auto") == "perceiver_concept":
         return _build_perceiver_concept_model(tokenizer, model_args, data_args)
+    if getattr(model_args, "model_family", "auto") == "graft":
+        return _build_graft_model(tokenizer, model_args, data_args)
     if is_backbone:
         config = BackboneConceptConfig(
             backbone_model=model_args.backbone_model,
@@ -559,6 +561,33 @@ def _build_a2a_model(tokenizer, model_args, data_args):
     return model, model.config, "a2a_latent_messages"
 
 
+def _graft_reader_kwargs(model_args) -> dict:
+    """E42: the E41 read's settings (the concept_* / tree_* flags) as `PerceiverARConfig` keyword arguments."""
+    import copy
+
+    shim = copy.copy(model_args)
+    shim.message_write = "latent_memory"  # _latent_memory_kwargs reads the concept / tree flags only on that path
+    return {k: v for k, v in _latent_memory_kwargs(shim).items()
+            if k == "par_global_read" or k.startswith(("concept_", "tree_"))}
+
+
+def _build_graft_model(tokenizer, model_args, data_args):
+    """E42 — a pretrained Olmicro (nn/olmicro.py), Ai2's weights, attention read dense or the E41 tree."""
+    import torch
+
+    from nn.olmicro import build_olmicro_graft
+
+    read = model_args.graft_read
+    reader = _graft_reader_kwargs(model_args) if read == "tree" else None
+    model = build_olmicro_graft(model_args.graft_base, model_args.graft_revision, read=read, reader=reader,
+                                dtype=torch.float32, attn_backend=model_args.attn_backend,
+                                log_scale_ref=int(model_args.graft_log_scale_ref), z_loss=float(model_args.z_loss),
+                                chunked_ce_block_size=int(model_args.chunked_ce_block_size or 8192))
+    if len(tokenizer) > model.config.vocab_size:
+        raise ValueError(f"tokenizer has {len(tokenizer)} ids, the base's head {model.config.vocab_size}")
+    return model, model.config, "olmicro_graft"
+
+
 def _build_perceiver_ar_model(tokenizer, model_args, data_args):
     """E18 — from-scratch Perceiver AR v2 (nn/perceiver_ar_lm.py)."""
     from nn.perceiver_ar_lm import PerceiverARConfig, PerceiverARLM, analytic_param_count
@@ -712,6 +741,19 @@ def build_training_wandb_identity(
                 f"backend-{model_args.attn_backend}",
                 resolved_experiment,
             ],
+        )
+    if getattr(model_args, "model_family", "auto") == "graft":
+        resolved_experiment = experiment_id or "E42"
+        base = model_args.graft_base.rstrip("/").split("/")[-1]
+        architecture_id = f"graft_{base}_{model_args.graft_read}"
+        return WandbRunIdentity(
+            experiment_id=resolved_experiment,
+            model_family="graft",
+            objective_family="causal_lm",
+            architecture_id=architecture_id,
+            group=f"{resolved_experiment}_{architecture_id}",
+            job_type="train_graft_causal_lm",
+            tags=["train", "graft", base, f"read-{model_args.graft_read}", "causal_lm", resolved_experiment],
         )
     if getattr(model_args, "model_family", "auto") == "frozen_reader":
         resolved_experiment = experiment_id or "E36"
