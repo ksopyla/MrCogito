@@ -341,7 +341,7 @@ mixes finding the number with the answer's format; the digits are the measure.
 - **64k–256k** (32 texts per length, one forward per text): the texts of concept-tree-140m-12.2bt's card, held-out
   documents of the training mix's validation split (books, arXiv, open-access books, US government documents, UK
   Hansard; 428,509 distinct tokens, so no text up to 256k repeats) (`scripts/e41_needle_battery.sh`, one RTX 3090,
-  ⟨TBD⟩).
+  2026-12-19 15:28–16:11 UTC; 7.7, 18.3 and 54.2 s per text at 64k, 128k and 256k, peak 8.7 GB).
 - **512k–4M** (8 texts per length; one text is 7 digits, 12.5 % of a row): filler from the same five sources'
   validation split of a larger mix, 13,398,810 distinct tokens, so no text repeats. Read **window by window**:
   65,536-token windows with 8,192 tokens of overlap, the far read's keys and values carried along, so every earlier
@@ -357,13 +357,16 @@ mixes finding the number with the answer's format; the digits are the measure.
 | Digits right, of 7 × texts (whole number right, of texts) | 64k | 128k | 256k | 512k | 1M | 2M | 4M |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **this model, with the carry** | | | | **56/56 (8/8)** | **55/56 (7/8)** | **55/56 (7/8)** | **48/56 (4/8)** |
-| **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) |
+| **this model** | **224/224 (31/32)** | 214/224 (**27/32**) | **223/224 (31/32)** | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) |
 | concept-tree-140m-12.2bt, with the carry | | | | 56/56 (6/8) | 53/56 (4/8) | 52/56 (3/8) | 36/56 (0/8) |
 | concept-tree-140m-12.2bt | 223/224 (15/32) | 213/224 (17/32) | 212/224 (21/32) | 52/56 (5/8) | 40/56 (3/8) | 42/56 (1/8) | 24/56 (0/8) |
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — |
 | Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — |
 
-- ⟨TBD 64k–256k⟩
+- **Inside 256k it is level with Qwen3.5-0.8B-Base**, which reads these texts whole: the whole number in 31, 27 and
+  31 of 32 texts against 32, 27 and 30, the digits 224, 214 and 223 of 224 against 224, 222 and 223. Its first answer
+  token is the space before the number in 95 of 96 texts (one " the" at 64k); concept-tree-140m-12.2bt found nearly
+  as many digits (223, 213 and 212) but the whole answer in 15, 17 and 21, its first token often " the" or a colon.
 - **Past 256k without the carry** this model keeps every digit at 512k (56 of 56, the whole number in 8 of 8) and 50
   of 56 at 1M and 2M; concept-tree-140m-12.2bt 52, 40 and 42 with the same length scale. At 4M the two are 29 and 24.
 - **The Qwen models past their windows** find the number only when it falls in their last window: Qwen3.5-0.8B-Base

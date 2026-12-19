@@ -42,6 +42,36 @@
  {
   "series": "this_model",
   "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 65536,
+  "right": 224,
+  "of": 224,
+  "whole": 31,
+  "texts": 32,
+  "seconds_per_text": 7.7
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 131072,
+  "right": 214,
+  "of": 224,
+  "whole": 27,
+  "texts": 32,
+  "seconds_per_text": 18.3
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 262144,
+  "right": 223,
+  "of": 224,
+  "whole": 31,
+  "texts": 32,
+  "seconds_per_text": 54.2
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
   "length": 524288,
   "right": 56,
   "of": 56,

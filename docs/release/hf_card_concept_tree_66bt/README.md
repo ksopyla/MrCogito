@@ -79,7 +79,8 @@ layer and a **carry** that lets the later passes of the looped reading layer kee
   non-repeating book, paper and report text (8 texts per length): with the carry this model gets **56, 55, 55 and 48
   of the 56 digits** at 512k, 1M, 2M and 4M tokens, the whole number in 8, 7, 7 and 4 of 8 texts (without the carry
   56, 50, 50 and 29). 4M is 16 times its longest training row, read window by window on one 24 GB card.
-  Qwen3.5-0.8B-Base, which holds 262k tokens, gets 31, 15 and 6 of 56 from its last 262k at 512k, 1M and 2M.
+  Qwen3.5-0.8B-Base, which holds 262k tokens, gets 31, 15 and 6 of 56 from its last 262k at 512k, 1M and 2M; inside
+  256k the two give the whole number equally often (89 of 96 texts each).
 - **Reads long documents as well as a model 2.5× its size.** On the last pages of 55 held-out 64k-token documents it
   needs **0.776 bits per byte** (lower is better; scale below), level with Granite 4.0 350M (0.776; ≈15T tokens),
   ahead of Gemma 3 270M (0.805), SmolLM2-135M (0.832) and concept-tree-140m-12.2bt (0.789, better on 93 % of the
@@ -211,7 +212,7 @@ token still readable, the length scale on (8 texts per length, no filler text re
 |---|---:|---:|---:|---:|---:|---:|---:|
 | | of 224 (32) | of 224 (32) | of 224 (32) | of 56 (8) | of 56 (8) | of 56 (8) | of 56 (8) |
 | **this model, with the carry** | | | | **56 (8)** | **55 (7)** | **55 (7)** | **48 (4)** |
-| **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56 (8)** | 50 (5) | 50 (6) | 29 (0) |
+| **this model** | **224 (31)** | 214 (**27**) | **223 (31)** | **56 (8)** | 50 (5) | 50 (6) | 29 (0) |
 | concept-tree-140m-12.2bt, with the carry | | | | 56 (6) | 53 (4) | 52 (3) | 36 (0) |
 | concept-tree-140m-12.2bt | 223 (15) | 213 (17) | 212 (21) | 52 (5) | 40 (3) | 42 (1) | 24 (0) |
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224 (32)** | **222 (27)** | **223 (30)** | 31 (3) | 15 (2) | 6 (0) | — |
@@ -220,7 +221,10 @@ token still readable, the length scale on (8 texts per length, no filler text re
 ⁵ The texts of concept-tree-140m-12.2bt's card (held-out validation documents of the training mix, no text repeated
 up to 256k).
 
-- **⟨TBD⟩**
+- **Inside 256k it answers as often as a model that reads the whole text:** the whole number in 31, 27 and 31 of
+  32 texts at 64k, 128k and 256k (89 of 96), Qwen3.5-0.8B-Base 32, 27 and 30 (89); the digits 224, 214 and 223 of 224
+  against 224, 222 and 223. concept-tree-140m-12.2bt found nearly as many digits but gave the whole answer in 53 of
+  96: its first token was often " the" or a colon instead of the space before the number.
 - **Past the window of every model we compared:** at 1M tokens it gets 55 of 56 digits with the carry (50 without)
   where Qwen3.5-0.8B-Base, which reads its last 262k tokens, gets 15, and the whole number in 7 of 8 texts against 2.
 - **The carry** (every later pass of the looped reading layer also reads the 64 places each earlier pass opened)
