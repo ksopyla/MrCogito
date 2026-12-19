@@ -4016,6 +4016,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   rows past 256k) starts from that fade. Also why not a second cool-down data probe: the 2026-12-10 probe already
   moved a fifth of the decay to the trunk's QA / reasoning / maths sources at 30B with no core effect (49.02 against
   49.14), so N3's microanneal would repeat it at a different checkpoint.
+- **2026-12-19 00:38 UTC, queued on Odra (free): a short-text polish of the interim model, two seeds.** Every fully
+  cooled checkpoint sits at 47.7 – 48.1 core, the raw 40B / 50B trunks at 49.18 / 48.92, the 30B trunk + a 0.35B
+  cool-down at 49.34; SmolLM2-135M at 252B tokens 49.75 on the same harness: the long cool-down costs about a point
+  of short skill. Question: does a short final pass on high-quality short text, keeping the summary recipe, bring
+  it back without costing the long read? From C2rep50: 763 steps × 4 rows of 16,384 (50.0M tokens) of a
+  hand-written mix (`Cache/e41/m21short_polish`, links to Odra's short shards: Nemotron-CC high quality 0.30,
+  FineWeb-Edu 0.40, DCLM-edu 0.23, Wikipedia rewrites 0.07; one shard each, ≈ 100M tokens), arm
+  `tree_xl_scan_rr_testread40` (two fifths summaries-only), Muon 3e-4 / AdamW 2e-5 after a 3 % warm-up, falling to a
+  tenth (`e40_train.sh` decay part, `STOP_AFTER=decay`); seed 42 on card 0, seed 43 on card 2, each after the 4M
+  read on its card (`Cache/ops/queue_polish50.sh` → tags `P50s42`, `P50s43`, the release tests on the same card).
+  Command checked dry on Odra (manifest: 4 sources, rows of 16,384, stream packing; `--tree_row_mix 0.0,0.6,0.4`).
+  Marks against C2rep50 (core 48.13, RULER 16k 0.489, 64k 2.2378, 128k 2.3198): **pays** if core ≥ 49.0 with the
+  64k and 128k normal reads and the 64k summaries-only read each no worse by 0.005 (paired) and RULER 16k ≥ 0.46;
+  **partly** at core 48.6 – 49.0; **no effect** below 48.6. If core pays and a long read misses its line, a blend
+  back toward C2rep50 (60 %, free) is the next step; if both seeds pass, their average (a two-seed soup) is tested
+  too.
 
 ## Result
 <Filled in after, by experiment-track.>
