@@ -61,7 +61,7 @@ train() {  # NAME CARDS SIZE ARM TOKENS MUON_PEAK SEED EVAL_EVERY [extra run_e33
   k=$(echo "$g" | tr ',' '\n' | wc -l)
   mkdir -p "$out"
   cmd=$(uv run python scripts/run_e33n.py cmd --arm "$arm" --size "$size" --phase trunk --data "$out" --out "$out" \
-        --mix "$D" --mix_lenient --tokens "$tok" --micro 8 --gpus "$k" --grad_ckpt --seed "$sd" --optimizer muon \
+        --mix "$D" --mix_lenient --tokens "$tok" --micro "${E42_MICRO:-8}" --gpus "$k" --grad_ckpt --seed "$sd" --optimizer muon \
         --muon_peak "$lr" --fast --workers 4 --eval_every "$ev" --save_every 1000000 "${TRUNK_SET[@]}" "$@" \
         2>> "$out/cmd.err") || { say "$n: the command failed: $(tail -3 "$out/cmd.err")"; return 1; }
   echo "$cmd" > "$out/trunk.cmd"
@@ -96,11 +96,13 @@ for d in sorted(p for p in w.iterdir() if p.is_dir() and (p / "trunk.log").exist
 print(json.dumps(out, indent=1))
 PY
 else
+  export E42_MICRO=16
   # the screen: four arms at once, two cards each; 0.6B tokens = 1,144 steps of 524,288 (0.5B = 954)
-  train ours_m120t 0,1 m120t tree_xl_scan_rr_open 6.0e8 0.01 42 286 &
-  train thin_s138d 2,3 s138d tree_xl_scan_rr_open 6.0e8 0.01 42 286 &
+  # every arm with the fused norm (e42_plain = tree_xl_scan_rr_open + norm_cast_weight), 16 rows per pass
+  train ours_m120t 0,1 m120t e42_plain 6.0e8 0.01 42 286 &
+  train thin_s138d 2,3 s138d e42_plain 6.0e8 0.01 42 286 &
   train thin_loop_s138d 4,5 s138d e42_think 5.0e8 0.01 42 238 &
-  train thin_s138d_seed43 6,7 s138d tree_xl_scan_rr_open 6.0e8 0.01 43 286 &
+  train thin_s138d_seed43 6,7 s138d e42_plain 6.0e8 0.01 43 286 &
   wait
   # each final's loss per source at 4,096 tokens (bits per byte), the loop's model at T = 1 - 4
   SRC=$(python3 -c "import json;m=json.load(open('$D/mix.json'));print(','.join(s['name'] for s in m['phases']['trunk']['eval']))")

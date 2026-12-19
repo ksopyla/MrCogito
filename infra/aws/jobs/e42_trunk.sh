@@ -15,6 +15,8 @@ set -uo pipefail
 SIZE="${1:?size (m490d or m505w)}"; ARM="${2:?arm (e42 or e42_carry)}"; PEAK="${3:?Muon peak}"; TOK="${4:-1.5e11}"
 export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS="$TOK" \
   E38_SAVE_EVERY=954 E38_TAG=trunk E38_PLAIN_NOTE="from scratch, reasoning traces 15 %"
-export E33N_STOP_AFTER=trunk
+# 16 rows of 4,096 per pass and card (one pass per step on 8 cards): +11 % tokens/s over 8 rows on one H100
+# (2026-12-19 profile; 48 GB at 16 rows with layer recomputation)
+export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16
 export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0"
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_full.sh" 42 "$ARM"

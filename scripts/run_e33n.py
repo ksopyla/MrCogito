@@ -335,9 +335,11 @@ ARMS["e40_dca2"] = {**ARMS["e37a"], "par_depth_mix": "dca2"}
 # T drawn per training step from {1, 2, 3}, evaluation at T = 2 - and the trained carry (each memory-loop pass also
 # reads the first 64 tokens every earlier pass opened, with gradient). `_think` / `_carry` alone for the screens;
 # `_testread40`: the decay and long stages' read (two fifths of the rows summaries-only)
-_THINK = {"think_loop_layers": 8, "think_loop_rounds": 3, "think_loop_draw": "uniform", "think_loop_eval_rounds": 2}
+_THINK = {"think_loop_layers": 8, "think_loop_rounds": 3, "think_loop_draw": "uniform", "think_loop_eval_rounds": 2,
+          "norm_cast_weight": "true"}  # the fused RMS norm (+23 % tokens/s on one H100, 2026-12-19 profile)
 ARMS["e42_think"] = {**ARMS["tree_xl_scan_rr_open"], **_THINK}
-ARMS["e42_carry"] = {**ARMS["tree_xl_scan_rr_open"], "tree_carry": 64}
+ARMS["e42_carry"] = {**ARMS["tree_xl_scan_rr_open"], "tree_carry": 64, "norm_cast_weight": "true"}
+ARMS["e42_plain"] = {**ARMS["tree_xl_scan_rr_open"], "norm_cast_weight": "true"}  # the screen's controls
 ARMS["e42"] = {**ARMS["e42_think"], "tree_carry": 64}
 ARMS["e42_testread40"] = {**ARMS["tree_xl_scan_rr_testread40"], **_THINK, "tree_carry": 64}
 ARMS["catalogue_reuse"] = {**ARMS["catalogue"], "lm_open_new_per_pass": False}  # every pass may re-open any note
