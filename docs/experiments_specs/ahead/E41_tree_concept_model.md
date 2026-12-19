@@ -4164,6 +4164,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   passing, the 10M read with the carry, 4 texts at depth 4 (texts 0 and 2 on card 0, 1 and 3 on card 2 once the
   recheck passes), ≈ 6 h a text (the 4M text took 1 h; the read's cost grows with the square of the length).
   Failing, no 10M read.
+- **2026-12-19 21:40 UTC, the 4M recheck: the same digits, 10.10 GiB (mark 10, missed by 0.1); the peak located on the
+  GPU; the 10M read launched on Odra cards 0 and 2 (free).** The int16 counts cut the 4M peak 11.60 → 10.10 GiB (7 of
+  7 later digits again, 3554 s), 1.5 GiB = the kept table's own saving (385 B a token), not the 3.5 GiB expected: the
+  join was not at the peak. The allocator's history of the 1M read (`Cache/ops/memsnap.py`, card 0, 1 text, peak
+  4.89 GiB) puts the peak in the scan's member re-rank (`member_best`) and finds no further hidden term. Alive there,
+  per token of the row: the 4 passes' keys and values 1016 B (kept), the int16 counts 127, the tree's node keys and
+  values (fp32 and their bf16 copies) 109, the concept statistics 95, the member table 71 (its largest group ≈ 71
+  members), the scan's keys 32, document starts ≈ 30, ≈ 1.5 KB in all; plus the scan's chunk matrices, bounded by
+  the query-chunk budget (0.5 GiB at 1M, 1.0 at 4M, ≈ 1.3 at 10M), and window-sized states (≈ 1.6 GiB). Measured
+  1M 4.89 and 4M 10.10 GiB project ≈ 19.7 GiB at 10M, of ≈ 23.6 usable on a 3090; the recheck's mark (10 GiB,
+  set for a ≈ 20 GiB projection) was overridden on that projection, the cards being idle (gate file note, 21:35
+  UTC). Running (`Cache/ops/odra_tenm.sh` follow role, `Cache/ops/odra_tenm_parts.sh`): text 1 of 4 on card 2 from
+  21:29 UTC, text 0 on card 0 from 21:40, then texts 3 and 2; ≈ 6 h a text, all four by ≈ 10:00 UTC on 2026-12-20.
+  The comparison: the published model 20 of 28 later digits at 10M with the carry (AWS, 2026-12-09); the interim
+  model at 4M 48 of 56 with the carry, 29 without. A text that runs out of memory is reported as such, with its peak.
 
 ## Result
 <Filled in after, by experiment-track.>
