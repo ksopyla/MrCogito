@@ -4104,6 +4104,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `…L524288+1048576+2097152…_p{0,1}of2_carry64`, ≈ 3.5 h, ≈ 17:15 UTC). Still open: 10M (the row needs ≈ 40 GB, not a
   3090; on the published model the carry did nothing at 10M, 2026-12-09 04:24, but its gain at 4M was a third
   smaller). Page: `far_v6.json` (model `c2rep50carry`, after `c2rep50` in the far panel).
+- **2026-12-19 15:35 UTC, result: the carry costs nothing at 512k – 2M; it lifts them - the interim model ships with
+  the carry on past 512k.** Odra cards 0 / 2 (13:44 – 15:27 / 15:28 UTC; 140 / 370 / 1,035 s a text at 512k / 1M /
+  2M, peak 9.9 GB; `Cache/e41/far/C2rep50_L524288+1048576+2097152_d8_rr512_qlog262144_xl1_p{0,1}of2_carry64.json`),
+  the same 8 repeat-free texts; later digits of 56 / whole numbers of 8 at 512k / 1M / 2M / 4M:
+
+  | | 512k | 1M | 2M | 4M |
+  |---|---|---|---|---|
+  | C2rep50, no carry | 56 / 8 | 50 / 5 | 50 / 6 | 29 / 0 |
+  | **C2rep50, with the carry (64)** | **56 / 8** | **55 / 7** | **55 / 7** | **48 / 4** |
+  | published model, with the carry | 56 / 6 | 53 / 4 | 52 / 3 | 36 / 0 |
+  | Qwen3.5-0.8B (past its 262k window) | 31 / 3 | 15 / 2 | 6 / 0 | - |
+
+  First token 8 of 8 at every length. Against the 13:55 ship rule (no worse than 56 / 50 / 50 by more than 3):
+  **passes, with +5 at 1M and 2M**. The interim model is the best far reader at every length past its training
+  length, and the carry is a test-time switch on from 512k (`set_tree_carry` in the exported modeling code, per the
+  release session). Page: `far_v7.json` (three more `c2rep50carry` rows). Release session told at 15:4x UTC.
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -212,7 +212,7 @@ sharpness screen found nothing to gain from training it; part F, R2).
    cost the summaries at 64k (N1). **With the carry (measured 2026-12-19 13:55 UTC) the same model reads 48 of 56
    at 4M** (whole numbers 4 of 8; the recall model's blend with the carry 41, the published model's 36): the carry
    mends exactly this drift, so a long stage of natural documents plus the carry at test time reaches 4M without
-   recall rows. The carry ships switched on past 512k once its 512k – 2M read shows no harm (running). 10M with this
+   recall rows. The carry ships switched on past 512k: with it the same model reads 56 / 55 / 55 at 512k / 1M / 2M (whole numbers 8 / 7 / 7; without 56 / 50 / 50), so it helps at every length past training. 10M with this
    model is still unmeasured (it needs a 48 GB card).
 3. **Continued pre-training (C1): a short cool-down shows where the run ends.** The trunk (4k rows, web + code +
    maths, no long sources) at 30B tokens: 7 core tasks 47.86 % (published 45.34), RULER 16k 0.198 (0.443), long
