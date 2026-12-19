@@ -4032,6 +4032,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   **partly** at core 48.6 – 49.0; **no effect** below 48.6. If core pays and a long read misses its line, a blend
   back toward C2rep50 (60 %, free) is the next step; if both seeds pass, their average (a two-seed soup) is tested
   too.
+- **2026-12-19 04:31 UTC, result: the interim model at 4M - 29 later digits of 56, between the marks, one above
+  the fade line.** Odra cards 0 / 2 (00:33 – 04:24 UTC, 3,438 / 3,449 s a text; `Cache/e41/far/out/
+  C2rep50_L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2.json`, copied to the laptop's `Cache/e41/far/`), the same 8
+  repeat-free 4M texts as every other model's 4M read; later digits of 56 / first token of 8 / whole numbers of 8:
+
+  | | no carry | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | 36 / 7 / 0 |
+  | `rec256` (recall stage) | 38 / 6 / 1 | - |
+  | `recsoup60` (its 60 % blend) | 35 / 5 / 1 | 41 / 4 / 1 |
+  | **C2rep50 (interim)** | **29 / 8 / 0** (halves 12 and 17 of 28) | queued |
+
+  Against the 00:34 marks (≥ 35 carries like the recall recipe; ≤ 28 fades past 2M): **between, at the fade end**.
+  The one 256k natural-document stage comes within 5 of the recall recipe to 2M (56 / 50 / 50 at 512k / 1M / 2M;
+  `rec256` 55 / 55 / 50) and finds the number on every 4M text (first token 8 of 8, the best of any model), but keeps fewer
+  of its later digits (3.6 a text; `rec256` 4.75): +5 over the published model where the recall stage gave +14.
+  For the protocol: past 2M the recall rows (or the carry) still do work the 256k natural stage does not, so the
+  10M work (N6) starts from this fade. Page: `far_v5.json` (the 4M row). Queued next, free: the same read with the
+  carry (add, 64), from a tree-summary worktree on Odra (`~/dev/MrCogito-treesum`, detached at `e0fd1ff2`, own
+  venv, torch 2.11 / transformers 4.57.6 as the main checkout; the carry code is on `tree-summary` only), on cards
+  0 / 2 after the polish runs' release tests (`Cache/ops/odra_far4m_carry.sh` → Odra `Cache/e41/`, tags
+  `…_p{0,1}of2_carry64`; ≈ 4 h). Marks: **≥ 36** (the published model's carry read) means the carry closes the gap
+  and the interim model ships with the carry on past 512k; **≤ 32** means it does not mend this model's 4M fade.
 
 ## Result
 <Filled in after, by experiment-track.>
