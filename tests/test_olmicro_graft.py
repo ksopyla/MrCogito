@@ -283,6 +283,6 @@ def test_offloaded_boundaries_change_nothing():
                         L[1].self_attn.q_proj.weight.grad.clone()))
     finally:
         om.OFFLOAD_BOUNDARIES = default
-    assert res[0][0] == res[1][0]
+    assert abs(res[0][0] - res[1][0]) < 1e-6  # (CUDA scatter-adds are not bitwise deterministic)
     for a, b in zip(res[0][1:], res[1][1:]):
-        torch.testing.assert_close(a, b, atol=0, rtol=0)
+        torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
