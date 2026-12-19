@@ -163,7 +163,10 @@ language well (the base) is given an index of a library (the tree) and learns to
   rows of 32k–64k (what fits 24 GB) from the same data; throughput, memory, and held-out loss against its step 0
   and the base. *Revised 2026-12-19 17:59 UTC, before it ran:* at the measured ≈ 830 tokens/s, 1,000 steps of
   4 × 32k would hold a card ≈ 44 h; the smoke is 100 steps of 4 rows of 16k (6.6M tokens, ≈ 2.2 h, warm-up 5 %,
-  linear decay), held-out every 25 steps, with the base on the same rows at 16k.
+  linear decay), held-out every 25 steps, with the base on the same rows at 16k. Step 0 at 16k (12 held-out rows,
+  2026-12-19 18:00 UTC): base 2.3060, untrained graft 2.3062, a gap of 0.0002, so at 16k the read costs nothing
+  before training and the half-the-gap mark cannot tell anything; the matched dense control is trained on the same
+  100 steps beside it (≈ 12 min), and the smoke is judged against it (kill criteria).
 
 ## Success criteria (set before running; all on the 810M after the stage)
 1. **Far read:** later digits of 56 at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 **and** above the matched
@@ -177,9 +180,10 @@ language well (the base) is given an index of a library (the tree) and learns to
 
 ## Kill criteria (set before running)
 - **P0 fails** (loss off by more than 1e-3): fix the implementation; nothing else runs.
-- **Smoke test:** at the end of the smoke (100 steps, revised from 1,000 with P3) the graft's held-out loss has not
-  closed at least half of its step-0 gap to the base at the smoke row length, or the loss diverges: stop and report
-  before any paid run.
+- **Smoke test** (revised 2026-12-19 18:08 UTC, before the graft's first training evaluation: at 16k its step-0 gap
+  is 0.0002, so closing half of it means nothing): the graft's loss diverges, or its held-out loss after the 100
+  steps is more than 0.01 above the matched dense control's after the same 100 steps: stop and report before any
+  paid run.
 - **Paid run:** at a quarter of the stage, the graft's 128k held-out documents are not better than its own step 0:
   stop (≈ a quarter of the cost spent).
 - Any NaN or loss spike that does not recover within 20 steps: stop.
