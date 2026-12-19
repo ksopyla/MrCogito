@@ -77,6 +77,9 @@ def main():
         "nomemloop": ({"think_loop_layers": 0, "message_loop_rounds": 1}, True, None),
         "notree": ({"think_loop_layers": 0, "concept_tree": "false"}, True, None),
         "regional": ({}, True, None),     # base with the feed-forward and norms compiled in place
+        "normcast": ({"norm_cast_weight": "true"}, True, None),
+        "normcast_m16": ({"norm_cast_weight": "true"}, True, None),   # twice the rows per pass
+        "m16": ({}, True, None),
     }
     res = {}
     for name in a.variants.split(","):
@@ -87,7 +90,8 @@ def main():
         if name == "regional":
             model.compile_regions()
         model._think_rounds_override = T
-        ids = torch.randint(3, vocab, (a.micro, a.seq), device=dev)
+        micro = 2 * a.micro if name.endswith("m16") else a.micro
+        ids = torch.randint(3, vocab, (micro, a.seq), device=dev)
         torch.cuda.reset_peak_memory_stats()
         for _ in range(2):  # warm-up (flex attention and the grouping compile here)
             step(model, ids, ckpt)
@@ -99,7 +103,7 @@ def main():
             model.zero_grad(set_to_none=True)
         torch.cuda.synchronize()
         dt = (time.perf_counter() - t0) / a.steps
-        res[name] = {"s_per_micro": dt, "tokens_per_s": a.micro * a.seq / dt,
+        res[name] = {"s_per_micro": dt, "tokens_per_s": micro * a.seq / dt, "rows": micro,
                      "peak_gb": torch.cuda.max_memory_allocated() / 2**30}
         print(name, json.dumps(res[name]), flush=True)
         if name == a.profile:

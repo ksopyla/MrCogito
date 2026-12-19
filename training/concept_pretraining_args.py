@@ -604,6 +604,9 @@ class ModelArguments:
         "help": "E42: T at training (fixed) or the largest T (uniform)."})
     think_loop_draw: str = field(default="fixed", metadata={
         "help": "E42: fixed | uniform (T ~ U{1..think_loop_rounds} per training forward, the same on every card)."})
+    norm_cast_weight: bool = field(default=False, metadata={
+        "help": "E42 speed: RMS norms cast their weight to the input's dtype so the fused kernel runs under bf16 "
+                "autocast (a float32 weight falls back to five elementwise kernels)."})
     think_loop_eval_rounds: int = field(default=0, metadata={
         "help": "E42: T at evaluation (0 = think_loop_rounds)."})
     par_depth_mix: str = field(default="none", metadata={

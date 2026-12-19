@@ -476,6 +476,8 @@ def _plain_loop_kwargs(model_args) -> dict:
                       "living_found_target", "living_keep", "living_width", "living_levels", "living_search",
                       "living_score", "living_servo", "living_theta", "living_lam", "living_servo_step"):
                 out[k] = getattr(model_args, k)
+    if bool(getattr(model_args, "norm_cast_weight", False)):  # E42 speed: the fused RMS norm under autocast
+        out["norm_cast_weight"] = True
     if int(getattr(model_args, "think_loop_layers", 0) or 0) > 0:  # E42: the thinking loop over the upper block
         for k in ("think_loop_layers", "think_loop_start", "think_loop_rounds", "think_loop_draw",
                   "think_loop_eval_rounds"):

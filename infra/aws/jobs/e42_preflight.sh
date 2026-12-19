@@ -32,7 +32,7 @@ if [ "$MODE" = profile ]; then  # one GPU, no data: where a 0.5B training step's
   say "start on $(nvidia-smi -L | wc -l) card(s) ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1))"
   for sz in m490d; do
     uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 \
-      --variants "${E42_PROFILE_VARIANTS:-base,regional,nockpt,T1,T3,noloop,nomemloop,notree}" --profile base \
+      --variants "${E42_PROFILE_VARIANTS:-base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree}" --profile base \
       --out "$W/results/profile_$sz.json" > "$W/results/profile_$sz.log" 2>&1
     say "$sz: exit $?; $(grep -E '^[a-zA-Z0-9]+ \{' "$W/results/profile_$sz.log" | sed 's/"s_per_micro"[^,]*, //' | tr '\n' ';')"
   done

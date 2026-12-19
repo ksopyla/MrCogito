@@ -362,6 +362,8 @@ class PerceiverARConfig(PretrainedConfig):
         think_loop_rounds: int = 1,       # E42: passes T at training ("fixed") or the largest T ("uniform")
         think_loop_draw: str = "fixed",   # E42: "uniform": T ~ U{1..rounds} per training forward, the same on every card
         think_loop_eval_rounds: int = 0,  # E42: T at evaluation (0 = think_loop_rounds)
+        norm_cast_weight: bool = False,   # E42 speed: RMS norms cast their weight to the input's dtype (bf16 under
+                                          # autocast), so the fused kernel runs instead of five elementwise ones
         tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
                                           # the shares move linearly from tree_row_mix at the first step to this
         tree_gap_weight: float = 0.0,     # E41: summaries-only rows' next-token loss weighted per token by
@@ -610,6 +612,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.think_loop_rounds = int(think_loop_rounds or 1)
         self.think_loop_draw = str(think_loop_draw or "fixed")
         self.think_loop_eval_rounds = int(think_loop_eval_rounds or 0)
+        self.norm_cast_weight = bool(norm_cast_weight)
         self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.tree_gap_weight = float(tree_gap_weight or 0.0)
         self.tree_anchor_kl = float(tree_anchor_kl or 0.0)
@@ -3915,6 +3918,15 @@ def _call_block_aux(layer, x, x0, skip, **kwargs):
 _REPLAY_FIELDS = ("index_losses", "open_seen", "read_round", "read_losses", "read_targets")
 
 
+def _rms_norm_cast_forward(self, x):
+    """nn.RMSNorm.forward with the weight cast to the input's dtype (E42, `norm_cast_weight`). Under bf16 autocast a
+    float32 weight makes torch fall back from the fused kernel to five elementwise ones (pow, mean, rsqrt, two
+    multiplies): on the 0.5B a fifth of a step's GPU time was such elementwise work. The weight is rounded to bf16 for
+    the multiply only; its gradient still reaches the float32 parameter."""
+    w = self.weight
+    return F.rms_norm(x, self.normalized_shape, None if w is None else w.to(x.dtype), self.eps)
+
+
 def _replay_attrs(fn, obj, fields):
     """Wrap a checkpointed block call: a recomputation first restores `obj`'s `fields` as the forward saw them, then
     puts the current values back (E42: the memory loop's pass index for the trained carry's store)."""
@@ -4280,6 +4292,12 @@ class PerceiverARLM(PreTrainedModel):
         else:
             self.prefix_ae_head = None
         self.post_init()
+        if bool(getattr(cfg, "norm_cast_weight", False)):  # E42 speed (2026-12-19): the fused RMS norm under autocast
+            import types
+
+            for mod in self.modules():
+                if isinstance(mod, nn.RMSNorm):
+                    mod.forward = types.MethodType(_rms_norm_cast_forward, mod)
         # Zero-init the residual-writing projections (muP-like, modded-nanogpt).
         # At seq≥512 the 1/S attention mass is too small to open a dead `wo`; the probe can
         # disable this (see `zero_init_residuals=False`) without changing E18 checkpoints.
