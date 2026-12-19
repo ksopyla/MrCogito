@@ -90,6 +90,13 @@ class OlmicroGraftConfig(PretrainedConfig):
         self.attn_backend, self.log_scale_ref, self.z_loss = attn_backend, int(log_scale_ref), float(z_loss)
         self.chunked_ce_block_size = int(chunked_ce_block_size)
         self.graft_base, self.graft_revision = graft_base, graft_revision
+        # bookkeeping the shared entrypoint logs (as PerceiverARConfig sets it)
+        book = dict(checkpoint_family="olmicro_graft", pretraining_objective="causal_lm", concept_num=0,
+                    hidden_act="silu", norm_type="rmsnorm", token_embedding_dim=hidden_size,
+                    max_sequence_length=kwargs.get("max_sequence_length", 65536))
+        for k, v in book.items():
+            kwargs.pop(k, None)
+            setattr(self, k, v)
         super().__init__(tie_word_embeddings=tie_word_embeddings, **kwargs)
 
     @classmethod

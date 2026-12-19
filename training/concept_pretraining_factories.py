@@ -566,9 +566,12 @@ def _graft_reader_kwargs(model_args) -> dict:
     import copy
 
     shim = copy.copy(model_args)
-    shim.message_write = "latent_memory"  # _latent_memory_kwargs reads the concept / tree flags only on that path
-    return {k: v for k, v in _latent_memory_kwargs(shim).items()
-            if k == "par_global_read" or k.startswith(("concept_", "tree_"))}
+    shim.message_write = "block_mean"  # _plain_loop_kwargs reads the concept / tree flags of notebook-free configs
+    out = {k: v for k, v in _plain_loop_kwargs(shim).items()
+           if k == "par_global_read" or k.startswith(("concept_", "tree_"))}
+    if out.get("par_global_read") != "concept" or not out.get("concept_tree"):
+        raise ValueError(f"graft_read='tree' found no E41 read in the flags (got {sorted(out)})")
+    return out
 
 
 def _build_graft_model(tokenizer, model_args, data_args):
