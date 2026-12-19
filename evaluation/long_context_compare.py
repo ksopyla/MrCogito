@@ -121,6 +121,14 @@ def load_model(name: str, device: str, max_len: int | None, lead_mode: str, dtyp
     from transformers import AutoTokenizer
 
     cfg = Path(name) / "config.json"
+    if cfg.exists() and json.loads(cfg.read_text()).get("model_type") == "olmicro_graft":  # E42: base or graft
+        sys.path.insert(0, str(Path.cwd()))
+        from evaluation.graft_loader import load_graft_for_eval
+        from nn.olmicro import load_olmicro_tokenizer
+
+        model = load_graft_for_eval(name, device=device, dtype=getattr(torch, dtype))
+        tok = load_olmicro_tokenizer(name)
+        return model, tok, [int(model.config.eos_token_id)], max_len or (1 << 24), True
     if cfg.exists() and json.loads(cfg.read_text()).get("model_type") == "perceiver_ar":
         sys.path.insert(0, str(Path.cwd()))
         from evaluation.lm_eval_perceiver_ar import load_perceiver_ar_for_eval

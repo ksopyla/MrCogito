@@ -28,6 +28,7 @@ laptop's newer uv would change the lock format the servers' uv reads).
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from typing import Optional
 
@@ -41,6 +42,16 @@ try:  # CUDA kernels for the recurrent layers (optional; the PyTorch reference b
     from fla.ops.gated_delta_rule import chunk_gated_delta_rule as _fla_chunk_gdr
 except Exception:  # pragma: no cover - depends on the environment
     _fla_chunk_gdr = None
+
+
+# The read of E41's 256k stage (arm `tree_xl_scan_rr_testread40` of scripts/run_e33n.py at size m120t): 512-token
+# blocks of 64 concepts, 4 sinks, at most 512 opened tokens from a scan of every closed concept re-ranked 512 by the
+# best member, width 128, the tree's levels 8 nodes per container and fan 8, 64 nodes followed at test time, the
+# top-down descent read; training rows drawn per step: three fifths bounded, two fifths summaries-only.
+E41_READ = dict(par_global_read="concept", concept_tree=True, concept_block=512, concept_per_block=64,
+                concept_sinks=4, concept_top_k=512, concept_width=128, concept_sum_len=16384, tree_probes=8,
+                tree_fan=8, tree_follow=64, tree_route="descent", tree_row_mix="0.0,0.6,0.4", tree_row_draw="step",
+                tree_closed_read="sumonly", tree_scan=True, tree_sparse=True, tree_rerank=512)
 
 
 class OlmicroGraftConfig(PretrainedConfig):
@@ -445,6 +456,19 @@ class OlmicroGraftLM(PreTrainedModel):
         return [l.self_attn.reader for l in self.model.layers
                 if l.kind != "linear_attention" and l.self_attn.reader is not None]
 
+    @contextlib.contextmanager
+    def open_impl(self, impl: str):
+        """The tree readers' opened-token layout for a block of calls ("list": no [B, S, G] table; evaluation)."""
+        rs = self.readers()
+        old = [r.open_impl for r in rs]
+        for r in rs:
+            r.open_impl = impl
+        try:
+            yield
+        finally:
+            for r, o in zip(rs, old):
+                r.open_impl = o
+
     def gradient_checkpointing_enable(self, gradient_checkpointing_kwargs=None):
         self.gradient_checkpointing = True
 
@@ -536,6 +560,30 @@ def load_olmicro_weights(model: OlmicroGraftLM, repo_or_dir: str, revision: str 
         raise ValueError(f"Olmicro weights do not match: missing {missing[:8]}…, unexpected {unexpected[:8]}…")
 
 
+def load_olmicro_tokenizer(repo_or_dir: str, revision: str = "main"):
+    """Ai2's `dolma2` tokenizer for Transformers 4.x: its tokenizer_config names Transformers 5's `TokenizersBackend`,
+    so it is built from tokenizer.json as a `PreTrainedTokenizerFast` (eos `<|endoftext|>` 100257, pad `<|pad|>`, no
+    bos). Saved with `save_pretrained`, it loads with `AutoTokenizer` again."""
+    import os
+
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+
+    if os.path.isdir(repo_or_dir) and os.path.exists(os.path.join(repo_or_dir, "tokenizer_config.json")):
+        try:
+            return AutoTokenizer.from_pretrained(repo_or_dir)
+        except ValueError:
+            pass
+    if os.path.isdir(repo_or_dir):
+        tj = os.path.join(repo_or_dir, "tokenizer.json")
+    else:
+        from huggingface_hub import hf_hub_download
+
+        tj = hf_hub_download(repo_or_dir, "tokenizer.json", revision=revision, token=False)
+    return PreTrainedTokenizerFast(tokenizer_file=tj, eos_token="<|endoftext|>", pad_token="<|pad|>",
+                                   unk_token="<|endoftext|>", model_max_length=1 << 30,
+                                   clean_up_tokenization_spaces=False)
+
+
 def olmicro_config_from_hub(repo_or_dir: str, revision: str = "main", **graft) -> OlmicroGraftConfig:
     import json
     import os
@@ -556,3 +604,18 @@ def build_olmicro_graft(repo_or_dir: str, revision: str = "main", *, read: str =
     model = OlmicroGraftLM(cfg)
     load_olmicro_weights(model, repo_or_dir, revision)
     return model.to(dtype)
+
+
+def _register_auto() -> None:
+    """`AutoConfig` / `AutoModelForCausalLM` know `olmicro_graft` once this module is imported (checkpoint folders
+    then load through the stock Auto classes, e.g. lm-eval's `hf` model with `pretrained=<folder>`)."""
+    from transformers import AutoConfig, AutoModelForCausalLM
+
+    try:
+        AutoConfig.register("olmicro_graft", OlmicroGraftConfig)
+        AutoModelForCausalLM.register(OlmicroGraftConfig, OlmicroGraftLM)
+    except ValueError:  # already registered
+        pass
+
+
+_register_auto()
