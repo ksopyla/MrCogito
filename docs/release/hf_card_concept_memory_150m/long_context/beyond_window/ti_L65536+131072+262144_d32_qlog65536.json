@@ -1,0 +1,63 @@
+{
+ "checkpoint": "Meridian21Lab/topic-index-140m-11.5bt",
+ "lengths": {
+  "65536": {
+   "on": {
+    "all_digits": 0.8125,
+    "first_token": 0.8125,
+    "digits_after_first": 1.0,
+    "said_first_instead": {
+     ":": 4,
+     " the": 1,
+     " _": 1
+    },
+    "later_tokens_right": 1.0,
+    "later_tokens": 224,
+    "seconds_per_row": 2.9171904772520065,
+    "rows": 32
+   }
+  },
+  "131072": {
+   "on": {
+    "all_digits": 0.59375,
+    "first_token": 0.625,
+    "digits_after_first": 0.90625,
+    "said_first_instead": {
+     " the": 6,
+     " _": 1,
+     ":": 5
+    },
+    "later_tokens_right": 0.9866071428571429,
+    "later_tokens": 224,
+    "seconds_per_row": 9.38042002916336,
+    "rows": 32
+   }
+  },
+  "262144": {
+   "on": {
+    "all_digits": 0.65625,
+    "first_token": 0.71875,
+    "digits_after_first": 0.9375,
+    "said_first_instead": {
+     " the": 4,
+     ":": 5
+    },
+    "later_tokens_right": 0.9910714285714286,
+    "later_tokens": 224,
+    "seconds_per_row": 18.67032177746296,
+    "rows": 32
+   }
+  }
+ },
+ "modes": [
+  "on"
+ ],
+ "depths": 32,
+ "q_scale": 1.0,
+ "q_scale_log": 65536,
+ "per_block": 0,
+ "part": "",
+ "mix": "validation split of the training mix, five sources (428,509 distinct tokens)",
+ "filler_distinct_tokens": 428509,
+ "peak_gpu_gb": 8.656625270843506
+}

@@ -1,0 +1,44 @@
+{
+  "model": "Qwen/Qwen3.5-0.8B-Base",
+  "window": 262144,
+  "lengths": {
+    "131072": {
+      "window": {
+        "all_digits": 0.84375,
+        "first_token": 0.90625,
+        "digits_after_first": 0.9375,
+        "later_tokens_right": 0.9910714285714286,
+        "later_tokens": 224,
+        "rows": 32,
+        "needle_inside_window": 32,
+        "found_inside_window": 30,
+        "said_first_instead": {
+          ":": 3
+        },
+        "seconds_per_row": 21.552443079650402
+      }
+    },
+    "262144": {
+      "window": {
+        "all_digits": 0.9375,
+        "first_token": 0.9375,
+        "digits_after_first": 0.96875,
+        "later_tokens_right": 0.9955357142857143,
+        "later_tokens": 224,
+        "rows": 32,
+        "needle_inside_window": 32,
+        "found_inside_window": 31,
+        "said_first_instead": {
+          " the": 1,
+          ":": 1
+        },
+        "seconds_per_row": 80.18206112831831
+      }
+    }
+  },
+  "depths": 32,
+  "seed": 1234,
+  "mix": "Cache/e40/m21v2_e40",
+  "sources": "books,arxiv,doab,usgpo,hansard",
+  "peak_gpu_gb": 9.282740592956543
+}

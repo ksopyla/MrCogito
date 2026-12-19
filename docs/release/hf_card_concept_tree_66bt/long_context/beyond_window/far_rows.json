@@ -1,0 +1,142 @@
+[
+ {
+  "series": "this_model_carry",
+  "label": "concept-tree-140m-66.1bt (this model), with the carry",
+  "length": 4194304,
+  "right": 48,
+  "of": 56,
+  "whole": 4,
+  "texts": 8,
+  "seconds_per_text": 3488.2
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 4194304,
+  "right": 29,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 3443.6
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 65536,
+  "right": 223,
+  "of": 224,
+  "whole": 15,
+  "texts": 32,
+  "seconds_per_text": 7.7
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 131072,
+  "right": 213,
+  "of": 224,
+  "whole": 17,
+  "texts": 32,
+  "seconds_per_text": 17.1
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 262144,
+  "right": 212,
+  "of": 224,
+  "whole": 21,
+  "texts": 32,
+  "seconds_per_text": 41.7
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 524288,
+  "right": 52,
+  "of": 56,
+  "whole": 5,
+  "texts": 8,
+  "seconds_per_text": 122.8
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 1048576,
+  "right": 40,
+  "of": 56,
+  "whole": 3,
+  "texts": 8,
+  "seconds_per_text": 401.6
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 2097152,
+  "right": 42,
+  "of": 56,
+  "whole": 1,
+  "texts": 8,
+  "seconds_per_text": 1267.5
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 65536,
+  "right": 224,
+  "of": 224,
+  "whole": 32,
+  "texts": 32,
+  "seconds_per_text": 6.8
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 131072,
+  "right": 222,
+  "of": 224,
+  "whole": 27,
+  "texts": 32,
+  "seconds_per_text": 21.6
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 262144,
+  "right": 223,
+  "of": 224,
+  "whole": 30,
+  "texts": 32,
+  "seconds_per_text": 80.2
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 65536,
+  "right": 117,
+  "of": 224,
+  "whole": 6,
+  "texts": 32,
+  "seconds_per_text": 2.8
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 131072,
+  "right": 60,
+  "of": 224,
+  "whole": 4,
+  "texts": 32,
+  "seconds_per_text": 2.8
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 262144,
+  "right": 33,
+  "of": 224,
+  "whole": 2,
+  "texts": 32,
+  "seconds_per_text": 2.8
+ }
+]

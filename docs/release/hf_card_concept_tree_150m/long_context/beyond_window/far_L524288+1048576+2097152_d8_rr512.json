@@ -1,0 +1,49 @@
+{
+ "checkpoint": "Meridian21Lab/concept-tree-140m-12.2bt",
+ "lengths": {
+  "524288": {
+   "on": {
+    "all_digits": 0.25,
+    "first_token": 0.625,
+    "digits_after_first": 0.5,
+    "said_first_instead": {
+     ":": 2,
+     "\n": 1
+    },
+    "later_tokens_right": 0.9107142857142857,
+    "later_tokens": 56,
+    "seconds_per_row": 117.06247699260712,
+    "rows": 8
+   }
+  },
+  "1048576": {
+   "on": {
+    "all_digits": 0.25,
+    "first_token": 1.0,
+    "digits_after_first": 0.25,
+    "said_first_instead": {},
+    "later_tokens_right": 0.7857142857142857,
+    "later_tokens": 56,
+    "seconds_per_row": 333.13692796230316,
+    "rows": 8
+   }
+  },
+  "2097152": {
+   "on": {
+    "all_digits": 0.125,
+    "first_token": 1.0,
+    "digits_after_first": 0.125,
+    "said_first_instead": {},
+    "later_tokens_right": 0.5357142857142857,
+    "later_tokens": 56,
+    "seconds_per_row": 997.6378220319748,
+    "rows": 8
+   }
+  }
+ },
+ "modes": [
+  "on"
+ ],
+ "depths": 8,
+ "peak_gpu_gb": 9.627869606018066
+}

@@ -15,11 +15,12 @@ head-to-head can be recomputed from this repository alone: topic-index-140m-11.5
 6. [Long documents across models](#long-documents-across-models)
 7. [Our own long-context tests](#our-own-long-context-tests)
 8. [RULER](#ruler)
-9. [Loading with from_pretrained](#loading-with-from_pretrained)
-10. [Text samples](#text-samples)
-11. [What we have not measured](#what-we-have-not-measured)
-12. [Training procedure](#training-procedure)
-13. [Reproducibility](#reproducibility)
+9. [Past 64k: a planted number to 256k](#past-64k-a-planted-number-to-256k)
+10. [Loading with from_pretrained](#loading-with-from_pretrained)
+11. [Text samples](#text-samples)
+12. [What we have not measured](#what-we-have-not-measured)
+13. [Training procedure](#training-procedure)
+14. [Reproducibility](#reproducibility)
 
 ## Harness and settings
 
@@ -441,6 +442,47 @@ which writes every digit as its own token (one UUID is 35 tokens, four 7-digit n
 The capped run's means were 0.43 / 0.40 / 0.34 / 0.30 at 4k / 8k / 16k / 32k; its UUID needle scored 0.02 at 4k and
 the UUID multi-key 0.00. The table above replaces it. Tasks the cap could not affect (short answers) moved by up to ±0.09 between the two runs, which differ in machine and in the prompts drawn: that is the run-to-run noise at 100 prompts per task. The tasks with long answers moved more: the UUID needle +0.27 at 4k, the UUID multi-key +0.28, common words +0.08 to +0.18 at every length. Previous generation (100M, GPT-2 tokenizer, no lookup
 training, capped run, unaffected): mean 0.185 at 4k and 0.136 at 16k; the essay needle 0.58 at 4k and 0.14 at 16k.
+
+## Past 64k: a planted number to 256k
+
+**Setup** (2026-12-06, one NVIDIA L40S per model; this model 17:32–18:53 UTC, topic-index-140m-11.5bt 17:32–18:06
+UTC): held-out documents of the training mix's validation split (books, arXiv, open-access books, US government
+documents, UK Hansard; 428,509 distinct tokens, so no text up to 256k repeats) joined into one text of the asked
+length, RULER's number needle (`One of the special magic numbers for <word> is: <7 digits>.`) planted at 32 evenly
+spread depths, RULER's question at the end; scored teacher-forced (the greedy prediction at each answer position
+given the true prefix). The texts are those of [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)'s
+planted-number test (same seed and filler). Each model reads a whole text in one forward.
+
+**The length scale** multiplies the global reading layer's query norm by max(1, ln N / ln 65536) for an N-token text
+(×1.0625 at 128k, ×1.125 at 256k; 64k unchanged), no retraining (`scripts/e41_long_needle.py --q_scale_log 65536`).
+Past the training length a query faces more and stronger candidates, and its attention over them flattens; the scale
+sharpens it by the log of the length, as in Scalable-Softmax (Nakanishi, 2025, arXiv:2501.19399), here fixed at test
+time instead of learned.
+
+The answer is a space, then the 7 digits (one token each). Counts: digits right, of 224 (7 per text, each given the
+right ones before it; in brackets the texts with all seven right, of 32, and the whole answer right, the space
+included, of 32).
+
+| | 64k | 128k | 256k |
+|---|---:|---:|---:|
+| **this model, length scale on** | 224 (32; 22) | 200 (18; 14) | **202 (21; 17)** |
+| this model, as released | 224 (32; 22) | 195 (20; 18) | 156 (7; 6) |
+| topic-index-140m-11.5bt, length scale on | 224 (32; 26) | 221 (29; 19) | 222 (30; 21) |
+| topic-index-140m-11.5bt, as released | 224 (32; 26) | 221 (29; 21) | 217 (26; 25) |
+
+- **At 256k, four times the training length, the scale lifts this model from 70 % to 90 % of the digits** and
+  triples the numbers given whole (17 against 6 of 32). At 128k the digits rise a little (200 against 195) and the
+  whole numbers fall (14 against 18); with 32 texts that is within chance.
+- **topic-index-140m-11.5bt keeps 97 % of the digits at 256k without the scale,** its exact bucket read already sharp;
+  the scale moves it little (222 against 217) and the first answer token more often becomes " the" or ":" (whole
+  numbers 21 against 25).
+- **The first answer token** is often a colon, a quote or " the" (the word after "is" in the planted sentence) for every
+  model instead of the space before the number, so the digits are the measure.
+- **Memory:** this model 41.8 GB of GPU memory at 256k in one forward (its per-query table of opened places),
+  topic-index-140m-11.5bt 8.7 GB; 55 s and 19 s per 256k text.
+
+Result files: `long_context/beyond_window/cm_*.json` and `ti_*.json`; code: commit
+[`7025741a`](https://github.com/ksopyla/MrCogito/tree/7025741a).
 
 ## Loading with from_pretrained
 

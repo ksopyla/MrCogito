@@ -427,20 +427,21 @@ Hansard) joined into one text of the asked length, RULER's number needle
 greedy prediction at each answer position given the true prefix). 32 texts at 64k, 128k and 256k; 8 at 512k and 1M,
 so one text is 12 points there. The Qwen models get the same texts in their own tokens and only their last window
 before the answer (`scripts/e41_long_needle_hf.py`; Qwen3-0.6B-Base 32,768 tokens, Qwen3.5-0.8B-Base 262,144). The
-measure is the rest of the number after its first digit: the first answer token is often a colon or "the" (16 of 32
-at 64k for this model), so the whole number, in brackets, mixes finding the number with the answer's format.
+answer is a space, then the 7 digits (one token each); the measure is the texts with all seven digits right, each
+given the right ones before it: the first answer token is often a colon or "the" instead of the space (16 of 32 at
+64k for this model), so the whole number, in brackets, mixes finding the number with the answer's format.
 
-| Rest of the number after its first digit (whole number) | 64k | 128k | 256k | 512k | 1M |
+| All seven digits right, texts (the whole answer, the space included) | 64k | 128k | 256k | 512k | 1M |
 |---|---:|---:|---:|---:|---:|
 | **concept-tree-140m-12.2bt** | 31/32 (15) | 25/32 (17) | 24/32 (21) | 6/8 (5) | 2/8 (1) |
 | before the summary stage | 30/32 (10) | 24/32 (15) | 26/32 (13) | 8/8 (6) | 4/8 (2) |
 | Qwen3-0.6B-Base, its last 32k | 15/32 (6) | 8/32 (4) | 4/32 (2) | 1/8 (1) | 0/8 (0) |
 | Qwen3.5-0.8B-Base, its last 262k | 32/32 (32) | 30/32 (27) | 31/32 (30) | 1/8 (1) | 2/8 (2) |
 
-- **Level with the model before the summary stage** on the rest of the number to 512k, and **the whole number more
+- **Level with the model before the summary stage** on the seven digits to 512k, and **the whole number more
   often** to 256k (15, 17 and 21 of 32 against 10, 15 and 13). With 8 texts at 512k and 1M the two cannot be ranked
   there.
-- **At 1M, four times its longest training row (256k),** it gives the rest of the number in 2 of 8 texts.
+- **At 1M, four times its longest training row (256k),** it gives all seven digits in 2 of 8 texts.
 - **Qwen3-0.6B-Base finds the number whenever it falls inside its last 32k** (15 of the 16 inside at 64k; 8 of 8, 4
   of 4 and 1 of 1 later) and cannot otherwise: the window, not the model, sets its score past 32k.
 - **Qwen3.5-0.8B-Base holds the whole text to 256k in its window** and finds the number in 32, 30 and 31 of 32
@@ -449,6 +450,37 @@ at 64k for this model), so the whole number, in brackets, mixes finding the numb
   ranked there. At 512k, 4 of the 8 numbers fell inside its window and it found 1 of them, against 31 of 32 when a
   whole 256k text fits; a window that starts mid-text is the first suspect, not checked yet (2026-12-06 00:37 to
   05:31 UTC, one RTX 3090).
+
+**The filler of the table above repeats past ≈430k tokens.** It is the five sources' validation documents of the
+training mix, 428,509 distinct tokens, so its 512k and 1M texts are the same filler 1.2 and 2.4 times over (the
+needle and the question unique). Its 64k–256k texts do not repeat.
+
+**Non-repeating text and the length scale** (2026-12-06, one NVIDIA L40S per setting, 17:31 to 21:25 UTC): filler from
+the same five sources' validation split of a larger mix, 13,398,810 distinct tokens, so no text here repeats; 8 texts
+per length, numbers at evenly spread depths, the same read (re-rank 512, window by window from 512k). The length
+scale multiplies the reading layer's query norm by max(1, ln N / ln 262144) for an N-token text (×1.06, ×1.11 and
+×1.17 at 512k, 1M and 2M), no retraining (`--q_scale_log 262144`). Counts: digits right, of 56 (7 per
+text; in brackets the texts with all seven, of 8, and the whole answer, of 8).
+
+| | 512k | 1M | 2M |
+|---|---:|---:|---:|
+| **this model, length scale on** | **52** (6; 5) | **40** (4; 3) | **42** (2; 1) |
+| this model, as released | 46 (3; 3) | 29 (2; 1) | 15 (0; 0) |
+| the same two reads on the repeating filler, scale on | 53 (6; 4) | 50 (4; 3) | 55 (7; 6) |
+| the same two reads on the repeating filler, as released | 51 (4; 2) | 44 (2; 2) | 30 (1; 1) |
+
+- **The length scale finds more digits at every length past the training rows:** +6, +11 and +27 of 56 at 512k, 1M
+  and 2M on non-repeating text, and the whole number in 9 of 24 texts against 4.
+- **The repeating filler flattered the read at 1M and 2M** (as released, 44 and 30 digits against 29 and 15 on
+  non-repeating text) and changed 512k little (51 against 46). The repeating texts of the 2M draw are not the
+  512k/1M texts of the table above (a longer draw places the needles in a longer filler), so counts differ between
+  the two tables.
+- **The first answer token** is a newline or a colon more often on non-repeating text (5 of 8 at 2M as released),
+  which is why the digits are the measure.
+- **Time and memory:** 123, 402 and 1,267 s per text at 512k, 1M and 2M; peak 9.6 GB of GPU memory at 2M.
+
+Result files: `long_context/beyond_window/far_*_xl1.json` (with and without the scale) and `far_*.json` (the repeating
+filler); code: commit [`7025741a`](https://github.com/ksopyla/MrCogito/tree/7025741a).
 
 **BABILong** (`evaluation/babilong_eval.py`, one RTX 3090, 2026-12-05; Qwen3.5-0.8B-Base past 64k 2026-12-06): bAbI stories hidden in book text; qa1, qa2
 and qa3 need one, two and three facts combined, the answer is one of six rooms (chance 0.17), scored as the most

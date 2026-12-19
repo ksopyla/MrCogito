@@ -52,7 +52,8 @@ model-index:
 Same data, other reads: [topic-index-140m-11.5bt](https://huggingface.co/Meridian21Lab/topic-index-140m-11.5bt) ·
 [catalogue-150m-11.5bt](https://huggingface.co/Meridian21Lab/catalogue-150m-11.5bt) ·
 [full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
-Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)
+Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt),
+[concept-tree-140m-66.1bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-66.1bt)
 
 A 141.5M-parameter English base language model, trained from scratch on 11.5B tokens of public data for about
 $320. Its new part is a **concept memory**: while it reads, it groups the text it has already seen into small
@@ -94,6 +95,10 @@ and 0.03 higher on RULER at 8k.
 - **Finds a planted fact far back.** RULER's needle in real essays: 1.00 up to 16k tokens and 0.98 at 32k (after
   training on similar lookups). At 8k it is first of eight small models on needles hidden among similar keys (0.62;
   the others 0.20–0.59, the three other models on the same data included).
+- **Finds a planted number at four times its training length with one switch at test time.** Scaling the reading
+  layer's queries with the text's length (no retraining; texts up to 64k read exactly as before) gives all seven digits
+  of a planted number in **21 of 32** texts of 256k tokens, against 7 without, and the whole number
+  in 17 against 6 (How to use).
 - **Cheap, open, and one line to load.** ≈40 hours on one 4-GPU node (≈ $320). It loads with
   `AutoModelForCausalLM.from_pretrained(..., trust_remote_code=True)` and scores a whole 64k document in one pass on a
   single 24 GB RTX 3090 (with `logits_to_keep=1`, see How to use); every training source is a public Hugging Face
@@ -255,6 +260,23 @@ training stages included planted-fact lookups of a similar shape.
 *RULER by task family, 4k to 32k tokens: this model (blue) and the other models on the same data (dashed), same
 harness and settings, 100 prompts per task and length.*
 
+**Past 64k: one planted number in up to 256k tokens, with a length scale.** RULER's number needle in held-out books,
+papers and reports joined to the asked length, its question at the end, 32 texts per length (no text repeats). Past
+its 64k training length the read spreads its attention over more candidates; a length scale, one number on the
+reading layer set by the text's length ([How to use](#how-to-use)), sharpens it again:
+
+| All seven digits right, of 32 texts (the whole answer) | 64k | 128k | 256k |
+|---|---:|---:|---:|
+| **this model, length scale on** | 32 (22) | 18 (14) | **21 (17)** |
+| this model, as released | 32 (22) | 20 (18) | 7 (6) |
+| topic-index-140m-11.5bt, as released | 32 (26) | 29 (21) | 26 (25) |
+| [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt) (trained to 256k) | 31 (15) | 25 (17) | 24 (21) |
+
+At 256k, four times its training length, the scale triples what this model finds; at 128k the two are level (digits
+right: 200 against 195 of 224). topic-index-140m-11.5bt needs no scale (with it, 30 (21) at 256k).
+One NVIDIA L40S per model, 2026-12-06; a 256k text in one forward takes 55 s and 42 GB of GPU memory. Method and
+every digit: [EVALUATION.md](EVALUATION.md#past-64k-a-planted-number-to-256k).
+
 ## Tiny-ML Leaderboard
 
 The board ranks models up to 150M parameters on grammar (BLiMP), the easy science quiz (ARC-Easy) and Wikipedia text
@@ -399,7 +421,8 @@ HotpotQA, SQuAD, the held-out long documents) are not in the training data. Stag
   document.
 - **Context:** trained and tested to 64k tokens. Past 64k, extra context no longer improves predictions (at 128k, the
   whole document is 0.06 nats per token worse than its last 61k, on 15 of 15 documents); feed
-  the last ≈64k.
+  the last ≈64k. To find a planted fact past 64k, switch the length scale on (21 of 32 at 256k against 7); its effect
+  on predicting the text past 64k is not measured yet.
 - **Hard RULER tasks:** variable tracking stays at 0.00–0.01 at every length, the UUID tasks at 0.04–0.29, and most
   tasks fall with length; tasks that need several values or keys at once score lower than single lookups.
 - **One training seed;** differences of a point or two between the models on the same data are within what a second
@@ -442,6 +465,19 @@ loss = model(**inputs, labels=inputs["input_ids"]).loss
   document, pass `labels` and `logits_to_keep=1`: the loss is computed in chunks, and a whole 64k-token document
   takes one pass, about 8 s and 3.5 GB of GPU memory on an RTX 3090; without `logits_to_keep`, the logits of all 64k
   positions do not fit in its 24 GB.
+- **Past 64k tokens, switch the length scale on** before reading an `n`-token text (texts up to 64k are unchanged;
+  reload the model, or keep a copy of the weight, to switch it off):
+
+  ```python
+  import math
+  with torch.no_grad():
+      model.layers[model.config.global_layer_index].attn.q_norm.weight.mul_(max(1.0, math.log(n) / math.log(65536)))
+  ```
+
+  It multiplies the reading layer's query norm by ln n / ln 65536 (×1.06 at 128k, ×1.13 at 256k). The 128k–256k
+  numbers on this card were read with the repository's `scripts/e41_long_needle.py --q_scale_log 65536`, which does
+  the same (code: [`7025741a`](https://github.com/ksopyla/MrCogito/tree/7025741a)); a 256k text in one forward needs
+  ≈42 GB of GPU memory.
 - For exact scores, batch prompts of one length or score them one at a time: left padding moves the reading layer's block
   edges and changes scores slightly.
 - `modeling_perceiver_ar.py` is generated from the MrCogito source by `scripts/export_hub_model.py`;
@@ -491,6 +527,9 @@ See each dataset's card for its terms.
   like the other outside models; long-document scoring tip (`logits_to_keep=1`) in How to use.
 - 2026-12-05: link to concept-tree-140m-12.2bt (it starts from this model's weights at the end of the first training stage, then trains on a revised mix,
   a 256k stage and a summary stage).
+- 2026-12-19: planted numbers at 64k–256k with and without a length scale on the reading layer switched on at
+  test time, next to topic-index-140m-11.5bt and concept-tree-140m-12.2bt on the same texts; How to use gains the
+  switch. Link to concept-tree-140m-66.1bt.
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

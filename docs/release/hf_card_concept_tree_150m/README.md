@@ -54,7 +54,8 @@ Training on W&B: [stage 1](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_p
 Same layers and first stage: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt) ·
 [topic-index-140m-11.5bt](https://huggingface.co/Meridian21Lab/topic-index-140m-11.5bt) ·
 [catalogue-150m-11.5bt](https://huggingface.co/Meridian21Lab/catalogue-150m-11.5bt) ·
-[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt)
+[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
+This model trained on 54B more tokens: [concept-tree-140m-66.1bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-66.1bt)
 
 A 141.5M-parameter English base language model, trained from scratch on 12.2B tokens of public data. It keeps
 every earlier part of a document as a **tree of summaries**, our own design: each 512-token block is filed into 64
@@ -96,8 +97,13 @@ on the standard tests (46.2 % against 46.2–46.5 %).
 - **Its summaries carry the text.** Read through the summaries alone, with no earlier word opened, it recovers 35 % of
   what the far past is worth at 64k (17 % before the summary stage), better on all 55 documents, and its normal read
   improves too (by 0.005 nats per token).
-- **A million tokens on one 24 GB card, and one line to load.** It reads a 1M-token text chunk by chunk with every
-  earlier key and value still readable (≈6 GB and ≈6 minutes on one RTX 3090). It loads with
+- **Reads past its training length with one switch at test time.** Past 256k tokens, its longest training row,
+  scaling the reading layer's queries with the text's length (no retraining; shorter texts read exactly as before)
+  finds more of a planted number in non-repeating text: 40 of 56 digits at 1M tokens and 42 of 56 at 2M, against 29
+  and 15 without (8 texts per length; whole numbers in [Finding facts far back](#finding-facts-far-back-ruler)).
+- **Two million tokens on one card, and one line to load.** It reads a long text chunk by chunk with every earlier
+  key and value still readable (1M tokens: ≈6 GB and ≈6 minutes on one RTX 3090; 2M: ≈10 GB and ≈21 minutes on one
+  NVIDIA L40S). It loads with
   `AutoModelForCausalLM.from_pretrained(..., trust_remote_code=True)`, generates with 🤗 `generate` over a cached
   decoder, and gives the same leaderboard scores through that loader as through our own. Every training source is a
   public Hugging Face dataset, and every number here has its raw result file in this repository.
@@ -175,7 +181,7 @@ documents. One RTX 3090; reference models 2026-11-18 and 2026-12-04, this model 
 
 | Model | Size | Training tokens | Reads at most | Bits per byte ↓ | Gain, 1k → most ↑ | Another document's far past ↓ |
 |---|---:|---:|---:|---:|---:|---:|
-| **concept-tree-140m-12.2bt** | 141.5M | 12.2B | 1M (tested to 64k here) | **0.789** | **0.054** [0.039, 0.070] | 0.828 |
+| **concept-tree-140m-12.2bt** | 141.5M | 12.2B | 2M (tested to 64k here) | **0.789** | **0.054** [0.039, 0.070] | 0.828 |
 | concept-memory-140m-11.5bt | 141.5M | 11.5B | 64k | 0.795 | 0.051 [0.037, 0.067] | 0.832 |
 | topic-index-140m-11.5bt | 141.5M | 11.5B | 64k | 0.797 | 0.049 [0.035, 0.065] | 0.834 |
 | catalogue-150m-11.5bt | 145.6M | 11.5B | 64k | 0.808 | 0.042 [0.030, 0.056] | 0.842 |
@@ -246,15 +252,24 @@ training stages included planted-fact lookups and recall rows of a similar shape
 *RULER by task family, 4k to 32k tokens: this model (red), concept-memory-140m-11.5bt and full-attention-140m-11.5bt
 (dashed), same harness and settings, 100 prompts per task and length.*
 
-**Past 32k: one planted number in up to a million tokens.** RULER's number needle in held-out books, papers and
-reports joined to the asked length, its question at the end (32 texts per length to 256k, 8 at 512k and 1M). This model gives
-the rest of the number after its first digit in 31, 25 and 24 of 32 texts at 64k, 128k and 256k, in 6 of 8 at 512k
-(read window by window, every earlier token still readable) and in 2 of 8 at 1M, four times its longest training row.
+**Past 32k: one planted number in up to two million tokens.** RULER's number needle in held-out books, papers and
+reports joined to the asked length, its question at the end (32 texts per length to 256k, 8 from 512k). This model
+gives all seven digits of the number in 31, 25 and 24 of 32 texts at 64k, 128k and 256k. Past 256k,
+its longest training row, it reads window by window with every earlier token still readable, and a length scale
+(one number on the reading layer, set by the text's length; [How to use](#how-to-use)) sharpens the read:
+
+| Non-repeating text, 8 per length | 512k | 1M | 2M |
+|---|---:|---:|---:|
+| Digits right, of 56 (7 per text): with the length scale | **52** | **40** | **42** |
+| without it (the setting this card first shipped with) | 46 | 29 | 15 |
+| Whole number right, of 8: with the length scale | **5** | **3** | 1 |
+| without it | 3 | 1 | 0 |
+
 Qwen3-0.6B-Base, given its last 32k tokens of the same texts, finds the number only when it falls in that window (15
-of 32 at 64k, 0 of 8 at 1M). Qwen3.5-0.8B-Base holds the whole text to 256k in its window and finds the number in
-32, 30 and 31 of 32 there; from its last 262k tokens it finds 1 of 8 at 512k and 2 of 8 at 1M, where this model finds
-6 and 2 (8 texts per length: too few to rank the two). Method, the whole-number counts and the model before the
-summary stage: [EVALUATION.md](EVALUATION.md#a-million-tokens).
+of 32 at 64k). Qwen3.5-0.8B-Base holds the whole text to 256k in its window and finds the number in 32, 30 and 31 of
+32 there; past its window, on our first 512k and 1M texts, it found 1 and 2 of 8 from its last 262k tokens, this
+model 6 and 2 without the scale (those texts repeat their filler past ≈430k tokens; too few texts to rank the two).
+Method, the first texts and the model before the summary stage: [EVALUATION.md](EVALUATION.md#a-million-tokens).
 
 ## Tiny-ML Leaderboard
 
@@ -421,6 +436,11 @@ held-out long documents) are not in the training data. Stage-by-stage settings: 
 - **BABILong** (bAbI facts hidden in book text, the answer one of six rooms): 0.44 / 0.22 / 0.18 on its first three
   tasks with no filler text (Qwen3-0.6B-Base 0.56 / 0.44 / 0.16), then near the guessing rate (1 in 6) from 4k to 1M
   tokens; so are both Qwen models from 4k, inside their windows too.
+- **Past 256k tokens** (four to eight times its longest training row): with the length scale 71–93 % of the
+  digits are right from 512k to 2M, the whole number 5, 3 and 1 of 8 at 512k, 1M and 2M; the first answer
+  token is often a newline or a colon instead of the space before the number. This card's 512k and 1M numbers of 2026-12-06 came
+  from filler that repeats past ≈430k tokens; on non-repeating text the read without the scale is lower at 1M and 2M
+  (29 and 15 of 56 digits against 44 and 30 on the repeating texts).
 - **The search still grows with length:** the opened tokens are chosen from a score of every group (one per 8
   earlier tokens), a small cost next to the read, but not a bounded one.
 - **One training seed** for stages 1–4 (two runs with different seeds in the summary stage, averaged); differences of a point or two
@@ -432,8 +452,12 @@ held-out long documents) are not in the training data. Stage-by-stage settings: 
 
 - **The summary stage over its whole data pool:** this model read half of it (two runs of 1,500 rows); a run over
   all 3,000 rows is queued.
-- **Continued pre-training** of this model on a larger mix (≈37B tokens, a third synthetic QA, math and textbooks),
-  then the summary stage again: the gap to the larger models inside their windows is mostly training text.
+- **Continued pre-training: released** as [concept-tree-140m-66.1bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-66.1bt): this model trained on 54B more
+  tokens (50B of a larger mix with ≈30 % synthetic QA, math and textbooks, a cool-down on long documents and a 256k
+  stage with short web text). It reads long documents 0.013 bits per byte better, keeps 58 % of the far past in its
+  summaries and finds a planted number to 4M tokens.
+- **Rows longer than 256k in the summary stage:** 160 more summary-stage rows of 256k already lift the 1M read as
+  much as the length scale does; rows of 512k are prepared, aimed at whole numbers past 1M.
 - **A bounded search:** an index over the groups' keys, so the cost per token stops growing with the text.
 - **The reasoner over the tree** (a learned correction of every summary and a next-concept loss: built, switched off
   here).
@@ -468,6 +492,10 @@ loss = model(**inputs, labels=inputs["input_ids"]).loss
   `logits_to_keep=1`: the loss is computed in chunks; a 16k-token document takes ≈4 s and 1.7 GB of GPU memory on an
   RTX 3090. Texts past 128k tokens are read chunk by chunk with the repository's streamed read
   (`scripts/e41_long_needle.py --stream_from`), not through this interface.
+- **Past 256k tokens, switch the length scale on:** `scripts/e41_long_needle.py --stream_from 524288 --q_scale_log
+  262144` multiplies the reading layer's query norm by max(1, ln N / ln 262144) for an N-token text (×1.06 at 512k,
+  ×1.11 at 1M, ×1.17 at 2M; texts up to 256k unchanged), the setting of every scaled number on this card (code:
+  [`7025741a`](https://github.com/ksopyla/MrCogito/tree/7025741a)).
 - For exact scores, batch prompts of one length or score them one at a time: left padding moves the block edges and
   changes scores slightly.
 - `modeling_perceiver_ar.py` is generated from the MrCogito source (`export_manifest.json` names the commit) and holds
@@ -507,6 +535,12 @@ the training tokens). See each dataset's card for its terms.
 - 2026-12-05: first release (weights, modeling code, card, evaluation page, raw results, figures).
 - 2026-12-06: planted numbers to 1M tokens and BABILong to 1M, with Qwen3-0.6B-Base and Qwen3.5-0.8B-Base on the
   same texts (`long_context/beyond_window/`).
+- 2026-12-19: planted numbers to 2M tokens on non-repeating text (13.4M distinct tokens), with and without a
+  length scale on the reading layer switched on at test time; the 512k and 1M texts of 2026-12-06 repeat their filler
+  past ≈430k tokens, so they are kept only for the comparison with the Qwen models; How to use gains the switch.
+  The planted-number counts are now described as they were scored: the answer is a space and then the 7 digits, and
+  the count is of texts with all seven digits right (the earlier text said "the rest of the number after its first
+  digit"; the numbers are unchanged). Link to concept-tree-140m-66.1bt.
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.
