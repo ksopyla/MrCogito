@@ -22,7 +22,10 @@
   **Memory, 2026-12-19 19:30 UTC (810M, one training step, RTX 3090):** lean checkpointing (the feed-forward block
   in slices of 16k, the recurrent output norm recomputed; the same math) takes the graft's peak to 16.9 / 19.3 /
   21.9 GB at 16k / 24k / 32k (before: 17.9 GB at 16k, out of memory at 32k). Still ≈ 325 KB per token, most of it the
-  base's own recurrent layers (the dense 810M: ≈ 340 KB per token): ≈ 92 GB at 262k, too tight for a 96 GB card.
+  base's own recurrent layers (the dense 810M: ≈ 340 KB per token; with lean checkpointing ≈ 255): ≈ 92 GB at 262k,
+  too tight for a 96 GB card. Holding the layer boundaries in host memory saved only ≈ 13 KB per token (16.7 / 19.0 /
+  21.5 GB; dropped). **Rows of 131,072 instead of 262,144** (decided 2026-12-19 20:30 UTC, before any paid run):
+  graft ≈ 50 GB, control ≈ 43 GB.
 - **Serves:** Vision priority 2 (about 10M tokens of context through a read whose cost does not grow with the text)
   and the meridian21 goal; protocol row S1 ("does the recipe carry to a stronger base; short skill bought, not
   trained"), with a modern base instead of SmolLM2-360M at the author's request.
@@ -119,7 +122,8 @@ neither dense attention nor a fixed-size state gives past the training length.
   into the batch), not a new read. A shared choice across heads is a later speed lever, not part of this bet.
 - **Recurrent layers:** unchanged; their state restarts at every document start in packed rows (the condition every
   test sees: each test text starts from a fresh state).
-- **Training:** every weight; one stage, rows of 262,144 tokens, on exactly our 256k stage's mix
+- **Training:** every weight; one stage, rows of 131,072 tokens (262,144 until 2026-12-19 20:30 UTC, before any paid
+  run: a 262k row of the 810M graft needs ≈ 88–91 GB of a 96 GB card), on exactly our 256k stage's mix
   (`m21mix_xl1_natrep`, re-tokenized for the base: the documents decoded from our shards and encoded with `dolma2`,
   so the same documents and the same held-out exclusions): natural long documents in three quarters of the rows
   (books 19.5 %, government documents 15 %, open-access books 10.5 % one document per row; PDFs 18.75 %, code 7.5 %,
@@ -127,21 +131,23 @@ neither dense attention nor a fixed-size state gives past the training length.
   high quality 14.1 %); each optimizer step draws one read for all its rows (`tree_row_draw step`, as E41's stage):
   bounded (follow 4–64) on three fifths of the steps, summaries-only on two fifths (`tree_row_mix 0,0.6,0.4`); each
   query block scores only its own documents' roots. Nothing short after the long stage (protocol v2.3). **The
-  budget is 0.6B tokens of the base's tokenizer** (572 steps × 4 rows × 262,144), drawn from the re-tokenized mix.
-- **Tree depth:** a 262,144-token row closes 510 blocks, so training builds four levels (32,640 / 4,080 / 504 / 56
-  entries per head); a fifth level first exists past 262,657 tokens and is read only at test time, as in E41.
+  budget is 0.6B tokens of the base's tokenizer** (≈ 1,144 steps × 4 rows × 131,072), drawn from the re-tokenized
+  mix.
+- **Tree depth:** a 131,072-token row closes 254 blocks, so training builds the levels up to ≈ 30 entries per head
+  (16,256 / 2,032 / ≈ 250 / ≈ 30); the levels above are read only at test time, as in E41 past 262k. Reaching 2M is
+  then the same 16× stretch E41 made from 262k to 4M.
 - **Optimizer:** AdamW β (0.9, 0.95), WD 0.1 (none on embeddings), gradient clip 1.0, peak LR 5e-5 (a quarter of Ai2's
-  stage-3 peak, as the base sits at the end of a decay to zero), 5 % warm-up, linear decay to 0; 4 rows of 262,144
-  per step (1.05M tokens), ≈ 572 steps for 0.6B tokens; bf16, gradient checkpointing.
+  stage-3 peak, as the base sits at the end of a decay to zero), 5 % warm-up, linear decay to 0; 4 rows of 131,072
+  per step (524k tokens), ≈ 1,144 steps for 0.6B tokens; bf16, gradient checkpointing (lean: feed-forward in slices).
 - **Test time:** the attention layers' queries × max(1, log(p + 1) / log ref) at document position p, ref = the
-  model's own last training length (the base 64k; the control and the graft 256k), our measured test-time scale.
+  model's own last training length (the base 64k; the control and the graft 128k), our measured test-time scale.
   Every model is reported with and without it, so the comparison past the window is not won by a trick the others
   were denied.
 - **What a query reads, and what grows:** a query reads a bounded set (≈ 1,024 exact window + 4 sinks + ≤ 512
   opened + about two thousand summaries at 1M), whatever the length; the scan that picks what to open scores every
   closed concept (one per ≈ 8 tokens), so its cost per query grows linearly with the text, as in E41.
 - **The control:** identical rows, read draws ignored, steps, optimizer and seed; its three attention layers stay
-  dense (document-masked flex attention) at 262,144.
+  dense (document-masked flex attention) at 131,072.
 
 ## Why this is not a safe retread
 E36 grafted a frozen reader with a new writer; E43 grafts no new weights and freezes nothing. Every E41 result so
@@ -204,13 +210,24 @@ language well (the base) is given an index of a library (the tree) and learns to
   `dolma2` into 32-bit shards by `scripts/retokenize_mix.py` (decode each document, encode again; SmolLM2's
   byte-level tokenizer round-trips). Built on Odra's CPU (free; Odra pulls the shards through presigned links), then
   copied to S3 from the laptop. Ai2's own long data (Longmino) is not used: it holds no document past 64k.
-- **Compute:** pre-flight and smoke on Odra (free). Paid: graft and control on spot 4 × L40S (`g6e.12xlarge`) or
-  RTX PRO 6000 nodes, then the evaluations (2M / 4M dense reads for base and control need a 96 GB card).
-- **Cost (to confirm by the smoke test's throughput):** graft ≈ $150–370, control ≈ $50–120, evaluations ≈ $50–100,
-  data ≈ $20: **≈ $300–600 in all**; the 450M instead of the 810M would roughly halve it. The author sets the cap.
+- **Compute:** pre-flight and smoke on Odra (free). Paid: spot RTX PRO 6000 nodes (96 GB cards: a 131k row of the
+  810M graft needs ≈ 50 GB, more than an L40S's 48), training then the evaluations on the same node (2M / 4M dense
+  reads for base and control need a 96 GB card).
+- **Cost (re-estimated 2026-12-19 20:20 UTC from the Odra measurements; the first estimate was ≈ $300–600):** the
+  read costs about the same on both bases (each has 8 key/value heads of 128 in 3 layers; a training step at 16k:
+  810M 773 tokens/s, 450M 832, RTX 3090), so the 450M would save ≈ 5 %, not half: the 810M stays. The tree layer per
+  token grows ≈ 11 % per doubling of the row (0.34 ms at 16k, 0.42 ms at 64k, forward + backward); rows two fifths
+  summaries-only (≈ 28 % cheaper): ≈ 1.5 ms per token at 131k on a 3090, taken as 0.75–0.95 ms on an RTX PRO 6000.
+  Graft on one spot `g7e.24xlarge` (4 cards, $9.28/h on 19 Dec): 0.6B tokens in ≈ 31–39 h, ≈ $290–360, + the mix
+  conversion, tests and spot interruptions ≈ $60: **≈ $350–420**. Control on one spot card (`g7e.4xlarge`,
+  $2.5–3.7/h; the account's spot quota of 128 vCPUs holds one 4-card and one 1-card node; dense ≈ 0.36 ms per token
+  at 131k on a 3090), its training and the base's and its own tests one after another: **≈ $130–190**. **In all
+  ≈ $480–610; cap asked: $700.** The graft's first hour measures the real speed: stop if it projects above the cap.
+- **Memory (810M, one training step measured to 32k on a 3090, then extrapolated):** lean checkpointing, graft
+  ≈ 310–325 KB per token, control ≈ 255: at 131k ≈ 50 GB and ≈ 43 GB on 96 GB cards (262k: ≈ 88–91 GB, too close).
 - **Launch (after the go-ahead):** `MC_SPOT=1 bash infra/aws/launch.sh e43-graft <hours> "infra/aws/jobs/e43_stage.sh
-  graft" claude/memory-graft-1e4c3e g6e.12xlarge` and the same with `control` (job script written by
-  research-implement).
+  graft" claude/memory-graft-1e4c3e g7e.24xlarge`, then (once the graft node is converting the mix) the same with
+  `control` on `g7e.4xlarge`.
 - **New foundation code:** `nn/olmicro.py` (the Olmicro body in plain PyTorch, Gated DeltaNet via
   flash-linear-attention with document restarts, loads Ai2's safetensors); a `graft` model family whose attention
   layers call `tree_read_sparse` per key/value head; 32-bit shards in the data builder and loader; an lm-eval / RULER

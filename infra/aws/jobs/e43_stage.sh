@@ -4,13 +4,13 @@
 #   control  the same model, rows, steps and optimizer with its own dense attention (the matched dense control)
 # Data: m21mix_xl1_natrep (our 256k stage's mix) re-tokenized for the base; the first job to run converts it from
 # S3 (scripts/retokenize_mix.py on the node's CPUs) and uploads it to data/m21mix_xl1_natrep_dolma2/ for the other.
-# Training: rows of 262,144, 4 rows a step (one per card), 0.6B tokens of the base's tokenizer, AdamW 5e-5 linear
+# Training: rows of SEQ (131,072), 4 rows a step (one per card), 0.6B tokens of the base's tokenizer, AdamW 5e-5 linear
 # warm-up 5 % and decay to 0, bf16, gradient checkpointing; checkpoints to S3 every SAVE steps, and a relaunched spot
 # node resumes from the newest one. Then, one test per card: the planted-number battery at 512k-4M (repeat-free
-# filler, the test-time scale at 262,144), the release documents (64k spans), the 7 core tasks; the control job also
+# filler, the test-time scale at the row length), the release documents (64k spans), the 7 core tasks; the control job also
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
-#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE]
+#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ]
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 #   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
@@ -20,8 +20,9 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
-export MC_OLMICRO_OFFLOAD=${MC_OLMICRO_OFFLOAD:-1}  # layer boundaries in host memory (same math): 262k rows of the 810M fit 96 GB
-ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50}
+ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072}
+# (rows of 131,072: a 262k row of the 810M graft needs ≈ 88-91 GB by Odra's measures to 32k on 2026-12-19, too close
+# to a 96 GB card; 131k ≈ 50 GB)
 BASE=allenai/olmicro-810m-base
 S3D="s3://$MC_BUCKET/data"
 S3R="s3://$MC_BUCKET/runs/e43/$ARM"
@@ -76,7 +77,7 @@ if aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1; then
 else
   aws s3 sync --only-show-errors "$S3R/train/" "$R/" --exclude "*/final/*" || true
   cmd=$(uv run --no-sync python scripts/e43_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$MIX" --out "$R" \
-        --tokens "$TOKENS" --rows_per_step 4 --gpus "$G" --lr "$LR" --eval_rows 4 --save_every "$SAVE" --wandb --lenient \
+        --tokens "$TOKENS" --seq "$SEQ" --rows_per_step 4 --gpus "$G" --lr "$LR" --eval_rows 4 --save_every "$SAVE" --wandb --lenient \
         2> "$R/cmd.err") || { say "command failed: $(tail -2 "$R/cmd.err")"; exit 1; }
   CKPT=""
   for c in $(ls -d "$R"/long/*/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -rn | cut -d' ' -f2); do
@@ -134,7 +135,7 @@ core() {  # GPU MODEL TAG
 F="$FINAL"
 run() { if [ "$G" -ge 4 ]; then "$@" & else "$@"; fi; }  # one test per card, or one after another on a smaller node
 c() { echo $(( $1 % G )); }
-run far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 262144
+run far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 "$SEQ"
 run far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0
 run spans "$(c 2)" "$F" "$ARM"
 run core "$(c 3)" "$F" "$ARM"
