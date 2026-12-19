@@ -40,7 +40,7 @@ case $JOB in
   bench)
     BASE=$1 READ=$2 LENS=$3
     tag="$(basename "$BASE")_${READ}${4:+_$4}"
-    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_step_bench.py --base "$BASE" --read "$READ" --lengths "$LENS" \
+    CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_step_bench.py --base "$BASE" --read "$READ" --lengths "$LENS" --draws "${DRAWS:-bounded,cut}" \
       --steps 3 --out "$E/bench/$tag.json" > "$E/bench/$tag.log" 2>&1 || rc=$?
     say "bench $tag exit $rc"
     ;;
@@ -75,7 +75,7 @@ case $JOB in
     shift 2
     tag="far_${NAME}_L${LENS//,/+}${*:+_$(echo "$*" | tr -c 'a-z0-9' '_')}"
     CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_far_read.py --model "$E/ckpt/$NAME" \
-      --smol_tokenizer "$E/m21mix_xl1_natrep/tokenizer" --mix "$T/Cache/e41/far/mix_xl1" --lengths "$LENS" \
+      --smol_tokenizer "$E/m21mix_xl1_natrep/tokenizer" --mix "$T/Cache/e41/far/mix_xl1" --lengths "$LENS" --draws "${DRAWS:-bounded,cut}" \
       --depths 8 "$@" --out "$E/evals/$tag.json" > "$E/evals/$tag.log" 2>&1 || rc=$?
     say "far $tag exit $rc: $(tail -1 "$E/evals/$tag.log" | cut -c1-300)"
     ;;
