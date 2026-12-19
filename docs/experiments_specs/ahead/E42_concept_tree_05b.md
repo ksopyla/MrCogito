@@ -1,7 +1,8 @@
 # E42 — The 0.5B concept tree from scratch: deeper, looped twice (memory and thinking), reasoning traces from the first step
 
-- **Status:** draft, written 2026-12-19 for the author's go-ahead (spec, the budget cap, and the alignment page).
-  Nothing paid is launched before it.
+- **Status:** approved 2026-12-19 20:35 UTC ("Go, cap $4,000"): spec, alignment page and a **budget cap of $4,000**
+  for everything paid in E42 (pre-flight P2, data builds, trunk, decay, long stage, 10M reads). The 200B extension
+  needs a new cap from the author.
 - **Serves:** Vision priority 2 (about 10M tokens of context with a read that does not grow with the text) and the
   meridian21 goal (a first model to show: far context and the ≤ 64k needle, short skill fair against small open
   models). Protocol row S2 (`training_protocol.md` v2.3, part H7).
@@ -253,7 +254,7 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   0.6B tokens by ≥ 0.05 → stop and debug (a 3.5× larger model on 8× the tokens must be clearly ahead).
 - **K2 (the trunk):** raw-trunk core at 40B tokens below **49.2 %** (the 141.5M's best raw trunk, at 40B) → stop the
   trunk, report; the shape or the data is wrong at scale.
-- **K3 (money):** the author's cap (asked with the pitch); the launcher's guard stops every node at it.
+- **K3 (money):** the author's cap, **$4,000** (2026-12-19); the launcher's guard stops every node at it.
 - **K4 (identity / plumbing):** thinking loop at T = 1 and the plain stack differ at step 0 by more than 1e-4 in loss, or
   the trained carry with keep = 0 differs from the read without it → no launch.
 
@@ -295,6 +296,9 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
 - **2026-12-19 15:00 UTC:** ID claimed; tokenizers measured (table above); AWS checked (no GPU nodes running in
   us-east-1 / us-east-2 / us-west-2; P-class spot quota in us-east-1 384 vCPUs, G spot 128; p5.48xlarge spot $20.0 in
   us-east-1c).
+
+- **2026-12-19 20:35 UTC:** the author approved the design and set the cap at $4,000 (the 200B extension is outside
+  it). Next: implementation plan, the code, the shape screen on Odra, H100 timing.
 
 ## Result
 <Filled in after, by experiment-track.>
