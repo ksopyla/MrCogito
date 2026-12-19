@@ -5,6 +5,13 @@
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
+  **Speed, 2026-12-19 17:32–17:58 UTC (Odra, RTX 3090, 450M):** a training step of the graft runs at ≈ 830 tokens/s
+  at 16k and ≈ 800 at 32k (dense: ≈ 9,000); peak 11.7 GB at 16k, 14.9 GB at 32k, out of memory at 64k. The tree
+  attention layer takes 6.4 s forward + backward against 0.10 s dense (the recurrent layer 0.08 s): the base has 8
+  key/value heads of 128 in each of 3 attention layers, so a step makes 24 tree reads of 128-wide keys where E41's
+  makes 4 of 64. Inside the read: the re-rank's member gathers 28 %, opening 12 %, softmax 5 %, concept build
+  0.4 %; chunks of 2^30 elements instead of 2^28 are 17 % faster (`MC_SPARSE_CHUNK_LOG2`, the AWS job's default
+  30). Base held-out loss on the smoke rows at 32k: 2.3307.
 - **Serves:** Vision priority 2 (about 10M tokens of context through a read whose cost does not grow with the text)
   and the meridian21 goal; protocol row S1 ("does the recipe carry to a stronger base; short skill bought, not
   trained"), with a modern base instead of SmolLM2-360M at the author's request.
@@ -154,7 +161,9 @@ language well (the base) is given an index of a library (the tree) and learns to
   ≈ 1M; 2M and 4M dense on a 96 GB cloud card with the evaluation runs).
 - **P3 — smoke test, 450M on Odra** (cards 0 and 2, under their lock files): the graft trained 1,000–2,000 steps on
   rows of 32k–64k (what fits 24 GB) from the same data; throughput, memory, and held-out loss against its step 0
-  and the base.
+  and the base. *Revised 2026-12-19 17:59 UTC, before it ran:* at the measured ≈ 830 tokens/s, 1,000 steps of
+  4 × 32k would hold a card ≈ 44 h; the smoke is 100 steps of 4 rows of 16k (6.6M tokens, ≈ 2.2 h, warm-up 5 %,
+  linear decay), held-out every 25 steps, with the base on the same rows at 16k.
 
 ## Success criteria (set before running; all on the 810M after the stage)
 1. **Far read:** later digits of 56 at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 **and** above the matched
@@ -168,8 +177,9 @@ language well (the base) is given an index of a library (the tree) and learns to
 
 ## Kill criteria (set before running)
 - **P0 fails** (loss off by more than 1e-3): fix the implementation; nothing else runs.
-- **Smoke test:** after 1,000 steps the graft's held-out loss has not closed at least half of its step-0 gap to the
-  base at the smoke row length, or the loss diverges: stop and report before any paid run.
+- **Smoke test:** at the end of the smoke (100 steps, revised from 1,000 with P3) the graft's held-out loss has not
+  closed at least half of its step-0 gap to the base at the smoke row length, or the loss diverges: stop and report
+  before any paid run.
 - **Paid run:** at a quarter of the stage, the graft's 128k held-out documents are not better than its own step 0:
   stop (≈ a quarter of the cost spent).
 - Any NaN or loss spike that does not recover within 20 steps: stop.
