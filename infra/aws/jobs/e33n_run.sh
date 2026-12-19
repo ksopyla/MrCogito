@@ -38,6 +38,7 @@
 # E33N_LONG_STAGE (e.g. "stage 4"): the long phase's name on W&B when the run continues a finished model.
 # E33N_TRUNK_INIT (E41 continued pre-training, 2026-12-05): a local model folder the trunk phase starts from (its
 #   weights; a fresh optimizer and schedule) instead of a new model; unset = a new model, as before.
+# E33N_STOP_AFTER=trunk (E42): write trunk_done.json after the trunk and stop (no decay, long phase or tests).
 # E33N_TRUNK_SET (E41 continued pre-training, 2026-12-05): extra `scripts/run_e33n.py cmd` words for the trunk phase
 #   only, e.g. "--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false" (the arm's settings changed in the trunk).
 # E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
@@ -152,6 +153,13 @@ if [ -z "$TRUNK" ]; then
 fi
 log "trunk done: $TRUNK"
 sync_up
+# E33N_STOP_AFTER=trunk (E42, 2026-12-19): the trunk is its own stage (its own keeper and done-marker
+# trunk_done.json); the decay and long stages follow from its final weights in a later launch
+if [ "${E33N_STOP_AFTER:-}" = trunk ]; then
+  echo "{\"trunk\": \"$TRUNK\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/trunk_done.json"
+  sync_up
+  log "stopping after the trunk (E33N_STOP_AFTER)"; finish; exit 0
+fi
 
 DECAY=$(ls -d "$R"/decay/*/final 2>/dev/null | tail -1)
 if [ -z "$DECAY" ]; then
