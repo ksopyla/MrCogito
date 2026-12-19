@@ -287,9 +287,20 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | **one-stage 50B (this protocol)** | 141.5M | ≈ 66B | **48.1** | **0.489** | **0.776** |
    | concept-tree-140m-12.2bt (published) | 141.5M | 12.2B | 45.7 | 0.373 | 0.789 |
    | our other 150M models on the same data (topic index, catalogue, full attention and three more) | ≈ 140–150M | ≈ 11.5–12B | 45.5–46.0 | 0.26–0.44 | — |
+   | SmolLM2-135M, earliest public checkpoint (step 240,000) | 135M | 252B | 49.75 | — (2k window) | — |
    | SmolLM2-135M | 135M | 2T | 53.5 | — (8k window) | 0.832 (8k window) |
    | Qwen3-0.6B-Base | 0.6B | 36T | 60.5 | 0.679 | 0.732 (32k window) |
    | Qwen3.5-0.8B-Base | 0.8B | trillions | 62.5 | 0.790 | 0.712 |
+
+   (Added 2026-12-19.) At SmolLM2's earliest checkpoint (252B tokens, 3.8× ours) the core gap is 1.6 points; our
+   30B trunk with a short 0.35B cool-down (2026-12-09 probe, 49.34) is 0.4 behind it at an eighth of its tokens, and
+   the raw 40B trunk 49.18. The cool-down's length is the lever: the same decay mix (57 % long sources) for 0.35B
+   tokens lifted the 30B trunk's core by 1.5 (47.86 → 49.34), for 3.5B tokens it lowered the 50B's by 0.9
+   (48.92 → 47.98; every fully cooled checkpoint sits at 47.7 – 48.1), while buying the long read (64k documents
+   2.372 after the short one, 2.247 after the full one). Data in the cool-down did not move core (N3's note). So the
+   open trade is the long decay's short share: the 3.5B decay keeps 27 % short text; N4's question (a larger short
+   share) applies to the decay as much as to the 256k stage. SmolLM2 at 252B from the concept-memory card's
+   raw results (`ref_smollm2_135m_step240k_core7.json`, same harness and metric mix as this table).
 
    It beats every 150M model of ours on all three, and SmolLM2-135M on long documents; it trails SmolLM2 by 5.4 core
    points and both Qwen models everywhere inside their windows. Almost all of the documents gap to Qwen is short-range
