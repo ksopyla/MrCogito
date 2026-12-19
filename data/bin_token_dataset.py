@@ -1,7 +1,14 @@
 """Fixed-length training rows straight from GPT-2 token shards (modded-nanogpt `.bin` format), memory-mapped.
 
-Format of a shard: 256 int32 header [20240520, 1, n_tokens, ...], then n_tokens uint16 ids; <|endoftext|> (50256)
-starts every document (FineWeb-Edu `kjj0/finewebedu10B-gpt2`; LongDocs-lite from scripts/build_longdocs_lite.py).
+Format of a shard: 256 int32 header [20240520, 1, n_tokens, token_bytes, 0, ...], then n_tokens ids; <|endoftext|>
+(50256) starts every document (FineWeb-Edu `kjj0/finewebedu10B-gpt2`; LongDocs-lite from scripts/build_longdocs_lite.py).
+Header slot 3 (`TOKEN_BYTES_SLOT`, added 2026-12-19 for E42's 100k-id dolma2 vocabulary) is the width of one id:
+  0  every shard written before it (modded-nanogpt leaves the slot zero) -> uint16, read exactly as before
+  2  uint16 (accepted; the writers here still leave 0 for uint16, so old and new uint16 shards are byte-identical)
+  4  uint32 (vocabularies over 65,536 ids; written by write_shard / scripts/build_m21_mix.py / scripts/retokenize_mix.py)
+Magic and version are unchanged. A reader that ignores slot 3 (older checkouts, scripts that np.fromfile uint16 at offset
+1024) misreads a uint32 shard: read shards through open_shard. A slot-0 shard whose file holds 4 bytes per token is
+refused (a 32-bit shard written without the slot).
 
 Two row rules, one per training phase of the E33n protocol (LSA arXiv 2610.42147):
   * "stream" (trunk, FineWeb-Edu at 4k): row i is the i-th contiguous window of the concatenated shards; documents
@@ -43,24 +50,78 @@ from torch.utils.data import Dataset
 
 MAGIC = 20240520
 HEADER_INTS = 256
+TOKEN_BYTES_SLOT = 3  # header[3]: bytes per token id (0 = legacy uint16, 2 = uint16, 4 = uint32)
+_DTYPES = {0: np.dtype(np.uint16), 2: np.dtype(np.uint16), 4: np.dtype(np.uint32)}
 
 
-def write_shard(path: str | Path, tokens) -> None:
-    """Write uint16 tokens in the shard format (tests, tiny local pipelines; the builders write the same layout)."""
-    arr = np.asarray(tokens, dtype=np.uint16)
+def token_dtype(vocab_size: int) -> np.dtype:
+    """The narrowest id type for a vocabulary: uint16 up to 65,536 ids, uint32 above."""
+    return np.dtype(np.uint16) if int(vocab_size) <= 65536 else np.dtype(np.uint32)
+
+
+def shard_header(n_tokens: int, dtype=np.uint16) -> np.ndarray:
+    """The 256-int32 header for n_tokens ids of `dtype` (uint16 -> slot 3 left 0, byte-identical to older shards)."""
+    dtype = np.dtype(dtype)
+    if dtype not in (np.dtype(np.uint16), np.dtype(np.uint32)):
+        raise ValueError(f"shard ids are uint16 or uint32, not {dtype}")
     header = np.zeros(HEADER_INTS, dtype=np.int32)
-    header[0], header[1], header[2] = MAGIC, 1, len(arr)
+    header[0], header[1], header[2] = MAGIC, 1, int(n_tokens)
+    if dtype == np.uint32:
+        header[TOKEN_BYTES_SLOT] = 4
+    return header
+
+
+def as_token_array(tokens, dtype=None) -> np.ndarray:
+    """tokens as a uint16 / uint32 array. dtype None: kept when already uint16 / uint32, else uint16 when every id fits
+    (exactly the old behaviour for valid ids), uint32 when one does not. Ids outside the chosen type raise."""
+    arr = np.asarray(tokens)
+    if dtype is None:
+        if arr.dtype in (np.dtype(np.uint16), np.dtype(np.uint32)):
+            return np.ascontiguousarray(arr)
+        dtype = np.uint16 if arr.size == 0 or int(arr.max()) <= 0xFFFF else np.uint32
+    dtype = np.dtype(dtype)
+    if dtype not in (np.dtype(np.uint16), np.dtype(np.uint32)):
+        raise ValueError(f"shard ids are uint16 or uint32, not {dtype}")
+    if arr.size and arr.dtype != dtype:
+        if arr.dtype.kind not in "ui":
+            raise ValueError(f"token ids must be integers, got {arr.dtype}")
+        lo, hi = int(arr.min()), int(arr.max())
+        if lo < 0 or hi > np.iinfo(dtype).max:
+            raise ValueError(f"token ids {lo}..{hi} do not fit {dtype}")
+    return np.ascontiguousarray(arr, dtype=dtype)
+
+
+def write_shard(path: str | Path, tokens, dtype=None) -> None:
+    """Write tokens in the shard format (tests, tiny local pipelines; the builders write the same layout). uint16 unless
+    `dtype` says otherwise or an id is above 65,535 (see as_token_array); the header records the width."""
+    arr = as_token_array(tokens, dtype)
     with open(path, "wb") as f:
-        f.write(header.tobytes())
+        f.write(shard_header(len(arr), arr.dtype).tobytes())
         f.write(arr.tobytes())
 
 
-def open_shard(path: str) -> np.memmap:
+def read_header(path: str | Path) -> tuple[int, np.dtype]:
+    """(n_tokens, id dtype) of a shard, checked against the file size."""
     header = np.fromfile(path, dtype=np.int32, count=HEADER_INTS)
-    if int(header[0]) != MAGIC:
-        raise ValueError(f"{path}: not a token shard (magic {header[0]})")
-    n = int(header[2])
-    return np.memmap(path, dtype=np.uint16, mode="r", offset=HEADER_INTS * 4, shape=(n,))
+    if len(header) < HEADER_INTS or int(header[0]) != MAGIC:
+        raise ValueError(f"{path}: not a token shard (magic {header[0] if len(header) else None})")
+    n, width = int(header[2]), int(header[TOKEN_BYTES_SLOT])
+    if width not in _DTYPES:
+        raise ValueError(f"{path}: unknown token width {width} in header slot {TOKEN_BYTES_SLOT}")
+    dtype = _DTYPES[width]
+    size = Path(path).stat().st_size
+    if size < HEADER_INTS * 4 + n * dtype.itemsize:
+        raise ValueError(f"{path}: {size} bytes cannot hold {n:,} {dtype} ids")
+    if width == 0 and n > 0 and size == HEADER_INTS * 4 + 4 * n:
+        raise ValueError(f"{path}: 4 bytes per token but no width in header slot {TOKEN_BYTES_SLOT} "
+                         "(a 32-bit shard written without it)")
+    return n, dtype
+
+
+def open_shard(path: str) -> np.memmap:
+    """The ids of a shard, memory-mapped, as uint16 or uint32 (the header's slot 3)."""
+    n, dtype = read_header(path)
+    return np.memmap(path, dtype=dtype, mode="r", offset=HEADER_INTS * 4, shape=(n,))
 
 
 def expand(files: list[str]) -> list[str]:

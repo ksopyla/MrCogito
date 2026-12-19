@@ -3,7 +3,9 @@
 Reads a recipe (data/mix_recipes/m21_mix_v1.json), and for every source: lists the Hub files anonymously, reads them
 in a fixed order one at a time, tokenizes with the SmolLM2 tokenizer (HuggingFaceTB/SmolLM2-135M, 49,152 ids,
 <|endoftext|> = 0), and writes token shards in the layout of data/bin_token_dataset.py (256 int32 header
-[20240520, 1, n_tokens], then uint16 ids; <|endoftext|> STARTS every document and appears nowhere else):
+[20240520, 1, n_tokens], then uint16 ids; <|endoftext|> STARTS every document and appears nowhere else). A tokenizer
+with more than 65,536 ids writes uint32 ids instead, with 4 in header slot 3 (data/bin_token_dataset.py's
+TOKEN_BYTES_SLOT; uint16 shards leave it 0, byte-identical to older builds):
 
   DIR/<name>_train_NNNNNN.bin   at most 100,000,000 tokens each; a document is never split across shards
   DIR/<name>_val_000000.bin     the held-out documents (never in train)
@@ -63,6 +65,7 @@ from pathlib import Path
 import numpy as np
 
 MAGIC, VERSION, HEADER_INTS = 20240520, 1, 256
+TOKEN_BYTES_SLOT = 3  # header[3] = 4 for uint32 ids (vocab > 65,536); 0 for uint16 (data/bin_token_dataset.py)
 SHARD_TOKENS = 100_000_000
 HIST = (4096, 16384, 65536, 131072)  # length histogram: documents and tokens at >= these many tokens
 ROW_LENS = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072)  # rows available are recorded for these seq_len
@@ -350,8 +353,8 @@ class Tok:
         if self.hf.eos_token_id is None:
             raise ValueError(f"{name_or_dir}: the tokenizer has no eos token")
         self.eot, self.vocab_size = int(self.hf.eos_token_id), len(self.hf)
-        if self.vocab_size > 65536:
-            raise ValueError(f"{name_or_dir}: {self.vocab_size} ids do not fit uint16 shards")
+        # ids per shard: uint16 up to 65,536 ids, uint32 above (written with the width in header slot 3)
+        self.dtype = np.dtype(np.uint16) if self.vocab_size <= 65536 else np.dtype(np.uint32)
         if not self.hf.chat_template:
             self.hf.chat_template = CHATML
         self._special = self.hf.backend_tokenizer
@@ -361,7 +364,7 @@ class Tok:
     def encode_batch(self, texts: list[str], special: bool = False) -> list[np.ndarray]:
         t = self._special if special else self._plain
         fn = getattr(t, "encode_batch_fast", t.encode_batch)
-        return [np.asarray(e.ids, dtype=np.uint16) for e in fn(texts, add_special_tokens=False)]
+        return [np.asarray(e.ids, dtype=self.dtype) for e in fn(texts, add_special_tokens=False)]
 
     def render_chat(self, messages: list[dict]) -> str:
         return self.hf.apply_chat_template(messages, tokenize=False)
@@ -448,13 +451,17 @@ def gpt2_counter(threads: int):
 # Shards
 # ----------------------------------------------------------------------------------------------------------------
 def write_shard(path: Path, arr: np.ndarray) -> None:
-    """The layout of data.bin_token_dataset.write_shard, written to a temporary name first."""
+    """The layout of data.bin_token_dataset.write_shard, written to a temporary name first: uint32 ids (header slot 3
+    = 4) when the array is uint32 (a tokenizer of more than 65,536 ids), else uint16 (slot 3 = 0, as always)."""
+    wide = np.asarray(arr).dtype == np.uint32
     header = np.zeros(HEADER_INTS, dtype=np.int32)
     header[0], header[1], header[2] = MAGIC, VERSION, len(arr)
+    if wide:
+        header[TOKEN_BYTES_SLOT] = 4
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "wb") as f:
         f.write(header.tobytes())
-        f.write(np.ascontiguousarray(arr, dtype=np.uint16).tobytes())
+        f.write(np.ascontiguousarray(arr, dtype=np.uint32 if wide else np.uint16).tobytes())
     os.replace(tmp, path)
 
 
@@ -462,7 +469,11 @@ def shard_tokens(path: Path) -> np.memmap:
     header = np.fromfile(path, dtype=np.int32, count=HEADER_INTS)
     if int(header[0]) != MAGIC:
         raise ValueError(f"{path}: not a token shard")
-    return np.memmap(path, dtype=np.uint16, mode="r", offset=HEADER_INTS * 4, shape=(int(header[2]),))
+    width = int(header[TOKEN_BYTES_SLOT])
+    if width not in (0, 2, 4):
+        raise ValueError(f"{path}: unknown token width {width}")
+    return np.memmap(path, dtype=np.uint32 if width == 4 else np.uint16, mode="r", offset=HEADER_INTS * 4,
+                     shape=(int(header[2]),))
 
 
 class Split:
@@ -602,7 +613,7 @@ def top_columns(*dotted) -> list[str]:
 
 
 def make_doc(ids: np.ndarray, eot: int) -> np.ndarray:
-    doc = np.empty(len(ids) + 1, dtype=np.uint16)
+    doc = np.empty(len(ids) + 1, dtype=np.uint32 if np.asarray(ids).dtype == np.uint32 else np.uint16)
     doc[0] = eot
     doc[1:] = ids
     return doc
@@ -985,7 +996,9 @@ def write_mix(recipe: dict, out: Path, scale: float = 1.0) -> tuple[dict, list[s
         token_budget[name] = {"tokens_built": built, "tokens_needed": per, "tokens_needed_total": sum(per.values()),
                               "short": built is None or built < sum(per.values())}
     mix = {"name": recipe.get("name", "mix"), "tokenizer": "tokenizer", "tokenizer_source": recipe.get("tokenizer"),
-           "vocab_size": int(recipe.get("vocab_size", 0)), "eot": eot, "scale": scale, "created_utc": utc(),
+           "vocab_size": int(recipe.get("vocab_size", 0)), "eot": eot,
+           "token_dtype": "uint32" if int(recipe.get("vocab_size", 0)) > 65536 else "uint16",
+           "scale": scale, "created_utc": utc(),
            "missing": missing, "external_missing": external_missing, "sources": sources, "phases": phases,
            "token_budget": token_budget}
     write_json(out / "mix.json", mix)
