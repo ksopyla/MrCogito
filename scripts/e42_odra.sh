@@ -39,6 +39,12 @@ case $JOB in
     ;;
   smoke)
     ARM=$1 BASE=$2 SEQ=$3 ROWS=$4
+    # the re-tokenized mix must be complete (both arms read the same rows and held-out rows)
+    until grep -q "retokenize: exit 0" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null; do
+      grep -q "retokenize: exit [1-9]" "$E/m21mix_xl1_natrep_dolma2.log" 2>/dev/null \
+        && { say "smoke $ARM: the mix conversion failed"; exit 1; }
+      sleep 60
+    done
     out="$E/smoke/${ARM}_$(basename "$BASE")_L$SEQ"
     mkdir -p "$out"
     cmd=$("${PY[@]}" scripts/e42_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$E/m21mix_xl1_natrep_dolma2" \
