@@ -526,7 +526,9 @@ def mix_manifests(mix_dir: Path, out: Path, lenient: bool = False) -> tuple[dict
         return s.get("rule", ph.get("rule", "stream"))
 
     def n_tok(f: str) -> int:
-        return (os.path.getsize(f) - 256 * 4) // 2
+        from data.bin_token_dataset import read_header  # the header's count (uint16 or uint32 shards, E43)
+
+        return int(read_header(f)[0])
 
     stream_users = {}
     for name_ph, ph in phases.items():

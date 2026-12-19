@@ -33,15 +33,31 @@ uv pip install --quiet flash-linear-attention==0.5.2 || { say "fla install faile
 uv run --no-sync python -c "import fla, torch; print('fla', fla.__version__, 'torch', torch.__version__)" | tee -a "$W/events.log"
 
 # -- data -------------------------------------------------------------------------------------------------------
-if aws s3 ls "$S3D/m21mix_xl1_natrep_dolma2/mix.json" > /dev/null 2>&1; then
-  aws s3 sync --only-show-errors "$S3D/m21mix_xl1_natrep_dolma2/" "$MIX/"
-  say "mix from S3: $(du -sh "$MIX" | cut -f1)"
-else
-  say "converting the mix (no dolma2 copy in S3 yet)"
+# The converted mix counts only with its DONE marker (written after every shard and mix.json); a node that finds
+# another node's converting marker (younger than 4 h) waits for DONE instead of converting on paid GPU time again.
+D2="$S3D/m21mix_xl1_natrep_dolma2"
+waited=0
+while ! aws s3 ls "$D2/DONE" > /dev/null 2>&1; do
+  lock=$(aws s3 ls "$D2/CONVERTING" 2>/dev/null | awk '{print $1" "$2}')
+  if [ -n "$lock" ] && [ $(( $(date +%s) - $(date -d "$lock" +%s) )) -lt 14400 ]; then
+    [ "$waited" = 0 ] && say "another node is converting the mix (since $lock UTC): waiting for it"
+    waited=1; sleep 120; continue
+  fi
+  say "converting the mix (no complete dolma2 copy in S3)"
+  echo "$MC_NAME $(date -u +%FT%TZ)" | aws s3 cp - "$D2/CONVERTING"
   aws s3 sync --only-show-errors "$S3D/m21mix_xl1_natrep/" "$W/m21mix_xl1_natrep/"
   uv run --no-sync python scripts/retokenize_mix.py --mix "$W/m21mix_xl1_natrep" --target "$BASE" --out "$MIX" \
-    --procs "$(( $(nproc) - 4 ))" --check_docs 8 --name m21mix_xl1_natrep_dolma2 > "$W/retok.log" 2>&1 || { say "conversion failed: $(tail -2 "$W/retok.log")"; exit 1; }
-  aws s3 sync --only-show-errors "$MIX/" "$S3D/m21mix_xl1_natrep_dolma2/" && say "mix converted and uploaded ($(du -sh "$MIX" | cut -f1))"
+    --procs "$(( $(nproc) - 4 ))" --check_docs 8 --name m21mix_xl1_natrep_dolma2 > "$W/retok.log" 2>&1 \
+    || { say "conversion failed: $(tail -2 "$W/retok.log")"; exit 1; }
+  aws s3 sync --only-show-errors "$MIX/" "$D2/" --exclude "mix.json" \
+    && aws s3 cp --only-show-errors "$MIX/mix.json" "$D2/mix.json" \
+    && echo "$MC_NAME $(date -u +%FT%TZ)" | aws s3 cp - "$D2/DONE" \
+    && aws s3 rm --only-show-errors "$D2/CONVERTING" \
+    && say "mix converted and uploaded ($(du -sh "$MIX" | cut -f1))"
+done
+if [ ! -f "$MIX/mix.json" ]; then
+  aws s3 sync --only-show-errors "$D2/" "$MIX/" --exclude "DONE" --exclude "CONVERTING"
+  say "mix from S3: $(du -sh "$MIX" | cut -f1)"
 fi
 for s in books arxiv doab usgpo hansard; do   # the battery's repeat-free filler (SmolLM2 tokens) and its tokenizer
   aws s3 cp --only-show-errors "$S3D/m21mix_xl1/${s}_val_000000.bin" "$W/filler/${s}_val_000000.bin"
@@ -49,48 +65,68 @@ done
 aws s3 sync --only-show-errors "$S3D/m21mix_xl1/tokenizer/" "$W/smol_tokenizer/"
 aws s3 cp --only-show-errors "$S3D/longctx_release/spans_64k.json.gz" "$W/spans_64k.json.gz"
 
-# -- training (resumes from the newest checkpoint in S3) --------------------------------------------------------
-aws s3 sync --only-show-errors "$S3R/train/" "$R/" --exclude "*/final/*" || true
-cmd=$(uv run --no-sync python scripts/e43_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$MIX" --out "$R" \
-      --tokens "$TOKENS" --rows_per_step 4 --gpus "$G" --lr "$LR" --eval_rows 4 --save_every "$SAVE" --wandb --lenient \
-      2> "$R/cmd.err") || { say "command failed: $(tail -2 "$R/cmd.err")"; exit 1; }
-CKPT=$(ls -d "$R"/long/*/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -rn | head -1 | cut -d' ' -f2)
-[ -n "$CKPT" ] && cmd="$cmd --resume_from_checkpoint $CKPT"
-echo "$cmd" > "$R/train.cmd"
-say "training: $(tail -1 "$R/cmd.err")${CKPT:+, resuming from ${CKPT##*/}}"
-( while sleep 600; do  # checkpoints to S3 while it trains (a spot node may go at any time)
-    aws s3 sync --only-show-errors "$R/" "$S3R/train/" --exclude "*/final/*" --exclude "*.cmd" > /dev/null 2>&1
-  done ) &
-SYNC=$!
-bash "$R/train.cmd" > "$R/train.log" 2>&1
-rc=$?
-kill "$SYNC" 2>/dev/null
-aws s3 cp --only-show-errors "$R/train.log" "$S3R/train.log" || true
-FINAL=$(ls -d "$R"/long/*/final 2>/dev/null | tail -1)
-say "training exit $rc, final ${FINAL:-none}; held-out: $(grep -o "'eval_loss': [0-9.]*" "$R/train.log" | awk '{print $2}' | tr '\n' ' ')"
-[ -n "$FINAL" ] || exit 1
-aws s3 sync --only-show-errors "$FINAL/" "$S3R/final/" --exclude "training_args.bin" && say "final model in $S3R/final/"
+# -- training (resumes from the newest complete checkpoint in S3; skipped when S3 holds the final model) ----------
+if aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1; then
+  FINAL="$R/final_s3"
+  aws s3 sync --only-show-errors "$S3R/final/" "$FINAL/"
+  say "final model already in S3: tests only"
+else
+  aws s3 sync --only-show-errors "$S3R/train/" "$R/" --exclude "*/final/*" || true
+  cmd=$(uv run --no-sync python scripts/e43_train_cmd.py --arm "$ARM" --base "$BASE" --mix "$MIX" --out "$R" \
+        --tokens "$TOKENS" --rows_per_step 4 --gpus "$G" --lr "$LR" --eval_rows 4 --save_every "$SAVE" --wandb --lenient \
+        2> "$R/cmd.err") || { say "command failed: $(tail -2 "$R/cmd.err")"; exit 1; }
+  CKPT=""
+  for c in $(ls -d "$R"/long/*/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -rn | cut -d' ' -f2); do
+    # complete = the trainer's state, the optimizer and every card's random state (a sync cut short leaves less)
+    if [ -f "$c/trainer_state.json" ] && [ -f "$c/optimizer.pt" ] && [ -f "$c/model.safetensors" ] \
+       && [ "$(ls "$c"/rng_state*.pth 2>/dev/null | wc -l)" -ge "$G" ]; then CKPT=$c; break; fi
+    say "skipping incomplete ${c##*/}"
+  done
+  [ -n "$CKPT" ] && cmd="$cmd --resume_from_checkpoint $CKPT"
+  echo "$cmd" > "$R/train.cmd"
+  say "training: $(tail -1 "$R/cmd.err")${CKPT:+, resuming from ${CKPT##*/}}"
+  ( while sleep 600; do  # checkpoints to S3 while it trains (a spot node may go at any time)
+      aws s3 sync --only-show-errors "$R/" "$S3R/train/" --exclude "*/final/*" --exclude "*.cmd" > /dev/null 2>&1
+    done ) &
+  SYNC=$!
+  bash "$R/train.cmd" > "$R/train.log" 2>&1
+  rc=$?
+  kill "$SYNC" 2>/dev/null
+  aws s3 cp --only-show-errors "$R/train.log" "$S3R/train.log" || true
+  FINAL=$(ls -d "$R"/long/*/final 2>/dev/null | tail -1)
+  say "training exit $rc, final ${FINAL:-none}; held-out: $(grep -o "'eval_loss': [0-9.]*" "$R/train.log" | awk '{print $2}' | tr '\n' ' ')"
+  [ -n "$FINAL" ] || exit 1
+  aws s3 sync --only-show-errors "$FINAL/" "$S3R/final/" --exclude "training_args.bin" --exclude "model.safetensors" \
+    && aws s3 cp --only-show-errors "$FINAL/model.safetensors" "$S3R/final/model.safetensors" \
+    && say "final model in $S3R/final/"
+fi
 
 # -- tests, one per card ------------------------------------------------------------------------------------------
 far() {  # GPU MODEL TAG LENGTHS SCALE_REF
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python scripts/e43_far_read.py --model "$2" --smol_tokenizer "$W/smol_tokenizer" \
     --mix "$W/filler" --lengths "$4" --depths 8 --log_scale_ref "$5" --out "$W/results/far_$3.json" \
     > "$W/results/far_$3.log" 2>&1
+  local rc=$?
   aws s3 cp --only-show-errors "$W/results/far_$3.json" "$S3R/results/" || true
-  say "far $3: $(tail -1 "$W/results/far_$3.log" | cut -c1-400)"
+  aws s3 cp --only-show-errors "$W/results/far_$3.log" "$S3R/results/" || true
+  say "far $3 exit $rc: $(tail -1 "$W/results/far_$3.log" | cut -c1-400)"
 }
 spans() {  # GPU MODEL TAG
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/long_context_compare.py score --spans "$W/spans_64k.json.gz" \
     --model "$2" --swap > "$W/results/spans64k_$3.json" 2> "$W/results/spans64k_$3.log"
+  local rc=$?
   aws s3 cp --only-show-errors "$W/results/spans64k_$3.json" "$S3R/results/" || true
-  say "spans $3 exit $?"
+  aws s3 cp --only-show-errors "$W/results/spans64k_$3.log" "$S3R/results/" || true
+  say "spans $3 exit $rc"
 }
 core() {  # GPU MODEL TAG
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/run_lm_eval_suite.py --hf_model "$2" --dtype bfloat16 \
     --tag "e43_$3_core7" --tasks arc_challenge,arc_easy,hellaswag,lambada_openai,piqa,sciq,winogrande,wikitext \
     --out_dir "$W/results/core7_$3" > "$W/results/core7_$3.log" 2>&1
+  local rc=$?
   aws s3 sync --only-show-errors "$W/results/core7_$3/" "$S3R/results/core7_$3/" || true
-  say "core7 $3 exit $?"
+  aws s3 cp --only-show-errors "$W/results/core7_$3.log" "$S3R/results/" || true
+  say "core7 $3 exit $rc"
 }
 F="$FINAL"
 far 0 "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 262144 &

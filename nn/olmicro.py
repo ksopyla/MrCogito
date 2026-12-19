@@ -433,27 +433,26 @@ class GraftAttention(nn.Module):
         return (q.float() * f[None, :, None, None]).to(q.dtype)
 
     def _dense_stream(self, q, k, v, cache):
-        """This window's queries against every key so far (exact causal attention of one document)."""
+        """This window's queries against every key so far (exact causal attention of one document): SDPA with a
+        lower-right causal bias (no mask tensor, no per-shape kernel compile). Query head i reads key/value head
+        i // (H/G), so the query heads j, j + H/G, j + 2·H/G, … line up one to one with the key/value heads: one
+        call per j, and the keys are never repeated (a 4M-token cache stays 8 GB, not 16)."""
+        from torch.nn.attention.bias import causal_lower_right
+
         if cache.get("k") is not None:
             k = torch.cat([cache["k"], k], 1)
             v = torch.cat([cache["v"], v], 1)
         cache["k"], cache["v"] = k, v
         B, w, H, D = q.shape
         L, G = k.shape[1], k.shape[2]
-        off = L - w
-        qt, kt, vt = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
-        if q.is_cuda and self.backend == "flex":
-            from torch.nn.attention.flex_attention import create_block_mask
-
-            from nn.perceiver_ar_lm import _get_flex
-
-            bm = create_block_mask(lambda b, h, qi, ki: qi + off >= ki, B=None, H=None, Q_LEN=w, KV_LEN=L,
-                                   device=q.device, _compile=True)
-            out = _get_flex()(qt.contiguous(), kt.contiguous(), vt.contiguous(), block_mask=bm, enable_gqa=(G != H))
-            return out.transpose(1, 2)
-        kt, vt = kt.repeat_interleave(H // G, 1), vt.repeat_interleave(H // G, 1)
-        mask = torch.arange(L, device=q.device)[None] <= (torch.arange(w, device=q.device)[:, None] + off)
-        return F.scaled_dot_product_attention(qt, kt, vt, attn_mask=mask).transpose(1, 2)
+        r = H // G
+        kt, vt = k.transpose(1, 2), v.transpose(1, 2)                      # [B, G, L, D]
+        bias = causal_lower_right(w, L)
+        out = torch.empty_like(q)
+        for j in range(r):  # query heads j, j + r, j + 2r, …: one per key/value head, in key/value order
+            qj = q[:, :, j::r].transpose(1, 2)                                 # [B, G, w, D]
+            out[:, :, j::r] = F.scaled_dot_product_attention(qj, kt, vt, attn_mask=bias).transpose(1, 2)
+        return out
 
     def _tree_stream_short(self, q, k, v, cache):
         """Streamed tree read while the document holds at most two blocks: E41's read has no concept yet and is
@@ -701,8 +700,11 @@ class OlmicroGraftLM(PreTrainedModel):
         return CausalLMOutput(loss=loss, logits=self.lm_head(h).float() if return_logits else None)
 
     def _chunked_ce(self, h, labels, need_per: bool, ce_norm=None):
-        """Next-token cross-entropy (+ optional z-loss) over sequence chunks, the head applied per chunk. `ce_norm`
-        (the trainer's --loss_step_token_mean): divide the sum by it instead of this micro-batch's target count."""
+        """Next-token cross-entropy (+ optional z-loss) over sequence chunks, the head applied per chunk. With
+        gradients on, each chunk is checkpointed (its logits are recomputed in backward): a plain loop would keep
+        every chunk's fp32 log-softmax for backward, 1.6 GB per 4,096 positions × 100,352 entries, 105 GB for a
+        262,144-token row. `ce_norm` (the trainer's --loss_step_token_mean): divide the sum by it instead of this
+        micro-batch's target count."""
         B, S, _ = h.shape
         hs, tgt = h[:, :-1], labels[:, 1:]
         blk = max(1, int(self.config.chunked_ce_block_size))
@@ -710,17 +712,40 @@ class OlmicroGraftLM(PreTrainedModel):
         n = (tgt != -100).sum().clamp_min(1)
         per = torch.zeros(B, S - 1, device=h.device, dtype=torch.float32) if need_per else None
         zl = float(self.config.z_loss)
+        grad = torch.is_grad_enabled() and h.requires_grad
         for s0 in range(0, S - 1, blk):
-            lg = self.lm_head(hs[:, s0:s0 + blk]).float()
-            t = tgt[:, s0:s0 + blk]
-            ce = F.cross_entropy(lg.reshape(-1, lg.shape[-1]), t.reshape(-1), ignore_index=-100,
-                                 reduction="none").view_as(t)
+            x, t = hs[:, s0:s0 + blk], tgt[:, s0:s0 + blk]
+            if grad and per is None:
+                tot = tot + torch.utils.checkpoint.checkpoint(_ce_chunk_sum, x, self.lm_head.weight, t, zl,
+                                                              use_reentrant=False)
+                continue
+            ce = _ce_chunk(x, self.lm_head.weight, t)
             tot = tot + ce.sum()
             if zl > 0:
-                tot = tot + zl * (torch.logsumexp(lg, -1).pow(2) * (t != -100)).sum()
+                tot = tot + zl * _z_chunk(x, self.lm_head.weight, t)
             if per is not None:
                 per[:, s0:s0 + blk] = ce
         return tot / (ce_norm if ce_norm is not None else n), per
+
+
+def _ce_chunk(x, w, t):
+    lg = F.linear(x, w).float()
+    return F.cross_entropy(lg.reshape(-1, lg.shape[-1]), t.reshape(-1), ignore_index=-100,
+                           reduction="none").view_as(t)
+
+
+def _z_chunk(x, w, t):
+    lg = F.linear(x, w).float()
+    return (torch.logsumexp(lg, -1).pow(2) * (t != -100)).sum()
+
+
+def _ce_chunk_sum(x, w, t, zl: float):
+    """One chunk's summed cross-entropy (+ z-loss): the unit `_chunked_ce` checkpoints."""
+    lg = F.linear(x, w).float()
+    out = F.cross_entropy(lg.reshape(-1, lg.shape[-1]), t.reshape(-1), ignore_index=-100, reduction="sum")
+    if zl > 0:
+        out = out + zl * (torch.logsumexp(lg, -1).pow(2) * (t != -100)).sum()
+    return out
 
 
 def load_olmicro_weights(model: OlmicroGraftLM, repo_or_dir: str, revision: str = "main") -> None:
