@@ -41,6 +41,7 @@ containers): 120; level 4 (32k): 8; q [B, S, 14, 64], k / v [B, S, 1, 64], z [B,
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
 from typing import Optional
 
@@ -879,7 +880,7 @@ ROOTS_BY_DOC = True
 # Elements one chunk of the top-down read may hold (its queries × `per`): 2^28 since 2026-11-27. A caller with many
 # rows of few heads (E43's grafted bases fold 8 key/value heads into the batch) may raise it: the same read in fewer,
 # larger chunks (fewer kernel launches), for more memory per chunk.
-SPARSE_CHUNK_ELEMS = 1 << 28
+SPARSE_CHUNK_ELEMS = 1 << int(os.environ.get("MC_SPARSE_CHUNK_LOG2", "28"))
 
 
 @torch.no_grad()

@@ -18,6 +18,7 @@ cd "$(dirname "$0")/../../.." || exit 1
 source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
+export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
 ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50}
 BASE=allenai/olmicro-810m-base
 S3D="s3://$MC_BUCKET/data"
