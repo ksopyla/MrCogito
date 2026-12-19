@@ -259,3 +259,30 @@ def test_lean_checkpointing_changes_only_memory():
     assert abs(res[0][0] - res[1][0]) < 1e-6
     for a, b in zip(res[0][1:], res[1][1:]):
         torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="the boundaries go to the host only from a CUDA card")
+def test_offloaded_boundaries_change_nothing():
+    """OFFLOAD_BOUNDARIES (2026-12-19): each layer's kept input in host memory gives the same loss and gradients."""
+    import nn.olmicro as om
+
+    ids = torch.randint(1, 97, (2, 192), generator=torch.Generator().manual_seed(8)).cuda()
+    doc = torch.zeros_like(ids)
+    doc[0, 100:] = 1
+    res, default = [], om.OFFLOAD_BOUNDARIES
+    try:
+        for off in (False, True):
+            om.OFFLOAD_BOUNDARIES = off
+            m = _model("tree", BOUNDED).cuda()
+            m.train()
+            m.gradient_checkpointing_enable()
+            out = m(ids, labels=ids, doc_ids=doc)
+            out.loss.backward()
+            L = m.model.layers
+            res.append((float(out.loss), L[0].mlp.up_proj.weight.grad.clone(), m.model.embed_tokens.weight.grad.clone(),
+                        L[1].self_attn.q_proj.weight.grad.clone()))
+    finally:
+        om.OFFLOAD_BOUNDARIES = default
+    assert res[0][0] == res[1][0]
+    for a, b in zip(res[0][1:], res[1][1:]):
+        torch.testing.assert_close(a, b, atol=0, rtol=0)

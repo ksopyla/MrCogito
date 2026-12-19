@@ -48,6 +48,10 @@ except Exception:  # pragma: no cover - depends on the environment
 # tokens at a time and the recurrent layers' gated output norm is recomputed in backward instead of kept: the same
 # math for less memory per token (2026-12-19, E43: the 810M's 262,144-token rows on one 96 GB card). 0 = off.
 LEAN_SLICE = int(os.environ.get("MC_OLMICRO_LEAN_SLICE", "16384"))
+# Under gradient checkpointing, each layer's kept input (the checkpoint boundary, 4 bytes × hidden per token per layer)
+# held in host memory instead of on the card: moved back for the layer's recomputation in backward, its gradient goes
+# through the host too. The same math; ≈ 60 KB per token less on the 810M (15 GB at 262,144 tokens). Off by default.
+OFFLOAD_BOUNDARIES = os.environ.get("MC_OLMICRO_OFFLOAD", "0") == "1"
 
 
 def _ckpt(fn, *args):
@@ -604,8 +608,15 @@ class OlmicroGraftLM(PreTrainedModel):
         for layer in self.model.layers:
             kw = dict(doc_ids=doc_ids, key_valid=key_valid, ids=ids, block_masks=block_masks)
             if self.gradient_checkpointing and self.training and torch.is_grad_enabled():
-                x = torch.utils.checkpoint.checkpoint(lambda t, _l=layer, _kw=kw: _l(t, lean=True, **_kw), x,
-                                                      use_reentrant=False)
+                if OFFLOAD_BOUNDARIES and x.is_cuda:
+                    # `anchor` (a CUDA input) keeps the checkpoint stashing the CUDA random state for the recompute
+                    anchor = x.new_zeros(())
+                    x = torch.utils.checkpoint.checkpoint(
+                        lambda t, a, _l=layer, _kw=kw: _l(t.to(a.device), lean=True, **_kw), x.to("cpu"), anchor,
+                        use_reentrant=False)
+                else:
+                    x = torch.utils.checkpoint.checkpoint(lambda t, _l=layer, _kw=kw: _l(t, lean=True, **_kw), x,
+                                                          use_reentrant=False)
             else:
                 x = layer(x, **kw)
         return self.model.norm(x)
