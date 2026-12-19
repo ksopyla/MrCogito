@@ -1,0 +1,31 @@
+{
+  "backend": "hf",
+  "model": "Qwen/Qwen3.5-0.8B-Base",
+  "window": 262144,
+  "scoring": "argmax over the six rooms' first tokens after 'Answer: The answer is'",
+  "results": {
+    "128k": {
+      "qa1": {
+        "accuracy": 0.22,
+        "n": 50,
+        "mean_tokens": 124600.0,
+        "mean_tokens_seen": 124600.0,
+        "seconds_per_row": 20.40985445022583
+      },
+      "qa2": {
+        "accuracy": 0.14,
+        "n": 50,
+        "mean_tokens": 124777.8,
+        "mean_tokens_seen": 124777.8,
+        "seconds_per_row": 20.449001512527467
+      },
+      "qa3": {
+        "accuracy": 0.12,
+        "n": 50,
+        "mean_tokens": 124599.48,
+        "mean_tokens_seen": 124599.48,
+        "seconds_per_row": 20.40657922744751
+      }
+    }
+  }
+}

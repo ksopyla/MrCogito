@@ -51,7 +51,8 @@ model-index:
 [Training on W&B](https://wandb.ai/ksopyla/MrCogito/reports/150M-concept-memory-vs-earlier-100M-runs--VmlldzoxODMxMjMwMw) ·
 Same data, other reads: [topic-index-140m-11.5bt](https://huggingface.co/Meridian21Lab/topic-index-140m-11.5bt) ·
 [catalogue-150m-11.5bt](https://huggingface.co/Meridian21Lab/catalogue-150m-11.5bt) ·
-[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt)
+[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
+Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)
 
 A 141.5M-parameter English base language model, trained from scratch on 11.5B tokens of public data for about
 $320. Its new part is a **concept memory**: while it reads, it groups the text it has already seen into small
@@ -360,7 +361,7 @@ concepts is switched off in this release, which tests the memory only.
 |---|---|
 | **Parameters** | 141,506,208 (input and output share one token table, counted once); 122.6M without the 49,152 × 384 table |
 | **Shape** | width 896; 13 distinct layers; one memory-reading layer; local layers see the last 128 tokens |
-| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<|endoftext|>` |
+| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<\|endoftext\|>` |
 | **Budget** | 11.5B tokens in three length stages: 8.0B at 4k-token rows → 3.0B at 16k → 0.5B at 64k |
 | **Optimizer** | Muon (peak 0.01) for the weight matrices, AdamW for the rest; bf16; seed 42 |
 | **Machine** | one AWS spot node with 4 × NVIDIA L40S (48 GB) |
@@ -488,6 +489,8 @@ See each dataset's card for its terms.
 - 2026-11-21: catalogue-150m-11.5bt and full-attention-140m-11.5bt added to every comparison (all four models on the
   same data in each table and chart; full attention as the reference inside 64k); figures redrawn, SmolLM2 now grey
   like the other outside models; long-document scoring tip (`logits_to_keep=1`) in How to use.
+- 2026-12-05: link to concept-tree-140m-12.2bt (it starts from this model's weights at the end of the first training stage, then trains on a revised mix,
+  a 256k stage and a summary stage).
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

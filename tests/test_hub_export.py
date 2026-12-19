@@ -44,6 +44,11 @@ ARMS = {
     "concept": dict(CONCEPT, lm_head_tied=True, logit_softcap=30.0, ngram_orders=(), **IDS),
     "dense": dict(DENSE, **IDS),
     "lsa": dict(LSA, logit_softcap=30.0, **IDS),
+    # the E41 tree model's read in miniature: the concept read with the tree of summaries over it, followed by
+    # descent on the sparse path, the scan with the re-rank (the released tree model's settings, smaller budgets)
+    "tree": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
+                 tree_route="descent", tree_scan=True, tree_rerank=16, lm_head_tied=True, logit_softcap=30.0,
+                 ngram_orders=(), **IDS),
 }
 
 
@@ -122,9 +127,10 @@ def test_export_folder(exported, arm):
         assert {"torch", "transformers"} >= {r for r in req if r not in sys.stdlib_module_names}
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
-    want = {"concept": "nn/concept_memory.py", "lsa": "nn/lsa_buckets.py"}.get(arm)
-    for opt in ("nn/concept_memory.py", "nn/lsa_buckets.py"):
-        assert (opt in man["vendored_modules"]) == (opt == want)
+    want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
+            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
+    for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
+        assert (opt in man["vendored_modules"]) == (opt in want)
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
@@ -372,3 +378,46 @@ def test_real_checkpoint_on_cuda(tmp_path):
         "gpu": torch.cuda.get_device_name(0),
     }
     print("HUB_EXPORT_REPORT " + json.dumps(report))
+
+
+# A long document (`HUB_EXPORT_LONG_DOC=<npz>:<key>`, retokenised ids, e.g. a held-out book of the release tests'
+# document cache): the short text above closes no 512-token block, so the tree / concept / notes reads are built only
+# here. Both loaders run flex attention (the long-input setting the card names), bf16, 16,384 tokens.
+LONG_DOC = os.environ.get("HUB_EXPORT_LONG_DOC")
+
+
+@pytest.mark.skipif(not (CKPT and LONG_DOC and torch.cuda.is_available()),
+                    reason="set HUB_EXPORT_CHECKPOINT and HUB_EXPORT_LONG_DOC on a CUDA machine")
+def test_real_checkpoint_long_document_on_cuda(tmp_path):
+    import numpy as np
+    from transformers import AutoModelForCausalLM
+
+    from evaluation.lm_eval_perceiver_ar import load_perceiver_ar_for_eval
+
+    path, key = LONG_DOC.rsplit(":", 1)
+    n = int(os.environ.get("HUB_EXPORT_LONG_TOKENS", 16384))
+    ids = torch.from_numpy(np.load(path)[key][:n].astype("int64"))[None].cuda()
+    assert ids.shape[1] == n
+    out = Path(os.environ.get("HUB_EXPORT_OUT") or tmp_path / "export")
+    if not (out / "config.json").exists():
+        _exporter().export(CKPT, out, overwrite=True)
+    model = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
+                                                 dtype=torch.bfloat16, attn_backend="flex").cuda().eval()
+    ref = load_perceiver_ar_for_eval(CKPT, device="cuda", dtype=torch.bfloat16, attn_backend="flex")
+    t0 = time.time()
+    with torch.no_grad():
+        got = model(input_ids=ids, labels=ids, logits_to_keep=1)
+        torch.cuda.synchronize()
+        t_score = time.time() - t0
+        _, per, valid = ref(input_ids=ids, labels=ids, return_per_token_loss=True)
+    ref_loss = float(per.sum() / valid.sum())
+    assert abs(float(got.loss) - ref_loss) < 1e-3, (float(got.loss), ref_loss)
+    # the last 16 positions' greedy continuation through the cached decoder after the long prefix
+    pre = ids[:, : n - 256]
+    g = model.generate(input_ids=pre, max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    want = _harness_greedy(ref, pre, 16, int(model.config.eos_token_id))
+    assert torch.equal(g[:, :want.shape[1]], want)
+    print("HUB_EXPORT_LONG_REPORT " + json.dumps({
+        "checkpoint": CKPT, "tokens": n, "loss_export": round(float(got.loss), 5), "loss_eval_loader": round(ref_loss, 5),
+        "greedy_16_after_prefix": int(pre.shape[1]), "seconds_score": round(t_score, 1),
+        "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1), "gpu": torch.cuda.get_device_name(0)}))

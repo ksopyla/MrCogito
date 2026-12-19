@@ -1,0 +1,142 @@
+{
+  "tag": "run8_core7",
+  "model_kind": "perceiver_ar",
+  "model": "Cache/e41/aws_models/xlrro_final",
+  "tasks": [
+    "arc_challenge",
+    "arc_easy",
+    "hellaswag",
+    "lambada_openai",
+    "piqa",
+    "sciq",
+    "winogrande",
+    "wikitext"
+  ],
+  "num_fewshot": 0,
+  "limit": null,
+  "max_length": 2048,
+  "elapsed_s": 211.57288241386414,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.21160409556313994,
+      "acc_stderr,none": 0.011935916358632793,
+      "acc_norm,none": 0.2431740614334471,
+      "acc_norm_stderr,none": 0.012536554144587002
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.4877946127946128,
+      "acc_stderr,none": 0.010256726235129118,
+      "acc_norm,none": 0.43602693602693604,
+      "acc_norm_stderr,none": 0.0101754595827598
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.30013941445927106,
+      "acc_stderr,none": 0.004573817163007845,
+      "acc_norm,none": 0.33658633738299143,
+      "acc_norm_stderr,none": 0.004715762925036874
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 51.132283948814376,
+      "perplexity_stderr,none": 2.1675772634519306,
+      "acc,none": 0.3217543178730836,
+      "acc_stderr,none": 0.006508303296700758
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.6273122959738846,
+      "acc_stderr,none": 0.011281318332897767,
+      "acc_norm,none": 0.6180631120783461,
+      "acc_norm_stderr,none": 0.011335942557504988
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.775,
+      "acc_stderr,none": 0.013211720158614833,
+      "acc_norm,none": 0.704,
+      "acc_norm_stderr,none": 0.01444273494157504
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 35.65858915495277,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.9510233004053534,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.9642310076642765,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.5193370165745856,
+      "acc_stderr,none": 0.014041972733713017
+    }
+  },
+  "versions": {
+    "arc_challenge": 1.0,
+    "arc_easy": 1.0,
+    "hellaswag": 1.0,
+    "lambada_openai": 1.0,
+    "piqa": 1.0,
+    "sciq": 1.0,
+    "wikitext": 2.0,
+    "winogrande": 1.0
+  },
+  "n_samples": {
+    "wikitext": {
+      "original": 62,
+      "effective": 62
+    },
+    "winogrande": {
+      "original": 1267,
+      "effective": 1267
+    },
+    "sciq": {
+      "original": 1000,
+      "effective": 1000
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "lambada_openai": {
+      "original": 5153,
+      "effective": 5153
+    },
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "lm_eval_config": {
+    "model": "Cache/e41/aws_models/xlrro_final",
+    "model_args": null,
+    "model_num_parameters": 141506208,
+    "model_dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "model_sha": "",
+    "batch_size": null,
+    "batch_sizes": [
+      64
+    ],
+    "device": null,
+    "use_cache": null,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "gen_kwargs": null,
+    "random_seed": 1234,
+    "numpy_seed": 1234,
+    "torch_seed": 1234,
+    "fewshot_seed": 1234
+  }
+}
