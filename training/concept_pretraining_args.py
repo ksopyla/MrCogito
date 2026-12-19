@@ -586,6 +586,24 @@ class ModelArguments:
                 "tree_kl_distill's student, tree_sum_distill's second read). drawn: a cut level drawn per row, with its bound tied to it (the "
                 "every-level cut always follows tree_train_follow / 4 nodes); sumonly: the release tests' "
                 "summaries-only read (every level, tree_follow nodes, no token opened)."})
+    tree_carry: int = field(default=0, metadata={
+        "help": "E42: the trained carry - every pass of the looped reading layer also reads the first n tokens each "
+                "earlier pass of the same forward opened (gradient through their keys and values; the choice stays "
+                "discrete). 0 = off. Pass-indexed store, safe under gradient checkpointing."})
+    tree_carry_mode: str = field(default="add", metadata={
+        "help": "E42: add (beside the pass's own choice) | replace (passes >= tree_carry_upto read only the first "
+                "passes' places)."})
+    tree_carry_upto: int = field(default=2, metadata={"help": "E42: with replace, the passes that choose."})
+    think_loop_layers: int = field(default=0, metadata={
+        "help": "E42: layers of the thinking loop, the upper block run T times with tied weights (0 = off)."})
+    think_loop_start: int = field(default=-1, metadata={
+        "help": "E42: the thinking loop's first layer (-1: total - think_loop_layers - 2, a two-layer coda)."})
+    think_loop_rounds: int = field(default=1, metadata={
+        "help": "E42: T at training (fixed) or the largest T (uniform)."})
+    think_loop_draw: str = field(default="fixed", metadata={
+        "help": "E42: fixed | uniform (T ~ U{1..think_loop_rounds} per training forward, the same on every card)."})
+    think_loop_eval_rounds: int = field(default=0, metadata={
+        "help": "E42: T at evaluation (0 = think_loop_rounds)."})
     par_depth_mix: str = field(default="none", metadata={
         "help": "E40 (nn/depth_mix.py): none | read (GRN-v3 query/key/value depth mixes on the reading layer's runs) "
                 "| dca2 (2-DCA on every layer run). Identity at initialisation, so a warm start is unchanged."})

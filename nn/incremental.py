@@ -125,6 +125,8 @@ def decode_kind(model: PerceiverARLM) -> str:
         _refuse("loop control / loop feedback")
     if m._loop_rounds_override:
         _refuse("a loop-round override")
+    if getattr(m, "think_span", None) is not None and m.training:
+        _refuse("the thinking loop in training mode (its pass count is drawn per forward)")
     if bool(getattr(cfg, "write_back_hook", False)) or bool(getattr(cfg, "swa_sink", False)):
         _refuse("write-back hook / swa sinks")
     if any(b.read_rounds != 1 for b in m.layers):
@@ -565,6 +567,31 @@ class IncrementalDecoder:
                 skips.append(x)
             return x
 
+        span = getattr(m, "think_span", None)
+        think_T = m._think_rounds() if span is not None else 1
+
+        def tail(x, skips, start):
+            # E42: the thinking loop over [a, b), pass r of a layer reads its own pass's caches (the prefill's
+            # forward called each of those layers think_T times)
+            if span is None:
+                for i in range(start, n):
+                    x = run(i, x, skips, 0)
+                return x
+            a, b = span
+            for i in range(start, a):
+                x = run(i, x, skips, 0)
+            xin, s0, s = x, list(skips), skips
+            for r in range(think_T):
+                x = x + m.think_emb[min(r, m.think_emb.shape[0] - 1)].to(x.dtype)
+                if r:
+                    x = x + m.think_gate.to(x.dtype) * xin
+                s = list(s0)
+                for i in range(a, b):
+                    x = run(i, x, s, r)
+            for i in range(b, n):
+                x = run(i, x, s, 0)
+            return x
+
         x, skips = x0, []
         if m.loop_emb is not None:
             core = range(self.gi, self.gi + 1 + int(cfg.message_loop_span))
@@ -580,11 +607,9 @@ class IncrementalDecoder:
                 for i in core:
                     x = run(i, x, s, r)
             skips = s
-            for i in range(core.stop, n):
-                x = run(i, x, skips, 0)
+            x = tail(x, skips, core.stop)
         else:
-            for i in range(n):
-                x = run(i, x, skips, 0)
+            x = tail(x, skips, 0)
         return m.final_norm(x)[:, 0]
 
     def _attn(self, i, r, att, h, ids, cos, sin, pos, t, h_kv=None):

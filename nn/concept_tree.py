@@ -980,8 +980,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     choose, every later pass reads only their places (the union of their first n each) instead of its own."""
     from nn.exact_read import ChoiceList, counts
 
-    if carry is not None and torch.is_grad_enabled() and q.requires_grad:
-        raise ValueError("tree_carry is a test-time read (no gradient through the carried places)")
+    if carry is not None and carry.get("pass") is None and torch.is_grad_enabled() and q.requires_grad:
+        raise ValueError("tree_carry without a pass index is a test-time read (no gradient through the carried places)")
     B, Q, h, d = q.shape
     S = int(k.shape[1])
     q0 = int(q_offset)
@@ -1157,12 +1157,37 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     def carried(pk, okp, qp, okq, s0, s1):
         """`carry`: this pass's opened tokens [B, ch, P] and the first `keep` tokens every earlier pass of this
         forward opened for the same queries (each position once). "add": read both; "replace": the first `upto`
-        passes read their own choice, every later pass reads only the earlier passes' (their first `keep` each)."""
+        passes read their own choice, every later pass reads only the earlier passes' (their first `keep` each).
+        With a pass index (`carry["pass"]`, E42 2026-12-19) the store keeps each pass's picks under its index and a
+        pass reads only the passes below it: a recomputation (layer checkpoint, `_SparseChunk` backward) sees what
+        the forward saw, so the carry trains."""
         if carry is None:
             return pk, okp
         keep, store, key = int(carry["keep"]), carry["store"], (int(s0), int(s1))
         replace = carry.get("mode", "add") == "replace"
         top_p, top_ok = pk[..., :keep], okp[..., :keep]
+        if carry.get("pass") is not None:
+            r, upto = int(carry["pass"]), int(carry.get("upto", 2))
+            ent = store.setdefault(("pass",) + key, {})
+            if r not in ent:
+                ent[r] = (top_p, top_ok)
+            earlier = [ent[j] for j in sorted(ent) if j < (min(r, upto) if replace else r)]
+            if not earlier:
+                return pk, okp
+            cp, cok = earlier[0]
+            for p_, o_ in earlier[1:]:
+                again = ((p_[..., :, None] == cp[..., None, :]) & cok[..., None, :]).any(-1)  # in an earlier pass
+                cp, cok = torch.cat([cp, p_], -1), torch.cat([cok, o_ & ~again], -1)
+            if replace:
+                if r < upto:
+                    return pk, okp
+                pk, okp = cp, cok & okq
+                relog(pk, okp, qp)
+                return pk, okp
+            dup = ((cp[..., :, None] == pk[..., None, :]) & okp[..., None, :]).any(-1)   # opened again this pass
+            pk, okp = torch.cat([pk, cp], -1), torch.cat([okp, cok & ~dup & okq], -1)
+            relog(pk, okp, qp)
+            return pk, okp
         prev = store.get(key)
         if prev is None:
             store[key] = (top_p, top_ok, 1)

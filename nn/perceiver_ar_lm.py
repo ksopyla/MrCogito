@@ -352,6 +352,16 @@ class PerceiverARConfig(PretrainedConfig):
         tree_kl_positions: int = 1024,    # E41: positions per row that KL is taken at (with a far past)
         tree_kl_split: bool = False,      # E41: the KL student pass backpropagates after the normal pass (one GPU)
         tree_closed_read: str = "drawn",  # E41: summaries-only training reads (cut rows, KL student): drawn | sumonly
+        tree_carry: int = 0,              # E42: the trained carry - each memory-loop pass also reads the first n tokens
+                                          # every earlier pass of the same forward opened (gradient through them)
+        tree_carry_mode: str = "add",     # E42: "add" (beside the pass's own choice) | "replace" (passes >= upto read
+                                          # only the first passes' places), as nn.concept_tree.set_tree_carry
+        tree_carry_upto: int = 2,         # E42: with "replace", the passes that choose
+        think_loop_layers: int = 0,       # E42: layers of the thinking loop over the upper block (0 = off)
+        think_loop_start: int = -1,       # E42: its first layer (-1: n - think_loop_layers - 2, a two-layer coda)
+        think_loop_rounds: int = 1,       # E42: passes T at training ("fixed") or the largest T ("uniform")
+        think_loop_draw: str = "fixed",   # E42: "uniform": T ~ U{1..rounds} per training forward, the same on every card
+        think_loop_eval_rounds: int = 0,  # E42: T at evaluation (0 = think_loop_rounds)
         tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
                                           # the shares move linearly from tree_row_mix at the first step to this
         tree_gap_weight: float = 0.0,     # E41: summaries-only rows' next-token loss weighted per token by
@@ -592,6 +602,14 @@ class PerceiverARConfig(PretrainedConfig):
         self.tree_kl_positions = int(tree_kl_positions or 1024)
         self.tree_kl_split = bool(tree_kl_split)
         self.tree_closed_read = str(tree_closed_read or "drawn")
+        self.tree_carry = int(tree_carry or 0)
+        self.tree_carry_mode = str(tree_carry_mode or "add")
+        self.tree_carry_upto = int(tree_carry_upto or 2)
+        self.think_loop_layers = int(think_loop_layers or 0)
+        self.think_loop_start = int(-1 if think_loop_start is None else think_loop_start)
+        self.think_loop_rounds = int(think_loop_rounds or 1)
+        self.think_loop_draw = str(think_loop_draw or "fixed")
+        self.think_loop_eval_rounds = int(think_loop_eval_rounds or 0)
         self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.tree_gap_weight = float(tree_gap_weight or 0.0)
         self.tree_anchor_kl = float(tree_anchor_kl or 0.0)
@@ -689,6 +707,18 @@ class PerceiverARConfig(PretrainedConfig):
             gi = self.global_layer_index
             if self.message_loop_span < 0 or gi + 1 + self.message_loop_span > n_layers:
                 raise ValueError(f"message_loop_span must keep the loop inside the stack (<= {n_layers - gi - 1})")
+        if self.think_loop_layers > 0:
+            a, b = self.think_span()
+            if self.par_mode != "perceiver":
+                raise ValueError("think_loop_layers needs par_mode='perceiver'")
+            lo = self.global_layer_index + 1 + (self.message_loop_span if self.message_loop_rounds > 1 else 0)
+            if a < lo or b > self.pre_layers + self.global_layers + self.stack_layers:
+                raise ValueError(f"the thinking loop [{a}, {b}) must sit above the reading layer and its loop "
+                                 f"(first layer >= {lo}) inside the stack")
+            if self.think_loop_rounds < 1 or self.think_loop_draw not in ("fixed", "uniform"):
+                raise ValueError("think_loop_rounds >= 1, think_loop_draw fixed | uniform")
+        if self.tree_carry < 0 or self.tree_carry_mode not in ("add", "replace") or self.tree_carry_upto < 1:
+            raise ValueError("tree_carry >= 0, tree_carry_mode add | replace, tree_carry_upto >= 1")
         if self.message_global_anchors not in MESSAGE_GLOBAL_ANCHORS:
             raise ValueError(
                 f"message_global_anchors must be one of {MESSAGE_GLOBAL_ANCHORS}, "
@@ -1008,6 +1038,16 @@ class PerceiverARConfig(PretrainedConfig):
         for p in self.resolved_global_positions:
             pats[p] = ("full", 0)
         return pats
+
+    def think_span(self) -> Optional[tuple[int, int]]:
+        """E42: [first, end) of the thinking loop's layers, or None when it is off."""
+        n = int(getattr(self, "think_loop_layers", 0) or 0)
+        if n <= 0:
+            return None
+        total = self.pre_layers + self.global_layers + self.stack_layers
+        a = int(getattr(self, "think_loop_start", -1))
+        a = total - n - 2 if a < 0 else a
+        return a, a + n
 
     @property
     def global_layer_index(self) -> int:
@@ -2980,6 +3020,13 @@ class Attention(nn.Module):
                              closed_read=str(getattr(cfg, "tree_closed_read", "drawn") or "drawn"),
                              row_mix_end=(tuple(float(t) for t in str(cfg.tree_row_mix_end).split(","))
                                           if str(getattr(cfg, "tree_row_mix_end", "") or "") else None))
+            # E42: the trained carry (config), the same store as the test-time `set_tree_carry`; `tree_pass` is the
+            # memory loop's pass of the current call (set by the model, replayed in a checkpoint recomputation)
+            self.tree_pass = 0
+            if int(getattr(cfg, "tree_carry", 0) or 0) > 0:
+                self.tree.update(carry=int(cfg.tree_carry), carry_mode=str(cfg.tree_carry_mode),
+                                 carry_upto=int(cfg.tree_carry_upto))
+                self.tree_carry_store = {}
             if bool(getattr(cfg, "tree_wide", False)):
                 self.tree_writer = nn.Linear(cfg.hidden_size, self.h * dh, bias=False)
             if int(cfg.tree_reasoner_layers) > 0:
@@ -3043,7 +3090,8 @@ class Attention(nn.Module):
         store = getattr(self, "tree_carry_store", None)
         if n <= 0 or store is None:
             return None
-        return {"keep": n, "store": store, "mode": t.get("carry_mode", "add"), "upto": int(t.get("carry_upto", 2))}
+        return {"keep": n, "store": store, "mode": t.get("carry_mode", "add"), "upto": int(t.get("carry_upto", 2)),
+                "pass": int(getattr(self, "tree_pass", 0) or 0)}
 
     def kv_raw(self, x: torch.Tensor, ids: Optional[torch.Tensor] = None,
                xv: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor]:
@@ -3867,6 +3915,28 @@ def _call_block_aux(layer, x, x0, skip, **kwargs):
 _REPLAY_FIELDS = ("index_losses", "open_seen", "read_round", "read_losses", "read_targets")
 
 
+def _replay_attrs(fn, obj, fields):
+    """Wrap a checkpointed block call: a recomputation first restores `obj`'s `fields` as the forward saw them, then
+    puts the current values back (E42: the memory loop's pass index for the trained carry's store)."""
+    state = {f: getattr(obj, f, None) for f in fields}
+    calls = [0]
+
+    def run(*args):
+        calls[0] += 1
+        if calls[0] == 1:
+            return fn(*args)
+        now = {f: getattr(obj, f, None) for f in fields}
+        for f, v in state.items():
+            setattr(obj, f, v)
+        try:
+            return fn(*args)
+        finally:
+            for f, v in now.items():
+                setattr(obj, f, v)
+
+    return run
+
+
 def _replay_message_state(fn, ctx):
     """Wrap a checkpointed block call: the first call (the forward) runs as is; a recomputation first restores the
     message state the forward saw, then puts the current one back. The recomputed index loss is appended to the
@@ -4133,6 +4203,21 @@ class PerceiverARLM(PreTrainedModel):
             if self.loop_rounds > 1 and getattr(cfg, "message_loop_inject", "none") == "prelude" else None
         )
         self._loop_rounds_override: Optional[int] = None  # eval: run r loops (exit r == the R = r forward)
+        # E42: the thinking loop - the upper block [a, b) run T times with tied weights. A pass embedding (zeros) before
+        # each pass and the block's input added back from the second pass on through a per-channel gate (zeros), so
+        # T = 1 at step 0 is the plain stack. T is drawn per training forward from the forward count (the same on
+        # every card); evaluation runs think_loop_eval_rounds, or `_think_rounds_override`.
+        self.think_span = cfg.think_span() if hasattr(cfg, "think_span") else None
+        tr = int(getattr(cfg, "think_loop_rounds", 1) or 1)
+        self.think_emb = (nn.Parameter(torch.zeros(max(tr, 4), cfg.hidden_size))
+                          if self.think_span is not None else None)
+        self.think_gate = nn.Parameter(torch.zeros(cfg.hidden_size)) if self.think_span is not None else None
+        self._think_rounds_override: Optional[int] = None
+        self._think_step = 0
+        stores = [lay.attn.tree_carry_store for lay in self.layers
+                  if getattr(lay.attn, "tree_carry_store", None) is not None]
+        self._tree_carry_stores = stores or None  # E42 trained carry (config); set_tree_carry replaces it
+        self._think_last = None  # T of the last forward (for logs and tests)
         # E33q: the loop asks its next question with the name it found. Round r's state is read through the shared LM
         # head (final norm → lm_head); the distribution, re-embedded with the shared token table and the input layer's
         # up-projection, joins round r+1's input through a per-channel gate that starts at 0 (step 0 = E33r). The
@@ -4673,6 +4758,22 @@ class PerceiverARLM(PreTrainedModel):
         right_padded = bool((m.cumprod(dim=1) == m).all())
         return not right_padded
 
+    def _think_rounds(self) -> int:
+        """E42: passes of the thinking loop for this forward. Training: think_loop_rounds ("fixed") or a draw from
+        U{1..rounds} seeded by the forward count ("uniform": the same on every card, as the tree read's per-step
+        draw); evaluation: `_think_rounds_override`, else think_loop_eval_rounds, else think_loop_rounds."""
+        cfg = self.config
+        R = int(getattr(cfg, "think_loop_rounds", 1) or 1)
+        if self._think_rounds_override is not None:
+            return max(1, int(self._think_rounds_override))
+        if not self.training:
+            return max(1, int(getattr(cfg, "think_loop_eval_rounds", 0) or 0) or R)
+        if str(getattr(cfg, "think_loop_draw", "fixed")) == "uniform" and R > 1:
+            import random
+
+            return random.Random(1_000_003 * int(self._think_step) + 42).randint(1, R)
+        return R
+
     def _run_layers(self, input_ids, attention_mask, doc_ids, cu_seqlens, capture_input_of: Optional[int] = None,
                     message_kv: Optional[tuple] = None, position_offset: int = 0,
                     prefix_embeds: Optional[torch.Tensor] = None, cut_ids: Optional[torch.Tensor] = None,
@@ -4688,6 +4789,8 @@ class PerceiverARLM(PreTrainedModel):
             if getattr(layer.attn, "living", None) is not None:
                 layer.attn._living_index = None
         self._tree_aux = []  # E41: the reading layer's auxiliary losses, one [3] per loop pass
+        if self.think_span is not None and self.training and not second_pass:
+            self._think_step += 1  # E42: once per forward, the thinking loop's draw (a recomputation does not pass here)
         for layer in self.layers:
             if second_pass:
                 break
@@ -4815,6 +4918,8 @@ class PerceiverARLM(PreTrainedModel):
                 or float(lt.get("sum_distill", 0.0) or 0.0) > 0)
             if tree_aux:  # E41: the read's auxiliary losses leave the block as a second output
                 fn = partial(_call_block_aux, layer, **kwargs)
+                if getattr(layer.attn, "tree_carry_store", None) is not None:
+                    fn = _replay_attrs(fn, layer.attn, ("tree_pass",))
                 if self.gradient_checkpointing:
                     x, aux = torch_checkpoint(fn, x, x0, skip, use_reentrant=False)
                 else:
@@ -4824,6 +4929,8 @@ class PerceiverARLM(PreTrainedModel):
                 fn = partial(_call_block, layer, **kwargs)
                 if kwargs["message"] is not None:
                     fn = _replay_message_state(fn, kwargs["message"])
+                if getattr(layer.attn, "tree_carry_store", None) is not None:
+                    fn = _replay_attrs(fn, layer.attn, ("tree_pass",))
                 x = torch_checkpoint(fn, x, x0, skip, use_reentrant=False)
             else:
                 x = layer(x, x0, skip, **kwargs)
@@ -4835,7 +4942,37 @@ class PerceiverARLM(PreTrainedModel):
                 skips.append(x)
             return x
 
+        think_T = self._think_rounds() if self.think_span is not None else 1
+        self._think_last = think_T if self.think_span is not None else None
+
+        def run_tail(x, skips, start):
+            """Layers [start, n) with the E42 thinking loop over [a, b) when it is on."""
+            span = self.think_span
+            if span is None or not (start <= span[0]):
+                for i in range(start, n):
+                    x = run_layer(i, x, skips)
+                return x
+            a, b = span
+            for i in range(start, a):
+                x = run_layer(i, x, skips)
+            xin, s0, s = x, list(skips), skips
+            for t in range(think_T):
+                x = x + self.think_emb[min(t, self.think_emb.shape[0] - 1)].to(x.dtype)
+                if t:
+                    x = x + self.think_gate.to(x.dtype) * xin
+                s = list(s0)
+                for i in range(a, b):
+                    x = run_layer(i, x, s)
+            if think_T == 1 and self.training and torch.is_grad_enabled():
+                x = x + 0.0 * self.think_gate.sum().to(x.dtype)  # DDP: the gate is in every step's graph
+            for i in range(b, n):
+                x = run_layer(i, x, s)
+            return x
+
         self._loop_states = None
+        if second_pass and getattr(self, "_tree_carry_stores", None):
+            raise NotImplementedError("the tree carry with a second pass in one step (tree_kl_distill): the second "
+                                      "pass would empty the first pass's store before its recomputation")
         for store in getattr(self, "_tree_carry_stores", None) or ():  # set_tree_carry: one forward's passes only
             store.clear()
         R = int(self._loop_rounds_override or self.loop_rounds)
@@ -4864,6 +5001,9 @@ class PerceiverARLM(PreTrainedModel):
                 if u is not None:
                     x = x + u
                 s = list(skips0)
+                for i in core:  # E42 trained carry: the pass this call belongs to (replayed under checkpointing)
+                    if getattr(self.layers[i].attn, "tree", None) is not None:
+                        self.layers[i].attn.tree_pass = r
                 if self.layers[gi].flow is not None:
                     self.layers[gi].flow.round = r
                 for i in core:
@@ -4882,15 +5022,14 @@ class PerceiverARLM(PreTrainedModel):
             if self._collect_loop_states:  # exits: each earlier loop's state through the answer layer
                 exits = []
                 for xr, sr in states[:-1]:
-                    sr = list(sr)
-                    for i in range(core.stop, n):
-                        xr = run_layer(i, xr, sr)
-                    exits.append(xr)
+                    exits.append(run_tail(xr, list(sr), core.stop))
                 self._loop_states = exits
             skips = states[-1][1]
-            for i in range(core.stop, n):
-                x = run_layer(i, x, skips)
-            return x
+            return run_tail(x, skips, core.stop)
+        if self.think_span is not None and capture_input_of is None:
+            return run_tail(x, skips, 0)
+        if self.think_span is not None and capture_input_of >= self.think_span[0]:
+            raise NotImplementedError("E42 thinking loop: no input capture at or above the loop")
         for i, layer in enumerate(self.layers):
             if capture_input_of is not None and i == capture_input_of:
                 skip = skips.pop() if (i >= n - n_skip and skips) else None

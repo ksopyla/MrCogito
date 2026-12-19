@@ -81,6 +81,16 @@ SIZES = {
 SIZES["m120t"] = dict(hidden=896, e=384, pre=3, stack=9, target=None, ffn=2816, trunk=8.0e9, decay=3.0e9, long=0.5e9,
                       rows=128, lr=6.0e-4, tied=True, vocab=49152)
 
+# E42 (docs/experiments_specs/ahead/E42_concept_tree_05b.md, 2026-12-19): the 0.5B concept tree from scratch. m490d
+# is deep and thin (40 x 1,024, a full-width table tied to the head); m505w "ours scaled up" (18 x 1,536); s138d the
+# deep-and-thin screen model at the 141.5M size (32 x 576, against m120t's 13 x 896 with a 384-wide table)
+SIZES["m490d"] = dict(hidden=1024, e=1024, pre=4, stack=35, target=None, ffn=2816, trunk=150e9, decay=7.0e9,
+                      long=1.0e9, rows=128, lr=4.5e-4, tied=True, vocab=49152)
+SIZES["m505w"] = dict(hidden=1536, e=1536, pre=3, stack=14, target=None, ffn=4096, trunk=150e9, decay=7.0e9,
+                      long=1.0e9, rows=128, lr=4.0e-4, tied=True, vocab=49152)
+SIZES["s138d"] = dict(hidden=576, e=576, pre=4, stack=27, target=None, ffn=1536, trunk=8.0e9, decay=3.0e9, long=0.5e9,
+                      rows=128, lr=6.0e-4, tied=True, vocab=49152)
+
 _LOOP = {"message_loop_rounds": 4, "message_loop_exit_aux": 0.0}  # loop span 1 is the default
 _WRITER = {
     "par_mode": "perceiver", "message_write": "latent_memory", "message_boundary_token_id": -1,
@@ -321,6 +331,15 @@ ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages
 # Identity at initialisation: a warm start from e37a's weights is e37a at step 0.
 ARMS["e40_read"] = {**ARMS["e37a"], "par_depth_mix": "read"}
 ARMS["e40_dca2"] = {**ARMS["e37a"], "par_depth_mix": "dca2"}
+# E42 (2026-12-19): the thinking loop - the upper 8 layers (a two-layer coda above them) run T times with tied weights,
+# T drawn per training step from {1, 2, 3}, evaluation at T = 2 - and the trained carry (each memory-loop pass also
+# reads the first 64 tokens every earlier pass opened, with gradient). `_think` / `_carry` alone for the screens;
+# `_testread40`: the decay and long stages' read (two fifths of the rows summaries-only)
+_THINK = {"think_loop_layers": 8, "think_loop_rounds": 3, "think_loop_draw": "uniform", "think_loop_eval_rounds": 2}
+ARMS["e42_think"] = {**ARMS["tree_xl_scan_rr_open"], **_THINK}
+ARMS["e42_carry"] = {**ARMS["tree_xl_scan_rr_open"], "tree_carry": 64}
+ARMS["e42"] = {**ARMS["e42_think"], "tree_carry": 64}
+ARMS["e42_testread40"] = {**ARMS["tree_xl_scan_rr_testread40"], **_THINK, "tree_carry": 64}
 ARMS["catalogue_reuse"] = {**ARMS["catalogue"], "lm_open_new_per_pass": False}  # every pass may re-open any note
 # E33t stage B (approved by the author 2026-11-08): note and page sizes around catalogue_reuse; the read's budget stays
 # 512 tokens (up to 128 notes still fills it at 4 tokens per note); the filing cap 16 is exact at 16 tokens per note
