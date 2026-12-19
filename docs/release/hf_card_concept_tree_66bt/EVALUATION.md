@@ -345,17 +345,18 @@ mixes finding the number with the answer's format; the digits are the measure.
   validation split of a larger mix, 13,398,810 distinct tokens, so no text repeats. Read **window by window**:
   65,536-token windows with 8,192 tokens of overlap, the far read's keys and values carried along, so every earlier
   token stays readable (`--stream_from 524288`); the length scale on (`--q_scale_log 262144`: queries ×1.06, ×1.11,
-  ×1.17 and ×1.22 at 512k, 1M, 2M and 4M); the carry where a row says so (`--carry 64`, add mode). 512k–2M without
-  the carry: one NVIDIA L40S, 2026-12-18; 4M: two RTX 3090, 2026-12-19 00:34–04:31 UTC (without the carry) and
-  ⟨TBD⟩–13:37 UTC (with); 512k–2M with the carry: two RTX 3090, 2026-12-19 13:44–⟨TBD⟩ UTC.
+  ×1.17 and ×1.22 at 512k, 1M, 2M and 4M); the carry where a row says so (`--carry 64`, add mode: every later pass also reads the 64 best places each
+  earlier pass opened). 512k–2M without the carry: one NVIDIA L40S, 2026-12-18; 4M: two RTX 3090, 2026-12-19
+  00:34–04:31 UTC (without the carry) and 09:44–13:37 UTC (with); 512k–2M with the carry: two RTX 3090,
+  2026-12-19 13:44–15:28 UTC.
 - **The other models** get the same texts in their own tokens. concept-tree-140m-12.2bt reads them the same way
   (length scale on); Qwen3-0.6B-Base and Qwen3.5-0.8B-Base get their last window before the answer
   (`scripts/e41_long_needle_hf.py`; 32,768 and 262,144 tokens), and the whole text where it fits.
 
 | Digits right, of 7 × texts (whole number right, of texts) | 64k | 128k | 256k | 512k | 1M | 2M | 4M |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **this model, with the carry** | | | | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **48/56 (4/8)** |
-| **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56/56 (8/8)** | **50/56 (5/8)** | **50/56 (6/8)** | 29/56 (0/8) |
+| **this model, with the carry** | | | | **56/56 (8/8)** | **55/56 (7/8)** | **55/56 (7/8)** | **48/56 (4/8)** |
+| **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) |
 | concept-tree-140m-12.2bt | 223/224 (15/32) | 213/224 (17/32) | 212/224 (21/32) | 52/56 (5/8) | 40/56 (3/8) | 42/56 (1/8) | 24/56 (0/8) |
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — |
 | Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — |
@@ -366,10 +367,11 @@ mixes finding the number with the answer's format; the digits are the measure.
 - **The Qwen models past their windows** find the number only when it falls in their last window: Qwen3.5-0.8B-Base
   found 3 of the 4 numbers inside its last 262k at 512k, 2 of 2 at 1M and 0 of 1 at 2M; Qwen3-0.6B-Base 1 of 1 at
   512k. With a number outside the window neither can find it, so their counts fall with length by construction.
-- **The carry** ⟨TBD carry 512k–2M⟩; at 4M it lifts this model from 29 to 48 digits (12 → 23 and 17 → 25 on the two
+- **The carry** is no worse anywhere past 256k: 56, 55 and 55 digits at 512k, 1M and 2M (without it 56, 50 and 50),
+  the whole number in 8, 7 and 7 of 8 (8, 5 and 6); at 4M it lifts this model from 29 to 48 digits (12 → 23 and 17 → 25 on the two
   halves of the texts) and from 0 to 4 whole numbers.
 - **Time and memory** (this model, read window by window): 120, 359 and 998 s per text at 512k, 1M and 2M on one
-  NVIDIA L40S (peak 9.6 GB of GPU memory at 2M); 4M ≈3,440 s without the carry and ≈3,490 s with it on one RTX 3090,
+  NVIDIA L40S (peak 9.6 GB of GPU memory at 2M), 140, 370 and 1,034 s with the carry on one RTX 3090; 4M ≈3,440 s without the carry and ≈3,490 s with it on one RTX 3090,
   peak ≈17.5 GB either way. Qwen3.5-0.8B-Base reads its last 262k in 32–38 s a text.
 
 Result files: `long_context/beyond_window/` (`python summarise.py` there prints the table).
