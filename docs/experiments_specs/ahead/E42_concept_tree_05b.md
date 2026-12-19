@@ -299,6 +299,17 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
 
 - **2026-12-19 20:35 UTC:** the author approved the design and set the cap at $4,000 (the 200B extension is outside
   it). Next: implementation plan, the code, the shape screen on Odra, H100 timing.
+- **2026-12-19 21:00 UTC:** built (commits `5a14dc1a`, `c63a51e7`): the thinking loop and the trained carry
+  (pass-indexed store, replayed under checkpointing; 10 new tests, 305 old ones and 36 CUDA tests pass); sizes
+  m490d 489.8M, s138d 138.2M, m505w 513.2M. Odra card 2 pipeline checks on a small v1 mix: the screen model with
+  every new part on (bounded top-down read, carry, loop) trains on CUDA (loss 10.56 → 9.10 by step 20, 4.6k
+  tokens/s); the 0.5B with the trunk's normal read and the loop: 9 GB at 2 rows of 4k, loss 10.09 → 7.95, 4.2k
+  tokens/s on one RTX 3090. **The trained carry trains in the decay and long stages only:** the trunk's 4k rows
+  read as normal (every node followed, E41's continued pre-training setting, three times faster than the bounded
+  top-down read for the same loss), where no pass opens tokens to carry. **The screen moves to AWS** (one 8-card
+  H100 node, four arms at once, ≈ $40 – 90): Odra card 0 is running another session's long-context test, so the
+  free screen would take one card ≈ 2 days. The money guard counts E42's nodes only (names `e42*`; the account's
+  total is $8,193). P2 timing launched (`e42-p2`, p5.48xlarge spot).
 
 ## Result
 <Filled in after, by experiment-track.>
