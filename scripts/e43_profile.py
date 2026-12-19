@@ -37,6 +37,10 @@ def main() -> None:
     ap.add_argument("--follow", type=int, default=16)
     ap.add_argument("--mix", default="0.0,1.0,0.0", help="tree_row_mix: 0,1,0 bounded; 0,0,1 summaries only")
     ap.add_argument("--trace", default="", help="write a chrome trace of the tree layer's forward + backward here")
+    ap.add_argument("--chunk_log2", default="", help="also time the tree layer with these chunk budgets "
+                    "(nn.concept_tree.SPARSE_CHUNK_ELEMS = 2^n), e.g. 28,29,30,31")
+    ap.add_argument("--only_chunks", action="store_true", help="time only the tree layer at --chunk_log2")
+    ap.add_argument("--kernels", action="store_true", help="the kernel and launch counts of the tree layer")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     from nn.olmicro import E41_READ, build_olmicro_graft
@@ -72,6 +76,31 @@ def main() -> None:
         return f
 
     rows = {}
+    if a.chunk_log2:
+        import nn.concept_tree as ct
+
+        default = ct.SPARSE_CHUNK_ELEMS
+        for n in [int(x) for x in a.chunk_log2.split(",")]:
+            ct.SPARSE_CHUNK_ELEMS = 1 << n
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+            m0 = torch.cuda.memory_allocated()
+            try:
+                r = {"fwd_s": timed(run(att, False)), "fwd_bwd_s": timed(run(att, True))}
+            except torch.cuda.OutOfMemoryError as e:
+                r = {"error": f"OOM: {str(e)[:120]}"}
+            r["peak_gb_above_weights"] = (torch.cuda.max_memory_allocated() - m0) / 2 ** 30
+            rows[f"attention layer, tree read, chunk 2^{n}"] = r
+            print(json.dumps({f"chunk 2^{n}": r}), flush=True)
+        ct.SPARSE_CHUNK_ELEMS = default
+    if a.only_chunks:
+        rows["setting"] = {"base": a.base, "length": S, "follow": a.follow, "mix": a.mix,
+                           "gpu": torch.cuda.get_device_name()}
+        print(json.dumps(rows, indent=1))
+        if a.out:
+            Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(a.out).write_text(json.dumps(rows, indent=1))
+        return
     for name, layer in (("recurrent layer", lin), ("attention layer, tree read", att)):
         rows[name] = {"fwd_s": timed(run(layer, False)), "fwd_bwd_s": timed(run(layer, True))}
     att.self_attn.reader = None
@@ -104,6 +133,14 @@ def main() -> None:
 
     from torch.profiler import ProfilerActivity, profile
 
+    if not a.kernels:
+        rows["setting"] = {"base": a.base, "length": S, "follow": a.follow, "mix": a.mix,
+                           "gpu": torch.cuda.get_device_name()}
+        print(json.dumps(rows, indent=1))
+        if a.out:
+            Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(a.out).write_text(json.dumps(rows, indent=1))
+        return
     f = run(att, True)
     f()
     torch.cuda.synchronize()

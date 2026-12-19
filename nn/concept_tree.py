@@ -876,6 +876,10 @@ def sparse_index(tree: TreeIndex) -> dict:
 # The top-down read scores, per block of queries, only the roots of the block's documents (`_root_blocks`). False:
 # every query scores every root of the row, as before 2026-12-17 (the reference of tests/test_concept_tree.py).
 ROOTS_BY_DOC = True
+# Elements one chunk of the top-down read may hold (its queries × `per`): 2^28 since 2026-11-27. A caller with many
+# rows of few heads (E43's grafted bases fold 8 key/value heads into the batch) may raise it: the same read in fewer,
+# larger chunks (fewer kernel launches), for more memory per chunk.
+SPARSE_CHUNK_ELEMS = 1 << 28
 
 
 @torch.no_grad()
@@ -1455,7 +1459,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     s0 = q0
     run = _ChunkRun(one, accumulate, wd)
     anchor = _SparseAnchor.apply(acc, *orig) if grad else None
-    budget = max(8, (1 << 28) // max(B * per, 1))                                        # queries per chunk
+    budget = max(8, SPARSE_CHUNK_ELEMS // max(B * per, 1))                               # queries per chunk
     while s0 < q0 + Q:
         tau = s0 // blk
         cs = chunk or budget

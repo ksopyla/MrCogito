@@ -153,6 +153,29 @@ def test_the_bounded_graft_never_reads_ahead():
     torch.testing.assert_close(a[:, :150], b[:, :150], atol=1e-5, rtol=1e-5)
 
 
+def test_the_chunk_budget_changes_only_the_chunks():
+    """SPARSE_CHUNK_ELEMS (2026-12-19, the folded heads' launch count): the same loss and gradients in any chunking."""
+    import nn.concept_tree as ct
+
+    ids = torch.randint(1, 97, (2, 192), generator=torch.Generator().manual_seed(8))
+    doc = torch.zeros_like(ids)
+    doc[0, 100:] = 1
+    res, default = [], ct.SPARSE_CHUNK_ELEMS
+    try:
+        for elems in (1 << 12, 1 << 30):
+            ct.SPARSE_CHUNK_ELEMS = elems
+            m = _model("tree", BOUNDED)
+            m.train()
+            m.gradient_checkpointing_enable()
+            out = m(ids, labels=ids, doc_ids=doc)
+            out.loss.backward()
+            res.append((float(out.loss), m.model.layers[1].self_attn.q_proj.weight.grad.clone()))
+    finally:
+        ct.SPARSE_CHUNK_ELEMS = default
+    assert abs(res[0][0] - res[1][0]) < 1e-5
+    torch.testing.assert_close(res[0][1], res[1][1], atol=1e-5, rtol=1e-4)
+
+
 def test_save_and_load_keep_the_read(tmp_path):
     m = _model("tree", BOUNDED, log_scale_ref=64)
     m.save_pretrained(tmp_path)
