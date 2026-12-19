@@ -4758,6 +4758,20 @@ class PerceiverARLM(PreTrainedModel):
         right_padded = bool((m.cumprod(dim=1) == m).all())
         return not right_padded
 
+    def compile_regions(self) -> int:
+        """E42 (2026-12-19): torch.compile, in place, of the small modules every layer pass repeats - the
+        feed-forward (SwiGLU) and the RMS norms - so their elementwise work fuses into a few kernels. The 0.5B on
+        H100s spent most of a step in such memory-bound work (142k tokens/s on eight cards, about 7 % of their bf16
+        peak). The whole-model compile aborts inside dynamo on these models (CHANGELOG 2026-11-14). State-dict keys
+        are unchanged (Module.compile). Training only: evaluation's many row lengths would recompile. Returns the
+        number of modules compiled."""
+        n = 0
+        for mod in self.modules():
+            if isinstance(mod, (SwiGLU, nn.RMSNorm)):
+                mod.compile()
+                n += 1
+        return n
+
     def _think_rounds(self) -> int:
         """E42: passes of the thinking loop for this forward. Training: think_loop_rounds ("fixed") or a draw from
         U{1..rounds} seeded by the forward count ("uniform": the same on every card, as the tree read's per-step

@@ -76,6 +76,7 @@ def main():
         "noloop": ({"think_loop_layers": 0}, True, None),
         "nomemloop": ({"think_loop_layers": 0, "message_loop_rounds": 1}, True, None),
         "notree": ({"think_loop_layers": 0, "concept_tree": "false"}, True, None),
+        "regional": ({}, True, None),     # base with the feed-forward and norms compiled in place
     }
     res = {}
     for name in a.variants.split(","):
@@ -83,6 +84,8 @@ def main():
         torch.manual_seed(0)
         model, vocab = build(a.size, a.arm, extra, dev)
         model.train()
+        if name == "regional":
+            model.compile_regions()
         model._think_rounds_override = T
         ids = torch.randint(3, vocab, (a.micro, a.seq), device=dev)
         torch.cuda.reset_peak_memory_stats()

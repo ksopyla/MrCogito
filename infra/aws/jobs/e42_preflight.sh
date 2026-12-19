@@ -10,6 +10,8 @@
 #           32 x 576) 0.6B; deep and thin with the thinking loop 0.5B (equal compute: T averages 2 over 8 of 32 layers);
 #           deep and thin, seed 43, 0.6B (how far two runs of one recipe land apart). Then each final's loss per source
 #           at 4,096 (bits per byte), and the loop's model at T = 1, 2, 3, 4.
+#   profile one GPU, no data: time per training micro-step of the 0.5B for variants (checkpointing off, T fixed,
+#           no thinking loop, no memory loop, no tree, the feed-forward and norms compiled) and its top kernels.
 # Usage (launch.sh JOB words; the node needs the mix on its NVMe disk):
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p2 3 "infra/aws/jobs/e42_preflight.sh timing" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p1 5 "infra/aws/jobs/e42_preflight.sh screen" claude/tree-05b-8ec331 p5.48xlarge
@@ -26,7 +28,20 @@ S3R="s3://$MC_BUCKET/evals/e42_preflight/$MODE"
 W="$MC_DISK/e42/$MODE"
 mkdir -p "$W/results"
 say() { echo "[e42 $MODE] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
-case "$MODE" in timing) MIX=m21mix_v5 ;; screen) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen"; exit 2 ;; esac
+if [ "$MODE" = profile ]; then  # one GPU, no data: where a 0.5B training step's time goes (scripts/e42_step_profile.py)
+  say "start on $(nvidia-smi -L | wc -l) card(s) ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1))"
+  for sz in m490d; do
+    uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 \
+      --variants "${E42_PROFILE_VARIANTS:-base,regional,nockpt,T1,T3,noloop,nomemloop,notree}" --profile base \
+      --out "$W/results/profile_$sz.json" > "$W/results/profile_$sz.log" 2>&1
+    say "$sz: exit $?; $(grep -E '^[a-zA-Z0-9]+ \{' "$W/results/profile_$sz.log" | sed 's/"s_per_micro"[^,]*, //' | tr '\n' ';')"
+  done
+  aws s3 sync --only-show-errors "$W/results/" "$S3R/results/" || true
+  echo "{\"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$W/results/done.json"
+  aws s3 cp --only-show-errors "$W/results/done.json" "$S3R/results/done.json" || true
+  say "done"; sudo shutdown -h now; exit 0
+fi
+case "$MODE" in timing) MIX=m21mix_v5 ;; screen) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen | profile"; exit 2 ;; esac
 D="$MC_DISK/data/$MIX"
 say "start on $(nvidia-smi -L | wc -l) cards ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)); syncing $MIX"
 aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/$MIX/" "$D/"

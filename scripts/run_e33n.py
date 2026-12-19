@@ -798,7 +798,7 @@ def main() -> None:
     c.add_argument("--seed", type=int, default=42, help="trainer seed: initial weights and the order rows are drawn in")
     c.add_argument("--gpus", type=int, default=1, help="GPUs for one model (data parallel via torchrun)")
     c.add_argument("--sft_manifest", help="sft: manifest_sft.json of scripts/build_sft_mix.py")
-    c.add_argument("--compile", default="off", choices=("off", "static", "dynamic"),
+    c.add_argument("--compile", default="off", choices=("off", "static", "dynamic", "regional"),
                    help="torch.compile the whole model (static: fixed row shapes)")
     c.add_argument("--liger", action="store_true", help="Liger's fused linear + cross-entropy for the loss")
     c.add_argument("--optimizer", default="adam", choices=("adam", "muon"),

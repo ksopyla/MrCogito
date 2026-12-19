@@ -112,7 +112,9 @@ class ModelArguments:
     model_compile: str = field(
         default="off",
         metadata={"help": "Compile the whole model: 'off' | 'static' (torch.compile(dynamic=False): fixed row "
-                          "shapes, as in the bin-manifest phases) | 'dynamic' (same as --torch_compile_dynamic)."},
+                          "shapes, as in the bin-manifest phases) | 'dynamic' (same as --torch_compile_dynamic) | "
+                          "'regional' (perceiver_ar, E42: only the feed-forward and norm modules, each in place; the "
+                          "whole-model compile aborts in dynamo on these models)."},
     )
     lm_head_tied: bool = field(
         default=False,

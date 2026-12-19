@@ -328,9 +328,15 @@ def main():
     compile_mode = str(getattr(model_args, "model_compile", "off") or "off").lower()
     if model_args.torch_compile_dynamic and compile_mode == "off":
         compile_mode = "dynamic"
-    if compile_mode not in ("off", "static", "dynamic"):
-        raise ValueError(f"--model_compile must be off, static or dynamic, got {compile_mode!r}")
-    if compile_mode != "off" and torch.cuda.is_available():
+    if compile_mode not in ("off", "static", "dynamic", "regional"):
+        raise ValueError(f"--model_compile must be off, static, dynamic or regional, got {compile_mode!r}")
+    if compile_mode == "regional":  # E42 (2026-12-19): only the small repeated pieces (feed-forward, norms)
+        if not hasattr(model, "compile_regions"):
+            raise ValueError("--model_compile regional: this model has no compile_regions()")
+        if torch.cuda.is_available():
+            n_reg = model.compile_regions()
+            logger.info(f"regional torch.compile: {n_reg} modules (feed-forward, norms, rotary)")
+    elif compile_mode != "off" and torch.cuda.is_available():
         backend = getattr(training_args, "torch_compile_backend", None) or "inductor"
         dynamic = compile_mode == "dynamic"
         logger.info(f"torch.compile(dynamic={dynamic}, backend='{backend}')")
