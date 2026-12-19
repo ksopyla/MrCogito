@@ -254,11 +254,26 @@ class GatedDeltaNet(nn.Module):
         self.dt_bias = nn.Parameter(torch.zeros(self.hv))
         self.o_norm = GatedRMSNorm(self.dv, eps=1e-5)
 
-    def forward(self, x: torch.Tensor, doc: Optional[torch.Tensor] = None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, doc: Optional[torch.Tensor] = None, cache: Optional[dict] = None) -> torch.Tensor:
+        """`cache` (streamed reading of one document, window by window): {"conv": [q, k, v] last K−1 inputs or None,
+        "state": [B, H, dk, dv] or None}, read and updated in place; the window continues the previous one exactly."""
         B, S, _ = x.shape
-        q = short_conv(self.q_proj(x), self.q_conv1d.weight, doc).view(B, S, self.hk, self.dk)
-        k = short_conv(self.k_proj(x), self.k_conv1d.weight, doc).view(B, S, self.hk, self.dk)
-        v = short_conv(self.v_proj(x), self.v_conv1d.weight, doc).view(B, S, self.hv, self.dv)
+        convs = []
+        for name, proj, conv in (("q", self.q_proj, self.q_conv1d), ("k", self.k_proj, self.k_conv1d),
+                                 ("v", self.v_proj, self.v_conv1d)):
+            u = proj(x)
+            if cache is not None:
+                K1 = conv.weight.shape[-1] - 1
+                prev = (cache.get("conv") or {}).get(name)
+                full = u if prev is None else torch.cat([prev, u], 1)
+                cache.setdefault("conv_new", {})[name] = full[:, -K1:].detach()
+                out = short_conv(full, conv.weight, None)[:, full.shape[1] - S:]
+            else:
+                out = short_conv(u, conv.weight, doc)
+            convs.append(out)
+        q = convs[0].view(B, S, self.hk, self.dk)
+        k = convs[1].view(B, S, self.hk, self.dk)
+        v = convs[2].view(B, S, self.hv, self.dv)
         if self.hv > self.hk:
             q = q.repeat_interleave(self.hv // self.hk, dim=2)
             k = k.repeat_interleave(self.hv // self.hk, dim=2)
@@ -266,10 +281,21 @@ class GatedDeltaNet(nn.Module):
         if self.neg:
             beta = beta * 2.0
         g = -self.A_log.float().exp() * F.softplus(self.a_proj(x).float() + self.dt_bias)
-        out = self._core(q, k, v, g, beta, doc)
+        if cache is not None:
+            out, cache["state"] = self._core_stream(q, k, v, g, beta, cache.get("state"))
+            cache["conv"] = cache.pop("conv_new")
+        else:
+            out = self._core(q, k, v, g, beta, doc)
         gate = self.g_proj(x)
         out = self.o_norm(out.reshape(-1, self.dv), gate.reshape(-1, self.dv))
         return self.o_proj(out.reshape(B, S, -1))
+
+    @staticmethod
+    def _core_stream(q, k, v, g, beta, state):
+        if _fla_chunk_gdr is not None and q.is_cuda:
+            return _fla_chunk_gdr(q, k, v, g=g, beta=beta, initial_state=state, output_final_state=True,
+                                  use_qk_l2norm_in_kernel=True)
+        return torch_chunk_gdr(q, k, v, g, beta, initial_state=state)
 
     def _core(self, q, k, v, g, beta, doc):
         B, S = q.shape[:2]
@@ -362,9 +388,21 @@ class GraftAttention(nn.Module):
         f = (torch.log(pos.float() + 1.0) / math.log(self.log_scale_ref)).clamp_min(1.0)
         return (q.float() * f[..., None, None]).to(q.dtype)
 
-    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None):
+    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None, cache=None):
         B, S, _ = x.shape
         q, k, v = self._qkv(x)
+        if cache is not None:  # streamed reading of one document: this window starts at cache["len"]
+            off = int(cache.get("len", 0))
+            q = self._scale_at(q, off)
+            if self.reader is None:
+                out = self._dense_stream(q, k, v, cache)
+            else:
+                out = self._tree(q, k, v, torch.zeros(B, S, dtype=torch.long, device=x.device), None, None)
+            cache["len"] = off + S
+            out = out.reshape(B, S, self.H * self.D)
+            if self.attn_gate is not None:
+                out = out * torch.sigmoid(self.attn_gate(x).float()).to(out.dtype)
+            return self.o_proj(out)
         q = self._scale(q, doc_ids)
         if self.reader is None:
             from nn.perceiver_ar_lm import attend
@@ -377,6 +415,36 @@ class GraftAttention(nn.Module):
         if self.attn_gate is not None:
             out = out * torch.sigmoid(self.attn_gate(x).float()).to(out.dtype)
         return self.o_proj(out)
+
+    def _scale_at(self, q, off: int):
+        if self.log_scale_ref <= 0:
+            return q
+        pos = torch.arange(off, off + q.shape[1], device=q.device)
+        f = (torch.log(pos.float() + 1.0) / math.log(self.log_scale_ref)).clamp_min(1.0)
+        return (q.float() * f[None, :, None, None]).to(q.dtype)
+
+    def _dense_stream(self, q, k, v, cache):
+        """This window's queries against every key so far (exact causal attention of one document)."""
+        if cache.get("k") is not None:
+            k = torch.cat([cache["k"], k], 1)
+            v = torch.cat([cache["v"], v], 1)
+        cache["k"], cache["v"] = k, v
+        B, w, H, D = q.shape
+        L, G = k.shape[1], k.shape[2]
+        off = L - w
+        qt, kt, vt = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
+        if q.is_cuda and self.backend == "flex":
+            from torch.nn.attention.flex_attention import create_block_mask
+
+            from nn.perceiver_ar_lm import _get_flex
+
+            bm = create_block_mask(lambda b, h, qi, ki: qi + off >= ki, B=None, H=None, Q_LEN=w, KV_LEN=L,
+                                   device=q.device, _compile=True)
+            out = _get_flex()(qt.contiguous(), kt.contiguous(), vt.contiguous(), block_mask=bm, enable_gqa=(G != H))
+            return out.transpose(1, 2)
+        kt, vt = kt.repeat_interleave(H // G, 1), vt.repeat_interleave(H // G, 1)
+        mask = torch.arange(L, device=q.device)[None] <= (torch.arange(w, device=q.device)[:, None] + off)
+        return F.scaled_dot_product_attention(qt, kt, vt, attn_mask=mask).transpose(1, 2)
 
     def _tree(self, q, k, v, doc_ids, key_valid, ids):
         """Each key/value head its own tree and choice: heads folded into the batch, E41's read, unfolded."""
@@ -408,12 +476,13 @@ class DecoderLayer(nn.Module):
         self.ffn_layernorm = RMSNorm(d, eps)
         self.post_feedforward_layernorm = RMSNorm(d, eps)
 
-    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None):
+    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None, cache=None):
         h = self.input_layernorm(x)
         if self.kind == "linear_attention":
-            h = self.linear_attn(h, doc_ids)
+            h = self.linear_attn(h, doc_ids, cache=cache)
         else:
-            h = self.self_attn(h, doc_ids=doc_ids, key_valid=key_valid, ids=ids, block_masks=block_masks)
+            h = self.self_attn(h, doc_ids=doc_ids, key_valid=key_valid, ids=ids, block_masks=block_masks,
+                               cache=cache)
         x = x + self.post_attention_layernorm(h)
         return x + self.post_feedforward_layernorm(self.mlp(self.ffn_layernorm(x)))
 
@@ -495,6 +564,45 @@ class OlmicroGraftLM(PreTrainedModel):
             else:
                 x = layer(x, **kw)
         return self.model.norm(x)
+
+    @torch.no_grad()
+    def hidden_states_streamed(self, input_ids: torch.Tensor, *, window: int = 65536, overlap: int = 0,
+                               keep_last: int = 0, doc_ids: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """`hidden_states` of ONE long document read window by window (evaluation; the API of
+        `PerceiverARLM.hidden_states_streamed`). The recurrent layers carry their exact state and convolution context
+        from window to window and the attention layers keep every earlier key and value (dense: exact attention;
+        tree: E41's streamed top-down read over the row so far), so no overlap is needed and the dense read equals
+        one forward. `overlap` is accepted for the shared callers and ignored. Returns the states of the last
+        `keep_last` positions [B, n, d] (0: of every position)."""
+        if doc_ids is not None and bool((doc_ids[:, 1:] != doc_ids[:, :-1]).any()):
+            raise NotImplementedError("streamed reading takes one document per row")
+        cfg = self.config
+        blk = None
+        rs = self.readers()
+        if rs:
+            blk = int(rs[0].concept["block"])
+            if window % blk:
+                raise ValueError(f"window must be a multiple of the concept block {blk}")
+        B, S = input_ids.shape
+        caches = [{} for _ in self.model.layers]
+        for r in rs:
+            r.stream = {"overlap": 0, "pass": 0, "mem": [], "doc": None, "len": 0, "doc_new": None}
+        outs = []
+        try:
+            for a in range(0, S, window):
+                b = min(S, a + window)
+                x = self.model.embed_norm(self.model.embed_tokens(input_ids[:, a:b]) * cfg.embed_scale)
+                for layer, c in zip(self.model.layers, caches):
+                    x = layer(x, cache=c)
+                h = self.model.norm(x)
+                outs = [torch.cat(outs + [h], 1)[:, -keep_last:]] if keep_last else outs + [h]
+                for r in rs:
+                    st = r.stream
+                    st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
+        finally:
+            for r in rs:
+                r.stream = None
+        return torch.cat(outs, 1)
 
     def forward(self, input_ids: torch.Tensor, attention_mask: Optional[torch.Tensor] = None,
                 labels: Optional[torch.Tensor] = None, doc_ids: Optional[torch.Tensor] = None,

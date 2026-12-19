@@ -161,3 +161,18 @@ def test_save_and_load_keep_the_read(tmp_path):
     ids = torch.randint(1, 97, (1, 100), generator=torch.Generator().manual_seed(8))
     with torch.no_grad():
         torch.testing.assert_close(m2(ids).logits, m(ids).logits, atol=1e-6, rtol=1e-6)
+
+
+@pytest.mark.parametrize("read,reader", [("dense", None), ("tree", {**EXACT, "tree_route": "descent"}),
+                                         ("tree", {**BOUNDED, "tree_row_mix": ""})],
+                         ids=["dense", "tree_open_all", "tree_bounded"])
+def test_a_streamed_read_equals_one_forward(read, reader):
+    """G7: window by window (recurrent state and keys carried) = one forward; the tree read's streamed form is E41's."""
+    m = _model(read, reader, log_scale_ref=32)
+    ids = torch.randint(1, 97, (1, 208), generator=torch.Generator().manual_seed(9))
+    with torch.no_grad():
+        full = m.hidden_states(ids)
+        st = m.hidden_states_streamed(ids, window=48)
+        last = m.hidden_states_streamed(ids, window=64, keep_last=10)
+    torch.testing.assert_close(st, full, atol=2e-4, rtol=1e-4)
+    torch.testing.assert_close(last, full[:, -10:], atol=2e-4, rtol=1e-4)
