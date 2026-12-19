@@ -1,7 +1,7 @@
 # E43 — Memory graft: our tree of summaries as the long read of a pretrained modern model (Olmicro-810M)
 
-- **Status:** draft 2026-12-19 (spec + alignment page; waiting for the author). Free work (implementation, the
-  pre-flight measures and the Odra smoke test) goes ahead; no paid run before the author's go-ahead and budget cap.
+- **Status:** approved 2026-12-19 ≈ 20:30 UTC: the author set a **budget cap of $2,000** for E43's paid runs (graft,
+  control, evaluations; estimate ≈ $480–610). Launch on AWS after the pitch (rows of 131,072, the 810M).
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
