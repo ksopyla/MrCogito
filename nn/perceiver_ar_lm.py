@@ -3560,7 +3560,12 @@ class Attention(nn.Module):
         ds = doc_starts(doc_all)
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
-        if not self.concept_off:
+        sliced = int(t.get("stream_slice", 0) or 0)  # set_stream_slice: the same concepts, built a chunk at a time
+        if not self.concept_off and sliced > 0:
+            from nn.concept_memory import build_concepts_sliced
+            cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
+                                         iters=c["iters"], tau=c["tau"], chunk=sliced)
+        elif not self.concept_off:
             cidx = build_concepts(k_all, v_all, None, doc_all, sink, block=c["block"], per_block=c["per_block"],
                                   iters=c["iters"], tau=c["tau"])
         if cidx is None:  # shorter than three blocks, or the memory switched off: sinks + window

@@ -881,6 +881,19 @@ def set_tree_carry(model, keep: int, mode: str = "add", upto: int = 2) -> None:
     model._tree_carry_stores = stores or None
 
 
+def set_stream_slice(model, chunk: int) -> int:
+    """Evaluation (2026-12-19): the streamed read (`PerceiverARLM.hidden_states_streamed`) builds each window's
+    concepts and member links `chunk` blocks at a time (`nn.concept_memory.build_concepts_sliced`): the same index,
+    a fraction of the peak memory, so a 10M row fits a 24 GB card. 0 switches it off (the whole-row build). Only
+    the streamed read looks at it. Returns the tree reads changed."""
+    n = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["stream_slice"] = max(0, int(chunk))
+            n += 1
+    return n
+
+
 def reads_top_down(reads: RowReads, route: str) -> bool:
     """A read the top-down path can make: a bound at every level, every row choosing by a node's own estimate."""
     own = bool(reads.descent.all()) if reads.descent is not None else route != "lookahead"
