@@ -4055,6 +4055,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   0 / 2 after the polish runs' release tests (`Cache/ops/odra_far4m_carry.sh` → Odra `Cache/e41/`, tags
   `…_p{0,1}of2_carry64`; ≈ 4 h). Marks: **≥ 36** (the published model's carry read) means the carry closes the gap
   and the interim model ships with the carry on past 512k; **≤ 32** means it does not mend this model's 4M fade.
+- **2026-12-19 09:48 UTC, result: the short-text polish fails - no core gain, and it erases most of the long
+  reading.** Both seeds trained 763 steps (Odra cards 0 / 2, decay end 07:26 UTC), release tests done 09:26 / 09:44
+  UTC (`Cache/e41/release_pull/cpt_P50s4{2,3}`). Against C2rep50, the 00:38 marks:
+
+  | | C2rep50 | polish seed 42 | polish seed 43 |
+  |---|---|---|---|
+  | 7 core tasks % | 48.13 | 48.24 | 48.28 |
+  | board overall | 77.98 | 78.53 | 78.62 |
+  | RULER 16k | 0.489 | 0.469 | 0.454 |
+  | 64k documents (paired vs C2rep50) | 2.2378 | 2.2844 (+0.047 [+0.042, +0.052], 0 of 55 better) | 2.2830 |
+  | 128k documents (paired) | 2.3198 | 2.4301 (+0.110 [+0.091, +0.133], 0 of 15) | 2.4221 |
+  | summaries-only at 64k (paired) | - | +0.108 [+0.081, +0.145] | - |
+  | far past's worth at 128k (memory off − normal) | 0.241 | 0.139 | 0.147 |
+  | summaries' share of it at 128k / 64k | 55 % / 57 % | −17 % / 25 % | −9 % / 26 % |
+
+  **No effect** on core (+0.1 and +0.15, under 48.6; ARC-Easy +1.4 / +1.8, LAMBADA +1.0 / +0.6, SciQ −0.8 /
+  −1.5), and every long read misses its line by ten to twenty times the 0.005 allowed; RULER 16k misses 0.46 on seed
+  43. With core not paying, the planned blend back and two-seed soup are not run. What it shows: 50M tokens of 16k
+  rows - a twelfth of the 256k stage's tokens, with the same two fifths summaries-only - undo most of that stage's
+  long reading. The far past is worth 40 % less at 128k and the summaries alone now read 128k worse than no far
+  memory at all. The summary recipe at 16k does not protect the 128k read: **the last stage's row length, not only
+  its recipe, sets the summaries' share** (part H3 of the protocol, now sharper), and short skill at this size does
+  not come back from a short final pass (the 0.35B cool-down that lifted the 30B trunk by 1.5 was on a model with no
+  long stage yet). The interim model stays C2rep50; its 4M carry read runs on cards 0 / 2 since 09:26 / 09:44 UTC
+  (≈ 13:15 – 13:35 UTC).
 
 ## Result
 <Filled in after, by experiment-track.>

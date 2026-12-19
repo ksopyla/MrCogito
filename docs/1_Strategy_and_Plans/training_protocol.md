@@ -1,5 +1,9 @@
 # The training protocol for our 150M memory models (v2.3, 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
 
+> **v2.3 (2026-12-19), with the polish result (09:48 UTC): nothing short comes after the long stage.** A 50M-token
+> pass of short text in 16k rows after the 256k stage gave core +0.1 and took away most of the long read (128k +0.10,
+> the summaries' share 55 % → below zero; part 4, Stage 4, "Polish caution").
+>
 > **v2.3 (2026-12-19): stage R is dropped after a 256k stage.** On the 50B with the 256k stage, the far read is
 > already 56 / 50 / 50 later digits of 56 at 512k / 1M / 2M; stage R and its 60 % blend give 55 / 46 / 45, 1.5
 > LAMBADA points and ≈ 0.003 of the summaries-only read (part H7, N1). It stays for a model with no 256k stage of
@@ -752,7 +756,12 @@ summaries-only read at 64k no worse than the interim model by 0.002 and core wit
 
 **Polish caution (from HSA).** A short fine-tune can cost extrapolation, so a short-text polish that pays on core
 is adopted only after its far read at 512k / 1M / 2M (free on Odra, ≈ 3.5 h on two cards) stays within 3 later
-digits of the interim model's 56 / 50 / 50.
+digits of the interim model's 56 / 50 / 50. **Measured 2026-12-19 (E41 log 09:48 UTC): a polish does not pay at
+all.** 50M tokens of high-quality short text in rows of 16k after the 256k stage, two fifths summaries-only, two
+seeds: core +0.1 / +0.15 (48.24 / 48.28 against 48.13), while 64k documents lost 0.047, 128k 0.10–0.11, the far past's
+worth at 128k fell from 0.241 to ≈ 0.14 nats and the summaries' share there from 55 % to below zero. **No stage of
+short rows may follow the long stage**; the short skill has to be kept inside it (N4: a larger short share packed
+into the 256k rows) or bought before it.
 
 ### Anneal (proposed, decided by microanneals)
 The last 10–20 % of stage 2's decay: web 28, math 19, code 20, document QA 14, reasoning traces 8 (SmolTalk2's
