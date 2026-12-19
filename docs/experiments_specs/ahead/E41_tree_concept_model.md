@@ -4120,6 +4120,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   **passes, with +5 at 1M and 2M**. The interim model is the best far reader at every length past its training
   length, and the carry is a test-time switch on from 512k (`set_tree_carry` in the exported modeling code, per the
   release session). Page: `far_v7.json` (three more `c2rep50carry` rows). Release session told at 15:4x UTC.
+- **2026-12-19 16:45 UTC, queued on Odra (free): the 10M read on a 24 GB card - the sliced concept build.** Why:
+  10M is the vision, and the interim model has never been read there; on a 3090 the 10M row does not fit (peak 9.9
+  GB at 2M, 17.5 GB at 4M, ≈ 3.8 KB a token: ≈ 40 GB at 10M), and the one AWS answer (a 48 GB card, ≈ $80) was not
+  taken up. Cause found in the streamed read: every window rebuilds the concepts and member links of the whole row
+  at once - fp32 copies of every key and value, the unit keys, [B, blocks, 512, 64] one-hots and the grouping's
+  logits, and the member links' int64 [B, blocks, 512, 64] position tensors, ≈ 2.5 KB a token of temporaries on
+  top of the kept keys and values (4 loop passes × 256 B). Fix (branch `tree-stream-lowmem` from `tree-summary`,
+  `af6aa56f`): `build_concepts_sliced` / `groups_from_spans_sliced` build them a chunk of blocks at a time - every
+  block's grouping and statistics, and every span's links, depend only on that block (and the document starts), so
+  the index is the same field for field (`tests/test_sliced_build.py`, CPU, one / several documents, sinks, padded
+  tail: exact; the 141 concept memory and tree tests pass); switch `set_stream_slice` / `--slice_blocks N`, 0 = the
+  old build. Expected peak ≈ 1.3 – 1.6 KB a token: ≈ 16 – 19 GB at 10M. Check queued on card 0 after the release
+  tests (`Cache/ops/odra_slice_check.sh`, chunk 128 blocks): 1M, 2 texts, with the carry, whole vs sliced; then 4M,
+  1 text, sliced. Marks: the 1M predictions identical (each text's later digits the same); the 4M peak ≤ 9 GB
+  (projects ≤ 21 GB at 10M) → the interim model's 10M read with the carry on Odra (4 texts at depth 4, as the AWS
+  10M reads; published model 20 of 28 later digits). A peak above 9 GB → find the next per-token term (the tree
+  read itself) before any 10M launch.
 
 ## Result
 <Filled in after, by experiment-track.>
