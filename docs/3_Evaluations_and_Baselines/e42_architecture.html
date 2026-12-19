@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E42 — Memory graft onto Olmicro-810M</title>
+<style>
+/* Colour carries one meaning everywhere on the page:
+   teal = exact window · indigo = opened tokens and followed nodes · ochre = summaries · pink = sinks · green = recurrent state.
+   Stage tags: grey = unchanged, green = new plumbing, violet = the proposed read, orange = a comparison arm's read. */
+:root{--bg:#f7f7f4;--card:#fff;--ink:#1c1d1f;--mute:#62646b;--line:#dcdcd5;--off:#eceae4;
+  --win:#0e7c7f;--win2:#d3eeee;--open:#4549be;--open2:#e0e1f8;--sum:#9a5b00;--sum2:#f6e5c8;
+  --sink:#a43c74;--sink2:#f6dcea;--rec:#2f6b3a;--rec2:#dcefdf;--bad:#b3261e;--bad2:#f8dedb;
+  --un:#5f5e59;--un2:#e9e8e2;--new:#1f7a4a;--new2:#d9f0e3;--pro:#7a3fb5;--pro2:#ecdff8;--base:#a5531c;--base2:#f6e2d3;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151614;--card:#1f201d;--ink:#eceae3;--mute:#a3a198;--line:#3a3a35;--off:#2a2a26;
+  --win:#5cc8ca;--win2:#173a3b;--open:#9a9eff;--open2:#262850;--sum:#e9ad55;--sum2:#3d2d14;
+  --sink:#ee8fc1;--sink2:#45233a;--rec:#7fd08e;--rec2:#1d3622;--bad:#ff8a80;--bad2:#45201d;
+  --un:#b3b1a8;--un2:#34332f;--new:#6fd39d;--new2:#173728;--pro:#c9a0f0;--pro2:#35264a;--base:#f0a56e;--base2:#46301f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151614;--card:#1f201d;--ink:#eceae3;--mute:#a3a198;--line:#3a3a35;--off:#2a2a26;
+  --win:#5cc8ca;--win2:#173a3b;--open:#9a9eff;--open2:#262850;--sum:#e9ad55;--sum2:#3d2d14;
+  --sink:#ee8fc1;--sink2:#45233a;--rec:#7fd08e;--rec2:#1d3622;--bad:#ff8a80;--bad2:#45201d;
+  --un:#b3b1a8;--un2:#34332f;--new:#6fd39d;--new2:#173728;--pro:#c9a0f0;--pro2:#35264a;--base:#f0a56e;--base2:#46301f;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);overflow-wrap:break-word}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
+h1{font-size:26px;margin:6px 0 6px;line-height:1.25}
+h2{font-size:19px;margin:36px 0 8px;padding-top:14px;border-top:1px solid var(--line);scroll-margin-top:110px}
+h3{font-size:12.5px;margin:0 0 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+h3.gap{margin-top:14px}
+h4{font-size:15px;margin:0 0 4px}
+p{margin:6px 0}ul{margin:6px 0;padding-left:22px}li{margin:4px 0}
+.lead{font-size:16px;max-width:900px}.note{color:var(--mute);font-size:13px}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;min-width:0}
+.grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}.grid2>*{min-width:0}
+@media(max-width:780px){.grid2{grid-template-columns:1fr}}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.secnav{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px}
+.secnav a{color:var(--open);text-decoration:none;white-space:nowrap}.secnav a:hover{text-decoration:underline}
+.barrow{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+@media(max-width:560px){.bar{padding:6px 0;gap:4px}.seg button{padding:5px 8px;font-size:13px}.bar .secnav{display:none}}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--ink);padding:6px 11px;font:inherit;font-size:14px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}.seg button.on{background:var(--ink);color:var(--bg)}
+.seg.dim{opacity:.55}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 11px;font:inherit;font-size:14px;cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--open);outline-offset:2px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.pgroup{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:8px 0}
+.pgroup.l4{border-color:var(--pro);border-style:dashed}
+.pipe{display:flex;flex-wrap:wrap;gap:6px}
+.node{flex:1 1 140px;max-width:240px;text-align:left;font:inherit;font-size:12.5px;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 8px;background:var(--card);cursor:pointer;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.node b{font-size:13px}.node .num{font-size:11px;color:var(--mute)}.node .nsub{color:var(--mute)}
+.node.off{opacity:.55;border-style:dashed}
+.node.on{outline:2px solid var(--ink);outline-offset:1px;opacity:1}
+.shape{font-family:var(--mono);font-size:12px;white-space:pre-wrap;line-height:1.5;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:20px;padding:1px 8px;margin:1px 4px 1px 0;white-space:nowrap}
+.tag.un{background:var(--un2);color:var(--un)}.tag.new{background:var(--new2);color:var(--new)}
+.tag.pro{background:var(--pro2);color:var(--pro);border:1px solid var(--pro)}.tag.base{background:var(--base2);color:var(--base)}
+.tag.off{border:1px dashed var(--mute);color:var(--mute)}.tag.illus{background:var(--sum2);color:var(--sum);border:1px solid var(--sum)}
+.legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;margin:6px 0}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{display:inline-block;width:14px;height:11px;border-radius:2px;border:1px solid transparent;flex:none}
+svg{max-width:100%;height:auto;display:block}
+svg text{fill:var(--ink);font:11.5px var(--sans)}
+svg text.m{fill:var(--mute)}
+.figscroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:12.5px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+td.hl,th.hl{background:var(--pro2)}
+tr.fact td{background:var(--bad2)}
+.tblwrap{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:10px 0}
+.stats>div{background:var(--card);padding:7px 10px;display:flex;flex-direction:column;min-width:0}
+.stats span{font-size:12px;color:var(--mute)}.stats b{font:600 16px var(--mono);font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.ctl label{font-size:13.5px;display:inline-flex;gap:6px;align-items:center}
+input[type=range]{width:420px;max-width:100%;vertical-align:middle;accent-color:var(--open)}
+/* toy tokens */
+.toks{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:flex-start}
+.blk{display:inline-flex;flex-wrap:wrap;gap:2px;border:1.5px solid var(--line);border-radius:7px;padding:3px;background:var(--card);position:relative}
+.blk .bl{position:absolute;top:-9px;left:6px;font-size:10px;background:var(--bg);color:var(--mute);padding:0 3px}
+.tk{display:inline-flex;flex-direction:column;align-items:center;min-width:30px}
+.tk span{font-size:13px;line-height:1.3;padding:2px 5px;border-radius:5px;border:1.5px solid transparent;white-space:nowrap}
+.tk i{font-style:normal;font-size:9.5px;color:var(--mute);line-height:1.2;min-height:11px}
+.tk.win span{background:var(--win2);border-color:var(--win)}
+.tk.sink span{background:var(--sink2);border-color:var(--sink)}
+.tk.open span{background:var(--open);border-color:var(--open);color:var(--card);font-weight:600}
+.tk.sum span{background:var(--sum2);border-color:var(--sum)}
+.tk.mem span{border:1.5px dashed var(--mute)}
+.tk.ex span{background:var(--win2);border-color:var(--win)}
+.tk.fact span{box-shadow:0 3px 0 0 var(--bad)}
+.tk.q span{outline:2px solid var(--ink);outline-offset:1px}
+.msg{border-left:4px solid var(--ink);padding:4px 0 4px 10px;margin:6px 0 10px}
+.part{display:flex;height:20px;border-radius:4px;overflow:hidden;border:1px solid var(--line);margin:3px 0}
+.part i{display:block;height:100%}
+.prow{display:grid;grid-template-columns:7.5rem 1fr;gap:8px;align-items:center;font-size:12.5px}
+/* checklist */
+.drow{border:1px solid var(--line);border-left:5px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;margin:8px 0}
+.drow.agree{border-left-color:var(--new)}.drow.change{border-left-color:var(--base)}.drow.question{border-left-color:var(--pro)}
+.drow .opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 6px}
+.drow .opts label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.drow .grp{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+input[type=text],textarea{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+textarea{font:12.5px/1.45 var(--mono);min-height:160px}
+.flag{border-left:4px solid var(--base);background:var(--card);padding:8px 12px;border-radius:0 8px 8px 0;margin:8px 0}
+</style>
+</head>
+<body><main>
+<div class="note">E42 · alignment page · written 19 Dec 2026 from the draft spec (<code>docs/experiments_specs/ahead/E42_memory_graft.md</code>,
+data bullet as revised the same day) · nothing is built or trained yet · every count below is arithmetic from the spec and the code of
+the tree read, except the toy, which is hand-built</div>
+<h1>E42 — Memory graft onto Olmicro-810M</h1>
+<p class="lead"><b>The question:</b> how much does our memory improve a strong modern small model <b>itself</b>? Same weights, same
+tokenizer, the same amount of extra training, with and without our tree read in its attention layers.</p>
+<ul>
+<li><b>The base.</b> Ai2's Olmicro-810M (810.4M weights, Apache-2.0, November 2026). 15 layers: 12 recurrent layers with a fixed-size
+state, and 3 attention layers (4, 9 and 14) that read the whole past. No position code anywhere. It was trained on 1.62T tokens, the last
+100B of them at 64k.</li>
+<li><b>The graft.</b> The three attention layers keep every weight, but their dense read is replaced by the tree read our 141.5M model
+uses: an exact window, a few opened tokens, and summaries of everything else. No weight is added. Then every weight trains for one stage
+of 0.6B tokens at rows of 262,144 tokens.</li>
+<li><b>The fair comparison.</b> A <b>matched dense control</b> gets exactly the same rows, steps and optimizer with its own dense
+attention. The graft minus the control is what the memory buys; the control minus the base is what the extra long training buys.</li>
+</ul>
+<p><b>What is needed from you:</b> step through the five parts, switch between the three arms and the two kinds of training row at the
+top, then mark each decision in the checklist (agree, change or question) and paste the collected text into the chat.</p>
+
+<div class="bar">
+  <nav class="secnav" aria-label="Sections">
+    <a href="#s1">1 · Pipeline</a><a href="#s2">2 · The arms</a><a href="#s3">3 · Toy example</a>
+    <a href="#s4">4 · Information budget</a><a href="#s5">5 · Masks</a><a href="#s6">6 · Checklist</a><a href="#open">Open points</a>
+  </nav>
+  <div class="barrow"><span class="note">Arm:</span><span class="seg" id="armseg"></span>
+    <span class="note">Training row:</span><span class="seg" id="rowseg"></span></div>
+</div>
+
+<!-- =============================================================== 1 -->
+<h2 id="s1">1 · The pipeline, one step at a time</h2>
+<p>Layers 0–3, 5–8 and 10–13 are recurrent and stay as they are. Layers 4, 9 and 14 are the attention layers; only the read inside them
+changes. The dashed box opens layer 4 into its parts; layers 9 and 14 are built the same way, each from its own keys. Click a layer below
+or a step, or use the arrow keys.</p>
+<div class="card figscroll"><svg id="lmap" viewBox="0 0 760 92" role="img" aria-label="The 15 layers: recurrent layers in green, attention layers 4, 9 and 14 marked with their read"></svg></div>
+<p class="note">Shapes are for one training row of 262,144 tokens, hidden width 1,024. Each step is tagged for the arm chosen in the bar:
+<span class="tag un">unchanged</span> the base's own · <span class="tag new">new</span> plumbing built for this experiment, not the bet ·
+<span class="tag pro">proposed</span> the bet · <span class="tag base">baseline</span> what a comparison arm has instead ·
+<span class="tag off">not in this arm</span></p>
+<div id="pipe"></div>
+<p><button class="btn" id="prev" type="button">◀ Prev</button> <button class="btn primary" id="next" type="button">Next ▶</button>
+<span class="note" id="stepno"></span></p>
+<div class="grid2">
+  <div class="card"><h3 id="stitle">What happens</h3><div id="what"></div></div>
+  <div class="card"><h3>Shapes at a 262,144-token row</h3><div class="shape" id="shape"></div>
+    <h3 class="gap">What information survives this stage</h3><div id="surv"></div></div>
+</div>
+
+<!-- =============================================================== 2 -->
+<h2 id="s2">2 · Three arms and two kinds of training row, one click apart</h2>
+<p>The same switches as in the bar at the top. They change the pipeline above, the toy, the budget and the masks below. The chosen arm's
+column is shaded.</p>
+<p><span class="seg" id="armseg2"></span></p>
+<p id="armnote"></p>
+<div class="tblwrap"><table id="armtab"></table></div>
+<div class="card">
+  <h3>The graft's two kinds of training row</h3>
+  <p><span class="seg" id="rowseg2"></span></p>
+  <p id="rownote"></p>
+  <div class="tblwrap"><table id="rowtab"></table></div>
+  <p class="note">The kind of read is drawn once per training step, so all four rows of a step read the same way (a step is as slow as its
+  slowest row). The control ignores the draw: its read is always dense.</p>
+</div>
+
+<!-- =============================================================== 3 -->
+<h2 id="s3">3 · A worked toy example</h2>
+<p>48 tokens in blocks of 8 (the model: 512), concepts of 2 tokens (the model: about 8), 2 nodes per container and a fan of 2 (the model:
+8 and 8), 2 sinks (the model: 4), 1 node followed per level (the model: 4 to 64), 1 concept opened (the model: 128 concepts, up to 512
+tokens). The query is the last token. The next token should be the number planted far back in block 1.
+<span class="tag illus">illustrative: hand-built keys, not trained weights</span></p>
+<div class="card">
+  <div class="ctl">
+    <div><span class="note">Read:</span> <span class="seg" id="toymode"></span></div>
+  </div>
+  <p style="margin-top:10px"><button class="btn" id="tprev" type="button">◀ Step</button> <button class="btn primary" id="tnext" type="button">Step ▶</button>
+  <button class="btn" id="treset" type="button">Start again</button> <span class="note" id="tstepno"></span></p>
+  <div class="msg" id="toymsg"></div>
+  <div class="toks" id="toytext" style="margin-top:14px"></div>
+  <div class="legend" id="toylegend"></div>
+</div>
+<div class="card figscroll" id="toytreewrap"><svg id="toytree" viewBox="0 0 760 248" role="img" aria-label="The toy's tree: two roots, four level-3 nodes, eight level-2 nodes, fifteen concepts"></svg>
+<p class="note">The tree is drawn in its own order, by content; the text above shows where each token sits. Numbers in the boxes are the
+summary logits for this query: log n + q·μk/√d + |q|²σ²/(2d).</p></div>
+<div class="card" id="toymass"></div>
+
+<!-- =============================================================== 4 -->
+<h2 id="s4">4 · The information budget along the far read</h2>
+<p>A planted 7-digit number far back, and a question at the end. The number holds log₂ 10⁷ ≈ <b>23.3 bits</b>. The table follows it
+through the model and says, at each stage, how much room there is and what the number shares it with.</p>
+<div class="card">
+  <div class="ctl">
+    <label>Text length <select id="blen"><option value="131072">128k</option><option value="262144">256k (training)</option>
+      <option value="524288">512k</option><option value="1048576" selected>1M</option><option value="2097152">2M</option><option value="4194304">4M</option></select></label>
+    <label>Nodes followed per level <select id="bfol"><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="64" selected>64 (test)</option></select></label>
+    <span class="note" id="brow"></span>
+  </div>
+  <div class="stats" id="bstats"></div>
+  <div class="tblwrap"><table id="btab"></table></div>
+</div>
+<div class="card">
+  <h3>Entries one query reads, per head, against the length of the text</h3>
+  <svg id="bchart" viewBox="0 0 640 260" role="img" aria-label="Entries one query reads: dense attention grows with the text, the tree read stays near three thousand"></svg>
+  <div class="legend" id="blegend"></div>
+</div>
+<div class="flag" id="bverdict"></div>
+
+<!-- =============================================================== 5 -->
+<h2 id="s5">5 · The masks: who may read what</h2>
+<p>A packed row of 16 blocks of 512 tokens (8,192 tokens) holding two documents: A in blocks 0–9, B in blocks 10–15. Rows of the grid
+are the blocks a query sits in, columns the blocks it might read. Move the query to see one row in detail.</p>
+<div class="card">
+  <p><label>Query at token <b id="qv">7,500</b> <input type="range" id="qpos" min="0" max="8191" step="1" value="7500" aria-label="Query position"></label></p>
+  <div class="figscroll"><svg id="mask" viewBox="0 0 720 362" role="img" aria-label="Which blocks each query block may read, and the selected query's row in detail"></svg></div>
+  <div class="legend" id="masklegend"></div>
+  <div id="masktext"></div>
+</div>
+<ul>
+<li><b>Causal:</b> no query reads a token after itself. Inside its own block a query reads up to itself.</li>
+<li><b>Document edges:</b> in our training rows no read crosses a document edge, in any arm. Summaries never mix documents: a block or
+container that holds two documents gives no summary entry, and each block of queries scores only its own documents' roots.</li>
+<li><b>Two blocks back:</b> a concept or node can be read only once its block (or its container's last block) is two blocks old: block
+b's concepts are readable from token (b + 2) × 512. Until then its tokens are in the query's window, exact.</li>
+<li><b>Sinks:</b> the first 4 tokens of the query's document are always read exactly.</li>
+<li><b>Summaries-only rows</b> open no token: past the window, everything is read through summaries.</li>
+<li><b>Recurrent state:</b> restarts at every document start in our training rows (graft and control). Ai2 trained the base with no
+restart; at test every text starts fresh anyway.</li>
+</ul>
+
+<!-- =============================================================== 6 -->
+<h2 id="s6">6 · Alignment checklist</h2>
+<p>One row per decision in the spec. Mark each one, add a note where you want a change or have a question, press <b>Collect my
+answers</b> and paste the text into the chat. <span class="note" id="dcount"></span></p>
+<div id="checklist"></div>
+<div class="card">
+  <p><label for="gnote">Anything else (optional)</label><input type="text" id="gnote" aria-label="Anything else"></p>
+  <p><button class="btn primary" id="collect" type="button">Collect my answers</button>
+  <button class="btn" id="copy" type="button">Copy</button> <button class="btn" id="clear" type="button">Clear all answers</button>
+  <span class="note" id="copymsg"></span></p>
+  <textarea id="out" readonly aria-label="Collected answers" placeholder="Your answers appear here as plain text."></textarea>
+</div>
+
+<h2 id="open">Open points found while drawing this page</h2>
+<div id="openpts"></div>
+<p class="note">Sources: the E42 spec for every decision, mark and cost; Ai2's published config and model code for the base's shapes
+(15 layers, embed scale 32, Gated DeltaNet 16 heads with keys of 128 and values of 256, per-head query/key norms, sigmoid gate, peri-norm,
+untied output table); <code>nn/concept_memory.py</code> and <code>nn/concept_tree.py</code> for the tree read. Rival figures are the ones
+quoted in the spec. The toy is hand-built and says so.</p>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const ARMS = {
+  base: {name: "Base", full: "base (dense attention, as released)",
+    note: "<b>The base</b>, as Ai2 released it: dense attention in layers 4, 9 and 14, trained to 64k. Not trained by us. It is where the model starts, and the ceiling inside its own window."},
+  ctrl: {name: "Matched dense control", full: "matched dense control (same training rows, dense)",
+    note: "<b>The matched dense control</b>: the base trained on exactly the graft's rows, steps, optimizer and seed, with its own dense attention (document-masked) at 262,144. It answers: how much of any gain is the extra long training, not the memory?"},
+  graft: {name: "Graft", full: "graft (tree read, every weight trained)",
+    note: "<b>The graft</b>: the tree read in place of dense attention in layers 4, 9 and 14, every weight trained, no weight added. The bet."},
+};
+const ROWS = {
+  bound: {name: "Normal (bounded)", note: "<b>Bounded rows</b> (three fifths of the steps): the walk follows 4, 8, 16 or 64 nodes per level (drawn evenly) and opens up to 512 tokens. This is the read the far-read tests use, with 64 followed."},
+  sum: {name: "Summaries-only", note: "<b>Summaries-only rows</b> (two fifths of the steps): no token is opened. Window, sinks and summaries only, with 64 nodes followed per level, exactly the summaries-only read the tests score. The loss can only fall by making the summaries carry the far text: on our 141.5M model this recipe brought the summaries' share of the far past to 55 %."},
+};
+const U = {arm: "graft", row: "bound", step: 0, toyStep: 0, toyMode: "bound", len: 1048576, fol: 64, q: 7500};
+const dense = () => U.arm !== "graft";
+function pick(x) {
+  if (x === null || x === undefined || typeof x !== "object" || Array.isArray(x)) return x;
+  let y;
+  if (x[U.arm] !== undefined) y = x[U.arm];
+  else if (dense() && x.d !== undefined) y = x.d;
+  else if (!dense() && x.g !== undefined) y = x.g;
+  else y = x.all;
+  if (y && typeof y === "object" && !Array.isArray(y) && (y.bound !== undefined || y.sum !== undefined)) y = y[U.row];
+  return y;
+}
+
+// ================================================================ the tree read, counted (nn/concept_tree.py rules)
+// p = the query's position; blocks b with (b + 2) · 512 ≤ p are closed for it; a level-ℓ container spans 8^(ℓ−2) blocks;
+// nodes whose parent container is not complete or not readable stay roots; follow F per level from the top.
+function treeRead(N, F, open) {
+  const p = N - 1, R = Math.max(0, Math.floor(p / 512) - 1);
+  let L = 2, n = Math.floor(R / 8);
+  while (n >= 1 && L < 12) { L++; n = Math.floor(n / 8); }
+  const c = {}, roots = {}, s = {};
+  for (let l = 2; l <= L; l++) c[l] = Math.floor(R / Math.pow(8, l - 2));
+  for (let l = 2; l <= L; l++) roots[l] = 8 * (c[l] - (l < L ? 8 * c[l + 1] : 0));
+  let f = 0;
+  for (let l = L; l >= 2; l--) { const rd = 8 * f + roots[l]; const ff = Math.min(F, rd); s[l] = rd - ff; f = ff; }
+  const conc = 8 * f, openC = open ? Math.min(64, conc) : 0;
+  s[1] = conc - openC;
+  let entries = 64 * R;
+  for (let l = 2; l <= L; l++) entries += 8 * c[l];
+  const sums = Object.values(s).reduce((a, b) => a + b, 0);
+  const win = 512 + (p % 512) + 1, opened = open ? 512 : 0;
+  return {R, L, c, roots, s, sums, win, opened, total: win + 4 + opened + sums, concepts: 64 * R, entries};
+}
+const scaleAt = (N) => Math.max(1, Math.log(N) / Math.log(262144));
+const lenName = (N) => N >= 1048576 ? (N / 1048576) + "M" : (N / 1024) + "k";
+
+// ================================================================ 1 · pipeline
+const T = {un: "unchanged", new: "new", pro: "proposed", base: "baseline", off: "not in this arm"};
+const REC_WHAT = {
+  base: "As released, Ai2 trained these layers on packed documents with no restart, so the state ran across document edges. At test each text starts from a fresh state.",
+  g: "In our stage the state, and the 4-token convolution that feeds it, restart at every document start in packed rows. That is the condition every test sees: each test text starts fresh.",
+};
+const REC_TAG = {base: [["un", "unchanged"]], all: [["un", "unchanged weights"], ["new", "new: restart at document starts"]]};
+const REC_SURV = "The recent text in detail. The far past only as much as 524,288 numbers per layer can keep after the gates let it fade. Nothing in the state can be looked up by content at a chosen place.";
+const ATT_TAG = {graft: [["pro", "proposed: tree read"]], base: [["base", "baseline: dense, as released"]], ctrl: [["base", "baseline: dense, document-masked"]]};
+const STAGES = [
+  {id: "ids", grp: "in", t: "Token ids", s: "dolma2 · 100,352 entries",
+   tag: {base: [["un", "unchanged"]], all: [["un", "tokenizer unchanged"], ["new", "new: 32-bit shards, re-tokenized mix"]]},
+   what: {base: "The test text is cut into tokens by the base's own tokenizer (dolma2, 100,352 entries). At test the base reads one text at a time. Ai2 trained it on 1.62T tokens: 1.42T at 8k, 100B of mid-training, 100B at 64k.",
+     all: "The training text is cut into tokens by the base's own tokenizer (dolma2, 100,352 entries). Ids go above 65,535, so the shards store 32 bits per token (ours stored 16).<br><br>The documents are exactly our 256k stage's mix (the one our 141.5M model's long stage used), decoded from our SmolLM2 shards and encoded again with dolma2, so the same documents stay held out. <b>Three quarters</b> of the rows are natural long documents: books 19.5 %, government documents 15 % and open-access books 10.5 %, one document per row; PDFs 18.75 %, code 7.5 % and arXiv 3.75 %, packed. <b>One quarter</b> is short web text, packed: DCLM-edu 10.9 % and Nemotron-CC high quality 14.1 %.<br><br>Each token carries the id of its document."},
+   shape: {base: "ids   [N]   one per token of the test text\n      (Ai2's last stage: rows of 65,536)",
+     all: "ids       [262,144]   32-bit whole numbers\ndoc ids   [262,144]   which document each token is in\nper step  4 rows = 1,048,576 tokens\nstage     0.6B / 1,048,576 ≈ 572 steps"},
+   surv: "Everything: this is the text itself."},
+  {id: "emb", grp: "in", t: "Embedding", s: "× 32, then RMSNorm", tag: [["un", "unchanged"]],
+   what: "Each id picks one row of a table of 100,352 × 1,024 numbers. The row is multiplied by 32 (the square root of 1,024, the base's embed scale) and normalised (RMSNorm: divide by the root mean square, then a learned scale per number).<br><br>No position code is added, here or anywhere else in the model. Word order reaches the model only through the recurrent layers.",
+   shape: "table   [100,352, 1,024]   102,760,448 weights\nx       [262,144, 1,024]",
+   surv: "Which token it is. Nothing about where it is."},
+  {id: "r0", grp: "r", t: "Layers 0–3", s: "4 recurrent layers (Gated DeltaNet)", tag: REC_TAG,
+   what: {base: "Each layer has two sublayers, each wrapped the base's way (peri-norm): normalise the input, run the sublayer, normalise its output, add it back.<br><br>The first is a <b>Gated DeltaNet</b>: 16 heads, each with a memory matrix of 128 × 256 numbers. Token by token, a gate lets old content fade, and a delta rule writes the token's key → value pair, correcting what the matrix held for that key. Reading is the query times the matrix. A short convolution over the last 4 tokens feeds it. The cost per token is fixed, whatever the length.<br><br>The second is a SwiGLU feed-forward: 1,024 → 2 × 8,192 → 1,024.<br><br>" + REC_WHAT.base,
+     all: "Each layer has two sublayers, each wrapped the base's way (peri-norm): normalise the input, run the sublayer, normalise its output, add it back.<br><br>The first is a <b>Gated DeltaNet</b>: 16 heads, each with a memory matrix of 128 × 256 numbers. Token by token, a gate lets old content fade, and a delta rule writes the token's key → value pair, correcting what the matrix held for that key. Reading is the query times the matrix. A short convolution over the last 4 tokens feeds it. The cost per token is fixed, whatever the length.<br><br>The second is a SwiGLU feed-forward: 1,024 → 2 × 8,192 → 1,024.<br><br>" + REC_WHAT.g},
+   shape: "x       [262,144, 1,024]\nq, k    [262,144, 16, 128]\nv       [262,144, 16, 256]\nstate   16 heads × 128 × 256 = 524,288 numbers per layer,\n        the same at 4k and at 4M\nFFN     3 × 1,024 × 8,192 = 25,165,824 weights per layer",
+   surv: REC_SURV},
+  {id: "qkv", grp: "l4", t: "Queries, keys, values", s: "16 query · 8 key/value heads of 128", tag: [["un", "unchanged"]],
+   what: {g: "Pre-norm, then three projections: 16 query heads and 8 key/value heads, 128 numbers each, so each key/value head serves 2 query heads. Each head's query and key get their own RMSNorm. There is no rotary position code (the base never had one), so a key means the same thing wherever it sits. That is what the tree needs: it groups keys from anywhere in a block by what they say.<br><br><b>Test time:</b> past the training length the queries are multiplied by max(1, log N / log 262,144): 1.06 at 512k, 1.11 at 1M, 1.22 at 4M. It sharpens the softmax as the entries grow (our measured test-time scale).",
+     d: "Pre-norm, then three projections: 16 query heads and 8 key/value heads, 128 numbers each, so each key/value head serves 2 query heads. Each head's query and key get their own RMSNorm. There is no rotary position code (the base never had one).<br><br><b>Test time:</b> this arm is reported twice past the window: as it is, and with the graft's scale on its queries, max(1, log N / log 262,144), so the graft does not win past the window by a trick this arm was denied."},
+   shape: "q      [262,144, 16, 128]\nk, v   [262,144, 8, 128]\nweights  q 1,024 × 2,048 · k 1,024 × 1,024 · v 1,024 × 1,024\nscore  q·k / √128",
+   surv: "Everything. Keys carry content and no position."},
+  {id: "con", grp: "l4", t: "Concepts", s: "64 per closed block of 512", tag: {graft: [["pro", "proposed"]], d: [["off", "not in this arm"]]},
+   what: {graft: "Per key/value head, the row is cut into blocks of 512 tokens. When a block closes, its keys are grouped into <b>64 concepts of about 8 keys</b>, by balanced k-means on unit-length keys (3 rounds). The grouping is a choice with no gradient and no weights.<br><br>Each concept keeps four statistics: n (how many members), μk (mean key), σ² (spread of the keys, per number) and μv (mean value). They are sums over the members, so the loss reaches each member's key and value through them, and from there the layer's projections.<br><br>The first 4 tokens of each document (the sinks) are not members. A block holding the end of one document and the start of the next gives no summary entries.",
+     d: "Not in this arm. The dense read keeps every key and value and needs no grouping."},
+   shape: {graft: "per key/value head, one 262,144 row:\nblocks     262,144 / 512 = 512\nconcepts   512 × 64 = 32,768 (ideal)\n           closed for the last query: 510 blocks → 32,640\nn [32,640] · μk [32,640, 128] · σ² [32,640] · μv [32,640, 128]\n= 258 numbers per concept · × 8 heads per layer", d: "—"},
+   surv: {graft: "The tokens stay exact in the layer's key/value store. A concept adds an index on top: one mean key and one mean value for about 8 tokens.", d: "—"}},
+  {id: "tree", grp: "l4", t: "The tree", s: "8 nodes per container, fan 8", tag: {graft: [["pro", "proposed"]], d: [["off", "not in this arm"]]},
+   what: {graft: "Level 2 groups each block's 64 concepts into 8 nodes, by the same k-means on their mean keys. Level 3 groups the 64 nodes of 8 neighbouring blocks into 8. Every level above does the same with 8 neighbouring containers (fan 8). A node's statistics are exact sums over all its member tokens; there are no weights.<br><br>A container never spans two documents: where a document ends, the nodes below stay <b>roots</b> (nodes with no parent). A node can be read once its container's last block is two blocks old.<br><br>One tree per key/value head: 8 per layer, 24 per row. Each makes its own choice; the 2 query heads of a key/value head read its tree.",
+     d: "Not in this arm."},
+   shape: {graft: "per key/value head, ideal count for 512 closed blocks:\nlevel 1  512 blocks × 64            = 32,768  (~8 tokens each)\nlevel 2  512 blocks × 8             =  4,096  (~64 tokens)\nlevel 3  64 containers of 8 blocks × 8 =   512  (~512 tokens)\nlevel 4  8 containers of 64 blocks × 8 =    64  (~4,096 tokens)\nlevel 5  1 container of 512 blocks × 8 =     8 roots (~32,768)\nall levels: 37,448 entries per head\n\nin the code, at the end of a 262,144 row only 510 blocks\nare closed (the newest two are the window):\n32,640 / 4,080 / 504 / 56, and no level 5. Level 5 needs\n512 closed blocks: texts of 262,657 tokens or more.", d: "—"},
+   surv: {graft: "Per node, one mean key and one mean value. A level-2 node stands for about 64 tokens, level 3 for 512, level 4 for 4,096, level 5 for 32,768. The higher the level, the less of any one fact is left in its mean.", d: "—"}},
+  {id: "read", grp: "l4", t: {graft: "The tree read", d: "The dense read"}, s: {graft: {bound: "one fp32 softmax, bounded", sum: "summaries only, nothing opened"}, base: "every past token, exact", ctrl: "every past token of the document"}, tag: ATT_TAG,
+   what: {graft: {bound: "One softmax in 32-bit floats over four parts:<br>(1) the query's own block of 512, up to itself, and the block before: <b>exact</b>;<br>(2) the document's first 4 tokens (sinks): exact;<br>(3) up to <b>512 opened tokens</b>: the scan scores every closed concept of the document by its summary logit, the best 512 are re-ranked by their best member token's own score q·k, and the best 128 (the width) open their tokens, up to 512;<br>(4) <b>a summary entry for every readable node not followed</b>, at every level. The walk starts at the top: the best few nodes are followed one level down, every other one is read as one entry.<br><br>A summary's logit is log n + q·μk/√d + |q|²σ²/(2d), its value μv: a Gaussian estimate of the attention its members would get together. Nothing is dropped: every past token of the document is in the window, opened, or inside a summary.<br><br>In a bounded row the walk follows 4, 8, 16 or 64 nodes per level; at test, 64. Each block of queries scores only its own documents' roots. With every branch followed down to the tokens the read equals dense attention (a unit test).",
+       sum: "A <b>summaries-only row</b>: the same softmax with no token opened. Window, sinks and summaries only. The walk follows 64 nodes per level, as the tests' summaries-only read does, and the concepts under the followed nodes are read as concept summaries.<br><br>The loss can then only fall by making the summaries carry the far text. This is the part of the recipe that made the summaries of our 141.5M model carry content (55 % of the far past)."},
+     base: "Every past token of the text, exact: one softmax over all of them. The base was trained to 65,536 tokens (Ai2's 64k stage, documents packed with no masking). Past that its softmax spreads over more keys than it ever saw.",
+     ctrl: "Every past token of the same document, exact (document-masked flex attention), at rows of 262,144. This is the base trained on the graft's rows, with its own attention."},
+   shape: {graft: {bound: "per query head, the last query of a 262,144 row, 64 followed:\nwindow     512 + 512 = 1,024 (512 to 1,023 by position)\nsinks      4\nopened     ≤ 512 (scan 32,640 concepts → re-rank 512 → open 128)\nsummaries  level 4: 0 · level 3: 440 · level 2: 496 · level 1: ≈ 448\n           ≈ 1,384\nall        ≈ 2,924 entries, against 262,144 for dense\nout        [262,144, 16, 128]",
+       sum: "per query head, the last query of a 262,144 row, 64 followed:\nwindow     1,024\nsinks      4\nopened     0\nsummaries  level 3: 440 · level 2: 496 · level 1: 512 ≈ 1,448\nall        ≈ 2,476 entries, against 262,144 for dense\nout        [262,144, 16, 128]"},
+     d: "per query head: up to 262,144 keys, exact\nscores per row and head: 262,144² / 2 ≈ 3.4 × 10¹⁰\nout   [262,144, 16, 128]"},
+   surv: {graft: {bound: "Exact: the window, the sinks and the opened tokens. Everything else as means of 8 to 32,768 tokens. A far fact survives word for word only if its concept is opened.",
+       sum: "Exact: the window and the sinks. Everything older as means. A far fact survives only as far as training has taught the means to carry it."},
+     d: "Everything, exact. What limits it is the softmax finding one key among all of them, with no position code, past its trained length."}},
+  {id: "out4", grp: "l4", t: "Gate, output, feed-forward", s: "sigmoid gate · 2,048 → 1,024 · SwiGLU", tag: [["un", "unchanged"]],
+   what: "The read (16 heads × 128 = 2,048 numbers per token) is multiplied number by number by a sigmoid gate computed from the layer's input, projected back to 1,024, normalised and added back. Then the same SwiGLU feed-forward as every layer (1,024 → 2 × 8,192 → 1,024), with the same peri-norm.",
+   shape: "read × σ(gate(x))   [262,144, 2,048]\nout                 [262,144, 1,024]\nweights  gate 1,024 × 2,048 · out 2,048 × 1,024",
+   surv: "What the read found, mixed into each token's vector."},
+  {id: "r5", grp: "rest", t: "Layers 5–8", s: "4 recurrent layers", tag: REC_TAG,
+   what: {base: "Same as layers 0–3. " + REC_WHAT.base, all: "Same as layers 0–3. " + REC_WHAT.g},
+   shape: "x       [262,144, 1,024]\nstate   524,288 numbers per layer", surv: REC_SURV},
+  {id: "a9", grp: "rest", t: "Layer 9", s: {graft: "attention · tree read", d: "attention · dense"}, tag: ATT_TAG,
+   what: {graft: "Same as layer 4, with its own weights. It builds its own 8 trees from its own keys and makes its own choice. Nothing layer 4 found is handed on (a carry across the three reading layers is a follow-up).", d: "Same as layer 4: a dense read with its own weights."},
+   shape: {graft: "as layer 4: 8 trees of 37,280 entries\n(32,640 + 4,080 + 504 + 56 at the end of a row)", d: "as layer 4"},
+   surv: {graft: "As in layer 4.", d: "Everything, exact."}},
+  {id: "r10", grp: "rest", t: "Layers 10–13", s: "4 recurrent layers", tag: REC_TAG,
+   what: {base: "Same as layers 0–3. " + REC_WHAT.base, all: "Same as layers 0–3. " + REC_WHAT.g},
+   shape: "x       [262,144, 1,024]\nstate   524,288 numbers per layer", surv: REC_SURV},
+  {id: "a14", grp: "rest", t: "Layer 14", s: {graft: "attention · tree read", d: "attention · dense"}, tag: ATT_TAG,
+   what: {graft: "Same as layer 4, its own weights and its own trees. The last layer: what it reads goes straight to the output.", d: "Same as layer 4: a dense read with its own weights."},
+   shape: {graft: "as layer 4", d: "as layer 4"}, surv: {graft: "As in layer 4.", d: "Everything, exact."}},
+  {id: "norm", grp: "out", t: "Final norm", s: "RMSNorm", tag: [["un", "unchanged"]],
+   what: "One RMSNorm over each token's vector.", shape: "[262,144, 1,024]", surv: "Everything the layers wrote."},
+  {id: "head", grp: "out", t: "LM head", s: "1,024 → 100,352", tag: [["un", "unchanged"]],
+   what: "A separate output table (not tied to the input table) scores every entry of the vocabulary.",
+   shape: "W        [1,024, 100,352]   102,760,448 weights\nscores   [262,144, 100,352], computed in chunks\n         (2.6 × 10¹⁰ numbers for a whole row)",
+   surv: "One score per possible next token."},
+  {id: "loss", grp: "out", t: "Loss", s: "next-token cross-entropy",
+   tag: {base: [["un", "Ai2's training, not ours"]], all: [["un", "unchanged loss"], ["new", "new: our 572-step stage"]]},
+   what: {base: "Ai2's own training. We do not train the base; we only measure it.",
+     graft: "Cross-entropy on the next token, averaged over the row. <b>No extra loss and no new weights</b>: the graft has exactly the base's 810.4M weights, and every one of them trains. Nothing is frozen.<br><br>AdamW (β 0.9 / 0.95, weight decay 0.1, none on the embeddings), gradient clip 1.0, peak learning rate 5e-5 (a quarter of Ai2's last-stage peak of 2e-4, since the base ends at a learning rate of zero), 5 % warm-up, linear decay to 0, 4 rows per step, bf16, gradient checkpointing. Nothing short after the long stage.",
+     ctrl: "The same loss and optimizer as the graft, on the same rows in the same order, the same seed. The read draws are ignored: the control always reads densely. Every weight trains."},
+   shape: {base: "—", all: "loss     one number per row, the mean over 262,144 tokens\nsteps    0.6B / (4 × 262,144) ≈ 572\nweights  810.4M, all trained"},
+   surv: {base: "—", graft: "The training signal. Through the summaries' statistics it reaches every member token's key and value.", ctrl: "The training signal, through dense attention."}},
+];
+const GROUPS = [["in", "In"], ["r", "Layers 0–3 · recurrent"], ["l4", "Layer 4 · attention: the graft site (layers 9 and 14 are the same)"], ["rest", "Layers 5–14"], ["out", "Out"]];
+const LAYER_STAGE = (i) => i < 4 ? "r0" : i === 4 ? "read" : i < 9 ? "r5" : i === 9 ? "a9" : i < 14 ? "r10" : "a14";
+function tagHTML(x) {
+  const tg = pick(x.tag) || [];
+  return tg.map(([c, l]) => `<span class="tag ${c}">${esc(l || T[c])}</span>`).join("");
+}
+function drawLayerMap() {
+  const cur = STAGES[U.step].id;
+  let h = "";
+  for (let i = 0; i < 15; i++) {
+    const att = i === 4 || i === 9 || i === 14, x = 10 + i * 49.5, sid = LAYER_STAGE(i);
+    const on = sid === cur || (i === 4 && ["qkv", "con", "tree", "read", "out4"].includes(cur));
+    const fill = att ? (dense() ? "var(--base2)" : "var(--pro2)") : "var(--rec2)";
+    const stroke = att ? (dense() ? "var(--base)" : "var(--pro)") : "var(--rec)";
+    h += `<g data-s="${sid}" style="cursor:pointer"><rect x="${x}" y="22" width="44" height="40" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${on ? 3 : 1}"/>` +
+      `<text x="${x + 22}" y="38" text-anchor="middle" style="font-weight:600">${i}</text>` +
+      `<text x="${x + 22}" y="54" text-anchor="middle" class="m" style="font-size:9.5px">${att ? (dense() ? "dense" : "tree") : "recur."}</text></g>`;
+  }
+  h += `<text x="10" y="14" class="m">input → embedding</text><text x="750" y="14" class="m" text-anchor="end">→ final norm → LM head → loss</text>`;
+  h += `<text x="10" y="82" class="m">green: Gated DeltaNet (fixed-size state) · ${dense() ? "orange: dense attention (" + (U.arm === "base" ? "as released" : "document-masked, trained with us") + ")" : "violet: attention layers with the tree read"}</text>`;
+  $("lmap").innerHTML = h;
+}
+function renderStep() {
+  U.step = Math.max(0, Math.min(U.step, STAGES.length - 1));
+  $("pipe").innerHTML = GROUPS.map(([g, title]) => `<div class="pgroup ${g}"><h3>${title}</h3><div class="pipe">` +
+    STAGES.map((x, i) => x.grp !== g ? "" :
+      `<button type="button" class="node${(pick(x.tag) || [])[0]?.[0] === "off" ? " off" : ""}${i === U.step ? " on" : ""}" data-i="${i}">` +
+      `<span class="num">step ${i + 1}</span><b>${esc(pick(x.t))}</b><span class="nsub">${esc(pick(x.s))}</span><span>${tagHTML(x)}</span></button>`).join("") +
+    `</div></div>`).join("");
+  const x = STAGES[U.step];
+  $("stitle").innerHTML = `Step ${U.step + 1} · ${esc(pick(x.t))}`;
+  $("what").innerHTML = `<p>${tagHTML(x)}</p><p>${pick(x.what)}</p>`;
+  $("shape").textContent = pick(x.shape);
+  $("surv").innerHTML = pick(x.surv);
+  $("stepno").textContent = `step ${U.step + 1} of ${STAGES.length} · arm: ${ARMS[U.arm].name.toLowerCase()}` + (dense() ? "" : ` · row: ${ROWS[U.row].name.toLowerCase()}`);
+  drawLayerMap();
+}
+
+// ================================================================ 2 · arms
+const ARM_ROWS = [
+  ["what it is", "Ai2's released model, measured only", "the base trained with us, dense attention", "the base with the tree read, trained with us"],
+  ["weights", "810.4M", "810.4M, every one trained", "810.4M, every one trained; none added"],
+  ["read in layers 4, 9, 14", "dense, every past token of the text", "dense, every past token of the document (document-masked)", "tree read: window, sinks, ≤ 512 opened tokens, summaries"],
+  ["recurrent layers", "as released (trained with no restart at document edges)", "restart at every document start", "restart at every document start"],
+  ["longest training row", "65,536 (Ai2's last stage)", "262,144", "262,144"],
+  ["extra training", "none", "0.6B tokens, ≈ 572 steps of 4 × 262,144", "the same rows, order, steps, optimizer and seed"],
+  ["training data", "Ai2's 1.62T tokens", "our 256k-stage mix, re-tokenized with dolma2", "the same"],
+  ["kind of read per step", "—", "ignored (always dense)", "bounded 3/5 · summaries-only 2/5"],
+  ["test-time scale past the training length", "reported with and without the graft's scale", "reported with and without the graft's scale", "queries × max(1, log N / log 262,144)"],
+  ["entries one query reads at 1M", "1,048,576", "1,048,576", "≈ 3,172 (follow 64)"],
+  ["what it answers", "where the model starts; the ceiling inside its window", "what the extra long training buys (control − base)", "what the memory buys (graft − control)"],
+  ["cost (spec)", "evaluation only", "≈ $50–120", "≈ $150–370"],
+];
+function renderArms() {
+  const seg = (full) => Object.entries(ARMS).map(([k, v]) => `<button type="button" data-arm="${k}" class="${k === U.arm ? "on" : ""}">${esc(full ? v.full : v.name)}</button>`).join("");
+  $("armseg").innerHTML = seg(false); $("armseg2").innerHTML = seg(true);
+  const rseg = () => Object.entries(ROWS).map(([k, v]) => `<button type="button" data-row="${k}" class="${k === U.row ? "on" : ""}">${esc(v.name)}</button>`).join("");
+  $("rowseg").innerHTML = rseg(); $("rowseg2").innerHTML = rseg();
+  $("rowseg").classList.toggle("dim", dense());
+  $("armnote").innerHTML = ARMS[U.arm].note;
+  const ci = {base: 1, ctrl: 2, graft: 3}[U.arm];
+  $("armtab").innerHTML = `<tr><th></th>${["Base", "Matched dense control", "Graft"].map((h, i) => `<th class="${i + 1 === ci ? "hl" : ""}">${h}</th>`).join("")}</tr>` +
+    ARM_ROWS.map((r) => `<tr><th>${esc(r[0])}</th>${r.slice(1).map((c, i) => `<td class="${i + 1 === ci ? "hl" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("");
+  $("rownote").innerHTML = ROWS[U.row].note + (dense() ? ` <span class="note">(The row kind matters to the graft only; the ${ARMS[U.arm].name.toLowerCase()} reads densely.)</span>` : "");
+  const a = treeRead(262144, 64, true), b = treeRead(262144, 64, false), a4 = treeRead(262144, 4, true);
+  const rr = [
+    ["share of training steps", "3 in 5", "2 in 5"],
+    ["nodes followed per level", "4, 8, 16 or 64 (drawn evenly)", "64 (the test's summaries-only read)"],
+    ["tokens opened", "up to 512 (scan, re-rank 512, open 128 concepts)", "none"],
+    ["summary entries, last query of a row", `≈ ${fmt(a4.sums)} (follow 4) to ≈ ${fmt(a.sums)} (follow 64)`, `≈ ${fmt(b.sums)}`],
+    ["all entries, last query of a row", `≈ ${fmt(a4.total)} to ≈ ${fmt(a.total)}`, `≈ ${fmt(b.total)}`],
+    ["what it trains", "choosing what to open, and using what was opened", "summaries that carry the far text"],
+  ];
+  const cj = U.row === "bound" ? 1 : 2;
+  $("rowtab").innerHTML = `<tr><th></th><th class="${cj === 1 ? "hl" : ""}">Normal (bounded)</th><th class="${cj === 2 ? "hl" : ""}">Summaries-only</th></tr>` +
+    rr.map((r) => `<tr><th>${esc(r[0])}</th><td class="${cj === 1 ? "hl" : ""}">${esc(r[1])}</td><td class="${cj === 2 ? "hl" : ""}">${esc(r[2])}</td></tr>`).join("");
+}
+
+// ================================================================ 3 · toy
+// q = (√2, 0) and d = 2, so a token's score q·k/√d is its first key number, and a summary's logit is
+// log n + mean(k₁) + σ²/2 with σ² = the members' key variance averaged over the 2 numbers.
+const WORDS = ["The", "keeper", "kept", "a", "log", "of", "every", "ship", "He", "set", "the", "safe", "code", "to", "471", "958",
+  "Storms", "came", "in", "the", "autumn", "and", "ships", "sank", "A", "new", "keeper", "arrived", "in", "the", "spring", ".",
+  "He", "found", "the", "log", "and", "the", "old", "safe", ".", "He", "asked", ":", "the", "safe", "code", "is"];
+const KX = [2.0, 1.0, 0.2, -0.5, 0.8, -0.5, -0.3, 0.3, 0.0, 0.6, -0.4, 2.2, 2.6, -0.2, 4.2, 3.4,
+  -0.2, -0.3, -0.6, -0.4, 0.0, -0.6, 0.4, 0.1, -0.6, 0.2, 0.9, 0.1, -0.6, -0.4, 0.0, -0.3,
+  0.0, 0.5, -0.4, 0.8, -0.6, -0.4, 0.3, 2.0, -0.2, 0.0, 0.6, 0.7, -0.4, 1.8, 2.2, 1.2];
+const KY = KX.map((_, i) => (((i * 5) % 7) - 3) * 0.1);
+const TB = 8, TSINK = 2, TQ = 47, FACT = [14, 15];
+const CONC = [  // in tree order; m = member token positions
+  {id: "c1", m: [4, 7]}, {id: "c2", m: [2, 6]}, {id: "c3", m: [11, 12]}, {id: "c4", m: [14, 15]},
+  {id: "c5", m: [16, 20]}, {id: "c6", m: [17, 23]}, {id: "c7", m: [26, 27]}, {id: "c8", m: [25, 30]},
+  {id: "c9", m: [3, 5]}, {id: "c10", m: [8, 9]}, {id: "c11", m: [10, 13]}, {id: "c12", m: [18, 19]}, {id: "c13", m: [21, 22]},
+  {id: "c14", m: [28, 29]}, {id: "c15", m: [24, 31]}];
+const L2 = [{id: "2a", k: ["c1", "c2"]}, {id: "2b", k: ["c3", "c4"]}, {id: "2c", k: ["c5", "c6"]}, {id: "2d", k: ["c7", "c8"]},
+  {id: "2e", k: ["c9"]}, {id: "2f", k: ["c10", "c11"]}, {id: "2g", k: ["c12", "c13"]}, {id: "2h", k: ["c14", "c15"]}];
+const L3 = [{id: "3a", k: ["2a", "2b"]}, {id: "3b", k: ["2c", "2d"]}, {id: "3c", k: ["2e", "2f"]}, {id: "3d", k: ["2g", "2h"]}];
+const L4 = [{id: "4a", k: ["3a", "3b"]}, {id: "4b", k: ["3c", "3d"]}];
+const NODE = {};
+CONC.forEach((c) => { NODE[c.id] = {id: c.id, lv: 1, k: [], m: c.m}; });
+[[L2, 2], [L3, 3], [L4, 4]].forEach(([arr, lv]) => arr.forEach((x) => {
+  NODE[x.id] = {id: x.id, lv, k: x.k, m: x.k.flatMap((c) => NODE[c].m)};
+}));
+Object.values(NODE).forEach((nd) => {
+  const n = nd.m.length, mx = nd.m.reduce((a, i) => a + KX[i], 0) / n, my = nd.m.reduce((a, i) => a + KY[i], 0) / n;
+  const vx = nd.m.reduce((a, i) => a + (KX[i] - mx) ** 2, 0) / n, vy = nd.m.reduce((a, i) => a + (KY[i] - my) ** 2, 0) / n;
+  nd.n = n; nd.logit = Math.log(n) + mx + (vx + vy) / 2 / 2;
+});
+const conceptOf = {}; CONC.forEach((c) => c.m.forEach((i) => { conceptOf[i] = c.id; }));
+function toyWalk(mode) {
+  // follow 1 per level ("all": every node); returns followed / summary / opened sets and the order of decisions
+  const F = mode === "all" ? 99 : 1, fol = new Set(), sum = new Set(), log = [];
+  let readable = L4.map((x) => x.id);
+  for (let lv = 4; lv >= 2; lv--) {
+    const sorted = readable.slice().sort((a, b) => NODE[b].logit - NODE[a].logit);
+    const f = sorted.slice(0, F), s = sorted.slice(F);
+    f.forEach((x) => fol.add(x)); s.forEach((x) => sum.add(x));
+    log.push({lv, f, s});
+    readable = f.flatMap((x) => NODE[x].k);
+  }
+  const opened = new Set();
+  if (mode === "bound") {  // the scan: every closed concept by its summary logit, best 4 re-ranked by best member, best 1 opened
+    const top = CONC.map((c) => c.id).sort((a, b) => NODE[b].logit - NODE[a].logit).slice(0, 4);
+    top.sort((a, b) => Math.max(...NODE[b].m.map((i) => KX[i])) - Math.max(...NODE[a].m.map((i) => KX[i])));
+    opened.add(top[0]);
+    log.push({lv: 1, scan: top, f: [top[0]], s: readable.filter((c) => !opened.has(c))});
+  } else if (mode === "all") {
+    readable.forEach((c) => opened.add(c));
+    log.push({lv: 1, f: readable.slice(), s: []});
+  } else log.push({lv: 1, f: [], s: readable.slice()});
+  log[log.length - 1].s.forEach((c) => sum.add(c));
+  return {fol, sum, opened, log};
+}
+function toyEntries(mode) {
+  // the softmax entries for the query at TQ
+  const E = [];
+  if (dense() || mode === "all") {
+    for (let i = 0; i <= TQ; i++) E.push({kind: i < TSINK ? "sink" : (i >= 32 ? "win" : "exact"), toks: [i], logit: KX[i]});
+    return E;
+  }
+  const w = toyWalk(mode);
+  for (let i = 0; i < TSINK; i++) E.push({kind: "sink", toks: [i], logit: KX[i]});
+  for (let i = 32; i <= TQ; i++) E.push({kind: "win", toks: [i], logit: KX[i]});
+  w.opened.forEach((c) => NODE[c].m.forEach((i) => E.push({kind: "open", toks: [i], logit: KX[i]})));
+  w.sum.forEach((id) => E.push({kind: "sum", id, lv: NODE[id].lv, toks: NODE[id].m, logit: NODE[id].logit}));
+  return E;
+}
+function toySteps() {
+  if (dense()) return ["text", "dense"];
+  return U.toyMode === "all" ? ["text", "window", "concepts", "walk4", "walk3", "walk2", "walk1", "softmax"]
+    : ["text", "window", "concepts", "tree", "walk4", "walk3", "walk2", "walk1", "softmax"];
+}
+function toyRoles(stepId) {
+  // per token: role class and a small label
+  const r = WORDS.map(() => ({c: "", l: ""}));
+  const steps = toySteps(), si = steps.indexOf(stepId);
+  if (stepId === "text") { r[TQ].c = "q"; return r; }
+  if (dense()) { for (let i = 0; i <= TQ; i++) r[i] = {c: i < TSINK ? "sink" : "ex", l: i < TSINK ? "sink" : "exact"}; return r; }
+  for (let i = 0; i < 48; i++) {
+    if (i < TSINK) r[i] = {c: "sink", l: "sink"};
+    else if (i >= 32) r[i] = {c: "win", l: i >= 40 ? "own" : "prev"};
+    else r[i] = {c: "mem", l: si >= steps.indexOf("concepts") ? conceptOf[i] : "memory"};
+  }
+  const w = toyWalk(U.toyMode), lvDone = {walk4: 4, walk3: 3, walk2: 2, walk1: 1, softmax: 1}[stepId];
+  if (lvDone) {
+    w.log.filter((x) => x.lv >= lvDone).forEach((x) => {
+      x.s.forEach((id) => NODE[id].m.forEach((i) => { r[i] = {c: "sum", l: "in " + id}; }));
+      if (x.lv === 1) x.f.forEach((id) => NODE[id].m.forEach((i) => { r[i] = {c: "open", l: "opened"}; }));
+    });
+  }
+  return r;
+}
+const TOY_MSG = {
+  text: () => `The text: 48 tokens in 6 blocks of 8. The query is the last token, <b>"is"</b>, after "the safe code"; the right next token is <b>471</b>, planted in block 1, 33 tokens back. ${dense() ? "" : "Step through the read."}`,
+  window: () => `<b>Exact, always:</b> the query's own block (5) up to itself and the block before (4): 16 tokens. Plus the first ${TSINK} tokens of the document (sinks). Blocks 0–3 are memory: block b is readable from token (b + 2) × 8, so block 3 opened at token 40.`,
+  concepts: () => `<b>Concepts:</b> each closed block's keys are grouped by content into concepts of 2 (sinks are not members). The grouping can join tokens that are not neighbours, such as "kept" and "every". Each concept keeps n, the mean key, the key spread and the mean value.`,
+  tree: () => `<b>The tree:</b> each block's concepts are grouped into 2 nodes (level 2), the 4 nodes of 2 neighbouring blocks into 2 (level 3), and the nodes of the 4 blocks into 2 roots (level 4). Statistics add exactly; there are no weights.`,
+  walk4: () => walkMsg(4), walk3: () => walkMsg(3), walk2: () => walkMsg(2), walk1: () => walkMsg(1),
+  softmax: () => dense() ? "" : (U.toyMode === "sum" ? "<b>One softmax</b> over the window, the sinks and the summaries. Nothing was opened: the number's mass lands on its concept's summary, but what is read is the <b>mean</b> of the values of 471 and 958. Training on summaries-only rows is what teaches the model to make such means useful." : "<b>One softmax</b> over the window, the sinks, the opened tokens and the summaries. The planted number is read exactly, and gets about the same share as under dense attention."),
+  dense: () => `<b>Dense read</b> (${ARMS[U.arm].name.toLowerCase()}): one softmax over all 48 tokens, every one exact. No concepts, no tree, no choice.`,
+};
+function walkMsg(lv) {
+  const w = toyWalk(U.toyMode), x = w.log.find((y) => y.lv === lv);
+  const nm = (id) => `${id} (${NODE[id].logit.toFixed(2)})`;
+  if (lv === 1) {
+    if (U.toyMode === "sum") return `<b>Level 1:</b> a summaries-only row opens nothing. The concepts under the followed node, ${x.s.map(nm).join(" and ")}, are read as two summary entries.`;
+    if (U.toyMode === "all") return `<b>Level 1:</b> every concept is opened: all tokens exact. With every branch followed the read <b>is</b> dense attention (the unit test behind "step 0 is the base").`;
+    return `<b>Level 1, the scan:</b> every closed concept is scored by its summary logit; the best 4 (${x.scan.join(", ")}) are re-ranked by their best member token's own score, and the best one, <b>${x.f[0]}</b> ("${NODE[x.f[0]].m.map((i) => WORDS[i]).join(" ")}"), opens its tokens. ${x.s.map(nm).join(", ")} stays a summary. Here the scan and the walk agree.`;
+  }
+  return `<b>Level ${lv}:</b> readable ${[...x.f, ...x.s].map(nm).join(" and ")}. ${U.toyMode === "all" ? "Every node is followed." : `Followed: <b>${x.f.join(", ")}</b>; read as one summary: ${x.s.join(", ") || "none"}.`}`;
+}
+function toyRender() {
+  const steps = toySteps();
+  U.toyStep = Math.max(0, Math.min(U.toyStep, steps.length - 1));
+  const sid = steps[U.toyStep], roles = toyRoles(sid);
+  $("toymode").innerHTML = [["bound", "Bounded (opens 1 concept)"], ["sum", "Summaries-only"], ["all", "Follow everything"]].map(([k, l]) =>
+    `<button type="button" data-tm="${k}" class="${k === U.toyMode ? "on" : ""}">${l}</button>`).join("");
+  $("toymode").classList.toggle("dim", dense());
+  $("tstepno").textContent = `step ${U.toyStep + 1} of ${steps.length}` + (dense() ? " · dense arm: no tree" : "");
+  $("toymsg").innerHTML = TOY_MSG[sid]();
+  let h = "";
+  for (let b = 0; b < 6; b++) {
+    h += `<span class="blk"><span class="bl">block ${b}${b === 5 ? " · own" : b === 4 ? " · previous" : ""}</span>`;
+    for (let i = b * TB; i < (b + 1) * TB; i++) {
+      const c = [roles[i].c, FACT.includes(i) ? "fact" : "", i === TQ ? "q" : ""].join(" ");
+      h += `<span class="tk ${c}"><span>${esc(WORDS[i])}</span><i>${esc(roles[i].l)}</i></span>`;
+    }
+    h += `</span>`;
+  }
+  $("toytext").innerHTML = h;
+  $("toylegend").innerHTML = (dense() ? [["var(--win2)", "var(--win)", "exact"], ["var(--sink2)", "var(--sink)", "sink"]]
+    : [["var(--win2)", "var(--win)", "exact window"], ["var(--sink2)", "var(--sink)", "sink"], ["var(--open)", "var(--open)", "opened"],
+      ["var(--sum2)", "var(--sum)", "inside a summary"], ["transparent", "var(--mute)", "memory, not decided yet"]])
+    .map(([f, s, l]) => `<span><i class="sw" style="background:${f};border-color:${s}"></i>${l}</span>`).join("") +
+    `<span><i class="sw" style="border-bottom:3px solid var(--bad)"></i>the planted number</span>`;
+  toyTree(sid);
+  toyMass(sid);
+}
+function toyTree(sid) {
+  const wrap = $("toytreewrap");
+  const steps = toySteps(), si = steps.indexOf(sid);
+  const showTree = !dense() && si >= steps.indexOf("concepts");
+  wrap.style.display = showTree ? "" : "none";
+  if (!showTree) return;
+  const showUp = U.toyMode === "all" ? si >= steps.indexOf("walk4") : si >= steps.indexOf("tree");
+  const lvDone = {walk4: 4, walk3: 3, walk2: 2, walk1: 1, softmax: 1}[sid] || 9;
+  const w = toyWalk(U.toyMode);
+  const decided = (id) => NODE[id].lv >= lvDone;
+  const X = {}, Y = {1: 218, 2: 150, 3: 88, 4: 28};
+  CONC.forEach((c, i) => { X[c.id] = 18 + i * 49 + 22; });
+  [L2, L3, L4].forEach((arr) => arr.forEach((x) => { X[x.id] = x.k.reduce((a, k) => a + X[k], 0) / x.k.length; }));
+  let h = "", lines = "";
+  const inSum = (id) => { // inside a summary node above it
+    for (const s of w.sum) if (NODE[s].lv > NODE[id].lv && decided(s) && NODE[s].m.includes(NODE[id].m[0])) return true;
+    return false;
+  };
+  Object.values(NODE).forEach((nd) => {
+    if (!showTree || (nd.lv > 1 && !showUp)) return;
+    nd.k.forEach((k) => { lines += `<line x1="${X[nd.id]}" y1="${Y[nd.lv] + 14}" x2="${X[k]}" y2="${Y[nd.lv - 1] - (nd.lv === 2 ? 21 : 14)}" stroke="var(--line)" stroke-width="1.2"/>`; });
+    const wd = nd.lv === 1 ? 46 : 54, c1 = nd.lv === 1;
+    let fill = "var(--card)", stroke = "var(--mute)", tc = "", op = 1;
+    if (decided(nd.id)) {
+      if (w.opened.has(nd.id)) { fill = "var(--open)"; stroke = "var(--open)"; tc = "fill:var(--card)"; }
+      else if (w.fol.has(nd.id)) { fill = "var(--open2)"; stroke = "var(--open)"; }
+      else if (w.sum.has(nd.id)) { fill = "var(--sum2)"; stroke = "var(--sum)"; }
+      else if (inSum(nd.id)) op = 0.35;
+    } else if (inSum(nd.id)) op = 0.35;
+    const lab = c1 ? nd.m.map((i) => WORDS[i]) : [nd.id];
+    h += `<g opacity="${op}"><rect x="${X[nd.id] - wd / 2}" y="${Y[nd.lv] - (c1 ? 21 : 14)}" width="${wd}" height="${c1 ? 42 : 28}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${w.fol.has(nd.id) && decided(nd.id) ? 2 : 1}"/>` +
+      lab.map((t, j) => `<text x="${X[nd.id]}" y="${Y[nd.lv] + (c1 ? -9 + j * 11 : -2)}" text-anchor="middle" style="font-size:${c1 ? 9.5 : 11}px;${tc}">${esc(t)}</text>`).join("") +
+      `<text x="${X[nd.id]}" y="${Y[nd.lv] + (c1 ? 15 : 10)}" text-anchor="middle" class="m" style="font-size:9.5px;${tc}">${nd.logit.toFixed(2)}</text></g>`;
+  });
+  const lvl = showTree ? [1, 2, 3, 4].filter((l) => l === 1 || showUp).map((l) => `<text x="4" y="${Y[l] - (l === 1 ? 25 : 18)}" class="m" style="font-size:10px">level ${l}${l === 1 ? " · concepts" : ""}</text>`).join("") : "";
+  $("toytree").innerHTML = lines + h + lvl;
+}
+function toyMass(sid) {
+  const box = $("toymass");
+  if (sid !== "softmax" && sid !== "dense") { box.innerHTML = `<h3>The softmax</h3><p class="note">Appears at the last step.</p>`; return; }
+  const E = toyEntries(U.toyMode);
+  const Z = E.reduce((a, e) => a + Math.exp(e.logit), 0);
+  const Zd = KX.slice(0, TQ + 1).reduce((a, s) => a + Math.exp(s), 0);
+  const dsh = (toks) => toks.reduce((a, i) => a + Math.exp(KX[i]), 0) / Zd;
+  const parts = {sink: 0, win: 0, exact: 0, open: 0, sum: 0}, dparts = {sink: 0, win: 0, exact: 0, open: 0, sum: 0};
+  E.forEach((e) => { parts[e.kind] += Math.exp(e.logit) / Z; dparts[e.kind] += dsh(e.toks); });
+  const COL = {sink: "var(--sink)", win: "var(--win)", exact: "var(--win)", open: "var(--open)", sum: "var(--sum)"};
+  const NAME = {sink: "sinks", win: "window", exact: "older tokens, exact", open: "opened", sum: "summaries"};
+  const bar = (p) => `<div class="part">${Object.keys(p).filter((k) => p[k] > 0).map((k) => `<i style="width:${(p[k] * 100).toFixed(2)}%;background:${COL[k]};${k === "exact" ? "opacity:.55" : ""}" title="${NAME[k]} ${(p[k] * 100).toFixed(1)} %"></i>`).join("")}</div>`;
+  const fact = (p) => FACT.map((i) => p(i));
+  const treeFact = E.filter((e) => e.toks.some((i) => FACT.includes(i))).map((e) => ({e, sh: Math.exp(e.logit) / Z}));
+  let h = `<h3>The softmax: ${E.length} entries for the query${dense() || U.toyMode === "all" ? " (every token exact)" : ""}</h3>`;
+  h += `<div class="prow"><span>${dense() || U.toyMode === "all" ? "this read" : "tree read"}</span>${bar(parts)}</div>`;
+  if (!dense() && U.toyMode !== "all") h += `<div class="prow"><span>dense read, same tokens</span>${bar(dparts)}</div>`;
+  h += `<div class="legend">${Object.keys(parts).filter((k) => parts[k] > 0).map((k) => `<span><i class="sw" style="background:${COL[k]}"></i>${NAME[k]} ${(parts[k] * 100).toFixed(1)} %${!dense() && U.toyMode !== "all" ? ` <span class="note">(dense ${(dparts[k] * 100).toFixed(1)} %)</span>` : ""}</span>`).join("")}</div>`;
+  if (!dense() && U.toyMode !== "all") {
+    const rows = E.filter((e) => e.kind === "sum" || e.kind === "open" || e.kind === "sink");
+    h += `<div class="tblwrap"><table><tr><th>entry</th><th>kind</th><th>tokens it stands for</th><th class="num">logit</th><th class="num">share, tree read</th><th class="num">share of the same tokens, dense</th></tr>` +
+      rows.map((e) => `<tr class="${e.toks.some((i) => FACT.includes(i)) ? "fact" : ""}"><td>${e.kind === "sum" ? e.id : WORDS[e.toks[0]]}</td><td>${e.kind === "sum" ? "summary, level " + e.lv : e.kind === "open" ? "opened token" : "sink"}</td>` +
+        `<td>${esc(e.toks.map((i) => WORDS[i]).join(" "))} <span class="note">(${e.toks.length})</span></td><td class="num">${e.logit.toFixed(2)}</td>` +
+        `<td class="num">${(Math.exp(e.logit) / Z * 100).toFixed(1)} %</td><td class="num">${(dsh(e.toks) * 100).toFixed(1)} %</td></tr>`).join("") +
+      `<tr><td>window</td><td>16 exact tokens</td><td>blocks 4 and 5</td><td class="num">—</td><td class="num">${(parts.win * 100).toFixed(1)} %</td><td class="num">${(dparts.win * 100).toFixed(1)} %</td></tr></table></div>`;
+    const ft = treeFact.reduce((a, x) => a + x.sh, 0), fd = dsh(FACT);
+    const lse = (id) => Math.log(NODE[id].m.reduce((a, i) => a + Math.exp(KX[i]), 0));
+    h += `<p>The planted number (471 958): <b>${(ft * 100).toFixed(1)} %</b> of the tree read's attention, against ${(fd * 100).toFixed(1)} % under dense attention. ` +
+      (U.toyMode === "sum" ? `It arrives as <b>one summary</b>: the value read is the mean of the two tokens' values, not 471 itself.` : `It arrives as <b>two exact tokens</b>.`) +
+      ` A summary's logit is a Gaussian estimate of its members' summed attention. It is close here because each summary's members score alike. It is not close for a node that holds one standout token: root 4a (with the number inside) is estimated at ${NODE["4a"].logit.toFixed(2)} against a true ${lse("4a").toFixed(2)}. Following such nodes, rather than reading them as one entry, is what the walk is for.</p>`;
+  } else {
+    h += `<p>The planted number (471 958): <b>${(dsh(FACT) * 100).toFixed(1)} %</b> of the attention, read exactly. Every token is an entry: ${TQ + 1} entries for 48 tokens. At 1M tokens that is 1,048,576 entries per query.</p>`;
+  }
+  h += `<p class="note">Illustrative: hand-picked 2-number keys, one query, no training. It shows how the rules behave, not how well the graft will do.</p>`;
+  box.innerHTML = h;
+}
+
+// ================================================================ 4 · information budget
+function renderBudget() {
+  const N = U.len, F = U.fol, open = U.row === "bound", t = treeRead(N, F, open);
+  const lens = [65536, 131072, 262144, 524288, 1048576, 2097152, 4194304];
+  $("brow").innerHTML = dense() ? `arm: ${ARMS[U.arm].name.toLowerCase()} (the graft's numbers shown for comparison)` : `row kind: ${ROWS[U.row].name.toLowerCase()}`;
+  const tile = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+  $("bstats").innerHTML = tile("dense: keys per query", fmt(N)) + tile(`graft: entries per query`, "≈ " + fmt(t.total)) +
+    tile("dense ÷ graft", "≈ " + (N / t.total).toFixed(0) + "×") + tile("concepts the scan scores, per head", fmt(t.concepts)) +
+    tile("tree levels at this length", String(t.L)) + tile("recurrent state, all 12 layers", "6,291,456");
+  const lvSpan = {1: "~8", 2: "~64", 3: "~512", 4: "~4,096", 5: "~32,768", 6: "~262,144", 7: "~2.1M"};
+  const sumRows = [];
+  for (let l = t.L; l >= 1; l--) sumRows.push(`level ${l}: ${fmt(t.s[l])} × ${lvSpan[l]} tokens`);
+  const R = [
+    ["the fact", `" 4719635" · about 3 dolma2 tokens (digits grouped up to 3 per token)`, "23.3 bits", "the target"],
+    ["text before the question", `${fmt(N)} tokens; the fact may sit at any depth`, "—", "everything else the read must pass over"],
+    ["recurrent layers (12)", "16 heads × 128 × 256 = 524,288 numbers per layer; 6,291,456 in all", `${(6291456 / N).toFixed(1)} numbers per past token`, "fixed, whatever the length; fading gates; cannot be looked up at a place. How much of a far fact survives is measured on the base in pre-flight P2"],
+    ["attention layers' key/value store", `every token kept exactly: 8 heads × (128 + 128) per token`, `${(2048 * N / 1e9).toFixed(2)} × 10⁹ numbers per layer`, "nothing is lost here; the question is what one query reads"],
+    ["the fact's concept", "one of 64 in its block: n, a mean key and a mean value (258 numbers)", "3 of ~8 tokens", "opened: read exactly. Read as a summary: the number is ~3/8 of a mean"],
+    [`the choice (scan)`, `${fmt(t.concepts)} closed concepts per head → the best 512 by summary estimate → re-ranked by best member → 128 open`, `top ${(512 / Math.max(t.concepts, 1) * 100).toFixed(2)} %, then top 128`, "the fact's concept must make both cuts in at least one of the 8 heads of one of the 3 layers"],
+    [`summaries one query reads (follow ${F})`, sumRows.join(" · "), `≈ ${fmt(t.sums)} entries`, "if not opened, the fact is inside one of these: ~3/64 of a level-2 mean, ~3/512 of level 3, ~3/4,096 of level 4"],
+    ["what one query reads", `window ${fmt(t.win)} + sinks 4 + opened ${open ? "≤ 512" : "0"} + summaries ≈ ${fmt(t.sums)}`, `≈ ${fmt(t.total)} entries`, `against ${fmt(N)} for dense attention`],
+    ["what it hands on", "one 128-number vector per query head; 2,048 per token, gated, then 1,024", "2,048 numbers", "plenty for 23 bits if the fact was read exactly"],
+  ];
+  $("btab").innerHTML = `<tr><th>stage</th><th>what holds the fact</th><th class="num">room</th><th>what it competes with</th></tr>` +
+    R.map((r) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td class="num">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join("");
+  // chart: log scale entries per query
+  const x0 = 84, x1 = 630, y0 = 220, y1 = 20, lo = 3, hi = 7;
+  const xs = (i) => x0 + (x1 - x0) * (i + 0.5) / lens.length, ys = (v) => y0 - (y0 - y1) * (Math.log10(v) - lo) / (hi - lo);
+  let g = "";
+  for (let e = lo; e <= hi; e++) g += `<line x1="${x0}" x2="${x1}" y1="${ys(10 ** e)}" y2="${ys(10 ** e)}" stroke="var(--line)"/><text x="${x0 - 6}" y="${ys(10 ** e) + 4}" text-anchor="end" class="m">${fmt(10 ** e)}</text>`;
+  const bw = 18;
+  lens.forEach((n, i) => {
+    const a = n, b = treeRead(n, F, true).total, c = treeRead(n, F, false).total, cx = xs(i);
+    [[a, "var(--base)", -bw * 1.5], [b, "var(--open)", -bw / 2], [c, "var(--sum)", bw / 2]].forEach(([v, col, dx]) => {
+      g += `<rect x="${cx + dx}" y="${ys(v)}" width="${bw - 2}" height="${y0 - ys(v)}" fill="${col}" opacity="${n === N ? 1 : 0.55}"><title>${fmt(v)}</title></rect>`;
+    });
+    g += `<text x="${cx}" y="${y0 + 16}" text-anchor="middle" style="font-weight:${n === N ? 700 : 400}">${lenName(n)}</text>`;
+    if (n === 262144) g += `<text x="${cx}" y="${y0 + 30}" text-anchor="middle" class="m" style="font-size:10px">training</text>`;
+  });
+  g += `<line x1="${x0}" x2="${x1}" y1="${y0}" y2="${y0}" stroke="var(--mute)"/>`;
+  $("bchart").innerHTML = g;
+  $("blegend").innerHTML = [["var(--base)", "dense attention (base, control): every past token"], ["var(--open)", `graft, bounded read (follow ${F}, ≤ 512 opened)`], ["var(--sum)", `graft, summaries-only read (follow ${F})`]]
+    .map(([c, l]) => `<span><i class="sw" style="background:${c}"></i>${l}</span>`).join("") + `<span class="note">log scale; per query head, the last query of a text</span>`;
+  $("bverdict").innerHTML = `<b>Where the bottleneck is expected: the choice, not the storage.</b> The recurrent state is fixed (${(6291456 / N).toFixed(1)} numbers per past token at ${lenName(N)}) and the summaries are means, so neither can carry 23 exact bits from far back; an opened token can, easily. So the far read lives or dies by whether the scan ranks the fact's concept in its best 512 of ${fmt(t.concepts)} and the re-rank keeps it in the best 128. ` +
+    `What one query reads stays near ${fmt(t.total)} entries${N > 262144 ? `; the test-time scale multiplies the queries by ${scaleAt(N).toFixed(2)} here` : ""}. Two costs still grow with the text: the key/value store, and the scan, which scores one concept per ~8 tokens (8 times fewer scores than dense attention, but still linear in the length).` +
+    (t.L > 4 ? ` At this length the tree has ${t.L} levels; the training rows have 4, so nodes of level 5 and above are never read as summaries in training${t.s[5] ? ` (here ${fmt(t.s[5])} level-5 summaries are read)` : " (here all of them are followed, none read as a summary)"}.` : "");
+}
+
+// ================================================================ 5 · masks
+const NB = 16, DOCB = 10, BS = 512;
+const docOf = (b) => b < DOCB ? 0 : 1;
+function maskCls(qb, kb) {
+  if (kb > qb) return "fut";
+  if (docOf(kb) !== docOf(qb)) return U.arm === "base" ? "xdoc" : "never";
+  if (kb === qb) return "own";
+  if (dense()) return "exact";
+  if (kb === qb - 1) return "win";
+  return U.row === "bound" ? "mem" : "sumonly";
+}
+const MCOL = {fut: ["var(--card)", "var(--line)"], never: ["var(--off)", "var(--line)"], xdoc: ["var(--base2)", "var(--base)"],
+  own: ["var(--win2)", "var(--win)"], exact: ["var(--win2)", "var(--win)"], win: ["var(--win2)", "var(--win)"],
+  mem: ["var(--open2)", "var(--open)"], sumonly: ["var(--sum2)", "var(--sum)"]};
+const MNAME = {fut: "after the query: never", never: "another document: never", xdoc: "another document: read (Ai2's training had no document masking)",
+  own: "own block: exact, up to the query", exact: "exact", win: "previous block: exact window",
+  mem: "memory: opened (≤ 512 tokens) or inside a summary", sumonly: "memory: summaries only, nothing opened"};
+function renderMask() {
+  const p = U.q, qb = Math.floor(p / BS), off = p % BS, cs = 20, gx = 70, gy = 34;
+  let h = `<text x="${gx}" y="14" class="m">key block → (columns) · query block ↓ (rows)</text>`;
+  for (let kb = 0; kb < NB; kb++) h += `<text x="${gx + kb * cs + cs / 2}" y="${gy - 6}" text-anchor="middle" class="m" style="font-size:9.5px">${kb}</text>`;
+  for (let r = 0; r < NB; r++) {
+    h += `<text x="${gx - 6}" y="${gy + r * cs + 14}" text-anchor="end" class="m" style="font-size:9.5px">${r}${r === 0 ? " A" : r === DOCB ? " B" : ""}</text>`;
+    for (let kb = 0; kb < NB; kb++) {
+      const c = maskCls(r, kb), [f, s] = MCOL[c];
+      if (c === "own") h += `<path d="M${gx + kb * cs},${gy + r * cs} L${gx + kb * cs},${gy + r * cs + cs} L${gx + kb * cs + cs},${gy + r * cs + cs} Z" fill="${f}" stroke="${s}" stroke-width=".8"/>` +
+        `<rect x="${gx + kb * cs}" y="${gy + r * cs}" width="${cs}" height="${cs}" fill="none" stroke="var(--line)"/>`;
+      else h += `<rect x="${gx + kb * cs}" y="${gy + r * cs}" width="${cs}" height="${cs}" fill="${f}" stroke="${s}" stroke-width=".6"/>`;
+      if (!dense() && (kb === 0 || kb === DOCB) && kb <= r && docOf(kb) === docOf(r) && c !== "own")
+        h += `<rect x="${gx + kb * cs}" y="${gy + r * cs + 2}" width="3" height="${cs - 4}" fill="var(--sink)"/>`;
+    }
+  }
+  h += `<rect x="${gx - 2}" y="${gy + qb * cs - 2}" width="${NB * cs + 4}" height="${cs + 4}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  h += `<line x1="${gx + DOCB * cs}" x2="${gx + DOCB * cs}" y1="${gy - 2}" y2="${gy + NB * cs + 2}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+  h += `<line x1="${gx - 2}" x2="${gx + NB * cs + 2}" y1="${gy + DOCB * cs}" y2="${gy + DOCB * cs}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+  // detail strip for the selected query
+  const sx = 420, sw = 18, sy = 60;
+  h += `<text x="${sx}" y="${sy - 30}" style="font-weight:600">the query at token ${fmt(p)}: block ${qb}, document ${docOf(qb) ? "B" : "A"}</text>`;
+  for (let kb = 0; kb < NB; kb++) {
+    const c = maskCls(qb, kb), [f, s] = MCOL[c], x = sx + kb * sw;
+    if (c === "own") h += `<rect x="${x}" y="${sy}" width="${sw}" height="30" fill="var(--card)" stroke="var(--line)"/><rect x="${x}" y="${sy}" width="${sw * (off + 1) / BS}" height="30" fill="${f}" stroke="${s}"/>`;
+    else h += `<rect x="${x}" y="${sy}" width="${sw}" height="30" fill="${f}" stroke="${s}" stroke-width=".8"/>`;
+    h += `<text x="${x + sw / 2}" y="${sy + 44}" text-anchor="middle" class="m" style="font-size:9px">${kb}</text>`;
+  }
+  const ds = docOf(qb) ? DOCB : 0;
+  if (!dense()) h += `<rect x="${sx + ds * sw}" y="${sy + 3}" width="3" height="24" fill="var(--sink)"/>`;
+  h += `<polygon points="${sx + qb * sw + sw * (off + 1) / BS},${sy - 3} ${sx + qb * sw + sw * (off + 1) / BS - 4},${sy - 10} ${sx + qb * sw + sw * (off + 1) / BS + 4},${sy - 10}" fill="var(--ink)"/>`;
+  // recurrent state lane
+  const ry = sy + 70, restart = U.arm !== "base";
+  const rs = restart ? ds : 0, qx = sx + qb * sw + sw * (off + 1) / BS;
+  h += `<text x="${sx}" y="${ry - 8}" class="m">recurrent state (layers 0–3, 5–8, 10–13)</text>`;
+  h += `<line x1="${sx + rs * sw}" x2="${qx}" y1="${ry + 6}" y2="${ry + 6}" stroke="var(--rec)" stroke-width="4"/>`;
+  if (restart && ds > 0) h += `<text x="${sx + ds * sw}" y="${ry + 24}" text-anchor="middle" style="font-size:10px;fill:var(--rec)">restart at B's first token</text>`;
+  if (!restart) h += `<text x="${sx}" y="${ry + 24}" style="font-size:10px;fill:var(--base)">as Ai2 trained it: one state across both documents</text>`;
+  // readable-from rule
+  const lastMem = Math.floor(p / BS) - 2, nextOpen = (qb + 1) * BS;
+  const L = [];
+  if (!dense()) L.push(`Window: blocks ${qb > ds ? (qb - 1) + "–" : ""}${qb}, ${fmt(BS + off + 1 - (qb > ds ? 0 : BS))} tokens exact.`);
+  if (!dense()) {
+    if (lastMem >= ds) L.push(`Memory: blocks ${ds}–${lastMem} (block b readable from token (b + 2) × 512; block ${lastMem} opened at ${fmt((lastMem + 2) * BS)}). Block ${qb - 1 >= ds ? qb - 1 : qb} joins the memory at token ${fmt(nextOpen)}.`);
+    else L.push(`No memory yet: the query is within two blocks of its document's start, so everything it may read is in its window.`);
+  } else L.push(U.arm === "base" ? `Dense, every earlier token of the row, across the document edge too: Ai2 packed documents with no masking. At test the base reads one text at a time.` : `Dense, every earlier token of document ${docOf(qb) ? "B" : "A"}, exact; never document ${docOf(qb) ? "A" : "B"}.`);
+  if (!dense()) L.push(`Sinks: tokens ${fmt(ds * BS)}–${fmt(ds * BS + 3)} (the first 4 of the document), exact.`);
+  L.push(restart ? `Recurrent state: started fresh at token ${fmt(ds * BS)}, the document's first.` : `Recurrent state: one state from token 0, across the document edge (as Ai2 trained it).`);
+  $("mask").innerHTML = h;
+  $("qv").textContent = fmt(p);
+  const used = new Set();
+  for (let r = 0; r < NB; r++) for (let kb = 0; kb < NB; kb++) used.add(maskCls(r, kb));
+  $("masklegend").innerHTML = Object.keys(MNAME).filter((k) => used.has(k)).map((k) => `<span><i class="sw" style="background:${MCOL[k][0]};border-color:${MCOL[k][1]}"></i>${MNAME[k]}</span>`).join("") +
+    (dense() ? "" : `<span><i class="sw" style="background:var(--sink)"></i>sinks: the document's first 4 tokens</span>`) +
+    `<span><i class="sw" style="background:var(--rec)"></i>recurrent state</span>`;
+  $("masktext").innerHTML = `<ul>${L.map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">${dense() ? (U.arm === "base" ? "The base as released. Our training rows never reach it: it is measured on single texts." : "The control reads exactly what the graft could reach, but densely.") : (U.row === "bound" ? "Bounded row: past the window, a query opens up to 512 tokens and reads every other readable node as a summary." : "Summaries-only row: past the window, everything arrives through summaries.")}</p>`;
+}
+
+// ================================================================ 6 · checklist
+const DECISIONS = [
+  {g: "Base", t: "Base: Ai2's Olmicro-810M (allenai/olmicro-810m-base, Apache-2.0).",
+   why: "It already has our shape: recurrent layers plus three attention layers with no position code, so the graft replaces exactly the layers that read the whole past. Every checkpoint is public and the data is documented, so a matched control is possible.",
+   alt: "Qwen3-0.6B (rotary positions in all 28 layers, 32k, closed data: a large change before our memory does anything; the second base if this works). Qwen3.5-0.8B (multimodal wrapper, 248k vocabulary, already reads 262k). SmolLM3 (3B, about 5× the cost)."},
+  {g: "Base", t: "Checkpoint: the final one (revision main = stage3-step0023842, after Ai2's 64k stage), not stage 2.",
+   why: "Stage 2 + graft against Ai2's stage 3 is not matched: their stage 3 is 100B tokens, ours 0.6B (about 160×). From main, our own dense control on the same rows isolates the memory.",
+   alt: "Stage 2 + graft against Ai2's stage 3 as a later run (\"our memory with 1 % of the long tokens\")."},
+  {g: "Architecture", t: "Graft site: layers 4, 9 and 14 only; their projections, per-head query/key norms, sigmoid gate and output projection stay the base's.",
+   why: "Only the read between the projections changes, so every difference is the read.",
+   alt: "Graft one layer only (for example 14), keeping two dense layers as a safety net."},
+  {g: "Architecture", t: "The read: one fp32 softmax over own + previous 512-token block (exact, causal), the document's first 4 tokens, up to 512 opened tokens (scan every closed concept, re-rank 512, open 128), and a summary for every readable node not followed, at every level; 64 followed at test.",
+   why: "It is the read our 141.5M model was measured with. With every branch followed it equals dense attention, so step 0 is the base.",
+   alt: "Different width, re-rank or follow (P1 checks them if the step-0 gap at 64k is above 0.05 bits per byte)."},
+  {g: "Architecture", t: "One tree per key/value head: 8 trees per layer, each making its own choice, read by its 2 query heads.",
+   why: "Today's one-head read applied per head, folded into the batch: no new read to build.",
+   alt: "One shared choice across heads (faster; the spec keeps it as a later speed lever)."},
+  {g: "Architecture", t: "No new weights: the graft has exactly the base's 810.4M.",
+   why: "The tree is k-means groups of the layer's own keys; its statistics carry the gradient into the existing projections. Every difference from the base is the read.",
+   alt: "A small learned summary key/value correction (E41's reasoner offered one)."},
+  {g: "Architecture", t: "Recurrent layers unchanged; their state (and the 4-token convolution) restarts at every document start in packed rows, in both trained arms.",
+   why: "It is the condition every test sees: each test text starts fresh. Ai2 trained without restarts, so this is a small change of condition for both trained arms alike.",
+   alt: "No restarts (as Ai2 trained), or restarts only in the graft."},
+  {g: "Training", t: "Every weight trains; nothing is frozen.",
+   why: "Our protocol found it is the condition for summaries that carry content (writer-only training failed). E36's frozen reader recovered only 18–27 % of the raw text's gain.",
+   alt: "Freeze the recurrent layers and feed-forwards, train only the attention layers (cheaper, guards the short skill)."},
+  {g: "Training", t: "Data: our 256k-stage mix (m21mix_xl1_natrep) re-tokenized with dolma2, same documents and held-out exclusions. Long, 3/4: books 19.5 %, government documents 15 %, open-access books 10.5 % (one document per row); PDFs 18.75 %, code 7.5 %, arXiv 3.75 % (packed). Short, 1/4: DCLM-edu 10.9 %, Nemotron-CC high quality 14.1 % (packed). 600M of its 3.6B SmolLM2 tokens drawn; built on Odra's CPU into 32-bit shards.",
+   why: "Exactly the mix the recipe was measured on. Ai2's own long data (Longmino) holds no document past 64k.",
+   alt: "Ai2's Dolmino mid-training mix for the short quarter (the base's own distribution). See also the open point on how 0.6B tokens are counted."},
+  {g: "Training", t: "Kind of read, drawn per step: bounded 3/5 (follow 4, 8, 16 or 64; up to 512 opened), summaries-only 2/5 (follow 64, nothing opened). Each block of queries scores only its own documents' roots.",
+   why: "Summaries-only rows are what made our summaries carry the far text (55 % of the far past at 128k on the 141.5M model). Drawing per step keeps every card's step equally slow.",
+   alt: "Another share (for example half and half), or draw per row."},
+  {g: "Training", t: "One stage: 0.6B tokens at rows of 262,144, nothing short after it.",
+   why: "Our protocol v2.3: one 256k stage reached 4M; a short polish after the long stage lost the long reads on both seeds.",
+   alt: "A longer stage (1.2B) or a second stage at 512k."},
+  {g: "Training", t: "Optimizer: AdamW β (0.9, 0.95), weight decay 0.1 (none on embeddings), clip 1.0, peak 5e-5, 5 % warm-up, linear decay to 0; 4 rows of 262,144 per step (1.05M tokens), ≈ 572 steps; bf16, gradient checkpointing.",
+   why: "5e-5 is a quarter of Ai2's last-stage peak (2e-4): the base sits at the end of a decay to zero.",
+   alt: "A higher peak for the attention layers only, or a short re-warm at 1e-4."},
+  {g: "Evaluation", t: "Test-time scale: queries × max(1, log N / log 262,144) past the training length for the graft; the base and the control are reported with and without the same scale on their attention layers.",
+   why: "Our measured test-time scale; giving it to the dense arms too means the graft does not win past the window by a trick they were denied.",
+   alt: "No scale for any arm, or each arm scaled from its own training length (64k for the base)."},
+  {g: "Evaluation", t: "The matched dense control: identical rows, read draws ignored, steps, optimizer and seed; dense document-masked attention at 262,144.",
+   why: "Graft − control = what the memory buys; control − base = what the extra long training buys.",
+   alt: "No control (cheaper, but any gain is then confounded with the extra training)."},
+  {g: "Evaluation", t: "Measures, for all three arms on our release harness: 7 core tasks; RULER 4k–32k; documents at 64k and 128k (bits per byte); the summaries' share of the far past at 128k (on a hybrid: the attention layers' far read only, the recurrent layers seeing everything); far read of a planted 7-digit number at 128k–4M (8 texts each); read cost at 1M.",
+   why: "Short skill kept, the price inside the window, long text, whether summaries carry the document, the read past the window, and why a bounded read matters.",
+   alt: "Add or drop a measure (note which)."},
+  {g: "Marks", t: "Success, all on the 810M after the stage: (1) far read above Qwen3.5-0.8B's 31 / 15 / 6 of 56 later digits at 512k / 1M / 2M and above the control at each length; (2) 128k documents better than the base and the control; (3) no harm: core within 0.5 points of the base, 64k documents within 0.005 bits per byte. Reported, not gated: RULER gaps, summaries' share, read cost, 4M.",
+   why: "The same recipe on our 141.5M reads 56 / 50 / 50, so mark (1) is far below what the read has reached.",
+   alt: "Tighter or looser marks."},
+  {g: "Marks", t: "Kill: P0 off by more than 1e-3; smoke test not closing half of its step-0 gap after 1,000 steps, or diverging; at a quarter of the paid stage, 128k documents not better than the graft's own step 0; any NaN or spike not recovered within 20 steps.",
+   why: "Each stops spending before most of the money is gone (the paid-run check at about a quarter of the cost).",
+   alt: "Other stop points."},
+  {g: "Pre-flight", t: "P0: our PyTorch Olmicro (dense) matches Ai2's Hugging Face code on the same 8k text: loss within 1e-3, top-1 agreement ≥ 99.5 %. Gate for everything after it.",
+   why: "Every later number rests on our port being the base.", alt: "A stricter or looser tolerance."},
+  {g: "Pre-flight", t: "P1: step 0 of the graft, no training: tree read in place of dense on 16k / 64k documents and RULER 4k / 16k; follow-everything equals dense (≤ 1e-4 relative); the bounded gap is the price of the read; above 0.05 bits per byte at 64k, the read settings are checked first.",
+   why: "Tells, before any training, how close the bounded read starts to the base's own attention.", alt: "Another threshold."},
+  {g: "Pre-flight", t: "P2: the base on our whole harness (far read densely to ≈ 1M on a 24 GB card; 2M and 4M dense on a 96 GB cloud card with the evaluation runs).",
+   why: "The base's own far read is the starting line for the graft and the control.", alt: "Skip 2M / 4M dense for the base."},
+  {g: "Pre-flight", t: "P3: smoke test on the 450M (Odra, cards 0 and 2 under their lock files): 1,000–2,000 steps at rows of 32k–64k from the same data; throughput, memory, held-out loss against its step 0 and the base.",
+   why: "Free, and its throughput fixes the paid cost.", alt: "Smoke the 810M directly at shorter rows."},
+  {g: "Budget", t: "Cost ≈ $300–600 in all (graft ≈ $150–370, control ≈ $50–120, evaluations ≈ $50–100, data ≈ $20) on spot 4 × L40S or RTX PRO 6000 nodes; the 450M would roughly halve it. What cap do you set, and on which model? (Put the cap in the note.)",
+   why: "Confirmed by the smoke test's throughput before any launch; no paid run before your go-ahead.", alt: "The 450M as the main run, or a lower cap with the control dropped."},
+  {g: "After", t: "Follow-ups only after a positive result: Qwen3-0.6B as a second base; the carry across the three reading layers (our 4M lever, 29 → 48 later digits); one shared choice across heads for speed; stage 2 + graft against Ai2's 100B-token stage 3.",
+   why: "Each extends a result that must exist first.", alt: "Reorder, or run one in parallel."},
+];
+const ANS = DECISIONS.map(() => ({c: "", note: ""}));
+const STORE = "e42-memory-graft-alignment-v1";
+function saveAns() { try { localStorage.setItem(STORE, JSON.stringify({a: ANS, g: $("gnote").value})); } catch (e) { /* storage may be unavailable */ } }
+function loadAns() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (!d || !Array.isArray(d.a)) return "";
+    d.a.forEach((x, i) => { if (ANS[i] && x) { ANS[i].c = ["agree", "change", "question"].includes(x.c) ? x.c : ""; ANS[i].note = typeof x.note === "string" ? x.note : ""; } });
+    return typeof d.g === "string" ? d.g : "";
+  } catch (e) { return ""; }
+}
+function renderChecklist() {
+  $("checklist").innerHTML = DECISIONS.map((d, i) =>
+    `<div class="drow ${ANS[i].c}" id="drow${i}"><div class="grp">${esc(d.g)}</div><h4>${i + 1}. ${esc(d.t)}</h4>` +
+    `<p><b>Why:</b> ${esc(d.why)}</p><p class="note"><b>Alternative:</b> ${esc(d.alt)}</p>` +
+    `<div class="opts">` + [["agree", "Agree"], ["change", "Change"], ["question", "Question"]].map(([k, l]) =>
+      `<label><input type="radio" name="d${i}" value="${k}" data-i="${i}"${ANS[i].c === k ? " checked" : ""}> ${l}</label>`).join("") + `</div>` +
+    `<input type="text" data-note="${i}" value="${esc(ANS[i].note)}" placeholder="Note (what to change, or your question)" aria-label="Note for decision ${i + 1}"></div>`).join("");
+  countAns();
+}
+function countAns() { $("dcount").textContent = `Answered ${ANS.filter((a) => a.c).length} of ${DECISIONS.length}.`; }
+function setAnswer(i, c) {
+  if (!ANS[i]) return;
+  ANS[i].c = c;
+  const row = $("drow" + i);
+  if (row) row.className = "drow " + c;
+  countAns(); saveAns();
+}
+function collect() {
+  const n = {agree: 0, change: 0, question: 0, none: 0};
+  const lines = ["E42 memory graft, alignment page: my answers", ""];
+  DECISIONS.forEach((d, i) => {
+    const a = ANS[i];
+    n[a.c || "none"]++;
+    lines.push(`${i + 1}. [${a.c ? a.c.toUpperCase() : "NO ANSWER"}] ${d.t}`);
+    if (a.note.trim()) lines.push(`   Note: ${a.note.trim()}`);
+  });
+  lines.push("", `Totals: ${n.agree} agree, ${n.change} change, ${n.question} question, ${n.none} not answered.`);
+  const g = $("gnote").value.trim();
+  if (g) lines.push("", "Anything else: " + g);
+  $("out").value = lines.join("\n");
+  $("copymsg").textContent = "Collected. Press Copy, or select the text below.";
+}
+function clearAns() {
+  ANS.forEach((a) => { a.c = ""; a.note = ""; });
+  $("gnote").value = ""; $("out").value = "";
+  renderChecklist(); saveAns();
+  $("copymsg").textContent = "All answers cleared.";
+}
+function copyOut() {
+  const ta = $("out");
+  if (!ta.value) collect();
+  const done = (ok) => { $("copymsg").textContent = ok ? "Copied. Paste it into the chat." : "Could not copy automatically: select the text below and copy it by hand."; };
+  const fallback = () => { try { ta.focus(); ta.select(); done(document.execCommand("copy")); } catch (e) { done(false); } };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(ta.value).then(() => done(true), fallback); return; }
+  } catch (e) { /* fall through */ }
+  fallback();
+}
+
+// ================================================================ open points
+const OPEN = [
+  "<b>The tree at the training length has 4 levels, not 5.</b> At the end of a 262,144 row only 510 blocks are closed (the newest two are the window), so the code builds 32,640 / 4,080 / 504 / 56 entries and no level 5 (it needs 512 closed blocks). Level-5 nodes (about 32,768 tokens each) first exist in texts of 262,657 tokens or more. At 1M with 64 followed all of them are followed; at 4M a query reads 56 of them as summaries, a level the training never read. Our 141.5M model was in the same position and read to 4M, so this may be fine; it is worth knowing.",
+  "<b>\"A read whose cost does not grow with the text\"</b> (the spec's opening line) holds for what one query reads (about 3,000 entries from 256k to 4M), not for the scan that chooses what to open: it scores every closed concept, one per ~8 tokens, so its cost grows with the text, 8 times below dense attention. The key/value store also grows.",
+  "<b>How the 0.6B tokens are counted.</b> The data bullet draws 600M <i>SmolLM2</i> tokens; the optimizer bullet counts ≈ 572 steps of 1,048,576 <i>dolma2</i> tokens. dolma2's larger vocabulary usually needs fewer tokens for the same text, so the re-tokenized draw will likely be under 0.6B dolma2 tokens: fewer steps, or a larger draw. Which one is meant?",
+  "<b>Scoring the far read with dolma2.</b> \"Later digits of 56\" (8 texts × 7) was defined with tokenizers that write one digit per token. dolma2 groups digits, up to 3 per token, so a teacher-forced per-token score is not a per-digit score. The spec does not say how digits are counted for the three Olmicro arms (decode and compare digits?), and the rivals' 31 / 15 / 6 come from a one-digit-per-token model.",
+  "<b>The test-time scale for the base.</b> \"The same scale\" could mean max(1, log N / log 262,144) for all arms, or each arm scaled from its own training length (65,536 for the base, which would scale it from 64k on).",
+  "<b>Per row or per step.</b> The training bullet says \"per row a draw of the read\" and also \"every row of a step the same read\". This page assumes the draw is per step (the code's step-drawn mode).",
+];
+
+// ================================================================ wiring
+function setArm(a) {
+  if (!ARMS[a] || a === U.arm) return;
+  if (U.arm === "graft") U.toySaved = U.toyStep;
+  U.arm = a;
+  U.toyStep = a === "graft" ? (U.toySaved || 0) : Math.min(U.toyStep, toySteps().length - 1);
+  renderAll();
+}
+function setRow(r) { if (!ROWS[r]) return; U.row = r; U.toyMode = r; renderAll(); }
+function renderAll() { renderArms(); renderStep(); toyRender(); renderBudget(); renderMask(); }
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-arm]"); if (a) { setArm(a.dataset.arm); return; }
+  const r = e.target.closest("[data-row]"); if (r) { setRow(r.dataset.row); return; }
+  const tm = e.target.closest("[data-tm]"); if (tm) { U.toyMode = tm.dataset.tm; U.toyStep = Math.min(U.toyStep, toySteps().length - 1); toyRender(); return; }
+  const s = e.target.closest("#lmap [data-s]"); if (s) { U.step = STAGES.findIndex((x) => x.id === s.dataset.s); renderStep(); return; }
+  const n = e.target.closest("#pipe [data-i]"); if (n) { U.step = +n.dataset.i; renderStep(); }
+});
+$("prev").addEventListener("click", () => { U.step = (U.step - 1 + STAGES.length) % STAGES.length; renderStep(); });
+$("next").addEventListener("click", () => { U.step = (U.step + 1) % STAGES.length; renderStep(); });
+document.addEventListener("keydown", (e) => {
+  const tg = e.target.tagName;
+  if (tg === "INPUT" || tg === "TEXTAREA" || tg === "SELECT") return;
+  if (e.key === "ArrowRight") $("next").click();
+  if (e.key === "ArrowLeft") $("prev").click();
+});
+$("tprev").addEventListener("click", () => { U.toyStep--; toyRender(); });
+$("tnext").addEventListener("click", () => { U.toyStep++; toyRender(); });
+$("treset").addEventListener("click", () => { U.toyStep = 0; toyRender(); });
+$("blen").addEventListener("change", (e) => { U.len = +e.target.value || 1048576; renderBudget(); });
+$("bfol").addEventListener("change", (e) => { U.fol = +e.target.value || 64; renderBudget(); });
+$("qpos").addEventListener("input", (e) => { U.q = Math.max(0, Math.min(8191, Math.round(+e.target.value) || 0)); renderMask(); });
+$("checklist").addEventListener("change", (e) => { const r = e.target; if (r && r.type === "radio" && r.dataset.i !== undefined) setAnswer(+r.dataset.i, r.value); });
+$("checklist").addEventListener("input", (e) => { const r = e.target; if (r && r.dataset && r.dataset.note !== undefined && ANS[+r.dataset.note]) { ANS[+r.dataset.note].note = r.value; saveAns(); } });
+$("gnote").addEventListener("input", saveAns);
+$("collect").addEventListener("click", collect);
+$("copy").addEventListener("click", copyOut);
+$("clear").addEventListener("click", clearAns);
+$("openpts").innerHTML = OPEN.map((s) => `<div class="flag">${s}</div>`).join("");
+$("gnote").value = loadAns();
+renderChecklist();
+renderAll();
+</script>
+</main></body>
+</html>

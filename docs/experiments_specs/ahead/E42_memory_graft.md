@@ -102,15 +102,22 @@ neither dense attention nor a fixed-size state gives past the training length.
   so the same documents and the same held-out exclusions): natural long documents in three quarters of the rows
   (books 19.5 %, government documents 15 %, open-access books 10.5 % one document per row; PDFs 18.75 %, code 7.5 %,
   arXiv 3.75 % packed) and short high-quality web text packed into the other quarter (DCLM-edu 10.9 %, Nemotron-CC
-  high quality 14.1 %); per row a draw of the read: bounded (follow 4–64) three fifths,
-  summaries-only two fifths (`tree_row_mix 0,0.6,0.4`, every row of a step the same read); each query block scores
-  only its own documents' roots. Nothing short after the long stage (protocol v2.3).
+  high quality 14.1 %); each optimizer step draws one read for all its rows (`tree_row_draw step`, as E41's stage):
+  bounded (follow 4–64) on three fifths of the steps, summaries-only on two fifths (`tree_row_mix 0,0.6,0.4`); each
+  query block scores only its own documents' roots. Nothing short after the long stage (protocol v2.3). **The
+  budget is 0.6B tokens of the base's tokenizer** (572 steps × 4 rows × 262,144), drawn from the re-tokenized mix.
+- **Tree depth:** a 262,144-token row closes 510 blocks, so training builds four levels (32,640 / 4,080 / 504 / 56
+  entries per head); a fifth level first exists past 262,657 tokens and is read only at test time, as in E41.
 - **Optimizer:** AdamW β (0.9, 0.95), WD 0.1 (none on embeddings), gradient clip 1.0, peak LR 5e-5 (a quarter of Ai2's
   stage-3 peak, as the base sits at the end of a decay to zero), 5 % warm-up, linear decay to 0; 4 rows of 262,144
   per step (1.05M tokens), ≈ 572 steps for 0.6B tokens; bf16, gradient checkpointing.
-- **Test time:** the reading layers' queries × max(1, log N / log 256k) past the training length (our measured
-  test-time scale). The base and the control get the same scale on their attention layers as a second line, so
-  the comparison past the window is not won by a trick the rivals were denied.
+- **Test time:** the attention layers' queries × max(1, log(p + 1) / log ref) at document position p, ref = the
+  model's own last training length (the base 64k; the control and the graft 256k), our measured test-time scale.
+  Every model is reported with and without it, so the comparison past the window is not won by a trick the others
+  were denied.
+- **What a query reads, and what grows:** a query reads a bounded set (≈ 1,024 exact window + 4 sinks + ≤ 512
+  opened + about two thousand summaries at 1M), whatever the length; the scan that picks what to open scores every
+  closed concept (one per ≈ 8 tokens), so its cost per query grows linearly with the text, as in E41.
 - **The control:** identical rows, read draws ignored, steps, optimizer and seed; its three attention layers stay
   dense (document-masked flex attention) at 262,144.
 
@@ -128,7 +135,7 @@ language well (the base) is given an index of a library (the tree) and learns to
 | RULER 13-task mean at 4k / 8k / 16k / 32k | inside the window: what a bounded read costs | `evaluation/run_lsa_suite.py` |
 | documents at 64k and 128k (bits per byte, last 4,096 tokens of 55 held-out spans) | long text, cross-tokenizer | `evaluation/long_doc_loss.py` / `long_context_compare.py` |
 | the summaries' share of the far past at 128k | do the summaries carry the document | on a hybrid: (attention layers read the far past only through summaries − attention layers read only their local window) / (full read − local window), the recurrent layers seeing everything in all three, so the share is the attention layers' far read only |
-| far read: planted 7-digit number on repeat-free text at 128k, 256k, 512k, 1M, 2M, 4M (8 texts each; later digits of 56, whole numbers of 8) | the read past the window | `scripts/e41_long_needle.py` path, RULER-style scoring |
+| far read: planted 7-digit number on repeat-free text at 128k, 256k, 512k, 1M, 2M, 4M (8 texts each) | the read past the window | `scripts/e41_long_needle.py` path. **Digits right of 56** (8 texts × 7 digits), teacher-forced, counted per digit: the base's tokenizer groups up to three digits in a token, so a predicted token's characters are compared digit by digit with the true token's (equal to our one-digit-per-token count for SmolLM2 and Qwen); and RULER's own scoring (generate, look for the number), whole numbers of 8 |
 | read cost at 1M: peak memory and seconds per text | why a bounded read matters | same runs |
 
 ## Pre-flight (free, before any paid run)
