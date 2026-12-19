@@ -17,6 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LABELS = {"this_model_carry": "concept-tree-140m-66.1bt (this model), with the carry",
           "this_model": "concept-tree-140m-66.1bt (this model)",
+          "ct12_carry": "concept-tree-140m-12.2bt, with the carry",
           "ct12": "concept-tree-140m-12.2bt",
           "qwen35_08b": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
           "qwen3_06b": "Qwen3-0.6B-Base (its last 32,768 tokens)"}

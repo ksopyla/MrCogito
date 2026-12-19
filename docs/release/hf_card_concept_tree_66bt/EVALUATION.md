@@ -75,7 +75,8 @@ data and the later stages; one seed of each.
 | Cost of reading the far past through the summaries alone, 64k | nats per token ↓ | **0.113** | 0.189 | |
 | Summaries-only read, 64k / 128k | nats per token ↓ | **2.351 / 2.429** | 2.465 / 2.543 | −0.114 [−0.151, −0.086] / −0.115 [−0.151, −0.082] |
 | Share of the far past's worth the summaries alone keep, 64k / 128k | % ↑ | **58 / 55** | 35 / 32 | |
-| Planted number at 1M, digits right of 56 (length scale on) | ↑ | **50** | 40 | |
+| Planted number at 1M, digits right of 56 (length scale and carry on) | ↑ | **55** | 53 | |
+| Planted number at 4M, the same | ↑ | **48** | 36 | |
 | Grammar (BLiMP) | % ↑ | **80.47** ± 0.14 | 80.37 ± 0.14 | |
 | Mean of 7 core tasks | % ↑ | **48.94** | 46.16 | |
 | ARC-Easy (board run) | % ↑ | **53.79** ± 1.02 | 49.20 ± 1.03 | |
@@ -357,6 +358,7 @@ mixes finding the number with the answer's format; the digits are the measure.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **this model, with the carry** | | | | **56/56 (8/8)** | **55/56 (7/8)** | **55/56 (7/8)** | **48/56 (4/8)** |
 | **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) |
+| concept-tree-140m-12.2bt, with the carry | | | | 56/56 (6/8) | 53/56 (4/8) | 52/56 (3/8) | 36/56 (0/8) |
 | concept-tree-140m-12.2bt | 223/224 (15/32) | 213/224 (17/32) | 212/224 (21/32) | 52/56 (5/8) | 40/56 (3/8) | 42/56 (1/8) | 24/56 (0/8) |
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — |
 | Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — |
@@ -368,8 +370,10 @@ mixes finding the number with the answer's format; the digits are the measure.
   found 3 of the 4 numbers inside its last 262k at 512k, 2 of 2 at 1M and 0 of 1 at 2M; Qwen3-0.6B-Base 1 of 1 at
   512k. With a number outside the window neither can find it, so their counts fall with length by construction.
 - **The carry** is no worse anywhere past 256k: 56, 55 and 55 digits at 512k, 1M and 2M (without it 56, 50 and 50),
-  the whole number in 8, 7 and 7 of 8 (8, 5 and 6); at 4M it lifts this model from 29 to 48 digits (12 → 23 and 17 → 25 on the two
-  halves of the texts) and from 0 to 4 whole numbers.
+  the whole number in 8, 7 and 7 of 8 (8, 5 and 6); at 4M it lifts this model from 29 to 48 digits (12 → 23 and
+  17 → 25 on the two halves of the texts) and from 0 to 4 whole numbers. The carry helps concept-tree-140m-12.2bt too
+  (56, 53, 52 and 36 digits at 512k–4M against 52, 40, 42 and 24); this model stays ahead with it at 1M–4M, most at
+  4M (48 against 36) and on whole numbers (26 of 32 texts at 512k–4M against 13).
 - **Time and memory** (this model, read window by window): 120, 359 and 998 s per text at 512k, 1M and 2M on one
   NVIDIA L40S (peak 9.6 GB of GPU memory at 2M), 140, 370 and 1,034 s with the carry on one RTX 3090; 4M ≈3,440 s without the carry and ≈3,490 s with it on one RTX 3090,
   peak ≈17.5 GB either way. Qwen3.5-0.8B-Base reads its last 262k in 32–38 s a text.

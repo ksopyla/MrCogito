@@ -80,6 +80,46 @@
   "seconds_per_text": 3443.6
  },
  {
+  "series": "ct12_carry",
+  "label": "concept-tree-140m-12.2bt, with the carry",
+  "length": 524288,
+  "right": 56,
+  "of": 56,
+  "whole": 6,
+  "texts": 8,
+  "seconds_per_text": 121.6
+ },
+ {
+  "series": "ct12_carry",
+  "label": "concept-tree-140m-12.2bt, with the carry",
+  "length": 1048576,
+  "right": 53,
+  "of": 56,
+  "whole": 4,
+  "texts": 8,
+  "seconds_per_text": 363.3
+ },
+ {
+  "series": "ct12_carry",
+  "label": "concept-tree-140m-12.2bt, with the carry",
+  "length": 2097152,
+  "right": 52,
+  "of": 56,
+  "whole": 3,
+  "texts": 8,
+  "seconds_per_text": 1022.1
+ },
+ {
+  "series": "ct12_carry",
+  "label": "concept-tree-140m-12.2bt, with the carry",
+  "length": 4194304,
+  "right": 36,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 3552.2
+ },
+ {
   "series": "ct12",
   "label": "concept-tree-140m-12.2bt",
   "length": 65536,

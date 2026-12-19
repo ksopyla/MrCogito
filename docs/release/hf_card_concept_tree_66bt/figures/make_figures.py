@@ -539,7 +539,8 @@ def data_efficiency() -> None:
 FAR_STYLE = {  # series of long_context/beyond_window/far_rows.json: (colour, line style, width, marker, chart label)
     "this_model_carry": (None, "-", 2.6, "D", "this model, with the carry"),
     "this_model": (None, (0, (1, 1.5)), 2.4, "o", "this model"),
-    "ct12": (RED, (0, (5, 2)), 1.8, "o", "concept-tree-140m-12.2bt"),
+    "ct12_carry": (RED, (0, (5, 2)), 1.8, "D", "concept-tree-140m-12.2bt, with the carry"),
+    "ct12": (RED, (0, (1, 1.5)), 1.4, "o", "concept-tree-140m-12.2bt"),
     "qwen35_08b": (INK2, "-", 1.5, "s", "Qwen3.5-0.8B-Base"),
     "qwen3_06b": (MUTED, "-", 1.4, "^", "Qwen3-0.6B-Base"),
 }
@@ -594,8 +595,8 @@ def far_read() -> None:
     fig.text(0.01, 0.01, "One 7-digit number hidden in held-out books, papers and reports, asked at the end; each digit "
              "given the right ones before it. 64k–256k: 32 texts per length,\none forward. 512k–4M (right of the band): "
              "8 other texts per length, no filler repeated, read window by window with the length scale on; the Qwen "
-             "models\nget their last window (Qwen3.5-0.8B-Base: the whole text up to 256k). Solid violet: this model "
-             "with the carry; dotted: without.", fontsize=7.5, color=MUTED)
+             "models\nget their last window (Qwen3.5-0.8B-Base: the whole text up to 256k). Diamonds: with the carry; "
+             "dotted lines: without.", fontsize=7.5, color=MUTED)
     fig.subplots_adjust(left=0.08, right=0.70, top=0.96, bottom=0.2)
     fig.savefig(OUT / "far_read.png", dpi=160)
     print("wrote far_read.png")

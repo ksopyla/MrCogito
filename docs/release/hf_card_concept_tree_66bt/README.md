@@ -95,7 +95,7 @@ layer and a **carry** that lets the later passes of the looped reading layer kee
   loads it; the length scale and the carry are one line each (How to use). Every training source is a public Hugging
   Face dataset, and every number here has its raw result file in this repository.
 
-<p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 64k to 4M tokens. This model with the carry stays at 98–100 % to 2M and 86 % at 4M; concept-tree-140m-12.2bt falls to 71–75 % at 1M–2M and 43 % at 4M; Qwen3.5-0.8B-Base is near 100 % inside its 262k window and falls to 11 % at 2M; Qwen3-0.6B-Base falls past its 32k window."></p>
+<p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 64k to 4M tokens. This model with the carry stays at 98–100 % to 2M and 86 % at 4M; concept-tree-140m-12.2bt with the carry 93–95 % at 1M–2M and 64 % at 4M, without it 71–75 % and 43 %; Qwen3.5-0.8B-Base is near 100 % inside its 262k window and falls to 11 % at 2M; Qwen3-0.6B-Base falls past its 32k window."></p>
 
 *The planted number's digits found, by length of the text. Up to 256k one forward per text (32 texts per length);
 past it, read window by window (8 other texts per length, the length scale on). The Qwen models read their last
@@ -123,7 +123,7 @@ Long documents: our cross-model test (below). Accuracy in %, higher is better; b
 | **Long documents**, bits per byte ↓ (most context the model reads) | — | 0.776 (61k) | 0.789 (61k) | 0.933 (2k) | 0.879 (4k, its best) | 0.732 (32k) | **0.711** (61k) |
 | **Gain from far context**, 1k → most, bits per byte ↑ | 0 | 0.049 | 0.054 | 0 (reads 2k) | −0.035 (worse with more) | 0.045 | **0.069** |
 | **Finding facts far back** (RULER at 8k, mean of 13) ↑ | ≈0 | ⟨TBD⟩ | 0.53 | — (reads 2k) | 0.42 | 0.73 | **0.83** |
-| **A planted number at 1M tokens**, digits right of 56 ↑ | ≈6 | **55** (50 without the carry) | 40 ³ | — (reads 2k) | — (reads 32k) | 1 (its last 32k) | 15 (its last 262k) |
+| **A planted number at 1M tokens**, digits right of 56 ↑ | ≈6 | **55** (50 without the carry) | 53 (40 without) ³ | — (reads 2k) | — (reads 32k) | 1 (its last 32k) | 15 (its last 262k) |
 | Tiny-ML Leaderboard place (of 101) ⁴ | | 18th | 23rd | 9th | 12th (over the 150M cap) | over the 150M cap | over the 150M cap |
 
 ¹ SmolLM2-135M's **earliest public training checkpoint** (step 240,000, ≈252B tokens, 3.8× ours), the closest to our
@@ -133,7 +133,8 @@ last training phase.
 ² 2.5×, 4.2× and 5.3× our size. Training tokens as each card reports them (quoted); Qwen3.5's card does not state
 them. LFM2.5's card states a 32k context; on these documents it predicts best with 4k and worse with more (checked in
 fp32 and bf16, two attention kernels, Transformers 4.57 and 5.23).
-³ With the length scale switched on, as for this model past 256k tokens; 29 without it.
+³ With the length scale and the carry switched on, as for this model past 256k tokens (the carry is a function of this
+model's modeling code; concept-tree-140m-12.2bt was read with the repository's script); 29 with neither.
 ⁴ The [Tiny-ML Leaderboard](https://huggingface.co/spaces/Glint-Research/Tiny-ML-Leaderboard) formula reproduced from
 its page (snapshot of 2026-11-14), each of our runs placed on its own. WikiText-2 is reported there as byte perplexity:
 1.894 for this model (bits per byte = log₂ of it).
@@ -211,6 +212,7 @@ token still readable, the length scale on (8 texts per length, no filler text re
 | | of 224 (32) | of 224 (32) | of 224 (32) | of 56 (8) | of 56 (8) | of 56 (8) | of 56 (8) |
 | **this model, with the carry** | | | | **56 (8)** | **55 (7)** | **55 (7)** | **48 (4)** |
 | **this model** | ⟨TBD⟩ | ⟨TBD⟩ | ⟨TBD⟩ | **56 (8)** | 50 (5) | 50 (6) | 29 (0) |
+| concept-tree-140m-12.2bt, with the carry | | | | 56 (6) | 53 (4) | 52 (3) | 36 (0) |
 | concept-tree-140m-12.2bt | 223 (15) | 213 (17) | 212 (21) | 52 (5) | 40 (3) | 42 (1) | 24 (0) |
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224 (32)** | **222 (27)** | **223 (30)** | 31 (3) | 15 (2) | 6 (0) | — |
 | Qwen3-0.6B-Base, its last 32k | 117 (6) | 60 (4) | 33 (2) | 12 (0) | 1 (0) | 0 (0) | — |
@@ -222,7 +224,8 @@ up to 256k).
 - **Past the window of every model we compared:** at 1M tokens it gets 55 of 56 digits with the carry (50 without)
   where Qwen3.5-0.8B-Base, which reads its last 262k tokens, gets 15, and the whole number in 7 of 8 texts against 2.
 - **The carry** (every later pass of the looped reading layer also reads the 64 places each earlier pass opened)
-  lifts 4M from 29 to 48 digits and from 0 to 4 whole numbers, the best 4M read of any of our models, and costs
+  lifts 4M from 29 to 48 digits and from 0 to 4 whole numbers, the best 4M read of any of our models (concept-tree-140m-12.2bt with the carry: 36 and
+  0), and costs
   nothing below: 56, 55 and 55 digits at 512k, 1M and 2M against 56, 50 and 50 without it.
 - **Time and memory:** a 4M text takes ≈58 minutes and ≈17.5 GB of GPU memory on one RTX 3090, read window by
   window, with or without the carry. Method, every count and the time per length: [EVALUATION.md](EVALUATION.md#planted-numbers-to-4m-tokens).
