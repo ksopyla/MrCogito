@@ -276,7 +276,7 @@ model is 12th of 101; on grammar alone, 8th. Full board with our rows: [EVALUATI
 training checkpoints of Pythia-160M (one every 2.1B tokens) and SmolLM2-135M (from 252B tokens), all scored by us
 with the same harness.
 
-<p align="center"><img src="figures/data_eff.png" width="860" alt="⟨TBD⟩"></p>
+<p align="center"><img src="figures/data_eff.png" width="860" alt="Three panels, score against training tokens on a log scale: Pythia-160M's checkpoints, SmolLM2-135M's checkpoints from 252B tokens, concept-tree-140m-12.2bt at 12.2B and this model at 66.1B. On grammar this model sits above every Pythia and SmolLM2 checkpoint; on the science quiz and WikiText it is above every Pythia checkpoint and below SmolLM2's."></p>
 
 - **Against Pythia-160M:** ahead of every checkpoint up to its final 300B tokens (4.5× ours) on grammar (80.47 %
   against at most 79.23 %), the science quiz (53.79 % against at most 45.12 %) and WikiText (1.894 against at best
@@ -379,7 +379,7 @@ held-out long documents and the planted-number texts) are not in the training da
   Qwen3.5-0.8B-Base (56.2–60.9 %; 2.5–5.3× our size, ≈420–550× our text where stated).
 - **Against larger models inside their windows:** Qwen3-0.6B-Base and Qwen3.5-0.8B-Base read long documents 0.04–0.06
   bits per byte better and find more facts (RULER ⟨TBD⟩); Qwen3.5-0.8B-Base holds 256k-token texts whole and gets
-  ⟨TBD⟩ of the planted numbers there.
+  223 of 224 digits of the planted numbers there.
 - **Past 2M tokens** the read fades without the carry (29 of 56 digits at 4M), and with it gives the whole number in 4
   of 8 texts; 8 texts per length past 256k, so a difference of a few digits is within chance. The first answer token
   (a space before the number) is often a newline or a colon, which is why the digits are the measure.

@@ -1,0 +1,59 @@
+{
+  "model": "Qwen/Qwen3-0.6B-Base",
+  "window": 32768,
+  "lengths": {
+    "524288": {
+      "window": {
+        "all_digits": 0.0,
+        "first_token": 0.0,
+        "digits_after_first": 0.125,
+        "later_tokens_right": 0.21428571428571427,
+        "later_tokens": 56,
+        "rows": 8,
+        "needle_inside_window": 1,
+        "found_inside_window": 1,
+        "said_first_instead": {
+          " **": 8
+        },
+        "seconds_per_row": 1.9034543335437775
+      }
+    },
+    "1048576": {
+      "window": {
+        "all_digits": 0.0,
+        "first_token": 0.125,
+        "digits_after_first": 0.0,
+        "later_tokens_right": 0.017857142857142856,
+        "later_tokens": 56,
+        "rows": 8,
+        "needle_inside_window": 0,
+        "found_inside_window": 0,
+        "said_first_instead": {
+          " **": 7
+        },
+        "seconds_per_row": 1.1888306140899658
+      }
+    },
+    "2097152": {
+      "window": {
+        "all_digits": 0.0,
+        "first_token": 0.0,
+        "digits_after_first": 0.0,
+        "later_tokens_right": 0.0,
+        "later_tokens": 56,
+        "rows": 8,
+        "needle_inside_window": 0,
+        "found_inside_window": 0,
+        "said_first_instead": {
+          " **": 8
+        },
+        "seconds_per_row": 1.1856430172920227
+      }
+    }
+  },
+  "depths": 8,
+  "seed": 1234,
+  "mix": "hffar/mix_xl1",
+  "sources": "books,arxiv,doab,usgpo,hansard",
+  "peak_gpu_gb": 5.445602893829346
+}

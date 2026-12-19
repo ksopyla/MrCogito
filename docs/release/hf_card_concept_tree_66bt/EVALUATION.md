@@ -360,9 +360,17 @@ mixes finding the number with the answer's format; the digits are the measure.
 | Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — |
 | Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — |
 
-- ⟨TBD⟩
-- **Time and memory** (this model, read window by window): ⟨TBD⟩ s per text at 512k, 1M and 2M; 4M ≈3,440 s
-  without the carry and ≈3,490 s with it on one RTX 3090, peak ≈17.5 GB of GPU memory either way.
+- ⟨TBD 64k–256k⟩
+- **Past 256k without the carry** this model keeps every digit at 512k (56 of 56, the whole number in 8 of 8) and 50
+  of 56 at 1M and 2M; concept-tree-140m-12.2bt 52, 40 and 42 with the same length scale. At 4M the two are 29 and 24.
+- **The Qwen models past their windows** find the number only when it falls in their last window: Qwen3.5-0.8B-Base
+  found 3 of the 4 numbers inside its last 262k at 512k, 2 of 2 at 1M and 0 of 1 at 2M; Qwen3-0.6B-Base 1 of 1 at
+  512k. With a number outside the window neither can find it, so their counts fall with length by construction.
+- **The carry** ⟨TBD carry 512k–2M⟩; at 4M it lifts this model from 29 to 48 digits (12 → 23 and 17 → 25 on the two
+  halves of the texts) and from 0 to 4 whole numbers.
+- **Time and memory** (this model, read window by window): 120, 359 and 998 s per text at 512k, 1M and 2M on one
+  NVIDIA L40S (peak 9.6 GB of GPU memory at 2M); 4M ≈3,440 s without the carry and ≈3,490 s with it on one RTX 3090,
+  peak ≈17.5 GB either way. Qwen3.5-0.8B-Base reads its last 262k in 32–38 s a text.
 
 Result files: `long_context/beyond_window/` (`python summarise.py` there prints the table).
 

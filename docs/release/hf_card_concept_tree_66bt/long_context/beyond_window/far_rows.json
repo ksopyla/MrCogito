@@ -12,6 +12,36 @@
  {
   "series": "this_model",
   "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 524288,
+  "right": 56,
+  "of": 56,
+  "whole": 8,
+  "texts": 8,
+  "seconds_per_text": 119.7
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 1048576,
+  "right": 50,
+  "of": 56,
+  "whole": 5,
+  "texts": 8,
+  "seconds_per_text": 359.4
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
+  "length": 2097152,
+  "right": 50,
+  "of": 56,
+  "whole": 6,
+  "texts": 8,
+  "seconds_per_text": 997.5
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-140m-66.1bt (this model)",
   "length": 4194304,
   "right": 29,
   "of": 56,
@@ -80,6 +110,16 @@
   "seconds_per_text": 1267.5
  },
  {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 4194304,
+  "right": 24,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 3527.6
+ },
+ {
   "series": "qwen35_08b",
   "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
   "length": 65536,
@@ -110,6 +150,36 @@
   "seconds_per_text": 80.2
  },
  {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 524288,
+  "right": 31,
+  "of": 56,
+  "whole": 3,
+  "texts": 8,
+  "seconds_per_text": 37.6
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 1048576,
+  "right": 15,
+  "of": 56,
+  "whole": 2,
+  "texts": 8,
+  "seconds_per_text": 31.5
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 2097152,
+  "right": 6,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 31.5
+ },
+ {
   "series": "qwen3_06b",
   "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
   "length": 65536,
@@ -138,5 +208,35 @@
   "whole": 2,
   "texts": 32,
   "seconds_per_text": 2.8
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 524288,
+  "right": 12,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.9
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 1048576,
+  "right": 1,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.2
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 2097152,
+  "right": 0,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.2
  }
 ]
