@@ -30,12 +30,16 @@ mkdir -p "$W/results"
 say() { echo "[e42 $MODE] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
 if [ "$MODE" = profile ]; then  # one GPU, no data: where a 0.5B training step's time goes (scripts/e42_step_profile.py)
   say "start on $(nvidia-smi -L | wc -l) card(s) ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1))"
-  for sz in m490d; do
-    uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 \
-      --variants "${E42_PROFILE_VARIANTS:-base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree}" --profile base \
-      --out "$W/results/profile_$sz.json" > "$W/results/profile_$sz.log" 2>&1
-    say "$sz: exit $?; $(grep -E '^[a-zA-Z0-9]+ \{' "$W/results/profile_$sz.log" | sed 's/"s_per_micro"[^,]*, //' | tr '\n' ';')"
+  # one variant per card, all at once (an 8-card node: no card idle); the kernel table of "base"
+  sz=m490d; g=0; NG=$(nvidia-smi -L | wc -l)
+  for v in $(echo "${E42_PROFILE_VARIANTS:-base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree}" | tr ',' ' '); do
+    CUDA_VISIBLE_DEVICES=$g uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 --variants "$v" \
+      --profile "$([ "$v" = base ] && echo base)" --out "$W/results/profile_${sz}_$v.json" \
+      > "$W/results/profile_${sz}_$v.log" 2>&1 &
+    g=$((g + 1)); if [ "$g" -ge "$NG" ]; then wait; g=0; fi
   done
+  wait
+  say "$sz: $(cat "$W"/results/profile_${sz}_*.log | grep -E '^[a-zA-Z0-9_]+ \{' | sed 's/"s_per_micro"[^,]*, //' | tr '\n' ';')"
   aws s3 sync --only-show-errors "$W/results/" "$S3R/results/" || true
   echo "{\"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$W/results/done.json"
   aws s3 cp --only-show-errors "$W/results/done.json" "$S3R/results/done.json" || true
