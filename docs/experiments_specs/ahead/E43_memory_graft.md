@@ -5,6 +5,11 @@
   g7e.24xlarge, us-east-1c, ≈ $9.20/h, 20:37 UTC, max 60 h; converts the mix on its CPUs first); control `e43-control`
   i-0034668955a2d4dc9 (on-demand g7e.4xlarge at $4.00/h: no 1-card spot capacity in any zone at 20:40 UTC; 20:41 UTC,
   max 90 h). Rows of 131,072, the 810M; results to s3://mrcogito-train-093337158062/runs/e43/{graft,control}/.
+  Both trained from 20:44 UTC (the mix converted on the graft node in 5 min). **Measured speed, 21:14–21:44 UTC:**
+  graft ≈ 72 s per step of 4 × 131k (≈ 7,300 tokens/s, 0.55 ms per token per card, faster than the 0.75–0.95
+  estimated): 1,144 steps ≈ 23 h ≈ $210; control ≈ 48 s per step on its one card: ≈ 15 h ≈ $61. Held-out every
+  286 steps (a quarter): graft at step 0 2.1558 (4 rows of 131k); its quarter check falls ≈ 02:30 UTC on 20 Dec.
+  Projected in all with the tests ≈ $350–450 of the $2,000 cap.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
