@@ -311,5 +311,22 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   free screen would take one card ≈ 2 days. The money guard counts E42's nodes only (names `e42*`; the account's
   total is $8,193). P2 timing launched (`e42-p2`, p5.48xlarge spot).
 
+- **2026-12-19 21:40 UTC, P2 (H100 timing) and the step profile.** 8 × H100, rows of 4k read as normal, 8 rows a
+  pass: m490d with the thinking loop **142k tokens/s**, m505w (18 × 1,536, no loop) 151k — a third of the 400k –
+  600k the cost table assumed (the code runs the H100 at ≈ 7 – 10 % of its bf16 peak; the RTX 3090 at ≈ 24 %). One
+  H100 per variant (tokens/s per card): as built 18.2k; the fused RMS norm (`norm_cast_weight`: a float32 weight
+  under bf16 autocast fell back to five elementwise kernels) 22.4k; with 16 rows a pass 25.4k (+39 %, now in every
+  E42 arm and job); the memory loop at one pass instead of four 30.5k (each extra pass of the reading layer at 4k
+  costs about ten local layers); the thinking loop off 20.2k (mean T = 2 costs ≈ 10 %); no layer recomputation runs
+  out of memory at 8 rows on 80 GB; compiling the feed-forward and norms in place ran 2.2× slower (Odra), not used.
+  References on our harness (Odra, P3): SmolLM2-360M core 61.96 % (ARC-C 38.3, ARC-E 68.3, HellaSwag 56.4, LAMBADA
+  53.3, PIQA 72.0, SciQ 86.7, Winogrande 58.8), GSM8K 5-shot 3.6 % (strict); Olmicro-450M needs transformers 5 (to
+  take from the E43 session's harness runs).
+  **Re-priced** at ≈ 197k tokens/s (25.4k × 8, data parallelism ≈ 3 %) and $20 – 25/h: ≈ $28 – 35 per billion trunk
+  tokens. The 150B trunk alone would be ≈ $4,200 – 5,300; inside the $4,000 cap (spent $15 + pre-flight ≈ $100,
+  screen ≈ $60, decay 3.5B ≈ $400 – 600 with the bounded read, long stage ≈ $200, reclaims 10 %) the trunk fits
+  **≈ 80 – 90B tokens**. Per the plan the trunk is cut, not the decay or long stage; the author decides between
+  that and a larger cap.
+
 ## Result
 <Filled in after, by experiment-track.>
