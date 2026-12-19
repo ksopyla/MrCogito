@@ -41,6 +41,8 @@ def main() -> None:
                     "(nn.concept_tree.SPARSE_CHUNK_ELEMS = 2^n), e.g. 28,29,30,31")
     ap.add_argument("--only_chunks", action="store_true", help="time only the tree layer at --chunk_log2")
     ap.add_argument("--kernels", action="store_true", help="the kernel and launch counts of the tree layer")
+    ap.add_argument("--attrib", action="store_true", help="the tree layer's forward + backward split by the read's "
+                    "functions (each wrapped in CUDA syncs: nested times are inside their callers')")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     from nn.olmicro import E41_READ, build_olmicro_graft
@@ -76,6 +78,9 @@ def main() -> None:
         return f
 
     rows = {}
+    if a.attrib:
+        rows["tree layer by function (s)"] = attribute(run(att, True))
+        print(json.dumps(rows, indent=1), flush=True)
     if a.chunk_log2:
         import nn.concept_tree as ct
 
@@ -164,6 +169,52 @@ def main() -> None:
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(rows, indent=1))
+
+
+def attribute(f) -> dict:
+    """Seconds of one call of f inside each of the read's functions (synced wall time, calls counted)."""
+    import nn.concept_memory as cm
+    import nn.concept_tree as ct
+    import nn.exact_read as er
+
+    spent: dict = {}
+
+    def wrap(owner, name, label):
+        orig = getattr(owner, name)
+
+        def w(*args, **kw):
+            torch.cuda.synchronize()
+            t0 = time.time()
+            out = orig(*args, **kw)
+            torch.cuda.synchronize()
+            s, n = spent.get(label, (0.0, 0))
+            spent[label] = (s + time.time() - t0, n + 1)
+            return out
+        setattr(owner, name, w)
+        return owner, name, orig
+
+    f()  # warm
+    torch.cuda.synchronize()
+    patched = [wrap(cm, "build_concepts", "concept build (k-means, groups)"),
+               wrap(ct, "build_tree", "tree build (levels above)"),
+               wrap(ct, "sparse_index", "sparse index"),
+               wrap(ct, "member_best", "re-rank: member scores (gathers)"),
+               wrap(er, "counts", "opening: counts"),
+               wrap(er.ChoiceList, "add", "opening: ChoiceList.add"),
+               wrap(er.ChoiceList, "opened", "opening: ChoiceList.opened"),
+               wrap(ct, "_mix", "softmax and values (_mix)"),
+               wrap(ct._SparseChunk, "forward", "chunks: forward"),
+               wrap(ct._SparseChunk, "backward", "chunks: backward (recompute + grad)")]
+    torch.cuda.synchronize()
+    t0 = time.time()
+    f()
+    torch.cuda.synchronize()
+    total = time.time() - t0
+    for owner, name, orig in patched:
+        setattr(owner, name, orig)
+    out = {k: {"s": round(v[0], 3), "calls": v[1]} for k, v in sorted(spent.items(), key=lambda kv: -kv[1][0])}
+    out["total (synced)"] = round(total, 3)
+    return out
 
 
 def _ce(model, h, ids):
