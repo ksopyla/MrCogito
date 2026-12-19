@@ -2907,6 +2907,1203 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   checked at 2M (≈ $5 a run, 8 texts) instead of 10M (≈ $20, 2 texts). `e41_far_why.sh 524288+1048576+2097152 8
   262144 xl1` (the published far read's exact rows and settings), node `e41-why2m` (g6e.xlarge on demand,
   us-east-1a, cap 8 h ≈ $15).
+- **2026-12-08 22:45 UTC, launched: the carry, a no-training remedy for the 10M drift.** Built on `tree-summary`
+  (commit `e13cd16e`, with a merge of `tree-concept`): `set_tree_carry(model, N)` / `tree_read_sparse(carry=...)`,
+  each later pass of the looped reading layer also reads the first N tokens every earlier pass of the same forward
+  opened for the same query (best concepts first; each position once; the store emptied at every forward and per
+  window; test time only, the cached decoder refuses it). Tests: `tests/test_tree_carry.py` (9: a pass with the
+  same queries adds nothing, other queries' opened set is exactly theirs ∪ the first pass's, causal, chunk-free,
+  off = the model, streamed = the single forward, the kept last window = the streamed tail); the tree, streamed
+  and cached-decoder suites unchanged (133 + 121 passed). `--carry` in the far read and the diagnosis; far-read item
+  field 11. The published model, N = 64 (the first ≈ 8 concepts of each pass), everything else as its baseline read:
+  nodes `e41-carry10m-a` (text ≈ 9.2M back, g6e.2xlarge: no xlarge at 22:37 – 22:45) and `-b` (≈ 6.6M back,
+  g6e.xlarge), cap 8 h each; `e41-carry-mid` (repeat-free 512k / 1M / 2M, 8 texts, and the home texts 64k–256k,
+  32 each; g6e.xlarge, cap 7 h); ≈ $40. Marks set now: **the carry is the 10M lever** if the two texts reach 10 of
+  14 later tokens (baseline 7: 2 + 5); **no effect** within 6–8. Middle lengths, later tokens of 56 against 52 / 40
+  / 42 at 512k / 1M / 2M: **helps** if 2M gains 4 or more with 512k and 1M not lower. **No harm** at home if each
+  length's later tokens stay within 3 of 223 / 213 / 213 of 224 and whole numbers within 2 of 15 / 17 / 22 of 32
+  (teacher-forced, the same rows, 12-08 22:25 entry). If the drift is the 10M cause, the carry is a test-time switch
+  for this model, and a port for the family: `concept-memory-140m-11.5bt` and `topic-index-140m-11.5bt` also loop
+  their reading layer 4 times, but read through the concept read and the topic-index read, which the carry does not
+  touch yet. If not, the later passes' queries are the training target (the routing at 10M).
+- **2026-12-09 02:10 UTC, result: 512k – 2M miss the way 10M does - found on the early passes, dropped on the
+  last.** Node `e41-why2m` (job exit 02:10 UTC, 3.7 h; `results/why_L524288+1048576+2097152_d8_qlog262144_xl1`;
+  the far read's rows: later tokens right 52 / 40 / 42 of 56, whole numbers 5 / 3 / 1 of 8, as published). Every
+  later answer token's own source token was opened on some pass (56 / 56 at each length), so none is a find
+  failure. Later tokens, by what the last pass held:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | open on the last pass: right / wrong | 47 / 0 | 30 / 1 | 31 / 1 |
+  | open earlier, closed on the last pass: right / wrong | 5 / 4 | 10 / 15 | 11 / 13 |
+
+  The wrong tokens' pass patterns: 512k `ooo.` × 4; 1M `ooo.` × 12, `.oo.` × 2, `..o.`, `.ooo`; 2M (read in two
+  windows, so two log entries per pass, the number open only in the second of each pair) passes 1–3 × 4, pass 2
+  only × 3, passes 1–2 × 3, 2–3 × 2, 2–4, 3 only. So 32 of the 34 later-token misses from 512k to 2M are places the
+  read held and the last pass let go, and the share of tokens let go grows with length (9 / 25 / 24 of 56); about
+  half of the let-go tokens are still copied right (the earlier passes' read survives in the hidden state). The
+  first token is the exception that confirms it: open on the last pass 4 / 2 / 0 of 8, right 6 / 6 / 6 of 8
+  (it reads from the question's last token, whose earlier passes carry it). The carry (22:45 entry) aims exactly at
+  this; its middle-lengths node reads these same rows, so the 2M mark (4 or more later tokens) has a ceiling of 13
+  (2M), 15 (1M), 4 (512k).
+- **2026-12-09 02:09 UTC, result: the carry helps 512k – 2M, well past the mark - the later tokens are nearly all
+  read; the first token is now the limit.** Node `e41-carry-mid`, first item (22:47 – 02:09 UTC, 3.4 h;
+  `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_carry64`), the published model, its far read and the
+  same rows, only `--carry 64` added (teacher-forced):
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | later tokens right, of 56: published read → with the carry | 52 → **56** | 40 → **53** | 42 → **52** |
+  | whole number, of 8 | 5 → 6 | 3 → 4 | 1 → 3 |
+  | first token, of 8 | 6 → 6 | 6 → 6 | 6 → 6 |
+
+  The 2M mark (4 or more) is met with +10, and 512k and 1M rise too (+4, +13): **helps**. The gains are 27 of the
+  32 later-token misses that were found and dropped (the 2M diagnostic, 02:10 entry): the earlier passes' places,
+  kept for the later passes, are what the last pass needed. With the 7 tokens after the first nearly always right
+  (rows with every later token right: 8 / 5 / 4), the whole-number count is now set by the first token: 2 of 8
+  wrong at each length, teacher-forced, and all six are format tokens (': ' × 3, a newline × 2, ','), never a wrong
+  number - the answer-format habit the RULER-style score forgives. Home no-harm (64k – 256k) runs on the same node
+  from 02:09 UTC; the two 10M texts on their own nodes. **02:15 UTC, launched:** the same rows with the carry,
+  scored as RULER scores them (`...:all:24:64`, node `e41-carry-gen`, g6e.xlarge on demand, us-east-1c, cap 7 h
+  ≈ $13; long rows decode through the kept windowed read, which the carry tests cover).
+- **2026-12-09 02:39 UTC, result: the carry does no harm at home (64k – 256k); 256k gains a little.** Node
+  `e41-carry-mid`, second item (02:09 – 02:39 UTC; `results/L65536+131072+262144_d32_rr512_carry64`; shut itself
+  down), the same rows as the 12-08 22:25 baseline, teacher-forced: later tokens 222 / 214 / 215 of 224 (baseline
+  223 / 213 / 213), whole numbers 15 / 18 / 24 of 32 (15 / 17 / 22), first token 16 / 20 / 25 (16 / 20 / 24).
+  Within the allowance (3 later tokens, 2 whole numbers) at every length: **no harm**. So the carry can be on for
+  every length, no length switch needed; the 10M texts remain.
+- **2026-12-09 03:41 UTC, the continued pre-training's 30B checkpoint (step 57,240) kept and under test.** The
+  laptop watcher copied it aside in S3 at 03:38 UTC (`runs/e41/cpt_keep/ckpt_30B`) and sent the weights to Odra, but
+  marked the send failed: the tokenizer folder it copies from is not on Odra, and the copy loop's last `cp` decided
+  the exit code. Tokenizer files added from `aws_models/xlrr3_final` (the same SmolLM2 tokenizer), tests started by
+  hand on card 0 at 03:41 UTC (`cpt_eval_one.sh 30B`: real documents 64k / 128k, RULER 16k, core 7, board). The
+  watcher now checks that the weights and `tokenizer.json` arrived and copies without macOS `._` files; restarted
+  03:43 UTC with 30B marked done.
+- **2026-12-09 03:59 UTC, launched: does the recall stage still add on top of the carry? (4M)** The recall stage
+  (`rec256` / `recsoup60`: 256k recall rows) lifted the 4M read from 24 to 38 / 35 later tokens of 56 (12-07 08:40
+  entry) and tied at 10M; the carry lifts 512k – 2M without training. The published model and `recsoup60`, each with
+  the carry (64), on the same 8 repeat-free 4M texts (parts `0/2`, `1/2`: every text is still drawn, so the rows are
+  the earlier 4M reads'), branch `tree-summary`: nodes `e41-carry4m-pa` / `-pb` (published) and `-ra` / `-rb`
+  (`recsoup60`), on demand (three g6e.xlarge, one g6e.4xlarge: no xlarge or 2xlarge left in any zone), cap 6 h,
+  ≈ $25 expected. Marks set now: **the carry does the recall stage's work at 4M** if the published model with the
+  carry reaches 35; **the recall stage still adds** if `recsoup60` with the carry beats the published model with the
+  carry by 6 or more later tokens; **it no longer adds** within 3 (the text-to-text spread). The answer decides
+  whether stages 2–3 of the continued pre-training keep the recall rows, and whether `recsoup60` is still worth a
+  release.
+- **2026-12-09 04:24 UTC, result: the carry has no effect at 10M** (nodes `e41-carry10m-a` / `-b`, 5.6 h a text;
+  `results/L10485760_d4_rr512_qlog262144_xl1_p{0,1}of4_carry64`; terminated). Later tokens 2 and 5 of 7, exactly the
+  baseline (7 of 14: the mark's "no effect"); first token 2 of 2. The carry was active (peak card memory 40.18 GB
+  against 39.92 without it). Read with the 10M diagnosis (12-08 entries), the two texts miss for different reasons,
+  neither of which the carry reaches:
+  - text 9.2M back (wrong tokens 2, 3, 4, 6, 7): tokens 6 and 7 were read on passes 1–2 with 0.46 / 0.77 and
+    0.45 / 0.73 of the copying head's weight on the right token (scan ranks 6 / 2 and 0 / 0), then passes 3–4 put
+    nothing on the number (scan ranks ≈ 10,000 and ≈ 8,000: the later queries point elsewhere) and the answer is
+    wrong; the place carried into passes 3–4 sits among those passes' own 512 choices, which the later query prefers.
+    Tokens 2 and 3 were opened on pass 1 only, at scan ranks 146 / 388 (past the first 64 the carry keeps).
+  - text 6.6M back (wrong tokens 1 and 2): token 1 never opened at any pass (a find failure); token 2 opened on every
+    pass with 0.06 – 0.25 of the weight (a flat read). No drop to repair.
+
+  So at 2M the later queries still prefer the number once it is offered; at 10M they do not, the passes' own choices
+  outcompete it. Next (test time, no training): **replace instead of add** - passes after the second read only the
+  places passes 1–2 chose (their union), not their own choice. This removes the later passes' distractors and, if
+  it holds at home, is also a cheaper read at 10M (two scans of ≈ 80,000 summaries instead of four).
+- **2026-12-09 04:31 – 04:36 UTC, launched: the carry in replace mode.** Built on `tree-summary` (commit `250eee0e`):
+  `set_tree_carry(model, N, mode="replace", upto=P)`, the first P passes choose (the plain read) and every later pass
+  reads exactly the stored places (the first N of each choosing pass, each position once) instead of its own choice;
+  far read `--carry_mode replace --carry_upto P`, job CARRY field `NrP`. Tests: `tests/test_tree_carry.py` 12 (new:
+  the choosing passes are the plain read and the later passes read exactly the choosing passes' union, for upto 1
+  and 2, scan on and off; on the model, upto at the pass count is the model, upto 2 differs from it and from add, two
+  forwards agree, window by window = the single forward); tree / decoder / streamed suites 254 passed; CPU smoke of
+  the far read with decoding (both decoders). The published model, `512r2` (passes 3–4 read passes 1–2's opened
+  tokens, ≤ 1,024), everything else as before, the same rows: nodes `e41-repl10m-a` / `-b` (the two 10M texts, cap
+  8 h) and `e41-repl-mid` (512k / 1M / 2M, then home 64k – 256k; cap 7 h), on demand, ≈ $30. Marks, as the add
+  carry's: **10M lever** at 10 or more of 14 later tokens (baseline and add both 7), no effect 6–8; **middle**:
+  helps if 2M gains 4 or more over the plain read (42) with 512k / 1M not lower, and reported against add (56 / 53 /
+  52); **no harm** at home within 3 later tokens of 223 / 213 / 213 and 2 whole numbers of 15 / 17 / 22.
+- **2026-12-09 05:34 UTC, result: the 30B checkpoint (trunk, step 57,240) - short tasks clearly up, long documents
+  and RULER clearly down.** Odra card 0, 03:41 – 05:34 UTC (`Cache/e41/release/cpt_30B`; laptop copy
+  `Cache/e41/release_pull/cpt_30B`; `Cache/ops/release_table.py cpt_30B cand_mix3000_10`), against the published
+  model's own release suite (`cand_mix3000_10`):
+
+  | | 30B checkpoint | published model |
+  |---|---|---|
+  | 7 core tasks | **47.86 %** | 45.34 % |
+  | board overall (BLiMP / ARC-Easy / WikiText) | **77.94** (79.65 / 54.88 / 1.9366), rank 18 | 76.23 (80.37 / 49.20 / 1.9535) |
+  | LAMBADA accuracy | 28.5 % | 31.3 % |
+  | real documents 64k / 128k, nats per token on the last 4,096 | 3.238 / 3.336 | **2.276 / 2.367** |
+  | RULER 16k, 13-task mean | 0.198 | **0.443** |
+
+  Core tasks: ARC-Easy +5.9, SciQ +7.5, HellaSwag +2.3, PIQA +3.7, ARC-Challenge +2.7. By position in the 64k
+  documents (`Cache/ops/longdoc_buckets.py`), the gap is +0.89 nats in the first 512 tokens (no far context: the
+  documents' openings, e.g. book headers the published model knew), +0.38 – 0.43 everywhere with the far read off or
+  summaries off, and with summaries on it grows to +0.88 at 32k – 64k. Two causes, both by the plan's design: (1)
+  the trunk's mix (m21mix_v5 `trunk`: nemotron-cc, DCLM, FineWeb-Edu, code, maths, wiki rewrites) has none of the
+  five sources the long-document test is made of (books, arxiv, doab, usgpo, hansard: they are kept for the decay,
+  ≈ 25 % of its 3B, and the long phase, ≈ 30 % of its 0.5B), so 30B tokens moved the model toward web text; (2) rows
+  of 4,096 never exercise the summaries over a long row, which now hurt there (they are trained again by the 16k and
+  64k phases). The open question is whether 3.5B tokens of decay and long phase undo 100B tokens of trunk.
+- **2026-12-09 05:40 UTC, launched: a cool-down probe from the 30B checkpoint** (trunk staged and decay started
+  05:49 UTC; this entry was first stamped 06:10, the time it was written). The schedule is
+  warm-up-stable-decay, so a kept trunk checkpoint can be decayed early to see where the run would end (the practice
+  of the WSD papers, MiniCPM and DeepSeek LLM). `infra/aws/jobs/e41_cpt_probe.sh 30B 3.0e8 5.0e7` (commit
+  `c62e779a`, branch `tree-concept`, the run's own code and runner): the 30B checkpoint as the trunk's final, then
+  the decay phase of m21mix_v5 shortened to 0.3B tokens (rows of 16,384, Muon 0.003, 3 % warm-up then 1-sqrt to a
+  tenth) and the long phase to 0.05B (rows of 65,536, a tenth of the rate), no tests on the node; node
+  `e41-cptprobe30` (g6e.12xlarge spot, us-east-1c, cap 7 h ≈ $55, ≈ 5 h expected). Its long final then takes the
+  same home tests. Marks set now, against the published model: the decay **restores the long read** if 64k
+  documents come within 0.05 nats of 2.276 and RULER 16k reaches 0.40; **partly** if they recover half the gap
+  (64k ≤ 2.76, RULER ≥ 0.32); **not** otherwise; **the short gain holds** if the 7 core tasks stay at 47.0 % or more.
+  Restored at a tenth of the planned decay means the plan's 3.5B is ample and a cheaper stopping point than 100B can
+  be weighed by probing later checkpoints; not restored means the protocol changes before the trunk ends (long
+  sources in the trunk's mix, or a longer decay).
+- **2026-12-09 07:29 UTC, result: with the carry, scored as RULER scores it, the published model says the number on
+  17 of 24 texts at 512k – 2M.** Node `e41-carry-gen` (02:16 – 07:29 UTC, shut itself down;
+  `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_gen24_carry64`), the 02:09 entry's rows, greedy decode up
+  to the number's tokens + 24:
+
+  | | 512k | 1M | 2M |
+  |---|---|---|---|
+  | teacher-forced whole number, no carry (02:09 baseline) | 5 / 8 | 3 / 8 | 1 / 8 |
+  | teacher-forced whole number, carry (this run) | 6 / 8 | 4 / 8 | 3 / 8 |
+  | said the number, carry (RULER's scoring) | **7 / 8** | **5 / 8** | **5 / 8** |
+
+  The decoded first token equals the teacher-forced one in 24 of 24; the lift over teacher forcing is the format
+  habit again (': ' before the digits). The 7 misses: the reply wanders into the filler's topic (3: '"The Lif…',
+  ',\n\n"The nu…', '"_The Ro…'), loops on ' 100000000' (2), or gives a round number (' 1234.', ' 1001.') - the same
+  kinds as the 12-08 22:25 baseline's misses, none a wrong 7-digit number. For scale, the published read decoded at
+  1M without the carry (12-08 22:25, 8 texts mostly the same) said 3 of 8. Decode time 134 – 474 s a row on top of
+  the 123 – 1016 s read; peak card memory 11.2 GB.
+- **2026-12-09 08:12 UTC, result (4M): the carry does the recall stage's work; the recall stage adds +5 on top,
+  between the marks.** Nodes `e41-carry4m-pa` / `-pb` (published, ended ≈ 07:45 UTC) and `-ra` / `-rb`
+  (`recsoup60`, ≈ 08:00 – 08:10 UTC), `results/[recsoup60_]L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2_carry64`; the
+  12-07 13:25 entry's 8 repeat-free 4M texts, later digits of 56 / first token of 8 / whole numbers of 8:
+
+  | | no carry (12-07) | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | **36** / 7 / 0 |
+  | `recsoup60` | 35 / 5 / 1 | **41** / 4 / 1 |
+
+  Against the 03:59 marks: the published model with the carry reaches 35 → **the carry does the recall stage's work
+  at 4M**, with no training; `recsoup60` with the carry beats it by 5 (adds at 6, no longer within 3) → **between:
+  the recall stage still adds a little**. The two fixes overlap (each alone +11 / +12, together +17): both mend the
+  same later-token drops. Whole numbers stay at 0 – 1 of 8 at 4M because every text still loses one or two of its 7
+  later digits (4.5 – 5.1 right a text on average); first-token counts move by 1 – 2 either way, inside the spread of
+  8 texts. Read time ≈ 3,550 s a text with the carry (≈ 3,500 without), peak 17.5 GB. For the protocol: the recall
+  rows stay in stages 2 – 3 of the continued pre-training (cheap, +5 on top); `recsoup60` remains a candidate, not
+  a clear upgrade.
+- **2026-12-09 08:28 UTC, result: the replace mode (512 places, the first 2 passes choose) equals the add mode at
+  512k – 2M and moves the first token toward format words at home; add stays the default.** Node `e41-repl-mid`
+  (04:37 – 08:28 UTC; `results/L524288+1048576+2097152_d8_rr512_qlog262144_xl1_carry512r2`,
+  `results/L65536+131072+262144_d32_rr512_carry512r2`), the same rows as the add-mode entries, teacher-forced, later
+  digits / whole numbers / first token:
+
+  | | no carry | add (64) | replace (512, 2) |
+  |---|---|---|---|
+  | 512k (of 56 / 8 / 8) | 52 / 5 / 6 | 56 / 6 / 6 | 54 / 3 / 4 |
+  | 1M | 40 / 3 / 6 | 53 / 4 / 6 | 53 / 3 / 4 |
+  | 2M | 42 / 1 / 6 | 52 / 3 / 6 | 52 / 3 / 6 |
+  | 64k (of 224 / 32 / 32) | 223 / 15 / 16 | 222 / 15 / 16 | 223 / 11 / 12 |
+  | 128k | 213 / 17 / 20 | 214 / 18 / 20 | 217 / 16 / 17 |
+  | 256k | 213 / 22 / 24 | 215 / 24 / 25 | 217 / 19 / 21 |
+
+  The later digits match or beat the add mode everywhere (the stored union holds what the last pass needs), so the
+  middle mark ("helps") is met as with add. The whole numbers drop at home by 4 / 1 / 3 - past the no-harm allowance
+  (2) at 64k and 256k - and every first-token miss but one is a format word (': ' 21, ' the' 24, one ' falcon' at
+  256k, a copy of the planted sentences' template): with only the first passes choosing, the answer's first query
+  leans to the answer-format habit, which RULER's scoring forgives and teacher forcing does not. So the replace mode
+  is kept only if the two 10M texts (≈ 10:15 UTC) show the lift the add mode could not; otherwise the add mode is the
+  carry for every length.
+- **2026-12-09 10:13 UTC, result: the replace mode has no effect at 10M either; the test-time levers are spent
+  there.** Nodes `e41-repl10m-a` / `-b` (04:33 – ≈ 10:10 UTC, 20,050 – 20,080 s a text, peak 40.49 GB;
+  `results/L10485760_d4_rr512_qlog262144_xl1_p{0,1}of4_carry512r2`): later digits 1 and 5 of 7 (no carry 2 and 5,
+  add 2 and 5), first token 2 of 2, whole numbers 0 of 2 - **6 of 14, the mark's "no effect"**. The text it was
+  aimed at (9.2M back: digits 6 and 7 read well by passes 1 – 2, lost by passes 3 – 4) did not recover: with passes
+  3 – 4 limited to the 1,024 places passes 1 – 2 chose, their queries still put the weight elsewhere among those
+  places, so the later passes' drift is in the query, not only in their own distractors. The text 6.6M back (a find
+  failure and a flat read) was not expected to move and did not. No time saved either (the later passes still scan
+  before the stored set replaces their choice). Summary of the carry work at 10M: add and replace both tie the
+  published read; at 512k – 4M the add mode is the fix (2M 42 → 52 later digits, 4M 24 → 36, home no harm). What
+  remains at 10M - later queries that drift, numbers never found, weights spread thin - is the read itself at a
+  length no training row comes near (the longest recall rows are 256k), so it goes to the training protocol.
+- **2026-12-09 12:25 UTC, result: the cool-down probe - a tenth of the planned decay brings back the lookups and
+  the memory's whole gain and keeps the short gain; long documents stay 0.09 – 0.11 nats behind, in the text itself,
+  not in the memory (the marks' "partly").** Node `e41-cptprobe30` (decay from 05:49 UTC, long phase from 09:38 UTC,
+  its final in S3 by 10:32, node terminated 10:38:54). Home tests on Odra (`Cache/e41/cpt_eval_one.sh`, the release read): the decay
+  final card 0 10:16 – 12:08 UTC, the long final card 2 10:33 – 12:25 UTC, hottest card 77 °C (limit 80)
+  (`Cache/e41/release/cpt_probe30B{decay,}`; laptop copies `Cache/e41/release_pull/`; table
+  `Cache/ops/release_table.py`, report-page rows `Cache/ops/cpt_page_rows.py`):
+
+  | | published | 30B trunk | + decay 0.3B | + long phase 0.05B |
+  |---|---|---|---|---|
+  | 7 core tasks | 45.34 % | 47.86 % | 48.82 % | **49.14 %** |
+  | board overall | 76.23 | 77.94 | 78.03 | **78.24** |
+  | RULER 16k, 13-task mean | 0.443 | 0.198 | 0.492 | **0.515** |
+  | real documents 64k (55), nats per token, last 4,096 | **2.276** | 3.238 | 2.422 | 2.372 |
+  | the same, far read off | 2.565 | 2.964 | 2.654 | 2.656 |
+  | real documents 128k (15) | **2.367** | 3.336 | 2.563 | 2.477 |
+
+  Against the marks: 64k comes within 0.096 of 2.276 (not 0.05) while RULER passes 0.40 → **partly**; the 7 core
+  tasks at 49.14 % ≥ 47.0 → **the short gain holds** (and grows: +3.8 over the published model, ARC-Easy +6.9, SciQ
+  +9.4, ARC-Challenge +3.2, PIQA +3.9, LAMBADA +2.3 with its perplexity 56.2 → 39.7). Of the 30B checkpoint's
+  long-document loss the probe recovers 90 % at 64k and 89 % at 128k. Where the rest sits (`Cache/ops/
+  longdoc_buckets.py cpt_probe30B cand_mix3000_10 64k`): the gap is +0.28 in the first 512 tokens and +0.08 – 0.09
+  at every later position, **the same with the far read on and off**; the far read's gain (off minus on, 64k) is
+  0.284 against the published model's 0.290, so the memory is back in full and what is left is next-token
+  prediction on the five sources the test is made of (books, arxiv, doab, usgpo, hansard), which the published
+  model trained on and the trunk's mix leaves out. The summaries-only read is a little weaker (+0.253 over the
+  normal read, against +0.189). RULER by task: several values for one key 0.865 (published 0.443) and several keys
+  0.735 (0.505) - the decay mix is m21mix_v4's, with its list rows - and the QA tasks up; three-key lookup with long
+  UUID keys 0.00 (0.12) and common-word counting 0.26 (0.36) down. The long phase (0.05B at 65,536) moves only the
+  far half of the 64k documents (32k – 64k: -0.037) and 128k (-0.086), and lifts RULER 16k by 0.023.
+  For the protocol: the short decay already does what the decay is for (lookups, memory use, short tasks); the
+  planned decay and long phase hold ten times the five long sources (≈ 0.9B tokens against ≈ 0.09B here), the
+  only part of the gap left. Next: the same probe on the 40B checkpoint (≈ Dec 10) shows whether more trunk still
+  pays, and the decay's share of long sources can be raised before the trunk ends if the 40B probe leaves the same
+  0.09.
+- **2026-12-09 12:31 UTC, launched: a second cool-down probe with the summary recipe in the decay and long phases.**
+  The continued pre-training's arm (`tree_xl_scan_rr_open`, `tree_row_mix 0.0,1.0,0.0`) reads every training row
+  normally in every phase, so the summaries are never trained on their own after the published model's summary
+  stage, and the first probe shows it: the summaries-only read at 64k is +0.253 nats over the normal read, against
+  the published model's +0.189. One change from the first probe: the decay and long phases use the published
+  model's summary recipe, arm `tree_xl_scan_rr_testread40` (two fifths of the rows read through the summaries alone,
+  with the release tests' summaries-only read; the trials of 30 November to 5 December), the same 30B checkpoint,
+  mix, token counts (0.3B + 0.05B), rate and schedule. `infra/aws/jobs/e41_cpt_probe.sh 30B 3.0e8 5.0e7
+  tree_xl_scan_rr_testread40` (commit `2974d97a`: the job takes an optional arm), node `e41-cptprobe30s`
+  (g6e.12xlarge spot, us-east-1d, cap 7 h ≈ $55); the laptop sends its long final to Odra and starts the same home
+  tests (`Cache/ops/wait_probe_final.sh`, tag `probe30Bsum`). Marks set now, against the first probe (+0.253,
+  2.372, 49.14 %, 0.515): **the recipe carries into the protocol** if the summaries-only read at 64k is within
+  +0.20 of the normal read and the normal read at 64k is no more than 0.010 worse (≤ 2.382); **no effect** at
+  +0.24 or more; no harm if the 7 core tasks stay at 48.6 % or more and RULER 16k at 0.49 or more. If it carries,
+  the run's decay and long phases switch to this arm before the trunk ends (a launcher setting, no new code).
+- **2026-12-09 12:34 UTC (read; the screen's tests ended 2026-12-08 08:29 UTC, unread while the laptop's sign-in was
+  out), result: the state-tracking screen fails its mark - state rows teach the answer's form, not the tracking; they
+  stay out of the protocol.** `e2e_mixstate40_1500` (the 12-06 00:00 entry: the published recipe, 1,500 rows of 128k,
+  15 % state rows) against its paired run without them (`e2e_mixdocs40_3000`, seed 42); files copied to
+  `Cache/e41/state_pull/` and `Cache/e41/release_pull/screen_*`, table `Cache/ops/state_screen_table.py`:
+
+  | | paired run | with state rows |
+  |---|---|---|
+  | BABILong qa1 at 4k / 16k / 32k (chance 0.17) | 0.14 / 0.10 / 0.18 | 0.20 / 0.18 / 0.22 (mean **0.20**) |
+  | BABILong qa1 with no filler (0k) | 0.42 | 0.54 |
+  | held-out state rows, whole answers at 128k: normal / summaries-only / far read off | 0.188 / 0.095 / 0.084 | 0.259 / 0.197 / 0.157 |
+  | documents 64k, last 4,096 (55) | 2.342 | 2.341 |
+  | RULER 16k: several keys / one key, third kind | 0.43 / 0.61 | 0.47 / 0.53 |
+
+  Against the marks: qa1 averaged over 4k – 32k is 0.20, under the 0.22 fail line (pass needed 0.30); the state
+  rows' normal read rises 38 %, not double; documents level (+0.000 to -0.001 at every position, all four reads);
+  several keys +0.04. The tell is the far-read-off column: with no far past at all the screen answers 16 % of the
+  state questions (the paired run 8 %), the level of naming a random one of the row's towns (13 %), and its normal
+  read (26 %) stays under the best model-free shortcut ("the person's most frequent town", 31 %). So the rows taught
+  what an answer looks like and a little of where to look (qa1 at 0k +0.12, answer loss 4.55 → 2.74 nats), not
+  following a fact through later changes inside a long text. BABILong stays at chance from 4k. For the protocol:
+  state rows are not added to stage S; the reasoning-over-read-facts gap needs another form (a reasoning stage on
+  short worked chains first, then stretched; or rows whose answer needs the chain, scored by whole answers and with
+  the shortcut floors as the bar).
+- **2026-12-09 13:55 UTC, queued: a third cool-down probe, the decay's data (an "anneal" share).** The run's decay
+  (m21mix_v5 = v4's) gives its short share (27 %) to general web (Nemotron-CC high quality 14 %, DCLM-edu 6 %,
+  infinibyte 7 %) and none to the trunk's question-answer, reasoning and maths sources, while recent small models put
+  their best data into the cool-down (SmolLM3's decay stages, OLMo 2's Dolmino mid-training mix, MiniCPM's decay with
+  high-quality data). One change from the first probe: that 27 % becomes Nemotron-CC diverse QA 7 %, RQA 6 %,
+  Nemotron-CC math 6 %, math textbooks 4 %, infinibyte 4 %; long sources (57 %), retrieval rows (12 %), chat (4 %),
+  the long phase, arm (`tree_xl_scan_rr_open`), tokens, rate and schedule unchanged. `infra/aws/jobs/e41_cpt_probe.sh
+  30B 3.0e8 5.0e7 tree_xl_scan_rr_open infra/aws/jobs/e41_decay_anneal.json` (commit `1d183da4`: the job takes a mix
+  patch, applied by `e41_mix_patch.py` to a linked copy `m21mix_v5p` on the node, the shared mix untouched; run name
+  `cptprobe30B-anneal`). The spot quota holds one probe beside the main run, so `Cache/ops/launch_after.sh` launches
+  it (`e41-cptprobe30a`, cap 7 h ≈ $55) when the second probe's node terminates (≈ 17:30 UTC), and
+  `wait_probe_final.sh` sends its long final to Odra (tag `probe30Banneal`). Marks against the first probe (49.14 %,
+  0.515, 2.372): **the anneal share pays** if the 7 core tasks reach 50.1 % (+1.0) with RULER 16k ≥ 0.49 and 64k
+  documents ≤ 2.382; **no effect** within ±0.5; a loss on long documents above +0.010 counts against it.
+- **2026-12-09 20:55 UTC, the continued pre-training's node reached its 96 h cap; the keeper stopped on a budget check
+  and was restarted; the run resumed at 34.5B tokens.** The node (launched 2026-12-05 16:17 UTC) trained to
+  checkpoint-65826 (saved ≈ 15:44 UTC; epoch 0.345 of the 100B trunk, ≈ 34.5B tokens; loss 2.45–2.53 at the end;
+  101.7k tokens/s on the four cards) and was terminated at its cap ≈ 16:15 UTC. The keeper's relaunch at 19:00 UTC
+  stopped on its budget guard: it prices the first type, g6e.48xlarge (spot up to $22.88/h × 96 h ≈ $2,197), against
+  $8,000 − $6,101.60 spent, and exited before trying g6e.12xlarge ($7.94/h × 96 h ≈ $762, which fits) — a type the
+  96-vCPU spot quota cannot launch stopped the run. `infra/aws/keep_running.sh` now stops only when no allowed type
+  fits (commit `153f3830`); the frozen keeper was restarted at 19:53 UTC with g6e.12xlarge as its only type (pid in
+  `Cache/keepers/e41-cpt.pid`). Node i-0955722e8eb57f2c5 (us-east-1d) launched 20:30 UTC; "trunk restarts from
+  checkpoint-65826" at 20:40 UTC; the training code is the previous node's (no nn/ or training/ commits since
+  `780b9524`). Remaining (corrected 21:40 UTC): ≈ 65.4B trunk tokens at 101k tokens/s ≈ 180 h, then the 3B decay at
+  16k rows ≈ 35–38 h (the probes' decays ran ≈ 22–24k tokens/s) and the 0.5B long phase at 64k rows ≈ 9–12 h:
+  ≈ 227 h ≈ 9.5 days, ≈ $1,800–1,940 at $7.94–8.55/h, so spend would end at ≈ $7,950–8,080 with the probes — at
+  or just over the $8,000 cap; the keeper's third launch (≈ 2026-12-17) would fail its budget check. Decision due
+  before then: raise the cap ≈ $300 or end the trunk earlier (e.g. 80B saves ≈ 55 h ≈ $450), informed by the 40B
+  and 50B checkpoint tests. The 40B checkpoint (for the home tests) is now due ≈ 2026-12-10 12:30 UTC. The third probe (anneal decay data) launched by hand on the freed
+  quota at 20:30 UTC (`launch_after.sh` waited on a "terminated" state that AWS had dropped from its listing; it now
+  takes the missing instance as gone): node i-0bf40bb3b9a1524aa, "mix patched … m21mix_v5p" 20:38:37, decay start
+  20:38:56 UTC. The second probe's long final (in S3 at 17:27 UTC) did not reach Odra: the laptop's upload stalled
+  twice (≈ 70 of 540 MB in 30 min); Odra now downloads it from S3 through presigned links
+  (`Cache/ops/send_probe_presign.sh`), its home tests follow. (Done 21:10 UTC: Odra fetched the 540 MB from S3 in
+  24 s, `Cache/ops/send_probe_detached.sh` + `odra_fetch_probe.sh`; the 10B-checkpoint watcher now sends the same way.)
+- **2026-12-09 22:05 UTC, the author's decision: the 50B checkpoint becomes the interim model to publish.** "when we
+  hit 50B tokens, keep this checkpoint and uptrain it for long tasks, this will our interim model that we would
+  publish". The main run continues. Path (protocol stage C on the 50B trunk checkpoint):
+  1. **50B checkpoint** (step 95,400; due ≈ 2026-12-11 16:00 UTC): the watcher copies it to `cpt_keep/ckpt_50B` and
+     tests it at home as a trunk checkpoint.
+  2. **Full cool-down** (cloud, the second spot slot): 3B tokens at 16k rows and 0.5B at 64k, the protocol's own
+     decay and long phase, `e41_cpt_probe.sh 50B 3.0e9 5.0e8 <arm> <patch|-> cptcool` under a keeper (the job now
+     takes a run-name word and writes `cooldown_done.txt` when the long final exists; commit below). Arm and data
+     set by tonight's probes (second: the summary recipe in the cool-down; third: the anneal data); with neither
+     passing, the first probe's recipe. ≈ 46–50 h ≈ $380–420; done ≈ 2026-12-13 evening.
+  3. **Long uptraining**: C2, the 256k summary stage on natural documents (0.6B tokens, two fifths summaries-only,
+     cloud ≈ 1 day ≈ $150–250; the published model's lineage had run 8's 256k stage, and longer rows are the 1M+
+     lever); C3, stage S at home (the mixed pool, two runs in different orders, souped); the far-recall blend
+     (stage R's 256k recall rows, as `recsoup60`) and the test-time carry from 512k.
+  4. **Tests and card**: the full release suite, the planted-number battery to 2M (4M with the carry), BABILong, the
+     no-harm check against `concept-tree-140m-12.2bt`; card on the Meridian21 template; published with the author's
+     OK (≈ 2026-12-16/17).
+  The 40B cool-down probe is dropped (the interim cool-down answers it). Budget: $6,101.60 spent; the main run to
+  100B ≈ $1,800–1,940, the interim ≈ $550–650, the third probe ≈ $40: ≈ $8,500–8,700 against the $8,000 cap. The
+  interim's launches fit the cap; the main run's last launch (≈ 2026-12-17) does not without a raise of ≈ $700 or a
+  trunk ended near 70B.
+- **2026-12-09 23:15 UTC, result: the second cool-down probe - the summary recipe in the cool-down carries into the
+  protocol.** Node `e41-cptprobe30s` (arm `tree_xl_scan_rr_testread40`, decay 0.3B at 16k + long 0.05B at 64k from
+  the 30B trunk checkpoint; long final in S3 17:27 UTC); home tests on Odra card 0, 21:10:58 – 23:00:30 UTC
+  (`Cache/e41/release/cpt_probe30Bsum`; laptop copy `Cache/e41/release_pull/cpt_probe30Bsum`; table
+  `Cache/ops/release_table.py cpt_probe30Bsum cpt_probe30B cand_mix3000_10`). Against the first probe and the
+  published model (`cand_mix3000_10`):
+
+  | measure | second probe (summary recipe) | first probe (every row read normally) | published |
+  |---|---|---|---|
+  | 7 core tasks % | 49.34 | 49.14 | 45.34 |
+  | board overall | 78.46 | 78.24 | 76.23 |
+  | 64k documents, nats/token (last 4,096) | 2.3804 | 2.3718 | 2.2757 |
+  | 64k summaries-only read, over the normal read | +0.178 | +0.253 | +0.189 |
+  | 128k documents | 2.4851 | 2.4774 | 2.3665 |
+  | 128k summaries-only read, over the normal read | +0.140 | +0.212 | +0.177 |
+  | RULER 16k (13 tasks) | 0.495 | 0.515 | 0.443 |
+
+  Against the 12:31 marks: summaries-only read within +0.20 (+0.178) and the normal read at 64k no more than 0.010
+  worse (2.3804 ≤ 2.382) → **the recipe carries**; no harm (core 49.34 ≥ 48.6, RULER 16k 0.495 ≥ 0.49). The
+  summaries-only read is now better than the published model's at both lengths, at the price of 0.009 nats on the
+  normal read at 64k and 0.02 on RULER 16k (both inside the marks). By position (`Cache/ops/longdoc_buckets.py`,
+  64k spans, against the published model): the summaries-only gap at 32k – 64k falls from +0.153 to +0.093, now the
+  same as the normal read's gap (+0.090); the gap left is the same at every position past 2k (+0.08 – 0.09) and
+  largest in the first 512 tokens (+0.29), so what remains against the published model is the language of these
+  sources (books, arxiv, doab, usgpo, hansard; not in the trunk's mix), not the memory. Consequences: the interim
+  cool-down uses this arm; the main run's own decay should too (its run name carries the arm, so the switch needs a
+  decay-phase arm setting in the launcher, to settle before the trunk ends ≈ 2026-12-17).
+- **2026-12-09 23:25 UTC, budget: the decision is due ≈ 2026-12-13 20:00 UTC, not 12-17.** The main run's node
+  reaches its 96 h cap ≈ 2026-12-13 20:30 UTC (≈ 69B tokens). Its keeper's relaunch then prices spend so far
+  (`status.sh`: $6,145 now; ≈ $7,250 by then with the main run, the third probe and two days of the interim
+  cool-down) plus 96 h × the highest spot price (now $7.94/h in us-east-1c) ≈ $760 against the $8,000 cap: ≈ $8,020,
+  so the frozen keeper stops there unless the cap is raised. With no raise, the trunk ends ≈ 69B and gets the
+  cool-down from its last checkpoint (the same job as the interim's). Ready for the interim:
+  `Cache/ops/start_cool50.sh ARM [PATCH]` (frozen keeper `e41-cool50`, waits for `cpt_keep/ckpt_50B`, 60 h cap,
+  done-marker) and `Cache/ops/wait_cool_final.sh` (sends the long final to Odra for the checkpoint tests); the arm is
+  `tree_xl_scan_rr_testread40` (second probe), the data patch waits for the third probe (≈ 04:00 UTC).
+- **2026-12-10 03:20 UTC, result: the third cool-down probe - the anneal data share has no effect on the core tasks;
+  the interim cool-down starts with the summary recipe and the run's own decay data.** Node `e41-cptprobe30a` (decay
+  from 20:38:56 UTC, long final in S3 01:25 UTC); home tests on Odra 01:26 – 03:15:41 UTC
+  (`Cache/e41/release/cpt_probe30Banneal`; laptop copy `Cache/e41/release_pull/`). Against the first probe (same arm,
+  the run's decay data): 7 core tasks 49.02 % against 49.14 % (−0.12, within the ±0.5 "no effect" band; ARC-Challenge
+  +0.5, HellaSwag +0.3, LAMBADA −0.7, PIQA −0.6); board overall 78.93 against 78.24 (ARC-Easy 56.31 against 55.01,
+  BLiMP 81.08 against 80.17, WikiText 1.922 against 1.908, worse); 64k documents 2.3788 against 2.3718 (+0.007, under
+  the +0.010 line); 128k 2.4802 against 2.4774; RULER 16k 0.484 against 0.515 (under 0.49). Against the marks: **no
+  effect** (core +1.0 needed). A fifth of the decay's tokens moved from general web to QA, reasoning and maths does
+  not lift the 7 core tasks at this decay length (0.3B tokens); the small board gain sits on the multiple-choice tests
+  closest to the QA sources (ARC). Decision: the interim cool-down uses the second probe's arm with the run's own
+  decay mix. Keeper started 03:16:33 UTC (`Cache/ops/start_cool50.sh tree_xl_scan_rr_testread40 -`, pid 79962,
+  run `e33n_m120t_tree_xl_scan_rr_testread40_muon0.003-cptcool50B_tok1.0e11_seed42`, waiting for
+  `cpt_keep/ckpt_50B`); `Cache/ops/wait_cool_final.sh` (72 h) sends its long final to Odra (tag `cool50B`).
+- **2026-12-10 14:25 UTC, result: the 40B checkpoint (trunk, step 76,320) - the short tasks still climb, ≈ +1.3
+  points per 10B tokens; the long reads keep drifting until the cool-down.** Kept in S3 12:24 UTC
+  (`cpt_keep/ckpt_40B`); home tests on Odra card 0, 12:24:53 – 14:19:22 UTC (`Cache/e41/release/cpt_40B`; laptop copy
+  `Cache/e41/release_pull/cpt_40B`; `Cache/ops/release_table.py cpt_40B cpt_30B cpt_probe30Bsum cand_mix3000_10`,
+  `Cache/ops/core7_refs.py`). Against the 30B checkpoint (both raw trunk, no cool-down):
+
+  | | 40B trunk | 30B trunk | 30B + cool-down (2nd probe) | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.18 | 47.86 | 49.34 | 45.34 |
+  | board overall | 78.33 | 77.94 | 78.46 | 76.23 |
+  | 64k documents, nats/token ↓ | 3.328 | 3.238 | 2.380 | 2.276 |
+  | 128k documents ↓ | 3.437 | 3.336 | 2.485 | 2.367 |
+  | summaries-only cost at 64k ↓ | +0.206 | +0.206 | +0.178 | +0.189 |
+  | RULER 16k | 0.257 | 0.198 | 0.495 | 0.443 |
+
+  The core gain (+1.32) sits on SciQ (+4.8), LAMBADA (+2.5, perplexity 65.5 → 57.7) and ARC-Easy (+1.3); PIQA −0.6,
+  the rest flat. The raw 40B trunk already equals the cooled 30B on the short tasks; the cool-down added +1.5 at 30B,
+  so a cooled 40B would sit near 50.5 % (an estimate, not measured: the 40B cool-down probe was dropped for the
+  interim's). The long documents drift further in the trunk (+0.09 nats at 64k, rows of 4,096 and no book or arxiv
+  sources) and the cool-down repaired that drift at 30B (3.24 → 2.38). For the budget decision: if the gain is
+  linear in log tokens (one pair of points, each core mean ±≈0.5), 50B → 69B adds ≈ +1.5 and 69B → 100B ≈ +1.7 core
+  points. For scale, the same tests give Qwen3-0.6B-Base 60.50 % and Qwen3.5-0.8B-Base 62.46 % (board 82.5 and 83.9;
+  4–6× our parameters, ≈ 36T tokens): the short-task gap stays ≈ 11 points at any budget we hold. Budget: $6,281 spent
+  (status.sh, 14:21 UTC); the main node launched 2026-12-09 20:30 UTC, 96 h cap.
+- **2026-12-10 14:25 UTC, launched at home: a rehearsal of the home stage (stage S, the interim's C3) on the cooled
+  30B model.** Odra cards 0 and 2 were idle until the 50B checkpoint (≈ 2026-12-11 13:00–16:00 UTC). The second
+  probe's final (`cpt_ckpt/ckpt_probe30Bsum`: 30B trunk + 0.3B decay + 0.05B long, summary recipe) gets the published
+  model's home recipe unchanged: 3,000 rows of 128k from the mixed pool (natural long documents 80 %; pdfs, code,
+  arXiv 20 %), arm `tree_xl_scan_rr_testread40`, Muon 3e-4 / AdamW 2e-5 decaying, two runs in different orders
+  (`cptS30_a` card 0 seed 42 / manifest 5042; `cptS30_b` card 2 seed 43 / manifest 5043), then their plain soup;
+  each final and the soup get the checkpoint tests (`Cache/e41/cpt_eval_one.sh`, tags `S30a`, `S30b`, `S30soup`).
+  Queue `Cache/e41/queue_cptS.sh` (laptop copy `Cache/ops/queue_cptS.sh`); training ≈ 15.5 h each, the soup's tests
+  ≈ 2026-12-11 10:30 UTC. Why: the cooled 30B model trails the published one on long documents by +0.087 nats at 64k
+  (the language of books, arXiv and records, which the trunk leaves out), and the interim path puts this stage after
+  the 50B cool-down. Marks for the soup, set now, against the starting model (49.34 %, 64k 2.3804, 128k 2.4851,
+  summaries-only cost +0.178, RULER 16k 0.495) and the published model (45.34 %, 2.2757, 2.3665, +0.189, 0.443):
+  **closes the gap** if 64k ≤ 2.286 (within 0.010 of the published model); **helps** if 64k ≤ 2.350; **no harm** if
+  the 7 core tasks ≥ 48.3 % (−1.0), RULER 16k ≥ 0.44 and the summaries-only cost ≤ 0.19. Use: closes and no harm →
+  the interim's C3 runs as is and C2 (the 256k cloud stage) is judged on lengths past 128k only; core tasks down
+  more than a point → blend the soup back toward the cooled model (70 % / 85 %, as in the published model's trials).
+- **2026-12-10 21:30 UTC, ops: the main run's node ended after 19.1 h (≈ 15:34 UTC; most likely a spot reclaim, the
+  instance record is gone) and its keeper relaunched it at 15:46 UTC (first try: no capacity); the run resumed from
+  step 78,228 (saved 14:51 UTC), ≈ 1.5 h lost.** New checkpoints 79,182 (17:35 UTC), 80,136 (18:50), 81,090
+  (20:20): ≈ 700 steps/h on this node (≈ 760 on the last). Consequences: (1) the 50B checkpoint (step 95,400) moves
+  to ≈ 2026-12-11 15:00–17:00 UTC and the interim cool-down's final to ≈ 2026-12-13 15:00–19:00 UTC (its waiter
+  restarted with a 100 h limit; the 72 h one would have expired first). (2) The 96 h node clock restarted, so the
+  main run's next planned relaunch, and the budget decision, move to ≈ 2026-12-14 15:45 UTC (trunk ≈ 75B). Spend
+  $6,331 (`status.sh`, 21:00 UTC). With no raise: this node to its end ≈ $7,040, the interim (cool-down + 256k stage)
+  ≈ $550–650, the trunk's own cool-down from ≈ 75B ≈ $390: ≈ $7,980–8,080, at the cap (end the trunk a few hours
+  early to fit). To 100B: ≈ 25B more ≈ 68 h ≈ $530, a raise of ≈ $600; by the 30B → 40B slope (log-linear) it buys
+  ≈ +1.3 core points. Rehearsal speed check: both runs have 1,500 steps of 131,072 tokens (the launcher counts 3,000
+  rows of 64k), as the published model's home runs, ≈ 15.5 h each; training ends ≈ 06:00 UTC, soup tests ≈ 10:30 UTC.
+- **2026-12-11 07:30 UTC, the author's decision: the cap rises by $1,000 and the trunk pauses at 75B; the 50B and
+  75B checkpoints are up-trained on long documents with the summaries first and evaluated, then more trunk is
+  decided.** "Let's raise by $1000, but before we go further with training, let's up-train on long documents and
+  focus on creating good concept summaries, then properly evaluate the 50B and 75B models; then we will decide if
+  further training makes sense." Done 06:55 UTC: cap $9,000 in `infra/aws/env.sh`; the keepers `e41-cpt` and
+  `e41-cool50` restarted under it (`Cache/ops/restart_cpt_keeper.sh`, `Cache/ops/start_cool.sh`; the running node
+  untouched, PIDs in `Cache/keepers/*.pid`); `e41-cool75` waits for `cpt_keep/ckpt_75B` (the same cool-down: 3B at 16k
+  + 0.5B at 64k, arm `tree_xl_scan_rr_testread40`, the run's own decay data); `Cache/ops/e41_pause_at_75B.sh` (log
+  `Cache/ops/e41_pause_at_75B.log`) stops the keeper by its PID and terminates the node once checkpoint-143,100
+  (75.0B) is complete in S3, copies it aside and has Odra test it as a trunk checkpoint; the run folder keeps that
+  checkpoint with its optimizer state, so the trunk can resume. A second spot reclaim ≈ 03:55 UTC (relaunched 04:00,
+  resumed from 85,860 saved 03:06; ≈ 1.5 h lost); ≈ 640–700 steps/h, so 50B ≈ 19:00–20:00 UTC today and 75B
+  ≈ 2026-12-14 evening to 12-15 morning (the 10B watcher still tests 60B and 70B at home). Path for each checkpoint
+  (protocol v2, the summary recipe throughout): the full cool-down (two fifths of the rows summaries-only in the decay
+  and long phases) → C2, 0.6B tokens of natural documents in rows of 256k, two fifths summaries-only (cloud ≈ 1 day)
+  → C3, stage S at home (mixed pool, two orders, soup; its length from the rehearsal above and its follow-up) → stage
+  R's recall rows blended 60 % → the full release suite, the planted-number battery to 2M (4M with the carry) and
+  BABILong, against `concept-tree-140m-12.2bt`, `concept-memory-140m-11.5bt`, SmolLM2-135M, Qwen3-0.6B-Base and
+  Qwen3.5-0.8B-Base. Budget: $6,386 spent at 03:59 UTC; the trunk to 75B ≈ $730, two cool-downs ≈ $800, two 256k
+  stages ≈ $300–500: ≈ $8,200–8,400 of $9,000. The trunk to 100B later (≈ $550 + its cool-down ≈ $400) would pass
+  the new cap by ≈ $150–350.
+- **2026-12-11 07:10 UTC, ops: the trunk now pauses itself at 75B, on the node.** The AWS session reported the
+  laptop's login now lasts until ≈ 2026-12-14 07:00 UTC (author away 11–14 Dec; nobody can renew it), before 75B
+  arrives, so the laptop watcher alone could not stop the node, and a spot relaunch before then would train up to
+  96 h past 75B unattended. `infra/aws/jobs/e41_cpt.sh` (commit `f09179a1`) gained a pause step: if the run's S3
+  folder holds `pause_at_step.txt` (now `143100`), the node waits until checkpoint-N is in S3 (same file count on two
+  listings 5 min apart), writes `trunk_paused.txt` and powers off (= terminate), on the node's own role. The keeper
+  `e41-cpt` was restarted with `trunk_paused.txt` as its done-marker (`Cache/ops/restart_cpt_keeper.sh
+  trunk_paused.txt`). The node running now (i-00076d9d1a5c68e74, launched 03:59 UTC on the older script) got the
+  same loop through Systems Manager (`Cache/ops/ssm_pause.sh`; ssh from the laptop timed out and the security group
+  stays as it is): unit `e41-pause`, "waiting (pause step '143100')" at 07:04:41 UTC. To resume the trunk later:
+  delete `pause_at_step.txt` and run `restart_cpt_keeper.sh` with no argument. What still needs the laptop's login:
+  the 75B copy-aside, its home tests and the 75B cool-down (they wait for the author's return if the login has
+  lapsed), and sending the 256k stage's final to Odra. The 50B cool-down (≈ 11 Dec 20:00 → 13 Dec 20:00) and its 256k
+  stage's launch (≈ 13 Dec 20:00) fall inside the login; every node powers itself off after its job.
+- **2026-12-11 10:00 UTC, result: the home stage rehearsal on the cooled 30B model helps and does no harm, but does not
+  close the long-document gap; the summaries alone now recover 42 % of the far past's worth (published 35 %).**
+  Tests on Odra (`cpt_eval_one.sh`): S30a 06:00–08:04 UTC card 0, S30b card 2 and the soup card 2, done 09:54:45 UTC
+  (`Cache/e41/release/cpt_S30*`; laptop copies `Cache/e41/release_pull/cpt_S30*`; `Cache/ops/release_table.py
+  cpt_S30soup cpt_S30a cpt_S30b cpt_probe30Bsum cand_mix3000_10`). Hottest card 78 °C.
+
+  | | start (cooled 30B) | run a | run b | soup | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.48 | 48.40 | 45.34 |
+  | LAMBADA last word % | 34.0 | 29.6 | 31.1 | 30.3 | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.58 | 78.61 | 76.23 |
+  | 64k documents, nats/token ↓ | 2.3804 | 2.3516 | 2.3517 | 2.3487 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4215 | 2.4195 | 2.3665 |
+  | far past's worth at 64k (off cost) | +0.272 | +0.292 | +0.292 | +0.292 | +0.290 |
+  | summaries-only cost at 64k ↓ | +0.178 | +0.170 | +0.169 | +0.168 | +0.189 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 42 / 40 % | 42 / 39 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.486 | 0.477 | 0.443 |
+
+  Share = (off cost − summaries-only cost) / off cost. Against the marks set 2026-12-10: **helps** (64k 2.3487 ≤
+  2.350, by 0.0013), **does not close** (≤ 2.286 needed: 30 % of the 64k gap to the published model closed, 55 % at
+  128k), **no harm** (core 48.40 ≥ 48.3, by 0.1; RULER 0.477 ≥ 0.44; summaries-only +0.168 ≤ 0.19). Core fell 0.94,
+  under the one-point blend trigger, but nearly all of it is LAMBADA (−3.7 points, perplexity 39.2 → 49.0); ARC, PIQA,
+  SciQ and HellaSwag held. The soup beats either run by only ≈ 0.003 at 64k and 128k. The held-out loss was still
+  falling at the end (2.3791 at step 150 → 2.3363 at 1,350 → 2.3339 at 1,500, under a decaying rate;
+  `Cache/ops/eval_curve.py`). Reading: stage S does its own job on a continued pre-training model (the summaries' share
+  rises by 7 points at both lengths, from a start whose cool-down already had the summary recipe; the published
+  model's own home stage took run 8 from 17 to 35 %); the language gap is a data
+  gap: the rehearsal's start had 0.35B tokens of cool-down (0.3B at 16k + 0.05B at 64k; ≈ 0.17B of book, PDF, arXiv
+  and record tokens), the full cool-down has 3.5B (45 % such sources at 16k, 60 % at 64k; ≈ 1.65B, ten times more),
+  then C2's 0.6B of natural documents at 256k. **Follow-ups launched 09:58 UTC on Odra:** (1) card 0,
+  `Cache/e41/queue_cptS2x.sh`: the same start, order and recipe at twice the length (3,000 true rows, `LONG_STEPS`
+  6000, its first 1,500 rows the same as run a), ≈ 31 h, tests ≈ 2026-12-12 19:00 UTC, tag `S30x2`. Mark: **longer
+  helps** if 64k is ≥ 0.005 better than run a on most documents with no harm (as above) → C3 runs 3,000 rows per order;
+  else C3 stays at 1,500. (2) card 2, `Cache/e41/queue_cptSblend.sh`: the soup blended back toward the start at 85 % and
+  70 % (`Cache/e41/soup_blend.py`, moved out of /tmp), tags `S30soup85`, `S30soup70`, ≈ 13:30 UTC. Mark: a blend is
+  used for C3's output if it keeps ≥ 70 % of the soup's 64k gain (64k ≤ 2.3582) and wins back ≥ 2 LAMBADA points
+  (≥ 32.3 %); else the plain soup. Ops: `cpt_eval_one.sh` now takes a card only with its lock (`Cache/e41/card<N>.lock`,
+  `flock`), and a queue that holds its card's lock tests on it with `CPT_EVAL_CARD=N`: the 2026-12-10 race (two tests on
+  one card) cannot recur, and the 50B / 60B trunk tests wait for card 2 instead of landing on a training card. The
+  main run's checkpoint 89,676 was saved 09:50 UTC (≈ 760 steps/h), so 50B (95,400) ≈ 17:20 UTC today.
+- **2026-12-12 18:05 UTC, result: blending the home stage's soup back toward its start does not win LAMBADA back at
+  the written mark, so C3 keeps the plain soup; the raw 50B trunk checkpoint holds the 40B one's short-text scores;
+  a home stage with short web text replayed is launched.** Blend tests (`Cache/e41/queue_cptSblend.sh`, card 2):
+  85 % 09:58–11:52 UTC, 70 % 11:52–13:46 UTC 2026-12-11 (`Cache/e41/release_pull/cpt_S30soup85`, `cpt_S30soup70`).
+
+  | | start (cooled 30B) | blend 70 % | blend 85 % | soup (100 %) |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.83 | 48.66 | 48.40 |
+  | LAMBADA last word % (perplexity) | 34.0 (39.2) | 32.1 (44.2) | 31.3 (46.6) | 30.3 (49.0) |
+  | board overall | 78.46 | 78.61 | 78.57 | 78.61 |
+  | 64k documents ↓ (share of the soup's gain kept) | 2.3804 | 2.3525 (88 %) | 2.3495 (97 %) | 2.3487 |
+  | 128k documents ↓ (share kept) | 2.4851 | 2.4331 (79 %) | 2.4256 (91 %) | 2.4195 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 40 / 36 % | 41 / 38 % | 42 / 39 % |
+  | RULER 16k | 0.495 | 0.484 | 0.481 | 0.477 |
+
+  Against the mark (≥ 70 % of the 64k gain and LAMBADA ≥ 32.3 %): 85 % keeps the gain but wins back only 1.0 point;
+  70 % keeps 88 % and wins back 1.8 points (32.1 %, 0.2 short; one standard error on LAMBADA's 5,153 items is ≈ 0.65
+  points). **Neither passes; the plain soup stays C3's output.** Reading: blending trades along a line (each 15 % of
+  blend-back buys ≈ 1 LAMBADA point for 0.001–0.003 nats at 64k and loses the summaries' share point by point); it is
+  not a cheap fix for the language loss. The raw trunk checkpoints (`cpt_30B`, `cpt_40B`, `cpt_50B`; 50B tests card 2
+  18:08–20:05 UTC 2026-12-11):
+
+  | trunk checkpoint (no cool-down) | 30B | 40B | 50B | cooled 30B |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.86 | 49.18 | 48.92 | 49.34 |
+  | LAMBADA % (perplexity) | 28.5 (65.5) | 31.0 (57.7) | 31.8 (50.3) | 34.0 (39.2) |
+  | HellaSwag % | 36.0 | 36.0 | 36.6 | 35.8 |
+  | board overall | 77.94 | 78.33 | 78.12 | 78.46 |
+  | 64k documents ↓ (far read off cost) | 3.2382 (−0.27) | 3.3280 (−0.37) | 3.4553 (−0.50) | 2.3804 (+0.27) |
+  | RULER 16k | 0.198 | 0.257 | 0.248 | 0.495 |
+
+  40B → 50B: core −0.26 and board −0.21 (within noise), LAMBADA +0.8 points and its perplexity 57.7 → 50.3,
+  HellaSwag +0.6. The trunk reads rows of 4,096 as normal (no top-down path), so the tests' bounded top-down read at
+  64k is outside its training and the far read hurts more as the trunk drifts (off cost negative, growing); the
+  cool-down restores it (the cooled 30B). At the held peak rate the trunk's gain shows after the cool-down: the cooled
+  30B still beats the raw 50B on core; the cooled 50B (on AWS since 18:08 UTC 2026-12-11; decay at step 3,432 of
+  5,722 at 14:41 UTC today, ≈ 176 steps/h, then the 64k phase; at home ≈ 2026-12-13 evening) is the real reading.
+  **Launched 18:02 UTC on Odra card 2** (`Cache/e41/queue_cptSreplay.sh`, tag `S30rep`): run a of the rehearsal
+  (same start, seed, recipe, 1,500 rows) with a quarter of its rows short web text (dclm-edu and Nemotron-CC high
+  quality from the e40 mix, packed into rows of 128k; `Cache/e41/m21xl128_mixreplay_home`,
+  `Cache/ops/make_replay_pool.py`; one pass 1,611 rows, so no repeats), as long-context recipes keep short text in
+  their long stage (ProLong, arXiv 2410.02660, 40 %; our AWS mixes replay web text in their long phases; the home pool
+  had none). ≈ 15.5 h, tests ≈ 2026-12-13 11:30 UTC. Marks: replay becomes C3's recipe if LAMBADA ≥ 32.3 % and 64k ≤
+  2.3602 (70 % of run a's gain) with core ≥ 48.47 % (run a's); else the plain mixed pool stays. Ops: the status
+  script listed the trunk's checkpoints by name (checkpoint-99216 sorted after checkpoint-111618), which looked like
+  an 18 h upload stall; fixed (`sort` by time). The trunk is at checkpoint 111,618 (58.5B, in S3 17:40 UTC), ≈ 690
+  steps/h since 2026-12-11 09:50 UTC: 60B (114,480) ≈ 21:45 UTC today; 75B (143,100) ≈ 2026-12-14 15:00 UTC, after
+  the laptop's AWS login lapses, so the node's own pause step stops it.
+- **2026-12-12 18:25 UTC, result: the home stage at twice the length reads long documents better but falls under the
+  no-harm line on the short tasks, so C3 stays at 1,500 rows for now; replay at twice the length is launched.** S30x2
+  (`Cache/e41/queue_cptS2x.sh`, card 0: training 09:58 UTC 2026-12-11 → 16:31 UTC today, tests → 18:22 UTC;
+  `Cache/e41/release_pull/cpt_S30x2`; paired by document with `Cache/ops/pair_docs.py`):
+
+  | | start (cooled 30B) | run a (1,500 rows) | twice as long (3,000) | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.04 | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.6 (51.6) | 29.8 (51.9) | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.49 | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3516 | 2.3396 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4042 | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 44 / 41 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.459 | 0.443 |
+
+  Twice as long against run a: 64k −0.0119 (better on 40 of 55 documents), 128k −0.0194 (15 of 15); 39 % of the 64k
+  gap to the published model closed and 68 % at 128k (run a: 28 / 52 %). Against the mark: the document gain passes
+  (≥ 0.005 on most documents), **no harm fails** (core 48.04 < 48.3; five of seven tasks a little lower than run a's,
+  each within its own noise; RULER 0.459 ≥ 0.44 and summaries-only +0.166 ≤ 0.19 pass). So by the rule C3 stays at
+  1,500 rows. Reading: length keeps buying long-document reading and summaries' share, and the short-task cost grows
+  with it; the same lever (short text in the mix) is the candidate fix for both. An earlier replay screen (B1,
+  2026-11-30: 180 rows from the recall run, 40 % short web text) tied its control (core 46.07 vs 45.99 %, LAMBADA
+  +1.4) when the control lost little; the home stage now loses 3.7–4.2 LAMBADA points, so replay is tested where the
+  loss is. **Launched 18:26 UTC on Odra card 0** (`Cache/e41/queue_cptS2xrep.sh`, tag `S30x2rep`): S30x2's start,
+  order, recipe and length with a quarter of the rows short text (dclm-edu and Nemotron-CC high quality from the e40
+  mix, FineWeb-Edu and Nemotron's Wikipedia rewrites from the m21 check build; same tokenizer, md5 checked;
+  `Cache/e41/m21xl128_mixreplay4_home`, one pass 3,044 rows, no repeat). ≈ 30.5 h, tests ≈ 2026-12-14 03:00 UTC.
+  Marks: passes if core ≥ 48.3 %, LAMBADA ≥ 32.3 % and 64k ≤ 2.3518 (70 % of S30x2's gain over the start); if it and
+  S30rep both pass, C3 takes the longer one when its 64k is ≥ 0.005 better than S30rep's on most documents. Both home
+  cards now hold training: the 60B trunk test (its checkpoint ≈ 21:45 UTC) waits for a card lock until S30rep's tests
+  end (≈ 2026-12-13 11:30 UTC), then the cooled 50B's tests (≈ 2026-12-13 evening) follow on card 2.
+- **2026-12-13 14:35 UTC, result: short web text in the home stage wins LAMBADA back and passes all three marks, so
+  replay becomes C3's recipe (1,500 rows, a quarter short text) unless the twice-as-long replay run beats it.** S30rep
+  (`Cache/e41/queue_cptSreplay.sh`, card 2: training 18:02 UTC 2026-12-12 → 12:40 UTC today, 18.6 h rather than the
+  15.5 h planned, both cards training at once; tests → 14:33 UTC; `Cache/e41/release_pull/cpt_S30rep`):
+
+  | | start (cooled 30B) | run a (1,500 rows) | blend 70 % | replay (1,500, a quarter short) | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.47 | 48.83 | 48.65 | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.6 (51.6) | 32.1 | 33.4 (40.8) | 31.3 |
+  | board overall | 78.46 | 78.66 | 78.61 | 78.49 | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3516 | 2.3525 | 2.3570 | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4236 | 2.4331 | 2.4303 | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 42 / 39 % | 40 / 36 % | 39 / 38 % | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.472 | 0.484 | 0.475 | 0.443 |
+
+  Against the marks: LAMBADA 33.4 ≥ 32.3 %, 64k 2.3570 ≤ 2.3602, core 48.65 ≥ 48.47 %: **all three pass**. Paired by
+  document: against the start 64k −0.0234 (better on 50 of 55), 128k −0.0548 (14 of 15); against run a 64k +0.0055
+  (better on 12 of 55), 128k +0.0067 (1 of 15). Replay keeps 81 % of run a's 64k gain and 89 % at 128k, and wins back
+  3.8 of the 4.4 LAMBADA points run a lost (perplexity 40.8 against 51.6, start 39.2); 22 % of the 64k gap to the
+  published model closed, 46 % at 128k. Against the 70 % blend (the cheap fix, 2026-12-12): LAMBADA +1.3 points, 64k
+  +0.0045, 128k −0.0028, core −0.18: about the same trade-off, a little further toward short text, but replay is a
+  training recipe (one run, no second model to blend) that carries to longer stages and to the 50B / 75B paths.
+  Reading: the home stage's short-text loss was forgetting, not capacity; a quarter short text holds it while the
+  summaries keep most of their gain (share 39 % against 42 %). The test that decides the length is the twice-as-long
+  replay run (S30x2rep, card 0; at epoch 0.52 after 19.4 h, so ≈ 37 h: training ends ≈ 2026-12-14 07:30 UTC, tests
+  ≈ 09:30 UTC), where plain length broke the core line. Ops: the laptop's AWS login lapsed ≈ 2026-12-12 18:35 UTC
+  (not 2026-12-14 as assumed) and the author renewed it at 13:48 UTC today. Meanwhile the cooled 50B's long final
+  reached S3 at 12:30 UTC and its node powered itself off; within minutes of the renewal its waiter sent it to Odra
+  (tests on card 2 since 14:35 UTC, ≈ 16:30 UTC), `start_c2.sh` seeded and launched C2-50B (spot, 13:54 UTC, keeper
+  `e41-c2-50`; spend $7,172.68 of $9,000 at launch, at most 30 h), and the 10B watcher kept checkpoint-114480 aside as
+  60B (13:50 UTC), whose test waits for a card. The trunk was at step 125,650 (65.9B) at 13:47 UTC.
+- **2026-12-13 16:35 UTC, result: the cooled 50B (the interim model before its long stages) already reads long
+  documents better than the published model and than every 30B home stage, and keeps the short-text lead; the
+  7 core tasks fall 0.9 points against the raw 50B trunk, nearly all of it SciQ.** Full cool-down
+  (`e41_cpt_probe.sh 50B 3.0e9 5.0e8 tree_xl_scan_rr_testread40 - cptcool`: 3B tokens at 16k rows, then 0.5B at 64k,
+  the run's own decay mix, the summary recipe); long final in S3 12:30 UTC; tests on Odra card 2, 14:35 – 16:27:55
+  UTC (`Cache/e41/release/cpt_cool50B`; laptop copy `Cache/e41/release_pull/cpt_cool50B`; `release_table.py
+  cpt_cool50B cpt_probe30Bsum cpt_50B`, `docs_pair.py`):
+
+  | | raw 50B trunk | cooled 30B (0.35B cool-down) | 30B + home stage with replay | **cooled 50B** | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 48.92 | 49.34 | 48.65 | **47.98** | 45.34 |
+  | LAMBADA % (perplexity) | 31.8 (50.3) | 34.0 (39.2) | 33.4 (40.8) | **35.5 (35.8)** | 31.3 |
+  | board overall | 78.12 | 78.46 | 78.49 | **77.87** | 76.23 |
+  | 64k documents ↓ | 3.4553 | 2.3804 | 2.3570 | **2.2469** | 2.2757 |
+  | 128k documents ↓ | 3.6456 | 2.4851 | 2.4303 | **2.3556** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | - | 35 / 32 % | 39 / 38 % | **52 / 27 %** | 35 / 32 % |
+  | RULER 16k | 0.248 | 0.495 | 0.475 | **0.501** | 0.443 |
+
+  Paired by document: against the published model (`concept-tree-140m-12.2bt`) 64k −0.0288 [−0.0355, −0.0223],
+  better on 49 of 55; 128k −0.0110 [−0.0309, +0.0058], better on 8 of 15 (a tie). Against the cooled 30B 64k −0.1335,
+  better on 55 of 55; 128k −0.1296, 15 of 15. Against the 30B home stage with replay 64k −0.1101 (55 of 55), 128k
+  −0.0748 (15 of 15). The summaries-only read at 64k is 0.090 better than the published model's (2.375 against
+  2.465). Core tasks against the raw 50B trunk: SciQ 73.3 against 79.1 (−5.8), ARC-Easy −1.6, HellaSwag −1.1, PIQA
+  −0.8, ARC-Challenge −0.8, Winogrande −0.3, LAMBADA +3.7; against the published model +2.6 points, board +1.6, RULER
+  16k +0.058. No marks were written for this step (the plan of 2026-12-09 22:05 set only the no-harm check against
+  the published model at the end); read against that check, it already passes on every measure but 128k, a tie.
+  Reading: the long-document gain the 30B home stages chased (−0.023 at 64k with replay) is six times smaller than
+  what 20B more trunk tokens and a ten-times longer cool-down gave together (−0.134); the two are confounded here (no
+  short cool-down of the 50B, no full cool-down of the 30B). The core loss sits on the science-question test, the
+  furthest from the decay mix's long documents, while the story test (LAMBADA) gains: the same forgetting the home
+  stage showed, so the 50B's C3 takes the replay recipe. The 128k share falling to 27 % while 64k rises to 52 % says
+  the summaries were trained at 64k and no longer; the 256k stage (C2-50B, running since 13:54 UTC, continuing from
+  this model) is where that should move. Marks for C2-50B, set now, against this model: 64k ≤ 2.2569 (no harm, +0.010),
+  128k ≤ 2.3556, the summaries' share at 128k ≥ 32 % (the published model's), core ≥ 47.48 % (no more than 0.5
+  below). The 60B trunk checkpoint's tests started on card 2 at 16:29:25 UTC (≈ 18:25 UTC). Spend $7,213.89 of
+  $9,000 at 16:35 UTC (the trunk node 60.6 h up, C2-50B 2.7 h).
+- **2026-12-13 18:30 UTC, result: the 60B trunk checkpoint - the short tasks have stopped climbing in the trunk since
+  40B; the long read keeps drifting until a cool-down.** checkpoint-114480 (kept aside 13:50 UTC); tests on Odra card
+  2, 16:29:25 – 18:26:46 UTC (`Cache/e41/release/cpt_60B`; laptop copy `Cache/e41/release_pull/cpt_60B`;
+  `release_table.py cpt_60B cpt_50B cpt_40B`). Raw trunk checkpoints, 30B / 40B / 50B / 60B: 7 core tasks 47.86 /
+  49.18 / 48.92 / 48.79 %; board overall 77.94 / 78.33 / 78.12 / 78.13; HellaSwag 36.0 / 36.0 / 36.6 / 36.3; WikiText
+  (board unit) 1.9366 / 1.9328 / 1.9330 / 1.9306; LAMBADA 28.5 / 31.0 / 31.8 / 29.9; SciQ 77.4 / 82.2 / 79.1 / 76.4;
+  ARC-Challenge 27.6 / 27.7 / 28.7 / 29.7; Winogrande 50.0 / 51.1 / 51.0 / 53.5; 64k documents 3.2382 / 3.3280 /
+  3.4553 / 3.4034; RULER 16k 0.198 / 0.257 / 0.248 / 0.162. Reading: +1.3 core points from 30B to 40B, then flat
+  (−0.4 over 20B, inside the ±0.5 noise of a 7-task mean); language modelling itself (HellaSwag, WikiText) flat since
+  30B. At the trunk's constant rate the short measures have levelled; a warmup-stable-decay run usually banks its
+  gain in the decay, so the question for more trunk is the cooled 75B against the cooled 50B through the same path
+  (the 75B cool-down is the 50B's: same arm, no data patch; keeper `e41-cool75`, checked 18:30 UTC). Protocol note
+  (for later runs, not the 75B path, which must stay comparable): the 0.35B probe decay on 30B lifted the core tasks
+  +1.5 while the 3B decay on 50B lowered them −0.9, SciQ falling in the trunk and again in the cool-down; a long decay
+  on the long-document mix forgets short question-style text, the same forgetting the home stage showed, so the
+  decay is the next place for short-text replay (with the anneal patch's question-answer share).
+  Card 2 then took the home stage with replay straight on the cooled 50B (`Cache/e41/queue_c3cool50rep.sh`, tag
+  `C3c50rep`, started 18:29:32 UTC, S30rep's recipe and length, ≈ 16 – 19 h, tests ≈ 2026-12-14 14:00 UTC): with
+  C2-50B and C2 → C3 later, the three-way comparison of the two long levers for the summaries. Marks, written in the
+  script before the run, against the cooled 50B: helps if 64k ≤ 2.2369 and the summaries' share at 128k ≥ 32 %; no
+  harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %.
+- **2026-12-14 09:05 UTC, result: replay at twice the length passes every mark and beats replay at one length on
+  long documents, so C3 becomes 3,000 rows of 128k with a quarter short web text.** S30x2rep
+  (`Cache/e41/queue_cptS2xrep.sh`, card 0: training 18:26 UTC 2026-12-12 → 07:07:42 UTC today, 36.7 h; tests on card
+  0 → 08:59:18 UTC; `Cache/e41/release_pull/cpt_S30x2rep`; `release_table.py`, `docs_pair.py`):
+
+  | | start (cooled 30B) | twice the length, no replay | replay, 1,500 rows | **replay, 3,000 rows** | published |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 49.34 | 48.04 | 48.65 | **48.84** | 45.34 |
+  | LAMBADA % (perplexity) | 34.0 (39.2) | 29.8 (51.9) | 33.4 (40.8) | **34.0 (39.7)** | 31.3 |
+  | board overall | 78.46 | 78.49 | 78.49 | **78.51** | 76.23 |
+  | 64k documents ↓ | 2.3804 | 2.3396 | 2.3570 | **2.3463** | 2.2757 |
+  | 128k documents ↓ | 2.4851 | 2.4042 | 2.4303 | **2.4108** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 35 / 32 % | 44 / 41 % | 39 / 38 % | **41 / 39 %** | 35 / 32 % |
+  | RULER 16k | 0.495 | 0.459 | 0.475 | **0.472** | 0.443 |
+
+  Against the marks (written 2026-12-12): core 48.84 ≥ 48.3 %, LAMBADA 34.0 ≥ 32.3 %, 64k 2.3463 ≤ 2.3518: **all
+  pass**; the length rule (keep the longer run if its 64k is ≥ 0.005 better on most documents): against replay at
+  1,500 rows 64k −0.0107 [−0.0137, −0.0077], better on 43 of 55; 128k −0.0196 [−0.0228, −0.0163], better on 15 of 15:
+  **passes**. Against the start 64k −0.0340 (better on 47 of 55), 128k −0.0743 (15 of 15); the summaries-only read
+  −0.040 / −0.066. Against twice the length without replay 64k +0.0067 (better on 19 of 55), 128k +0.0066 (1 of 15)
+  for +0.8 core points and +4.2 LAMBADA points (perplexity 39.7 against 51.9). Reading: at twice the length replay
+  keeps 84 % of the plain run's 64k gain and 92 % at 128k, and the short-text loss of the long home stage is gone
+  (LAMBADA back to the start's 34.0 %, core −0.5, the board +0.05); 33 % of the 64k gap to the published model
+  closed, 63 % at 128k. Length still pays with replay (−0.011 / −0.020 for the second 1,500 rows), so the home stage
+  is not saturated at 3,000 rows; the marks kept it from growing further without a test. Protocol: **C3 = 3,000
+  rows of 128k (≈ 393M tokens), a quarter short web text, two fifths read through the summaries alone, Muon 3e-4 /
+  AdamW 2e-5 decaying over the run.** It applies to C2 → C3 on the 50B and to the 75B path. The 70B trunk checkpoint
+  took card 0 at 09:01:18 UTC for its tests (waiting since 01:30 UTC for a card). Card 0 then takes the home stage
+  at 3,000 rows straight on the cooled 50B (`Cache/e41/queue_c3cool50x2rep.sh`, tag `C3c50x2rep`, queued on card 0's
+  lock at 09:02 UTC, ≈ 36 h, tests ≈ 2026-12-16 01:00 UTC), so that C3 alone and C2 → C3 compare at the same length.
+  Marks, written in the script before the run, against the cooled 50B: helps if 64k ≤ 2.2369 and the summaries'
+  share at 128k ≥ 32 %; no harm if core ≥ 47.48 % and LAMBADA ≥ 34.5 %; against C3c50rep, the longer one is kept if
+  its 64k is ≥ 0.005 better on most documents. C3c50rep (1,500 rows, card 2) was at step ≈ 1,130 of 1,500 at
+  09:00 UTC (≈ 78 steps an hour with both cards training): tests ≈ 15:30 – 16:00 UTC.
+- **2026-12-14 11:00 UTC, result: the 70B trunk checkpoint - still level on the short tasks (48.89 %), the board at
+  its highest raw value (78.46).** Tests on Odra card 0, 09:01:18 – 10:57 UTC (`Cache/e41/release/cpt_70B`; laptop
+  copy `Cache/e41/release_pull/cpt_70B`; `release_table.py cpt_40B cpt_50B cpt_60B cpt_70B`). Raw trunk checkpoints,
+  40B / 50B / 60B / 70B: 7 core tasks 49.18 / 48.92 / 48.79 / 48.89 %; board overall 78.33 / 78.12 / 78.13 / 78.46;
+  WikiText (board unit) 1.9328 / 1.9330 / 1.9306 / 1.9309; HellaSwag 36.0 / 36.6 / 36.3 / 36.3; SciQ 82.2 / 79.1 /
+  76.4 / 79.6; PIQA 64.7 / 64.5 / 64.3 / 66.3; LAMBADA 31.0 / 31.8 / 29.9 / 29.9; 64k documents 3.3280 / 3.4553 /
+  3.4034 / 3.3439; RULER 16k 0.257 / 0.248 / 0.162 / 0.254. Reading: the 60B reading holds - 30B of trunk tokens since
+  40B moved the core mean by −0.3 (noise) and language modelling not at all; what the last 25B buy shows only after
+  the cool-down (cooled 75B against cooled 50B). The home stage at 3,000 rows on the cooled 50B took card 0 at
+  10:57:39 UTC (≈ 36 h, tests ≈ 2026-12-16 01:00 UTC).
+- **2026-12-14 15:40 UTC, result: the home stage straight on the cooled 50B trains the summaries for 128k (their
+  share of the far past 27 → 47 %, 128k −0.026 on 15 of 15) but barely moves 64k (−0.005, short of the −0.010
+  mark); no harm on the short tasks.** C3c50rep (`Cache/e41/queue_c3cool50rep.sh`, card 2: training 18:29:39 UTC
+  2026-12-13 → 13:23:35 UTC today, 18.9 h; tests → 15:18:13 UTC; `Cache/e41/release_pull/cpt_C3c50rep`):
+
+  | | cooled 50B (start) | **+ home stage with replay, 1,500 rows** | published |
+  |---|---|---|---|
+  | 7 core tasks % | 47.98 | **47.76** | 45.34 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | **36.6 (33.3)** | 31.3 |
+  | board overall | 77.87 | **78.44** | 76.23 |
+  | 64k documents ↓ | 2.2469 | **2.2415** | 2.2757 |
+  | 128k documents ↓ | 2.3556 | **2.3298** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | **55 / 47 %** | 35 / 32 % |
+  | RULER 16k | 0.501 | **0.482** | 0.443 |
+
+  Against the marks (written 2026-12-13 18:29 UTC): helps - 64k 2.2415 against ≤ 2.2369: **missed** by 0.005;
+  128k share 47 % ≥ 32 %: **met**; no harm - core 47.76 ≥ 47.48 %, LAMBADA 36.6 ≥ 34.5 %: **both pass**. Paired by
+  document against the start: 64k −0.0054 [−0.0072, −0.0036], better on 41 of 55; 128k −0.0257 [−0.0306, −0.0206],
+  15 of 15; the summaries-only read −0.014 at 64k and −0.062 at 128k. Against the published model
+  (`concept-tree-140m-12.2bt`): 64k −0.0342 [−0.0405, −0.0280], better on 51 of 55; 128k −0.0367 [−0.0555, −0.0207],
+  14 of 15; summaries-only −0.104 / −0.090. Core per task against the start: LAMBADA +1.1, PIQA +0.5, HellaSwag +0.1,
+  ARC-Easy −0.1, Winogrande −0.3, ARC-Challenge −1.3, SciQ −1.5; board +0.57 (BLiMP +0.7, ARC-Easy +0.9, WikiText
+  −0.005). Reading: the home stage trains at 128k, and that is where it acts: the summaries-only read at 128k moves
+  four times as much as at 64k, and the 128k share the cool-down had left at 27 % (trained at 64k) rises past the
+  64k one of the 30B home stages. At 64k the cooled 50B had already spent its last 0.5B tokens on 64k rows, so the
+  home stage has little left to add there; at 30B the same stage gained −0.023 at 64k from a start that had had a
+  0.35B cool-down only. The 64k mark was set from the 30B effect and was too strict for this start; it is reported
+  as missed. RULER 16k −0.019 (the 30B home stages also lost 0.02, short exact-answer tasks at 16k). Ops: (1) the
+  256k stage on the cooled 50B (C2-50B) **trained to its end at 04:13 UTC** (14.3 h, `long/.../final` in S3), then
+  the node's own long-document test failed in 17 s on every relaunch (`FileNotFoundError: no shard matches
+  .../m21mix_xl1_nat/hansard_val_*.bin`: the _nat mix has no hansard held-out shard), so the keeper relaunched 8
+  times (≈ $20) and stopped at 06:47 UTC. Fix, commit 13fb0ad3: `e38_full.sh` keeps only the sources the mix has
+  held-out shards for, so C2-75B ends cleanly. The final was sent to Odra (`send_probe_detached.sh C2c50`, 15:20
+  UTC); its tests wait for a card. (2) The trunk paused at 75B: `e41_pause_at_75B.sh` saw checkpoint-143100 complete
+  at 15:19:25 UTC, terminated the node, copied the checkpoint to `cpt_keep/ckpt_75B` and sent it to Odra (tests on
+  card 2 since 15:20:03 UTC); the main keeper had already ended at 15:11 UTC on `trunk_paused.txt`. The cool-down
+  keeper `e41-cool75` found `cpt_keep/ckpt_75B` at 15:21:24 UTC and launched the 75B's full cool-down (the 50B's
+  recipe, spot, i-0623b2276c9a0630b, 15:21:37 UTC; the 50B's took 42 h on its node with a 22 h login gap, so ≈ 20 –
+  24 h). Spend $7,484.63 of $9,000 at 15:21 UTC.
+- **2026-12-14 17:25 UTC, result: the 75B trunk checkpoint (where the trunk paused) - the short tasks still level
+  (48.48 %), so 40B → 75B moved nothing a raw checkpoint can show.** Tests on Odra card 2, 15:20:03 – 17:18:17 UTC
+  (`Cache/e41/release/cpt_75B`; laptop copy `Cache/e41/release_pull/cpt_75B`; `release_table.py cpt_60B cpt_70B
+  cpt_75B`). Raw trunk checkpoints, 40B / 50B / 60B / 70B / 75B: 7 core tasks 49.18 / 48.92 / 48.79 / 48.89 / 48.48 %;
+  board overall 78.33 / 78.12 / 78.13 / 78.46 / 78.29; WikiText (board unit) 1.9328 / 1.9330 / 1.9306 / 1.9309 /
+  1.9347; BLiMP 80.03 (70B) → 79.38; SciQ 79.6 → 79.7; PIQA 66.3 → 64.9; LAMBADA 29.9 → 30.4 (perplexity 55.8 → 54.1);
+  64k documents 3.3439 → 3.2938, 128k 3.5116 → 3.3986 (both still worse than reading without the far past: off
+  2.9496 / 2.9172, as for every raw trunk checkpoint, so no summaries' share is given); RULER 16k 0.254 → 0.230.
+  Reading: the 75B is level with 40–70B within the core mean's noise (≈ ±0.5); 35B trunk tokens since 40B bought no
+  short-task gain a raw checkpoint shows. The cooled 75B (AWS, since 15:21 UTC) against the cooled 50B is the real
+  test of the last 25B; the more-trunk decision waits for it and the 75B's long stages.
+- **2026-12-14 19:25 UTC, result: the 256k stage on the cooled 50B passes every mark and reads long documents a
+  little better than the home stage at 1,500 rows (128k −0.008 on 9 of 15, 64k a tie), with the best summaries yet
+  (share of the far past 59 / 57 % at 64k / 128k); short tasks level.** C2c50 (AWS, trained 2026-12-13 13:56 →
+  2026-12-14 04:13 UTC, 0.6B tokens in rows of 262,144 on m21mix_xl1_nat; final sent home 15:20 UTC; tests on Odra
+  card 2, 17:19:22 – 19:13:46 UTC; `Cache/e41/release_pull/cpt_C2c50`):
+
+  | | cooled 50B (start) | home stage, 1,500 rows | **256k stage** | published |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.76 | **47.68** | 45.34 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 36.6 (33.3) | **34.9 (36.8)** | 31.3 |
+  | board overall | 77.87 | 78.44 | **77.83** | 76.23 |
+  | 64k documents ↓ | 2.2469 | 2.2415 | **2.2393** | 2.2757 |
+  | 128k documents ↓ | 2.3556 | 2.3298 | **2.3216** | 2.3665 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 55 / 47 % | **59 / 57 %** | 35 / 32 % |
+  | RULER 16k | 0.501 | 0.482 | **0.518** | 0.443 |
+
+  Against the marks (written 2026-12-13 before the launch): 64k 2.2393 ≤ 2.2569 **met**; 128k 2.3216 ≤ 2.3556
+  **met**; 128k share 57 % ≥ 32 % **met**; core 47.68 ≥ 47.48 % **met**. Paired by document against the start: 64k
+  −0.0076 [−0.0105, −0.0050], better on 42 of 55; 128k −0.0339 [−0.0418, −0.0267], 15 of 15; summaries-only read
+  −0.025 / −0.087. Against the home stage at 1,500 rows (C3c50rep): 64k −0.0022 [−0.0047, +0.0001], 29 of 55 (a
+  tie); 128k −0.0082 [−0.0146, −0.0028], 9 of 15; summaries-only −0.011 / −0.026. Against the published model: 64k
+  −0.0364 [−0.0424, −0.0303], 51 of 55; 128k −0.0449 [−0.0626, −0.0294], 14 of 15; summaries-only −0.114 / −0.116.
+  Short tasks against the start: core −0.3 (noise), board −0.04, LAMBADA −0.6 (perplexity 35.8 → 36.8), RULER 16k
+  +0.017; the home stage with short-text replay kept language modelling better (board +0.61, LAMBADA +1.7 over the
+  256k stage). Reading: both long stages, alone, help the cooled 50B at 128k; the 256k stage trains the summaries
+  harder (summaries-only −0.087 at 128k against −0.062 for the home stage) and costs a little LAMBADA, the home stage
+  keeps language modelling with its replay. Whether they add up is C2C3c50 (the home stage at 3,000 rows on this
+  model), whose marks are set against C3c50x2rep (the same home stage straight on the cooled 50B, card 0, tests ≈
+  2026-12-16 01:00 UTC).
+- **2026-12-14 21:10 UTC, protocol: the main checkpoints against SmolLM2-135M, Qwen3-0.6B and Qwen3.5-0.8B.** Author:
+  "add comparision agains smoll and qwen". The report page has a new part under the continued pre-training table:
+  each main checkpoint (published, 30–75B raw, the cooled 50B and its two long stages) on the 7 core tasks and RULER
+  16k with the three reference models as lines, the cross-model long-document test (55 spans of 64k, bits per byte:
+  published 0.789, SmolLM2-135M 0.832 at its 8k limit, Qwen3-0.6B 0.732 at its 32k limit, Qwen3.5-0.8B 0.712), and
+  the summaries' share at 64k / 128k. References from the earlier comparison (`Cache/e41/compare150m`). Every
+  checkpoint ready for long reading now also gets the cross-model test in its tests (`Cache/e41/cpt_eval_one.sh`:
+  all tags but the raw trunk ones, ≈ 21 min more); the cooled 50B and its two long stages get it from
+  `Cache/e41/compare_backfill.sh`, waiting for a free card (≈ 2026-12-16).
+- **2026-12-16 03:30 UTC, result: the home stage at twice the length (3,000 rows) on the cooled 50B gives small further
+  gains at 128k (−0.007 against 1,500 rows, 12 of 15) and on LAMBADA (+0.9), 64k level; it misses the mark for keeping
+  the longer run, so 1,500 rows is the efficient length for the home stage alone.** C3c50x2rep (Odra card 0, trained
+  2026-12-14 10:57 → 2026-12-15 23:46 UTC, 3,000 rows of 128k, a quarter short web text, Muon 3e-4 / AdamW 2e-5 decay;
+  tests 23:46 – 01:57 UTC; `Cache/e41/release_pull/cpt_C3c50x2rep`). The cross-model long-document test for the cooled
+  50B and its three long stages ran after it (`Cache/e41/compare_backfill.sh`, card 0, 01:59 – 03:01 UTC):
+
+  | | cooled 50B (start) | home stage, 1,500 rows | **home stage, 3,000 rows** | 256k stage |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.76 | **47.93** | 47.68 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 36.6 (33.3) | **37.5 (32.1)** | 34.9 (36.8) |
+  | board overall | 77.87 | 78.44 | **78.27** | 77.83 |
+  | 64k documents ↓ | 2.2469 | 2.2415 | **2.2395** | 2.2393 |
+  | 128k documents ↓ | 2.3556 | 2.3298 | **2.3230** | 2.3216 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 55 / 47 % | **56 / 48 %** | 59 / 57 % |
+  | RULER 16k | 0.501 | 0.482 | **0.475** | 0.518 |
+  | cross-model test, bits per byte at 61k ↓ | 0.7787 | 0.7769 | **0.7762** | 0.7761 |
+
+  Against the marks (set 2026-12-14 before the launch): against the cooled 50B, 64k 2.2395 ≤ 2.2369 **missed** (by
+  0.003; −0.0074 against the start), 128k share 48 % ≥ 32 % **met**, core 47.93 ≥ 47.48 % **met**, LAMBADA 37.5 ≥ 34.5
+  % **met**; against the home stage at 1,500 rows (keep the longer run if 64k is ≥ 0.005 better on most documents):
+  64k −0.0020 [−0.0041, +0.0001], better on 37 of 55, **not met**; 128k −0.0068 [−0.0103, −0.0033], 12 of 15;
+  summaries-only −0.002 / −0.006. Against the 256k stage: 64k +0.0002 [−0.0030, +0.0034], 28 of 55, and 128k +0.0014
+  [−0.0041, +0.0083], 7 of 15 (both ties), but the 256k stage's summaries carry more (summaries-only +0.009 / +0.019
+  in its favour) while the home stage keeps LAMBADA (+2.6) and loses RULER 16k (−0.043).
+
+  Cross-model test (55 spans of 64k, bits per byte on the last 4,096 tokens, lower is better): all four 50B models at
+  0.776 – 0.779, ≈ 0.012 better than the published tree model (0.7887) and ≈ 0.055 better than SmolLM2-135M at its 8k
+  limit (0.832); 0.044 behind Qwen3-0.6B at its 32k limit (0.7323) and 0.065 behind Qwen3.5-0.8B (0.7115). Where the gap
+  sits: with only 1,024 tokens of past the 256k stage scores 0.8259, Qwen3-0.6B 0.7772 and Qwen3.5-0.8B 0.7801, so
+  almost the whole gap to Qwen is short-range language modelling (model size and data). The gain from the far past
+  (1k → 61k): ours −0.050, Qwen3-0.6B −0.045 (to its 32k limit), Qwen3.5-0.8B −0.069, the published tree model −0.054:
+  level with Qwen3-0.6B, and the continued pre-training lowered the short-range score (0.8424 → 0.8259) without growing
+  the gain from the far past. Reading: the long stages train the summaries (share 27 → 48–57 % at 128k), but the
+  measure the reference models are judged on moves with short-range modelling; more far-past gain needs either more of
+  the far past to reach the prediction (the summaries' share is still ≈ half) or data that rewards it.
+
+  Operations: the 75B cool-down (AWS) lost its spot node on 2026-12-15 15:30 UTC (no capacity) while the laptop's AWS
+  login had expired since ≈ 12:15 UTC; its keeper relaunched at 20:42 UTC after the author renewed the login and the
+  run resumed from its 60 % checkpoint (step 3,432). Cooled 75B tests ≈ 2026-12-16 21:00 UTC; C2C3c50 tests ≈
+  2026-12-16 11:00 UTC.
+- **2026-12-16 11:55 UTC, result: the 256k stage then the home stage (C2C3c50) is the best 50B model on every long
+  measure, but the two stages barely add up (128k −0.006 against the home stage alone, under the 0.010 mark), and the
+  home stage pulls the summaries back to its own level (share at 128k 57 → 48 %).** C2C3c50 (Odra card 2, trained
+  2026-12-14 19:17 → 2026-12-16 08:59 UTC from C2c50, 3,000 rows of 128k, a quarter short web text, Muon 3e-4 / AdamW
+  2e-5 decay; tests 08:59 – 11:10 UTC; `Cache/e41/release_pull/cpt_C2C3c50`):
+
+  | | cooled 50B | 256k stage | home stage, 3,000 rows | **256k then home, 3,000 rows** |
+  |---|---|---|---|---|
+  | 7 core tasks % | 47.98 | 47.68 | 47.93 | **47.84** |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 34.9 (36.8) | 37.5 (32.1) | **37.4 (32.4)** |
+  | board overall | 77.87 | 77.83 | 78.27 | **78.35** |
+  | 64k documents ↓ | 2.2469 | 2.2393 | 2.2395 | **2.2380** |
+  | 128k documents ↓ | 2.3556 | 2.3216 | 2.3230 | **2.3173** |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 59 / 57 % | 56 / 48 % | **57 / 48 %** |
+  | RULER 16k | 0.501 | 0.518 | 0.475 | **0.479** |
+  | cross-model test, bits per byte at 61k ↓ | 0.7787 | 0.7761 | 0.7762 | **0.7757** |
+
+  Against the marks (set 2026-12-14 before the launch), against the home stage alone at 3,000 rows (C3c50x2rep): keep
+  the 256k stage if 128k is ≥ 0.010 better on most documents: −0.0057 [−0.0103, −0.0024], better on 13 of 15, **not
+  met** (a real gain, smaller than the mark); 64k no worse than +0.005: −0.0015 [−0.0029, −0.0002], 33 of 55, **met**;
+  core within 0.5: −0.09 **met**. Against the cooled 50B: core 47.84 ≥ 47.48 **met**, LAMBADA 37.4 ≥ 34.5 **met**;
+  128k share 48 % ≥ 32 % **met**. Against the 256k stage alone: 64k −0.0013 [−0.0048, +0.0024], 128k −0.0043
+  [−0.0081, +0.0001], 11 of 15 (a tie leaning better), LAMBADA +2.5, board +0.52, RULER 16k −0.039, and the summaries
+  weaker (summaries-only +0.004 / +0.014).
+
+  Reading, the 50B factorial (C2 alone, C3 alone at two lengths, C2 then C3):
+  1. **Long reading saturates near 2.32 at 128k**: any long stage gets there (2.3173 – 2.3298); stacking adds ≈ 0.005.
+  2. **The summaries' share follows the last stage's recipe, not the start or the length**: the 256k stage (rows of
+     262,144, no short text) leaves it at 57 % at 128k; the home stage (rows of 128k, a quarter short web text) at
+     47–48 % whether it starts from the cooled 50B (27 %) or the 256k stage (57 %), at 1,500 or 3,000 rows.
+  3. **Language skill follows the replay**: every home stage with short web text lifts LAMBADA by 1–2.6 points and the
+     board by ≈ 0.4–0.6; the 256k stage without it costs 0.6.
+  So the levers pull apart: longer rows train the summaries, short-text replay keeps language skill, and a second stage
+  overwrites the first's balance. The next arm that follows from this is one stage with both — rows of 256k with a
+  quarter short web text — not a longer sequence of stages. Protocol for the 75B: the home stage at 1,500 rows straight
+  on the cooled 75B (queued on Odra, `Cache/e41/queue_c3cool75rep.sh`, starts when the cooled 75B's tests start) next
+  to the 256k stage on AWS (`Cache/ops/start_c2.sh 75B`), as on the 50B.
+- **2026-12-16 19:10 UTC, protocol: the 256k stage with short web text replayed (C2rep50), one stage with both
+  levers.** Author: "yes, build and run the 256k stage with replay". Data `m21mix_xl1_natrep` in S3, built without a
+  download (`Cache/ops/make_natrep_mix.py`; shards copied S3 → S3 from the laptop): C2's natural long documents
+  (`m21mix_xl1_nat`: books, US government publications, open-access books as single documents; PDFs, code
+  repositories, arXiv packed) with every weight × 0.75, plus a quarter of the rows short web text packed into rows of
+  262,144 (dclm-edu 0.1086, Nemotron-CC-v2 High-Quality 0.1414, the home replay pool's split; two shards each from
+  `m21mix_v5`, ≈ 400M tokens for ≈ 150M needed, no repeat). Everything else as C2c50: `e41_long.sh`, arm
+  `tree_xl_scan_rr_testread40` (two fifths of the rows summaries-only), Muon peak 0.003 starting at 3e-4 and
+  decaying, 0.6B tokens, on the cooled 50B; spot g6e.12xlarge under keeper `e41-c2rep-50`
+  (`Cache/ops/start_c2rep50.sh`), ≈ 15 h, ≈ $100–150; then home tests (tag C2rep50) with the cross-model test.
+  Marks (set now, before the launch; each one is reached by one of the 50B arms, so all are within reach):
+  **the summaries hold** — share of the far past at 128k ≥ 52 % (C2 alone 57 %, any home stage 48 %); **language skill
+  holds** — LAMBADA ≥ 36.6 % (the home stage at 1,500 rows; C2 alone 34.9 %); **long reading holds** — 64k ≤ 2.2443
+  and 128k ≤ 2.3266 (C2 alone + 0.005); **no harm** against the cooled 50B — core ≥ 47.48 %. All met: the protocol's
+  long uptraining becomes this one stage (in place of C2 then C3), on the 75B too. Share met, LAMBADA missed: replay
+  at a quarter is too little at 256k, and the home stage stays the language-skill step. LAMBADA met, share missed:
+  the short text, not the row length, sets the summaries' level, and the summaries need a stage without it.
+- **2026-12-16 21:36 UTC, the cooled 75B (cool75B): 25B more trunk tokens buy almost nothing once cooled.** The 75B
+  trunk checkpoint after the same full cool-down as the 50B (3B tokens at 16k rows, 0.5B at 64k, the run's decay mix;
+  AWS, done 18:51 UTC); tests on Odra card 0, 19:13 – 21:25 UTC (`Cache/e41/release_pull/cpt_cool75B`). C2rep50
+  started training on AWS at 20:20 UTC (spot found at 20:18 after an hour without capacity; 1,974 rows, a quarter
+  short web text as built: dclm-edu 214, Nemotron-CC HQ 279; 572 steps as C2c50).
+
+  | | cooled 50B | cooled 75B | 75B minus 50B, paired per document |
+  |---|---|---|---|
+  | 7 core tasks % | 47.98 | 48.09 | +0.11 |
+  | LAMBADA % (perplexity) | 35.5 (35.8) | 35.8 (35.7) | +0.3 |
+  | board overall (BLiMP, ARC-Easy) | 77.87 (80.2, 53.8) | 77.67 (80.1, 53.3) | −0.20 |
+  | 64k documents ↓ | 2.2469 | 2.2444 | −0.0025 [−0.0049, −0.0002], better on 60 % of 55 |
+  | 128k documents ↓ | 2.3556 | 2.3504 | −0.0052 [−0.0090, −0.0014], better on 12 of 15 |
+  | summaries' share of the far past, 64k / 128k | 52 / 27 % | 52 / 30 % | summaries-only −0.0108 at 128k |
+  | RULER 16k | 0.501 | 0.458 | −0.043 |
+  | cross-model test, bits per byte at 1k / 61k ↓ | 0.8266 / 0.7787 | 0.8259 / 0.7779 | −0.0007 / −0.0008 |
+
+  Reading: half again as many trunk tokens (50B → 75B) give a real but tiny gain on long documents
+  (−0.005 at 128k, a seventh of what one long stage gives the cooled 50B, −0.033 to −0.038) and nothing measurable on
+  short-range modelling (−0.0007 bits per byte at 1k context, where the gap to Qwen3-0.6B sits, ≈ 0.05) or the
+  language tasks. With this size, tokenizer and data the trunk has flattened: more trunk tokens are not the way to
+  the Qwen models' short-range level, and the summaries are trained by the long stages, not the trunk. The RULER 16k
+  drop (0.458, below the 0.475 – 0.518 of every 50B arm) is reported as measured. The 75B's long stages go on as
+  planned (home stage on Odra card 2 since 19:13 UTC; 256k stage waiting for spot capacity) to check that the stages
+  add the same on top of it.
+- **2026-12-16 21:38 UTC, ops: C2rep50 trains at half C2c50's speed, and why.** ≈ 5,600 tokens/s against C2c50's
+  11,200 – 13,600 at the same steps (W&B system metrics: all four GPUs at 90 – 100 % in both runs, so it is compute,
+  not the loader); 572 steps ≈ 27 – 30 h, ending near the node's 30 h cap (launched 20:18 UTC; checkpoints every 100
+  steps, the keeper relaunches and resumes), ≈ $200 – 230 instead of ≈ $100 – 150, inside the cap. Cause, from
+  `nn/concept_tree.py`: a container holding more than one document is never built, so its children stay **roots**,
+  and every query scores every root of the row (`r_lg = einsum(q, key[roots])`) before the document mask drops the
+  other documents' ones. A 262,144-token row packed with ≈ 300 – 500 short web documents has hundreds of times more
+  roots than a row of one book, so the quarter of rows with short text costs ≈ 5× the rest. Not a correctness
+  problem; a cost one for the protocol (the replay 256k stage ≈ 2× the plain one) and for the 10M vision (any row
+  that mixes many documents). Fix for `tree-summary`: score a query only against its own document's roots (a
+  per-document root list, or the roots sorted by document with a per-query range), or pack short text into its own
+  shorter rows.
+- **2026-12-17 20:30 UTC, the 75B's home stage (C3c75rep): it adds what it added to the 50B, and the 75B stays a
+  hair ahead.** The home stage on the cooled 75B, the same recipe as C3c50rep (1,500 rows of 128k, a quarter short web
+  text packed into rows, two fifths read through the summaries alone; Odra card 2, 19:13 UTC Dec 16 – 13:47 UTC
+  Dec 17, tests done 15:58 UTC).
+
+  | | cooled 75B | 75B + home stage | 50B + home stage | 75B + home minus 50B + home, paired |
+  |---|---|---|---|---|
+  | 7 core tasks % | 48.09 | 48.05 | 47.76 | +0.29 |
+  | LAMBADA % (perplexity) | 35.8 (35.7) | 36.2 (33.9) | 36.6 (33.3) | −0.5 |
+  | board overall | 77.67 | 78.26 | 78.44 | −0.18 |
+  | 64k documents ↓ | 2.2444 | 2.2386 | 2.2415 | −0.0029 [−0.0049, −0.0010], better on 67 % of 55 |
+  | 128k documents ↓ | 2.3504 | 2.3242 | 2.3298 | −0.0056 [−0.0107, −0.0011], better on 10 of 15 |
+  | summaries' share of the far past, 64k / 128k | 52 / 30 % | 55 / 49 % | 55 / 48 % | |
+  | RULER 16k | 0.458 | 0.463 | 0.482 | |
+  | cross-model test, bits per byte at 1k / 61k ↓ | 0.8259 / 0.7779 | 0.8247 / 0.7759 | 0.8258 / 0.7769 | −0.0011 / −0.0010 |
+
+  The stage's own gain on the 75B, paired against the cooled 75B: 128k −0.0261 [−0.0329, −0.0202], better on 15 of
+  15 (summaries alone −0.0577); 64k −0.0059 [−0.0081, −0.0036]. On the 50B the same stage gave −0.026 at 128k.
+  Reading: stage and trunk add without interfering, so the 75B keeps its small trunk lead (≈ 0.005 at 128k) through
+  the stage, and the summaries' share again follows the stage's recipe (48 – 49 % at 128k on both trunks). The trunk
+  lead is worth about as much as running the 50B's home stage twice as long (+0.2B tokens at 128k: 2.3230 at 128k,
+  LAMBADA 37.5 %), against 25B more trunk tokens for the 75B (both trunks had the same cool-down). For long reading
+  at this size a long-stage token is worth on the order of 100 trunk tokens. The best long reading so far is still
+  the 50B's 256k stage then home stage (2.3173 at 128k). Still waiting: the 75B's 256k stage and the 50B's 256k
+  stage with replay, both on AWS; the laptop's AWS login lapsed at 07:02 UTC Dec 17, so their finals are fetched and
+  tested after it is renewed (the nodes train on without it).
+- **2026-12-18 08:12 UTC, ops: the per-document root fix, measured; the 21:38 UTC Dec 16 cost entry corrected.** Both
+  AWS stages finished all 572 steps (W&B: the 75B's 256k stage at 12:20 UTC Dec 17, C2rep50 at 22:42 UTC Dec 17,
+  ≈ 26.3 h). The fix session (branch `tree-read-per-doc`, cut from `tree-summary`, commit 1b448031, local only, not
+  merged) made each block of queries score only its own documents' roots; outputs and gradients match the old read
+  to float rounding (≤ 5e-7). Seconds per read call on the Mac GPU (MPS, not CUDA; CUDA tests not run yet):
+
+  | row | old, one document | old, packed | new, one document | new, packed |
+  |---|---|---|---|---|
+  | 32k, 60 documents | 8.5 | 6.2 | 7.9 | 4.7 |
+  | 64k, 60 documents | 20.5 | 14.8 | 19.0 | 10.1 |
+  | 128k, 250 documents | 53.5 | 49.6 | 45.7 | 22.4 |
+  | 262k, 450 documents | 113.6 | 144.9 | 109.4 | 53.8 |
+
+  Correction: the roots make a packed row slower than a one-document row only at 262k, and by 1.3×, not the ≈ 5× the
+  Dec 16 entry inferred from the run's 2× slowdown. On this hardware the roots explain part of C2rep50's cost; the
+  rest is unexplained until the CUDA timing. The fix still matters for the protocol and the 10M vision: a packed
+  262k row drops from 1.3× to 0.5× a one-document row.
+- **2026-12-18 11:44 UTC, the two AWS 256k stages, tested (Odra, 10:38 and 10:41 UTC): one 256k stage with a quarter
+  short web text matches the two-stage 50B on long reading and keeps the summaries carrying 55 % of the far past;
+  the 75B's 256k stage reads best of all, by a hair.** Fetched 08:26 UTC after the AWS login was renewed (08:23 UTC);
+  tests on cards 0 and 2 (both 38 – 40 °C at the end). Cost from the nodes' records: the 50B's 256k stage $116, the
+  75B's $103, the 50B's 256k stage with short text $195 (1.7×; 26.3 h against ≈ 13 h). E41 cloud total ≈ $4,204;
+  every node ≈ $7,945 of the $9,000 cap.
+
+  | | 50B: 256k | 50B: home | 50B: 256k then home | **50B: 256k with short text** | 75B: 256k |
+  |---|---|---|---|---|---|
+  | 7 core tasks % | 47.68 | 47.76 | 47.84 | **48.13** | 48.03 |
+  | LAMBADA % (perplexity) | 34.9 (36.8) | 36.6 (33.3) | 37.4 (32.4) | 36.4 (33.7) | 35.2 (36.1) |
+  | board | 77.83 | 78.44 | 78.35 | 77.98 | 77.59 |
+  | 64k, nats per token ↓ | 2.2393 | 2.2415 | 2.2380 | 2.2378 | 2.2361 |
+  | 128k, nats per token ↓ | 2.3216 | 2.3298 | 2.3173 | 2.3198 | 2.3168 |
+  | summaries' share of the far past, 64k / 128k | 59 / 57 % | 55 / 48 % | 57 / 48 % | 58 / 55 % | 59 / 55 % |
+  | RULER 16k | 0.518 | 0.482 | 0.479 | 0.489 | 0.426 |
+  | bits per byte at 1k / 61k ↓ | 0.8259 / 0.7761 | 0.8258 / 0.7769 | 0.8255 / 0.7757 | 0.8248 / 0.7756 | 0.8248 / 0.7750 |
+
+  The 50B's 256k stage with short text against its pre-set marks: summaries' share at 128k ≥ 52 % (55 %, met);
+  LAMBADA ≥ 36.6 % (36.4 %, missed by 0.2; perplexity 33.7 against the home stage's 33.3); 64k ≤ 2.2443 (met);
+  128k ≤ 2.3266 (met); 7 core tasks ≥ 47.48 % (48.13 %, met). Paired, against the two-stage 50B (256k then home): 64k
+  −0.0002 [−0.0041, +0.0035], 128k +0.0025 [−0.0024, +0.0069] (ties); with the raw far past removed (summaries
+  only) the one-stage model reads better at 128k by 0.0135 [0.0052, 0.0243], better on 12 of 15 — the home stage
+  at the end is what moved the work from the summaries back to the raw pages. Against the plain 256k stage: 64k
+  −0.0014 [−0.0028, −0.0002], 128k −0.0018 [−0.0056, +0.0018], LAMBADA +1.5, core +0.45. Reading: one stage with
+  both ingredients gets the language gain of the short text without giving up the summaries' share; it loses 1.0
+  LAMBADA point to the two-stage path and costs 1.7× the plain 256k stage on AWS (the two-stage path's second half
+  ran on our own cards). The per-document root fix should cut that cost.
+
+  The 75B's 256k stage, paired against the 50B's 256k stage: 64k −0.0031 [−0.0051, −0.0012], 128k −0.0048
+  [−0.0085, −0.0018], better on 11 of 15; against the 75B's home stage: 128k −0.0074 [−0.0147, −0.0013], summaries
+  only −0.0209 [−0.0336, −0.0097]; against the cooled 75B: 128k −0.0336 [−0.0424, −0.0256], better on 15 of 15. Its
+  128k (2.3168) is the best so far, level with the two-stage 50B (2.3173). Its RULER 16k (0.426) is the lowest of the
+  long-stage models; the 50B's 256k stage's 0.518 is the outlier high. Reading: 25B more trunk tokens still buy
+  ≈ 0.005 at 128k and +0.35 core after the same 256k stage — the trunk has flattened; the long stage moves 7× more.
+- **2026-12-18 16:40 UTC, launched: stage R on both 50B candidates (the protocol's recall step), with marks.** The
+  job `e41_long512_screen.sh` gained an optional start checkpoint (branch `tree-summary`, commit e0fd1ff2): `rec256`'s
+  recipe (160 rows of `recall_256k`, 41.9M tokens, arm `tree_xl_scan_rr_open`, Muon 3e-4 / AdamW 2e-5 decaying, one
+  L40S, then the home texts 64k – 256k and the repeat-free 512k / 1M / 2M batteries). Nodes, on demand, cap 10 h
+  (≈ $19 each): `e41-recR_c2rep50` from the one-stage 50B (C2rep50), training since 15:17 UTC; `e41-recR_c2c3c50`
+  from the two-stage 50B (C2C3c50, copied Odra → laptop → S3 `evals/e41_long512/init_C2C3c50`, weights checked by
+  md5), launched 16:18 UTC. The first launch's describe call failed (AuthFailure) after the node had started, and the
+  launcher went on to the next type; it was stopped before a second node came up (`Cache/ops/launch_recR.sh` now
+  checks for a running node of the name first). After each: `Cache/ops/after_recR.sh` blends 60 % back toward the
+  start, uploads the blend (`recR60_c2rep50`, `recR60_c2c3c50`), starts its far read (one node each, ≈ $6) and its
+  release tests on Odra (tags `R60c2rep50`, `R60c2c3c50`). The one-stage 50B's own far read, the reference for what
+  stage R adds after the long stages: `e41-far-c2rep50` (model copied to `evals/e41_long512/c2rep50`). Marks, set now,
+  for each blend: far read later digits of 56 at 512k / 1M / 2M within 3 of `rec256`'s 55 / 55 / 50; summaries-only
+  at 64k no worse than its start by 0.002 nats; 7 core tasks within 0.5 of its start; the 64k / 128k normal read no
+  worse than its start by 0.003. The interim model is the blend that passes with the better 128k read; if both pass
+  within 0.003, the one-stage model (it keeps the summaries' share). Spend before these launches ≈ $7,945 of $9,000.
+- **2026-12-19 00:30 UTC, stage R tested on both 50B candidates: neither blend passes; the recall step adds nothing
+  after a 256k stage, and the interim model is the one-stage 50B as it stands.** Stage R trained 160 rows on each
+  (ends 19:34 and 20:37 UTC). The waiters were switched at 19:55 UTC to blend as soon as the weights reached S3
+  (`after_recR.sh` with `TRIGGER="final model in"`) instead of after the node's own batteries. Blends 19:58 and
+  ≈ 20:45 UTC; Odra tests (cards 0 and 2) done 22:32 and 23:10 UTC; far reads landed 20:49 (the one-stage 50B
+  itself), 23:40 and 00:25 UTC. Far reads, later digits right of 56 at 512k / 1M / 2M (whole numbers of 8), repeat-free
+  filler, scale referenced to 256k:
+
+  | model | 512k | 1M | 2M |
+  |---|---|---|---|
+  | `rec256` (the mark's reference) | 55 (6) | 55 (5) | 50 (2) |
+  | one-stage 50B (C2rep50), no stage R | **56 (8)** | **50 (5)** | **50 (6)** |
+  | one-stage 50B + stage R, raw (node battery) | 56 (8) | 49 (3) | 42 (1) |
+  | one-stage 50B + stage R, 60 % blend | 55 (7) | 46 (3) | 45 (2) |
+  | two-stage 50B + stage R, raw (node battery) | 55 (7) | 46 (2) | 44 (2) |
+  | two-stage 50B + stage R, 60 % blend | 52 (6) | 45 (2) | 40 (1) |
+
+  The first digit was right on 8 of 8 at every length for every 50B model (`rec256`: 7 / 6 / 4 of 8). Inside 256k
+  the raw stage R models found the planted number whole on 88–94 % (one-stage) and 84–97 % (two-stage) of 32 home
+  texts at 64k / 128k / 256k (`rec256`: 34 / 56 / 59 %; the starts have no home battery). Release tests, blend minus
+  its start, paired over documents (negative = blend better):
+
+  | measure | one-stage blend | two-stage blend |
+  |---|---|---|
+  | 7 core tasks (start) | 47.93 (48.13), −0.20 | 47.77 (47.84), −0.07 |
+  | LAMBADA | 34.9 (36.4) | 35.9 (37.4) |
+  | board overall | 78.19 (77.98) | 78.29 (78.35) |
+  | RULER 16k | 0.492 (0.489) | 0.484 (0.479) |
+  | 64k normal read | −0.0012 [−0.0027, +0.0002] | −0.0006 [−0.0021, +0.0006] |
+  | 64k summaries only | +0.0030 [+0.0009, +0.0056] | +0.0026 [+0.0007, +0.0047] |
+  | 128k normal read | −0.0009 [−0.0038, +0.0016] | −0.0027 [−0.0059, +0.0002] |
+  | 128k summaries only | +0.0033 [+0.0005, +0.0062] | −0.0076 [−0.0126, −0.0028] |
+  | bits per byte at 61k (start) | 0.7752 (0.7756) | 0.7754 (0.7757) |
+
+  Marks: far read within 3 of 55 / 55 / 50 — **missed by both** (one-stage 46 and 45 at 1M and 2M, two-stage 45 and
+  40); summaries-only 64k within 0.002 of the start — **missed by both by ≈ 0.001** (intervals exclude zero); core
+  within 0.5 — met; 64k / 128k normal read within 0.003 — met. Blend against blend: the two-stage reads 128k better
+  by 0.0043 [0.0005, 0.0079], 64k a tie. Reading: the 256k stage (natural long documents, 572 steps) already teaches
+  the far read that stage R gave the published 12.2B model (`treesum` 52 / 40 / 42 → `recsoup60` 56 / 55 / 51); on top
+  of it, 42M tokens of planted-fact books sharpen in-window recall but cost far recall at 1M–2M, 1.5 LAMBADA points
+  and ≈ 0.003 of the summaries' reach. Decision by the rule set at launch: no blend passes, so the interim model is
+  the one-stage 50B without stage R (C2rep50: core 48.13, RULER 16k 0.489, 128k 2.3198, far read 56 / 50 / 50).
+  Protocol consequence: the recall step is kept only for models whose long stage has no 256k natural documents.
+  Spend this step ≈ $54 (two stage R nodes ≈ 8.1 h each on one L40S, three far reads ≈ 3.4 h); total ≈ $8,000 of
+  $9,000. All nodes ended by 00:26 UTC. Page: cpt_v23 (two blend rows), far_v4 (the 50B and its blend on the far
+  panel).
+- **2026-12-19 00:34 UTC, launched on Odra (free): the interim model's far read at 4M.** The one-stage 50B
+  (`cpt_ckpt/ckpt_C2rep50`) on the AWS battery's 4M item (8 texts, repeat-free filler `data/m21mix_xl1` val shards
+  fetched by presigned links, scale referenced to 256k, re-rank 512), half the texts on card 0 (part 0/2) and half
+  on card 2 (1/2), each under its card lock (`Cache/ops/send_far4m.sh` → Odra `Cache/e41/odra_far4m.sh`; results
+  `Cache/e41/far/out/C2rep50_L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2.json`). The 4M row peaked at 17.3 GB on the
+  published model, inside a 3090's 24 GB; ≈ 3,500 s a text on an L40S, so ≈ 6 – 7 h here. Why: 10M is the vision and
+  the interim model has only been read to 2M; the 10M row (≈ 40 GB) does not fit a 3090. Reference, later digits of
+  56 at 4M: published 24, published + carry 36, `rec256` 38, `recsoup60` 35. Marks: ≥ 35 means the 256k stage carries
+  the far read to 4M as well as the recall recipe did; ≤ 28 means it fades past 2M, and the 10M work (N6, training
+  rows past 256k) starts from that fade. Also why not a second cool-down data probe: the 2026-12-10 probe already
+  moved a fifth of the decay to the trunk's QA / reasoning / maths sources at 30B with no core effect (49.02 against
+  49.14), so N3's microanneal would repeat it at a different checkpoint.
+- **2026-12-19 00:38 UTC, queued on Odra (free): a short-text polish of the interim model, two seeds.** Every fully
+  cooled checkpoint sits at 47.7 – 48.1 core, the raw 40B / 50B trunks at 49.18 / 48.92, the 30B trunk + a 0.35B
+  cool-down at 49.34; SmolLM2-135M at 252B tokens 49.75 on the same harness: the long cool-down costs about a point
+  of short skill. Question: does a short final pass on high-quality short text, keeping the summary recipe, bring
+  it back without costing the long read? From C2rep50: 763 steps × 4 rows of 16,384 (50.0M tokens) of a
+  hand-written mix (`Cache/e41/m21short_polish`, links to Odra's short shards: Nemotron-CC high quality 0.30,
+  FineWeb-Edu 0.40, DCLM-edu 0.23, Wikipedia rewrites 0.07; one shard each, ≈ 100M tokens), arm
+  `tree_xl_scan_rr_testread40` (two fifths summaries-only), Muon 3e-4 / AdamW 2e-5 after a 3 % warm-up, falling to a
+  tenth (`e40_train.sh` decay part, `STOP_AFTER=decay`); seed 42 on card 0, seed 43 on card 2, each after the 4M
+  read on its card (`Cache/ops/queue_polish50.sh` → tags `P50s42`, `P50s43`, the release tests on the same card).
+  Command checked dry on Odra (manifest: 4 sources, rows of 16,384, stream packing; `--tree_row_mix 0.0,0.6,0.4`).
+  Marks against C2rep50 (core 48.13, RULER 16k 0.489, 64k 2.2378, 128k 2.3198): **pays** if core ≥ 49.0 with the
+  64k and 128k normal reads and the 64k summaries-only read each no worse by 0.005 (paired) and RULER 16k ≥ 0.46;
+  **partly** at core 48.6 – 49.0; **no effect** below 48.6. If core pays and a long read misses its line, a blend
+  back toward C2rep50 (60 %, free) is the next step; if both seeds pass, their average (a two-seed soup) is tested
+  too.
+- **2026-12-19 04:31 UTC, result: the interim model at 4M - 29 later digits of 56, between the marks, one above
+  the fade line.** Odra cards 0 / 2 (00:33 – 04:24 UTC, 3,438 / 3,449 s a text; `Cache/e41/far/out/
+  C2rep50_L4194304_d8_rr512_qlog262144_xl1_p{0,1}of2.json`, copied to the laptop's `Cache/e41/far/`), the same 8
+  repeat-free 4M texts as every other model's 4M read; later digits of 56 / first token of 8 / whole numbers of 8:
+
+  | | no carry | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | 36 / 7 / 0 |
+  | `rec256` (recall stage) | 38 / 6 / 1 | - |
+  | `recsoup60` (its 60 % blend) | 35 / 5 / 1 | 41 / 4 / 1 |
+  | **C2rep50 (interim)** | **29 / 8 / 0** (halves 12 and 17 of 28) | queued |
+
+  Against the 00:34 marks (≥ 35 carries like the recall recipe; ≤ 28 fades past 2M): **between, at the fade end**.
+  The one 256k natural-document stage comes within 5 of the recall recipe to 2M (56 / 50 / 50 at 512k / 1M / 2M;
+  `rec256` 55 / 55 / 50) and finds the number on every 4M text (first token 8 of 8, the best of any model), but keeps fewer
+  of its later digits (3.6 a text; `rec256` 4.75): +5 over the published model where the recall stage gave +14.
+  For the protocol: past 2M the recall rows (or the carry) still do work the 256k natural stage does not, so the
+  10M work (N6) starts from this fade. Page: `far_v5.json` (the 4M row). Queued next, free: the same read with the
+  carry (add, 64), from a tree-summary worktree on Odra (`~/dev/MrCogito-treesum`, detached at `e0fd1ff2`, own
+  venv, torch 2.11 / transformers 4.57.6 as the main checkout; the carry code is on `tree-summary` only), on cards
+  0 / 2 after the polish runs' release tests (`Cache/ops/odra_far4m_carry.sh` → Odra `Cache/e41/`, tags
+  `…_p{0,1}of2_carry64`; ≈ 4 h). Marks: **≥ 36** (the published model's carry read) means the carry closes the gap
+  and the interim model ships with the carry on past 512k; **≤ 32** means it does not mend this model's 4M fade.
+- **2026-12-19 09:48 UTC, result: the short-text polish fails - no core gain, and it erases most of the long
+  reading.** Both seeds trained 763 steps (Odra cards 0 / 2, decay end 07:26 UTC), release tests done 09:26 / 09:44
+  UTC (`Cache/e41/release_pull/cpt_P50s4{2,3}`). Against C2rep50, the 00:38 marks:
+
+  | | C2rep50 | polish seed 42 | polish seed 43 |
+  |---|---|---|---|
+  | 7 core tasks % | 48.13 | 48.24 | 48.28 |
+  | board overall | 77.98 | 78.53 | 78.62 |
+  | RULER 16k | 0.489 | 0.469 | 0.454 |
+  | 64k documents (paired vs C2rep50) | 2.2378 | 2.2844 (+0.047 [+0.042, +0.052], 0 of 55 better) | 2.2830 |
+  | 128k documents (paired) | 2.3198 | 2.4301 (+0.110 [+0.091, +0.133], 0 of 15) | 2.4221 |
+  | summaries-only at 64k (paired) | - | +0.108 [+0.081, +0.145] | - |
+  | far past's worth at 128k (memory off − normal) | 0.241 | 0.139 | 0.147 |
+  | summaries' share of it at 128k / 64k | 55 % / 57 % | −17 % / 25 % | −9 % / 26 % |
+
+  **No effect** on core (+0.1 and +0.15, under 48.6; ARC-Easy +1.4 / +1.8, LAMBADA +1.0 / +0.6, SciQ −0.8 /
+  −1.5), and every long read misses its line by ten to twenty times the 0.005 allowed; RULER 16k misses 0.46 on seed
+  43. With core not paying, the planned blend back and two-seed soup are not run. What it shows: 50M tokens of 16k
+  rows - a twelfth of the 256k stage's tokens, with the same two fifths summaries-only - undo most of that stage's
+  long reading. The far past is worth 40 % less at 128k and the summaries alone now read 128k worse than no far
+  memory at all. The summary recipe at 16k does not protect the 128k read: **the last stage's row length, not only
+  its recipe, sets the summaries' share** (part H3 of the protocol, now sharper), and short skill at this size does
+  not come back from a short final pass (the 0.35B cool-down that lifted the 30B trunk by 1.5 was on a model with no
+  long stage yet). The interim model stays C2rep50; its 4M carry read runs on cards 0 / 2 since 09:26 / 09:44 UTC
+  (≈ 13:15 – 13:35 UTC).
+- **2026-12-19 13:55 UTC, result: with the carry the interim model reads 48 later digits of 56 at 4M - the best 4M
+  read of any model, 12 above the published model's carry read.** Odra cards 0 / 2 (09:26 – 13:18 and 09:44 – 13:37
+  UTC, 3,483 / 3,493 s a text, no slower than without the carry; `Cache/e41/far/C2rep50_L4194304_d8_rr512_qlog262144_
+  xl1_p{0,1}of2_carry64.json`), the same 8 repeat-free 4M texts; later digits of 56 / first token of 8 / whole
+  numbers of 8:
+
+  | | no carry | with the carry (64) |
+  |---|---|---|
+  | published model | 24 / 6 / 0 | 36 / 7 / 0 |
+  | `rec256` (recall stage) | 38 / 6 / 1 | - |
+  | `recsoup60` (its 60 % blend) | 35 / 5 / 1 | 41 / 4 / 1 |
+  | **C2rep50 (interim)** | 29 / 8 / 0 | **48 / 8 / 4** (halves 23 and 25 of 28) |
+
+  Against the 04:31 marks (≥ 36 closes the gap; ≤ 32 does not mend the fade): **passes by 12**. The carry adds 19
+  later digits here (published +12, `recsoup60` +6), and the first whole numbers at 4M (4 of 8; no model had more
+  than 1). It fits the 04:31 reading: this model finds the number on every text and its later passes drift off it;
+  the carry keeps them on the place the first passes opened. So the one 256k natural-document stage plus the carry
+  reads 4M better than the recall stage with it, without the recall rows' cost to the summaries at 64k (N1) - the
+  recall rows are not needed for the far read to 4M. **Ship rule:** the interim model reads with the carry past 512k,
+  once the 512k – 2M read with the carry is no worse than without it (56 / 50 / 50, within 3 later digits each):
+  launched 13:44 UTC on Odra cards 0 / 2 (free, `Cache/ops/odra_farmid_carry.sh` → tags
+  `…L524288+1048576+2097152…_p{0,1}of2_carry64`, ≈ 3.5 h, ≈ 17:15 UTC). Still open: 10M (the row needs ≈ 40 GB, not a
+  3090; on the published model the carry did nothing at 10M, 2026-12-09 04:24, but its gain at 4M was a third
+  smaller). Page: `far_v6.json` (model `c2rep50carry`, after `c2rep50` in the far panel).
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -1,0 +1,22 @@
+{
+ "_name": "anneal",
+ "_why": "E41 2026-12-09: the decay's short share (27 %) moved from general web (Nemotron-CC high quality 14 %, DCLM-edu 6 %) to the trunk's question-answer, reasoning and maths sources, as recent small models' cool-downs weight their best data (SmolLM3, OLMo 2's Dolmino mix, MiniCPM's decay). Long sources (57 %), retrieval rows (12 %) and chat (4 %) unchanged; the long phase unchanged.",
+ "decay": {"train": [
+  {"name": "pdfs", "weight": 0.19, "rule": "doc"},
+  {"name": "books", "weight": 0.12, "rule": "doc"},
+  {"name": "arxiv", "weight": 0.05, "rule": "doc"},
+  {"name": "doab", "weight": 0.03, "rule": "doc"},
+  {"name": "usgpo", "weight": 0.03, "rule": "doc"},
+  {"name": "hansard", "weight": 0.03, "rule": "doc"},
+  {"name": "code_repos", "weight": 0.12, "rule": "doc"},
+  {"name": "nemotron_cc_dqa", "weight": 0.07, "rule": "stream"},
+  {"name": "rqa", "weight": 0.06, "rule": "stream"},
+  {"name": "nemotron_cc_math", "weight": 0.06, "rule": "stream"},
+  {"name": "math_textbooks", "weight": 0.04, "rule": "stream"},
+  {"name": "infinibyte", "weight": 0.04, "rule": "stream"},
+  {"name": "multihop_16k", "weight": 0.06, "rule": "stream"},
+  {"name": "lookup_16k", "weight": 0.03, "rule": "stream"},
+  {"name": "recall_16k", "weight": 0.03, "rule": "stream"},
+  {"name": "chat", "weight": 0.04, "rule": "stream"}
+ ]}
+}

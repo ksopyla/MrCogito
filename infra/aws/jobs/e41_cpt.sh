@@ -37,4 +37,32 @@ if [ "$MODE" = smoke ]; then
 else
   export E38_MIX=m21mix_v5 E38_TAG=cpt E38_PLAIN_NOTE="continued pre-training on 100B new tokens"
 fi
+# A pause step (2026-12-11; author: up-train and evaluate the 50B and 75B checkpoints before training further, while
+# the laptop's AWS login may lapse): if s3://BUCKET/runs/e41/<RUN>/pause_at_step.txt holds a step N, the node waits
+# until the runner has uploaded checkpoint-N (weights and trainer state; the same file count on two listings 5 min
+# apart), writes trunk_paused.txt there (the keeper's done-marker while paused) and powers off (= terminate). The run
+# resumes from checkpoint-N once the file is removed and the keeper restarted with the run's own done-marker. Uses the
+# node's own role, so it needs no login on the laptop.
+DST="s3://$MC_BUCKET/runs/e41/e33n_m120t_tree_xl_scan_rr_open_muon0.003-${E38_TAG}_tok${TOK}_seed42"
+pause_loop() {
+  local n l c prev=""
+  while :; do
+    n=$(aws s3 cp --only-show-errors "$DST/pause_at_step.txt" - 2>/dev/null | tr -dc '0-9')
+    if [ -n "$n" ]; then
+      l=$(aws s3 ls "$DST/trunk/" --recursive 2>/dev/null | grep "/checkpoint-$n/")
+      if echo "$l" | grep -q "/checkpoint-$n/model.safetensors$" && echo "$l" | grep -q "/checkpoint-$n/trainer_state.json$"; then
+        c=$(echo "$l" | wc -l | tr -d ' ')
+        if [ "$c" = "$prev" ]; then
+          echo "trunk paused at checkpoint-$n $(date -u +%Y-%m-%dT%H:%M:%SZ)" | aws s3 cp --only-show-errors - "$DST/trunk_paused.txt"
+          echo "[e41_cpt] $(date -u +%Y-%m-%dT%H:%M:%SZ) paused at checkpoint-$n ($c files in S3); powering off"
+          sudo shutdown -h now
+          return
+        fi
+        prev=$c
+      fi
+    fi
+    sleep 300
+  done
+}
+[ "$MODE" = smoke ] || pause_loop &
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_board.sh" 42 muon:0.003 tree_xl_scan_rr_open
