@@ -325,10 +325,11 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N3 | (**low priority since 2026-12-19: already tested at 30B on 2026-12-10** — a fifth of a 0.3B decay moved from general web to the trunk's QA, reasoning and maths sources gave core 49.02 against 49.14, no effect, only ARC-Easy +1.3 on the board; SmolLM2's 135M also gained nothing from an anneal, item 5 below) a decay whose short part is question-answer rewrites, STEM web and DCLM-edu (OLMo 3's microanneals at 7B: QA rewrites +1.5 – 3 on multiple-choice tasks), the summary recipe on the rest, on the 50B trunk; first as two 0.35B microanneals (half target data, half web), then the full decay with the winner | ≈ $75, then ≈ $340 | does the decay keep short skill (part H2) | microanneal: core ≥ 0.5 above the trunk-mix probe of N2b; full: core ≥ 48.9 (the raw 50B) with 64k ≤ 2.2469 (the cooled 50B) |
    | N4 | the 256k stage with 50 – 60 % short rows (ProLong 60 / 40 at 8B; OLMo 3: 34 % long cost 0.8 short points against 2.5 at 66 %), the short part high-quality (FineWeb-Edu alone cost ProLong 2.5 points against its mix), with the per-document read | ≈ $120 once the read fix is in | the long stage's short share | share at 128k ≥ 52 %, 128k ≤ 2.3198, core ≥ 48.13 |
    | N5 | the protocol on our other 150M models: one 256k stage with a quarter short text on the released concept memory and topic index | ≈ $120 each | transfer (part D) | 128k documents better than each released model, core no worse by 0.5 |
-   | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2); **the start is the interim model's 4M fade (2026-12-19: 29 of 56 later digits, recall model 38)** | design first | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits; 4M ≥ 38 |
+   | N6 | rows far past 256k for 10M (streamed windows, the carry as a training-time read; parts F and G2); **the start is the interim model's 4M fade (2026-12-19: 29 of 56 later digits, recall model 38)**; data design in part 4, Stage 4 (self-mined hard-negative interleaving, shuffled chunks, recall rows small and late) | ≈ $120 + a free embedding pass | the 10M vision | 10M planted numbers above the published model's 20 of 28 later digits; 4M ≥ 38 |
 
    N1 and N2a are done; the N2 card and N2b–N6 wait for the author's decision (cap $9,000; ≈ $8,000 spent at
-   00:30 UTC 2026-12-19, so ≈ $1,000 left: N2b–N4 together ≈ $610, with N5's two runs ≈ $850).
+   00:30 UTC 2026-12-19, so ≈ $1,000 left: N2b–N4 together ≈ $610, with N5's two runs ≈ $850; N6's first stage
+   ≈ $120).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
@@ -709,6 +710,49 @@ tests' read in matched pairs).
 Rows of mixed length in one stage: 4k rows 30, 64k rows 20, maximum-length rows 50 (whole books, whole repositories,
 related-document concatenations, multi-hop and hierarchical summary-QA over the whole row). The planted-fact share at
 0.25 (run 8) until the document-QA rows replace it. A final 512k slice for the 10M path (lesson 3).
+
+**Data for the read past 2M (scouted 2026-12-19, for N6).** Measured on our side: one 256k natural-document stage
+reads 56 / 50 / 50 later digits of 56 at 512k / 1M / 2M but 29 at 4M; the recall rows give 38 at 4M and cost the
+summaries at 64k (N1). Published recipes that build far dependencies from short or medium text, most at 7–8B and
+≤ 512k, the memory models at 137M – 370M:
+- *Hard-negative interleaving* (NExtLong, [2501.12766](https://arxiv.org/html/2501.12766)): each ≈ 2k-token
+  piece of a document is followed by its top-k most similar corpus pieces (an embedding index over FineWeb-Edu /
+  Cosmopedia); 128k at 8B: average 62.6 against 52.9 for random concatenation, recall 82.6 against 62.3; the
+  document's own piece first beats last or random (82.6 against 72.7 / 74.5); 512k: needle 100 %, RULER 85.5
+  against ProLong-512K's 78.6, short tasks unchanged. **For the tree this is a summary-training signal, not only
+  long data:** neighbouring spans that look alike force the summaries to carry what tells them apart (the choice,
+  part F). Our own twist, free: mine the negatives with the tree's own summary vectors, so the distractors are the
+  ones its read confuses.
+- *Shuffled chunks with a backtrace target* (UtK, [2409.04774](https://arxiv.org/html/2409.04774)): documents cut at
+  random points, the chunks shuffled with marker tokens and ids, the row ending in the original order; 128k at 7B:
+  RULER 75.0 against 54.8 for plain continued training; 30 % of documents treated keeps most of it (73.1); short
+  tasks −0.8.
+- *Distance in the data, not only the window* (HSA-UltraLong, [2511.23319](https://arxiv.org/html/2511.23319v1)):
+  > 90 % retrieval to 16M from 32k training rows; the data's effective dependency length was "often much shorter"
+  than the window and data whose dependencies reach far past it extrapolated much better; a short fine-tune hurt
+  extrapolation. Hence the polish caution below.
+- *Planted facts in book text with a curriculum on length* (BABILong [2406.10149](https://arxiv.org/html/2406.10149),
+  ARMT [2407.04841](https://arxiv.org/html/2407.04841)): GPT-2 137M trained to 16k holds 98.5 % at 1M and 89.4 % at
+  10M on one fact, 37 % on three facts. Our recall rows are this recipe.
+- *Questions filtered so the context is needed* (MemAgent, [2507.02259](https://arxiv.org/html/2507.02259)): half of
+  80k multi-hop questions were answerable without the documents and were dropped; trained at 32k, 71 % at 3.5M.
+  Only rows that need the far text give the summaries a gradient.
+- *Straight to the target length, separators kept* (UltraLong [2504.06214](https://arxiv.org/html/2504.06214v1)):
+  1B tokens at 4M, needle 100 % at 4M; one step beat two; removing separators cost 26.3 → 22.8 on InfiniteBench.
+- *Synthetic share small and late*: MiniMax-01 adds 10 % long QA only in the last fifth of each stage
+  ([2501.08313](https://arxiv.org/html/2501.08313)); HSA 1 % of warm-up rows; Llama 3 0.1 % of SFT. ProLong's long
+  average falls as synthetic SFT grows (0 % 55.7, 10 % 53.9, 50 % 43.3). This fits N1: stage R (all recall rows)
+  cost the summaries; a small late share may not.
+
+N6 proposal (design, the author decides spend): one 256k stage from the interim model whose long rows are
+NExtLong-style interleavings mined with the tree's own summaries (half the long rows), UtK-shuffled documents (a
+fifth), natural long documents (the rest), with recall rows as 10 % of the stage's last fifth; ≈ 0.6B tokens
+(≈ $120, as N4) plus a free embedding pass on Odra. Marks: 4M later digits ≥ 38 (the recall model) with the
+summaries-only read at 64k no worse than the interim model by 0.002 and core within 0.5; 10M above 20 of 28.
+
+**Polish caution (from HSA).** A short fine-tune can cost extrapolation, so a short-text polish that pays on core
+is adopted only after its far read at 512k / 1M / 2M (free on Odra, ≈ 3.5 h on two cards) stays within 3 later
+digits of the interim model's 56 / 50 / 50.
 
 ### Anneal (proposed, decided by microanneals)
 The last 10–20 % of stage 2's decay: web 28, math 19, code 20, document QA 14, reasoning traces 8 (SmolTalk2's
