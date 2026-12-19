@@ -4,7 +4,7 @@
 # holds the card and nothing else starts on it meanwhile. Cards 0 and 2 only (card 1 is another session's).
 #   setsid nohup bash scripts/e43_odra.sh JOB GPU [args...] > /dev/null 2>&1 < /dev/null &
 # Jobs:
-#   bench GPU BASE READ LENGTHS        one training step by row length (scripts/e43_step_bench.py)
+#   bench GPU BASE READ LENGTHS [TAG]  one training step by row length (scripts/e43_step_bench.py); TAG names the run
 #   smoke GPU ARM BASE SEQ ROWS        P3: ARM (graft | control) trained on ROWS rows of SEQ tokens of the re-tokenized
 #                                      256k-stage mix, 4 rows a step, AdamW LR (env, 5e-5) linear warm-up 5 % and decay,
 #                                      held-out loss at the start and every 25 steps
@@ -39,7 +39,7 @@ rc=0
 case $JOB in
   bench)
     BASE=$1 READ=$2 LENS=$3
-    tag="$(basename "$BASE")_${READ}"
+    tag="$(basename "$BASE")_${READ}${4:+_$4}"
     CUDA_VISIBLE_DEVICES=$G "${PY[@]}" scripts/e43_step_bench.py --base "$BASE" --read "$READ" --lengths "$LENS" \
       --steps 3 --out "$E/bench/$tag.json" > "$E/bench/$tag.log" 2>&1 || rc=$?
     say "bench $tag exit $rc"

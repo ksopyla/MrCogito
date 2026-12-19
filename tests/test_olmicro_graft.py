@@ -232,3 +232,30 @@ def test_cached_generation_from_a_short_prompt_crosses_into_the_tree():
         with torch.no_grad():
             ref = torch.cat([ref, m(ref).logits[:, -1].argmax(-1, keepdim=True)], 1)
     assert out[0].tolist() == ref[0].tolist()
+
+
+def test_lean_checkpointing_changes_only_memory():
+    """LEAN_SLICE (2026-12-19, the 810M's long rows): the feed-forward block in slices and the recurrent output norm
+    recomputed in backward give the same loss and gradients as the whole row at once."""
+    import nn.olmicro as om
+
+    ids = torch.randint(1, 97, (2, 192), generator=torch.Generator().manual_seed(8))
+    doc = torch.zeros_like(ids)
+    doc[0, 100:] = 1
+    res, default = [], om.LEAN_SLICE
+    try:
+        for sl in (0, 50):
+            om.LEAN_SLICE = sl
+            m = _model("tree", BOUNDED)
+            m.train()
+            m.gradient_checkpointing_enable()
+            out = m(ids, labels=ids, doc_ids=doc)
+            out.loss.backward()
+            L = m.model.layers
+            res.append((float(out.loss), L[0].mlp.up_proj.weight.grad.clone(), L[0].linear_attn.o_norm.weight.grad.clone(),
+                        L[1].self_attn.q_proj.weight.grad.clone()))
+    finally:
+        om.LEAN_SLICE = default
+    assert abs(res[0][0] - res[1][0]) < 1e-6
+    for a, b in zip(res[0][1:], res[1][1:]):
+        torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)

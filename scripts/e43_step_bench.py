@@ -71,7 +71,7 @@ def main() -> None:
             row = {"base": a.base, "read": a.read, "draw": draw, "length": S, "docs": a.docs, "seconds": times,
                    "best_s": best, "tokens_per_s": (S / best) if best else None,
                    "peak_gb": torch.cuda.max_memory_allocated() / 2 ** 30, "error": err,
-                   "gpu": torch.cuda.get_device_name()}
+                   "gpu": torch.cuda.get_device_name(), "lean_slice": __import__("nn.olmicro").olmicro.LEAN_SLICE}
             rows.append(row)
             print(json.dumps(row), flush=True)
             if err:

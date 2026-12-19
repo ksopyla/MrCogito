@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import contextlib
 import math
+import os
 from typing import Optional
 
 import torch
@@ -42,6 +43,15 @@ try:  # CUDA kernels for the recurrent layers (optional; the PyTorch reference b
     from fla.ops.gated_delta_rule import chunk_gated_delta_rule as _fla_chunk_gdr
 except Exception:  # pragma: no cover - depends on the environment
     _fla_chunk_gdr = None
+
+# Under gradient checkpointing (training), the feed-forward block runs (and is recomputed in backward) LEAN_SLICE
+# tokens at a time and the recurrent layers' gated output norm is recomputed in backward instead of kept: the same
+# math for less memory per token (2026-12-19, E43: the 810M's 262,144-token rows on one 96 GB card). 0 = off.
+LEAN_SLICE = int(os.environ.get("MC_OLMICRO_LEAN_SLICE", "16384"))
+
+
+def _ckpt(fn, *args):
+    return torch.utils.checkpoint.checkpoint(fn, *args, use_reentrant=False)
 
 
 # The read of E41's 256k stage (arm `tree_xl_scan_rr_testread40` of scripts/run_e33n.py at size m120t): 512-token
@@ -261,7 +271,8 @@ class GatedDeltaNet(nn.Module):
         self.dt_bias = nn.Parameter(torch.zeros(self.hv))
         self.o_norm = GatedRMSNorm(self.dv, eps=1e-5)
 
-    def forward(self, x: torch.Tensor, doc: Optional[torch.Tensor] = None, cache: Optional[dict] = None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, doc: Optional[torch.Tensor] = None, cache: Optional[dict] = None,
+                lean: bool = False) -> torch.Tensor:
         """`cache` (streamed reading of one document, window by window): {"conv": [q, k, v] last K−1 inputs or None,
         "state": [B, H, dk, dv] or None}, read and updated in place; the window continues the previous one exactly."""
         B, S, _ = x.shape
@@ -294,7 +305,10 @@ class GatedDeltaNet(nn.Module):
         else:
             out = self._core(q, k, v, g, beta, doc)
         gate = self.g_proj(x)
-        out = self.o_norm(out.reshape(-1, self.dv), gate.reshape(-1, self.dv))
+        if lean:  # its fp32 intermediates are 4 × 4 bytes per value channel: recomputed in backward, not kept
+            out = _ckpt(self.o_norm, out.reshape(-1, self.dv), gate.reshape(-1, self.dv))
+        else:
+            out = self.o_norm(out.reshape(-1, self.dv), gate.reshape(-1, self.dv))
         return self.o_proj(out.reshape(B, S, -1))
 
     @staticmethod
@@ -498,15 +512,24 @@ class DecoderLayer(nn.Module):
         self.ffn_layernorm = RMSNorm(d, eps)
         self.post_feedforward_layernorm = RMSNorm(d, eps)
 
-    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None, cache=None):
+    def forward(self, x, *, doc_ids=None, key_valid=None, ids=None, block_masks=None, cache=None, lean=False):
+        """`lean` (training under gradient checkpointing, LEAN_SLICE > 0): the feed-forward block slice by slice of
+        the row, each slice recomputed in backward, and the recurrent layer's output norm recomputed."""
+        lean = lean and LEAN_SLICE > 0
         h = self.input_layernorm(x)
         if self.kind == "linear_attention":
-            h = self.linear_attn(h, doc_ids, cache=cache)
+            h = self.linear_attn(h, doc_ids, cache=cache, lean=lean)
         else:
             h = self.self_attn(h, doc_ids=doc_ids, key_valid=key_valid, ids=ids, block_masks=block_masks,
                                cache=cache)
         x = x + self.post_attention_layernorm(h)
-        return x + self.post_feedforward_layernorm(self.mlp(self.ffn_layernorm(x)))
+        if lean:
+            return x + torch.cat([_ckpt(self._ffn, x[:, s0:s0 + LEAN_SLICE])
+                                  for s0 in range(0, x.shape[1], LEAN_SLICE)], 1)
+        return x + self._ffn(x)
+
+    def _ffn(self, x):
+        return self.post_feedforward_layernorm(self.mlp(self.ffn_layernorm(x)))
 
 
 class OlmicroBody(nn.Module):
@@ -581,7 +604,7 @@ class OlmicroGraftLM(PreTrainedModel):
         for layer in self.model.layers:
             kw = dict(doc_ids=doc_ids, key_valid=key_valid, ids=ids, block_masks=block_masks)
             if self.gradient_checkpointing and self.training and torch.is_grad_enabled():
-                x = torch.utils.checkpoint.checkpoint(lambda t, _l=layer, _kw=kw: _l(t, **_kw), x,
+                x = torch.utils.checkpoint.checkpoint(lambda t, _l=layer, _kw=kw: _l(t, lean=True, **_kw), x,
                                                       use_reentrant=False)
             else:
                 x = layer(x, **kw)
