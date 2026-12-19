@@ -12,6 +12,17 @@
   makes 4 of 64. Inside the read: the re-rank's member gathers 28 %, opening 12 %, softmax 5 %, concept build
   0.4 %; chunks of 2^30 elements instead of 2^28 are 17 % faster (`MC_SPARSE_CHUNK_LOG2`, the AWS job's default
   30). Base held-out loss on the smoke rows at 32k: 2.3307.
+  **Smoke test passed, 2026-12-19 18:00–19:47 UTC (Odra, 450M, 100 steps of 4 × 16k, the same rows for both
+  arms):** held-out loss (12 rows of 16k) at steps 0 / 25 / 50 / 75 / 100: graft 2.3062 / 2.3169 / 2.3140 / 2.3108 /
+  2.3091; matched dense control 2.3060 / 2.3121 / 2.3097 / 2.3064 / 2.3048. Both rise ≈ 0.01 at the first evaluation
+  (the base meets our mix) and come back; no divergence; the graft ends 0.0043 above the control, inside the 0.01
+  mark. Inside 16k the dense read is the ceiling and two fifths of the graft's rows read summaries only, so a small
+  gap there is expected. The graft trained at ≈ 1,300 tokens/s on the real rows (100 steps in ≈ 84 min, without the
+  evaluations), against 830 on one random 16k document in the bench.
+  **Memory, 2026-12-19 19:30 UTC (810M, one training step, RTX 3090):** lean checkpointing (the feed-forward block
+  in slices of 16k, the recurrent output norm recomputed; the same math) takes the graft's peak to 16.9 / 19.3 /
+  21.9 GB at 16k / 24k / 32k (before: 17.9 GB at 16k, out of memory at 32k). Still ≈ 325 KB per token, most of it the
+  base's own recurrent layers (the dense 810M: ≈ 340 KB per token): ≈ 92 GB at 262k, too tight for a 96 GB card.
 - **Serves:** Vision priority 2 (about 10M tokens of context through a read whose cost does not grow with the text)
   and the meridian21 goal; protocol row S1 ("does the recipe carry to a stronger base; short skill bought, not
   trained"), with a modern base instead of SmolLM2-360M at the author's request.

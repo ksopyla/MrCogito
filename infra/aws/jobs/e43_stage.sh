@@ -12,6 +12,7 @@
 # 24 GB card holds.
 #   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE]
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
+#   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 1
 [ -f scripts/e43_train_cmd.py ] || { echo "[e43] not at the repo root: $PWD"; exit 1; }
@@ -19,6 +20,7 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
+export MC_OLMICRO_OFFLOAD=${MC_OLMICRO_OFFLOAD:-1}  # layer boundaries in host memory (same math): 262k rows of the 810M fit 96 GB
 ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50}
 BASE=allenai/olmicro-810m-base
 S3D="s3://$MC_BUCKET/data"
@@ -130,17 +132,19 @@ core() {  # GPU MODEL TAG
   say "core7 $3 exit $rc"
 }
 F="$FINAL"
-far 0 "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 262144 &
-far 1 "$F" "${ARM}_plain" 524288,1048576,2097152 0 &
-spans 2 "$F" "$ARM" &
-core 3 "$F" "$ARM" &
+run() { if [ "$G" -ge 4 ]; then "$@" & else "$@"; fi; }  # one test per card, or one after another on a smaller node
+c() { echo $(( $1 % G )); }
+run far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 262144
+run far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0
+run spans "$(c 2)" "$F" "$ARM"
+run core "$(c 3)" "$F" "$ARM"
 wait
 if [ "$ARM" = control ]; then  # the base itself (Ai2's final model) on the same tests
   uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
-  far 0 "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536 &
-  far 1 "$W/base_810m" base_plain 524288,1048576,2097152 0 &
-  spans 2 "$W/base_810m" base &
-  core 3 "$W/base_810m" base &
+  run far "$(c 0)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536
+  run far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0
+  run spans "$(c 2)" "$W/base_810m" base
+  run core "$(c 3)" "$W/base_810m" base
   wait
 fi
 say "done"
