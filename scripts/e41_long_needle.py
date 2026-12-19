@@ -130,6 +130,10 @@ def main() -> None:
                     help="(2026-12-09) add: beside each later pass's own choice; replace: the first --carry_upto "
                          "passes choose, every later pass reads only their places")
     ap.add_argument("--carry_upto", type=int, default=2)
+    ap.add_argument("--slice_blocks", type=int, default=0,
+                    help="(2026-12-19) streamed rows: build each window's concepts and member links this many "
+                         "blocks at a time (nn/concept_tree.py set_stream_slice; the same read, a fraction of the "
+                         "peak memory, so 10M fits a 24 GB card). 0: the whole-row build")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
@@ -169,6 +173,9 @@ def main() -> None:
     if a.carry:
         from nn.concept_tree import set_tree_carry
         set_tree_carry(model, a.carry, mode=a.carry_mode, upto=a.carry_upto)
+    if a.slice_blocks:
+        from nn.concept_tree import set_stream_slice
+        set_stream_slice(model, a.slice_blocks)
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
@@ -185,7 +192,8 @@ def main() -> None:
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
            "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router,
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
-           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto}
+           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto,
+           "slice_blocks": a.slice_blocks}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
