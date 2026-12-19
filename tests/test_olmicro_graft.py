@@ -176,3 +176,36 @@ def test_a_streamed_read_equals_one_forward(read, reader):
         last = m.hidden_states_streamed(ids, window=64, keep_last=10)
     torch.testing.assert_close(st, full, atol=2e-4, rtol=1e-4)
     torch.testing.assert_close(last, full[:, -10:], atol=2e-4, rtol=1e-4)
+
+
+@pytest.mark.parametrize("read,reader", [("dense", None), ("tree", {**BOUNDED, "tree_row_mix": ""})],
+                         ids=["dense", "tree_bounded"])
+def test_cached_generation_equals_recomputing_every_token(read, reader):
+    """G8: greedy decoding with the streamed state = a full forward per token (left-padded batch)."""
+    m = _model(read, reader)
+    g = torch.Generator().manual_seed(10)
+    a, b = torch.randint(1, 97, (1, 150), generator=g), torch.randint(1, 97, (1, 131), generator=g)
+    batch = torch.zeros(2, 150, dtype=torch.long)
+    batch[0], batch[1, 19:] = a[0], b[0]
+    att = torch.ones_like(batch)
+    att[1, :19] = 0
+    out = m.generate(batch, attention_mask=att, max_new_tokens=6, pad_token_id=0, eos_token_id=-1, prefill_window=64)
+    for row, ids in ((0, a), (1, b)):
+        ref = ids
+        for _ in range(6):
+            with torch.no_grad():
+                nxt = m(ref).logits[:, -1].argmax(-1, keepdim=True)
+            ref = torch.cat([ref, nxt], 1)
+        assert out[row, 150:].tolist() == ref[0, -6:].tolist()
+
+
+def test_cached_generation_from_a_short_prompt_crosses_into_the_tree():
+    """G8b: a prompt of under two blocks (no concept yet), decoded past the point where the first concepts close."""
+    m = _model("tree", {**BOUNDED, "tree_row_mix": ""})
+    p = torch.randint(1, 97, (1, 20), generator=torch.Generator().manual_seed(11))
+    out = m.generate(p, max_new_tokens=40, pad_token_id=0, eos_token_id=-1)
+    ref = p
+    for _ in range(40):
+        with torch.no_grad():
+            ref = torch.cat([ref, m(ref).logits[:, -1].argmax(-1, keepdim=True)], 1)
+    assert out[0].tolist() == ref[0].tolist()

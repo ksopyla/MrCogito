@@ -396,6 +396,8 @@ class GraftAttention(nn.Module):
             q = self._scale_at(q, off)
             if self.reader is None:
                 out = self._dense_stream(q, k, v, cache)
+            elif off + S <= 2 * int(self.reader.concept["block"]):
+                out = self._tree_stream_short(q, k, v, cache)
             else:
                 out = self._tree(q, k, v, torch.zeros(B, S, dtype=torch.long, device=x.device), None, None)
             cache["len"] = off + S
@@ -445,6 +447,20 @@ class GraftAttention(nn.Module):
         kt, vt = kt.repeat_interleave(H // G, 1), vt.repeat_interleave(H // G, 1)
         mask = torch.arange(L, device=q.device)[None] <= (torch.arange(w, device=q.device)[:, None] + off)
         return F.scaled_dot_product_attention(qt, kt, vt, attn_mask=mask).transpose(1, 2)
+
+    def _tree_stream_short(self, q, k, v, cache):
+        """Streamed tree read while the document holds at most two blocks: E41's read has no concept yet and is
+        causal attention over every earlier token (its window is the query's block and the one before). The reader's
+        stream memory is kept as `_tree_read_window` keeps it, for the calls after the first concepts close."""
+        out = self._dense_stream(q, k, v, cache)
+        B, S = q.shape[:2]
+        st = self.reader.stream
+        kf = cache["k"].permute(0, 2, 1, 3).reshape(B * self.G, -1, 1, self.D)
+        vf = cache["v"].permute(0, 2, 1, 3).reshape(B * self.G, -1, 1, self.D)
+        st["mem"] = [(kf, vf)]
+        st["doc_new"] = torch.zeros(B * self.G, kf.shape[1], dtype=torch.long, device=q.device)
+        st["pass"] += 1
+        return out
 
     def _tree(self, q, k, v, doc_ids, key_valid, ids):
         """Each key/value head its own tree and choice: heads folded into the batch, E41's read, unfolded."""
@@ -565,44 +581,98 @@ class OlmicroGraftLM(PreTrainedModel):
                 x = layer(x, **kw)
         return self.model.norm(x)
 
+    # -- streamed reading and cached generation (evaluation) -------------------------------------------------------
+    def stream_init(self) -> dict:
+        """The state of reading ONE document piece by piece: per layer its cache (recurrent state and convolution
+        context, or the attention layer's keys and values), per tree reader E41's stream memory."""
+        return {"caches": [{} for _ in self.model.layers],
+                "streams": [{"overlap": 0, "pass": 0, "mem": [], "doc": None, "len": 0, "doc_new": None}
+                            for _ in self.readers()],
+                "len": 0}
+
+    @torch.no_grad()
+    def stream_feed(self, state: dict, input_ids: torch.Tensor) -> torch.Tensor:
+        """The final states [1, n, d] of the next n tokens of the document in `state` (updated in place). The
+        recurrent layers continue their exact state, the dense read attends to every earlier key, the tree read is
+        E41's streamed top-down read of the document so far."""
+        cfg = self.config
+        rs = self.readers()
+        for r, st in zip(rs, state["streams"]):
+            r.stream = st
+        try:
+            x = self.model.embed_norm(self.model.embed_tokens(input_ids) * cfg.embed_scale)
+            for layer, c in zip(self.model.layers, state["caches"]):
+                x = layer(x, cache=c)
+            b = state["len"] + input_ids.shape[1]
+            for st in state["streams"]:
+                st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
+            state["len"] = b
+        finally:
+            for r in rs:
+                r.stream = None
+        return self.model.norm(x)
+
     @torch.no_grad()
     def hidden_states_streamed(self, input_ids: torch.Tensor, *, window: int = 65536, overlap: int = 0,
                                keep_last: int = 0, doc_ids: Optional[torch.Tensor] = None) -> torch.Tensor:
         """`hidden_states` of ONE long document read window by window (evaluation; the API of
-        `PerceiverARLM.hidden_states_streamed`). The recurrent layers carry their exact state and convolution context
-        from window to window and the attention layers keep every earlier key and value (dense: exact attention;
-        tree: E41's streamed top-down read over the row so far), so no overlap is needed and the dense read equals
-        one forward. `overlap` is accepted for the shared callers and ignored. Returns the states of the last
-        `keep_last` positions [B, n, d] (0: of every position)."""
+        `PerceiverARLM.hidden_states_streamed`). No overlap is needed (the recurrent layers carry their exact state,
+        the attention layers keep every earlier key and value), so the dense read equals one forward; `overlap` is
+        accepted for the shared callers and ignored. Returns the states of the last `keep_last` positions [B, n, d]
+        (0: of every position)."""
         if doc_ids is not None and bool((doc_ids[:, 1:] != doc_ids[:, :-1]).any()):
             raise NotImplementedError("streamed reading takes one document per row")
-        cfg = self.config
-        blk = None
-        rs = self.readers()
-        if rs:
-            blk = int(rs[0].concept["block"])
-            if window % blk:
-                raise ValueError(f"window must be a multiple of the concept block {blk}")
-        B, S = input_ids.shape
-        caches = [{} for _ in self.model.layers]
-        for r in rs:
-            r.stream = {"overlap": 0, "pass": 0, "mem": [], "doc": None, "len": 0, "doc_new": None}
         outs = []
-        try:
-            for a in range(0, S, window):
-                b = min(S, a + window)
-                x = self.model.embed_norm(self.model.embed_tokens(input_ids[:, a:b]) * cfg.embed_scale)
-                for layer, c in zip(self.model.layers, caches):
-                    x = layer(x, cache=c)
-                h = self.model.norm(x)
-                outs = [torch.cat(outs + [h], 1)[:, -keep_last:]] if keep_last else outs + [h]
-                for r in rs:
-                    st = r.stream
-                    st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
-        finally:
-            for r in rs:
-                r.stream = None
-        return torch.cat(outs, 1)
+        for b in range(input_ids.shape[0]):
+            st, row = self.stream_init(), []
+            for a in range(0, input_ids.shape[1], window):
+                h = self.stream_feed(st, input_ids[b:b + 1, a:a + window])
+                row = [torch.cat(row + [h], 1)[:, -keep_last:]] if keep_last else row + [h]
+            outs.append(torch.cat(row, 1))
+        return torch.cat(outs, 0)
+
+    @torch.no_grad()
+    def generate(self, input_ids: torch.Tensor, attention_mask: Optional[torch.Tensor] = None,
+                 max_length: Optional[int] = None, max_new_tokens: Optional[int] = None, stopping_criteria=None,
+                 pad_token_id: Optional[int] = None, eos_token_id=None, prefill_window: int = 65536, **kwargs):
+        """Greedy decoding with the streamed state (lm-eval's `hf` model calls this for RULER): each row's prompt is
+        read once (left padding removed), then one token at a time. Returns [B, prompt + new] like HF `generate`,
+        rows that stopped padded with `pad_token_id`. Sampling arguments are ignored (greedy only)."""
+        B, L0 = input_ids.shape
+        new = max_new_tokens if max_new_tokens is not None else (max_length or L0 + 64) - L0
+        pad = pad_token_id if pad_token_id is not None else (self.config.pad_token_id or 0)
+        eos = eos_token_id if eos_token_id is not None else self.config.eos_token_id
+        eos = set(eos if isinstance(eos, (list, tuple)) else [eos]) - {None}
+        mask = attention_mask.bool() if attention_mask is not None else torch.ones_like(input_ids, dtype=torch.bool)
+        states, nxt = [], []
+        for b in range(B):
+            ids = input_ids[b:b + 1][:, mask[b]]
+            st = self.stream_init()
+            h = None
+            for a in range(0, ids.shape[1], prefill_window):
+                h = self.stream_feed(st, ids[:, a:a + prefill_window])
+            states.append(st)
+            nxt.append(int(self.lm_head(h[:, -1]).float().argmax(-1)))
+        out = input_ids
+        done = torch.zeros(B, dtype=torch.bool, device=input_ids.device)
+        for t in range(new):
+            tok = torch.tensor(nxt, device=input_ids.device)
+            tok = torch.where(done, torch.full_like(tok, pad), tok)
+            out = torch.cat([out, tok[:, None]], 1)
+            done = done | torch.tensor([int(x) in eos for x in tok.tolist()], device=done.device)
+            if stopping_criteria is not None:
+                sc = stopping_criteria(out, None)
+                if isinstance(sc, torch.Tensor):
+                    done = done | sc.to(done.device).bool().view(-1).expand(B) if sc.numel() in (1, B) else done
+                elif bool(sc):
+                    done[:] = True
+            if bool(done.all()) or t == new - 1:
+                break
+            for b in range(B):
+                if not done[b]:
+                    h = self.stream_feed(states[b], tok[b:b + 1, None])
+                    nxt[b] = int(self.lm_head(h[:, -1]).float().argmax(-1))
+        return out
 
     def forward(self, input_ids: torch.Tensor, attention_mask: Optional[torch.Tensor] = None,
                 labels: Optional[torch.Tensor] = None, doc_ids: Optional[torch.Tensor] = None,

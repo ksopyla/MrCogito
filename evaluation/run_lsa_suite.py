@@ -164,6 +164,10 @@ def main() -> None:
     if a.hf_model:
         from lm_eval.models.huggingface import HFLM
 
+        from evaluation.graft_loader import is_graft
+        if is_graft(a.hf_model):  # E42: base / graft folders (nn/olmicro.py registers the type with the Auto classes)
+            import nn.olmicro  # noqa: F401
+
         # the tokenizer's own defaults decide the start of a text (lm-eval's add_bos_token left unset)
         lm = HFLM(pretrained=a.hf_model, tokenizer=a.tokenizer, max_length=a.max_length or max_len,
                   batch_size=a.batch, device=a.device, dtype=a.dtype, trust_remote_code=True)
