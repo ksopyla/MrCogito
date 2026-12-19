@@ -1,0 +1,300 @@
+# E42 — The 0.5B concept tree from scratch: deeper, looped twice (memory and thinking), reasoning traces from the first step
+
+- **Status:** draft, written 2026-12-19 for the author's go-ahead (spec, the budget cap, and the alignment page).
+  Nothing paid is launched before it.
+- **Serves:** Vision priority 2 (about 10M tokens of context with a read that does not grow with the text) and the
+  meridian21 goal (a first model to show: far context and the ≤ 64k needle, short skill fair against small open
+  models). Protocol row S2 (`training_protocol.md` v2.3, part H7).
+- **Implementation plan:** [E42_plan.md](E42_plan.md) (written after the go-ahead).
+- **Alignment page:** `docs/3_Evaluations_and_Baselines/e42_architecture.html`.
+- **Owner / dates:** Krzysztof Sopyla · opened 2026-12-19 · closed —
+- **ID:** a new family. The author asked for a new model trained from scratch at a new scale, with two new trained
+  parts (a loop over the upper layers; the memory loop's carry trained) and a new trunk recipe (reasoning traces from
+  the first step). IDs in use on every local and `origin` branch on 2026-12-19 15:00 UTC: E01 – E41 with their
+  flavours; no E42 anywhere (specs, scripts, infra, commit messages). Claimed in the shared session notes at once.
+
+## What the author asked for (2026-12-19, his words)
+"train on AWS the 0.5B model from scratch ... add the reasoning data to the mix (follow Olmo study) - lets be brave,
+and aim high, we should use the more modern tokenizer do you think we could use the SmolLMv3? - keep vocabulary size
+small <80K, model should have context at least 4M, with our aim on 10M, and fast decoding, we could increase the depth
+by adding more loops, looping on memory, and another on the thinking part in higher layers".
+
+## What we know (measured on the 141.5M concept tree, E41 log and protocol v2.3)
+- **The interim model** (50B-token trunk, cool-down, one 256k stage with a quarter short web text): 7 core tasks
+  48.13 %, RULER 13-task mean at 16k 0.489, planted numbers (later digits of 56) 56 / 50 / 50 at 512k / 1M / 2M,
+  29 at 4M, **48 at 4M with the test-time carry** (whole numbers 4 of 8). Rivals on the same harness: SmolLM2-135M
+  core 53.5; Qwen3-0.6B-Base 60.5 (RULER 16k 0.679); Qwen3.5-0.8B-Base 62.5 (RULER 16k 0.790, far read 31 / 15 / 6).
+- **The trunk stops paying at ≈ 40B tokens** (raw trunk core 47.86 / 49.18 / 48.92 / 48.79 / 48.89 / 48.48 % at
+  30 / 40 / 50 / 60 / 70 / 75B). Not repetition (every source read under once), not the head degenerating (effective
+  rank flat at 342 of 384). Suspects left: the model's shape (13 layers of width 896, one key/value head, a
+  384-wide factorised table tied to the head) and the long cool-down spending short skill (3.5B tokens of long-data
+  decay cost 0.9 core; 0.35B of short decay gained 1.5).
+- **Rules that hold:** two in five rows read the past through the summaries only, in every long phase; one 256k stage
+  with a quarter short web text is the best long stage; nothing short may follow the long stage (a 50M-token short
+  polish erased most of the long read on 2026-12-19); a long-stage token is worth ≈ 100 trunk tokens for long
+  reading; each query block scores only its own documents' summaries (branch `tree-read-per-doc`, 2.6× faster on
+  packed 262k rows on the Mac GPU).
+- **10M is a training problem.** No training row is longer than 262,144 tokens; the read fades between 2M and 4M;
+  at 10M the first reading passes find the planted number and the later passes' queries drift off it, which the
+  test-time carry mends at 4M (+19 later digits) but not at 10M on the published model.
+- **Cost references:** the 141.5M trains at 101.7k tokens/s on four L40S (spot g6e.12xlarge, $5.9 – 8.6/h), ≈ $10 per
+  billion trunk tokens. Our code has never been timed on an H100.
+
+## Tokenizer: SmolLM2's 49,152 entries, kept (measured 2026-12-19)
+Bytes of text per token (higher = fewer tokens for the same text), 1.5 MB of each source: our own validation shards
+decoded back to text (`s3://…/data/m21mix_v5/<source>_val_000000.bin`), and the first rows of three public trace
+sets. Script `scripts/e42_tok_bench.py`; raw numbers `docs/2_Experiments_Registry/results/evaluations/E42_concept_tree_05b/tok_bench.json`.
+
+| source | SmolLM2 49,152 | LFM2 65,536 | Olmo 3 100,352 | SmolLM3 / Llama 3.2 128,256 | Qwen3 151,669 |
+|---|---|---|---|---|---|
+| Nemotron-CC high quality (33 % of the trunk) | 4.46 | 4.57 | 4.73 | 4.75 | 4.68 |
+| Nemotron-CC diverse QA (17 %) | 4.55 | 4.61 | 4.74 | 4.74 | 4.68 |
+| DCLM-edu / FineWeb-Edu (23 %) | 4.39 / 4.60 | 4.51 / 4.69 | 4.66 / 4.78 | 4.67 / 4.78 | 4.57 / 4.68 |
+| code, Stack-Edu (9 %) | 3.43 | 3.52 | 4.12 | 4.12 | 4.06 |
+| maths, Nemotron-CC-Math (7 %) | 3.06 | 3.35 | 3.45 | 3.45 | 3.33 |
+| wiki rewrites / reasoning QA / maths textbooks (11 %) | 2.98 / 2.96 / 3.51 | 3.33 / 3.21 / 3.78 | 3.44 / 3.27 / 3.81 | 3.45 / 3.30 / 3.81 | 3.18 / 3.21 / 3.74 |
+| **trunk mix, weighted** | **4.14** | **4.29** | **4.46** | **4.47** | **4.38** |
+| long sources (books, PDFs, arXiv, code repositories) | 3.62 | 3.78 | 3.97 | 3.97 | 3.90 |
+| reasoning traces (OpenThoughts3, OpenMathReasoning, big-reasoning-traces) | 3.10 | 3.27 | 3.44 | 3.46 | 3.36 |
+| **tokens for the same text, against SmolLM2 (trunk / traces)** | 1 / 1 | 0.966 / 0.946 | 0.928 / 0.900 | 0.926 / 0.896 | 0.946 / 0.921 |
+| digits per token | one | up to three | up to three | up to three | one |
+| embedding table at width 1,024 | 50.3M | 67.1M | 102.8M | 131.3M | 155.3M |
+
+Three more open tokenizers under the cap (Apache-2.0), same samples, tokens for the same text against SmolLM2
+(trunk / traces / long sources): **Comma v0.1** (64,256; Common Pile) 1.050 / 0.961 / 1.005, **MiniCPM4** (73,448)
+1.053 / 1.060 / 1.086, **Baguettotron** (65,536) 1.000 / 0.970 / 1.017. Each is worse than or level with SmolLM2 on
+our trunk.
+
+- **SmolLM3's tokenizer is out**: 128,256 entries breaks the 80K cap; at width 1,024 its table alone is 131M weights
+  (a quarter of the model), for 7.4 % fewer tokens on our trunk.
+- **LFM2's 65,536 (the only candidate under the cap that compresses our trunk better) buys 3.4 % on the trunk and
+  5.4 % on traces**, and costs:
+  re-tokenising every set we have (107B trunk tokens, the long sources, the 256k pools, recall and lookup rows — CPU
+  cost ≈ $30 – 60, but a week of rebuilding and re-checking every long-context set and test row); grouping digits in
+  threes (the planted-number tests score digit by digit and every far-read number we have is per digit; arithmetic in
+  traces is easier for a small model with one digit a token); a non-Apache licence (LFM Open License v1.0:
+  commercial use only under $10M annual revenue; whether a model trained with the tokenizer is a "Derivative Work"
+  is not stated).
+- **Decision: keep SmolLM2's 49,152** (Apache-2.0, every dataset and test already built with it, one digit a token,
+  the same tokenizer as SmolLM2-135M / 360M for fair and distillable comparisons). The 3.4 % is worth less than a
+  week; the money goes into tokens and the 10M work instead. The shards are uint16, so any tokenizer up to 65,536
+  stays possible later.
+
+## Hypothesis
+A ≈ 0.5B concept tree trained from scratch — deeper and thinner than the 141.5M, its depth bought by two trained loops
+(a **memory loop** whose later reading passes are trained to keep the places earlier passes opened, and a
+**thinking loop** over the upper block, run one to three times), with worked reasoning traces 15 % of the trunk from
+the first step — reaches **≥ 55 % on the 7 core tasks** after ≈ 150B tokens (SmolLM2-135M 53.5 at 2T, Qwen3-0.6B
+60.5 at 36T), **reads planted numbers at 4M at least as well as the interim model with its test-time carry (≥ 48 of
+56 later digits) and at 10M better than any model of ours (≥ 21 of 28)**, with no test-time switch, and decodes at 1M
+of context at least half as fast as at 4k.
+
+## Builds-on
+- **Foundation:** `PerceiverARLM` and the shared trainer; the concept read (`nn/concept_memory.py`,
+  `nn/exact_read.py`); the tree (`nn/concept_tree.py`) with the interim model's read (arm
+  `tree_xl_scan_rr_open` in the trunk, `tree_xl_scan_rr_testread40` in the decay and long stages); the per-document
+  root scoring (branch `tree-read-per-doc`, merged here first); the test-time carry (`set_tree_carry`); the launch
+  chain (`infra/aws/launch.sh` → `jobs/e41_cpt.sh`-style job → `e38_board.sh` → `e33n_run.sh`) and the money guard.
+- **Init:** random. From scratch is the point: the shape changes, and traces must be in the trunk from step 0
+  (arXiv 2611.19042: adding them late hurts steadily).
+- **Baseline to beat:** the interim model (`C2rep50`: core 48.13, RULER 16k 0.489, 4M 29 / 48 with the carry,
+  128k documents 2.3198, summaries' share at 128k 55 %); for short skill SmolLM2-135M (53.5) and, as the ceiling at
+  this size, SmolLM2-360M and Olmicro-450M (to measure on our harness, pre-flight P3).
+- **Materially new:** (1) the carry trained — later passes of the memory loop read, with gradient, the places earlier
+  passes opened (GLM-5.4's second pass reusing the first pass's sparse picks is the published precedent; ours was a
+  test-time switch); (2) a thinking loop: the upper block of layers run 1 – 3 times with tied weights, the count drawn
+  per step, so depth (and decode cost) is chosen at test time; (3) a deep-and-thin shape at 3.5× the weights with a
+  full-width tied table; (4) reasoning traces in the trunk from step 0, and as summary data in the long stages
+  (protocol N7); (5) rows past 262,144 tokens in the last long stage (protocol N6), gated by a home screen.
+
+## The architectural bet
+**Shape (the screen decides between two; proposed: deep and thin).** 40 layers of width 1,024 (16 query heads of 64,
+one key/value head as the tree read requires, SwiGLU 2,816, local layers with 128-token windows and RoPE, the
+reading layer with no positions), the 49,152 × 1,024 table tied to the head: **489.8M weights** (counted by
+`scripts/run_e33n.py count`). The other candidate, "ours scaled up", is 18 layers of width 1,536 (≈ 505M). The
+141.5M's head read the next token from a 384-wide vector (342 usable directions); here the head is full width.
+
+**Layout, bottom to top** (effective depth 54 layer passes for 40 layers of weights when the thinking loop runs twice):
+1. **Prelude**, layers 0 – 3: local (128-token windows).
+2. **Memory loop**, layers 4 – 5 (the reading layer and one local layer), **four passes**, tied (as the 141.5M).
+   Each pass reads the tree top-down: the walk by a node's own estimate, the scan of every concept, the re-rank of the
+   best 512 by their best member token, 512 opened tokens, one summary entry for every node not followed. **New: the
+   carry trained.** Every query also reads the first 64 tokens each earlier pass of this forward opened for it
+   (add mode), and the gradient reaches their keys and values: the later passes are trained to keep a place found
+   earlier instead of drifting off it (the 10M failure). The choice stays discrete (no gradient), as today.
+3. **Middle**, layers 6 – 29: local.
+4. **Thinking loop**, layers 30 – 37 (eight local layers), run **T times with tied weights**, T drawn per step from
+   {1, 2, 3} (the same T on every card), a learned pass embedding added before each pass and the block's own input
+   added back through a gate that starts at zero (input injection, as Huginn / Ouro), the U-net skips re-read on each
+   pass. T = 1 is the plain 40-layer stack, so every T is a model the run trains; at test time T = 1 … 4 trades decode
+   speed for depth.
+5. **Coda**, layers 38 – 39: local, then the final norm and the tied head.
+
+**Published evidence for the two choices the screen tests.** *Shape:* MobileLLM credits deep-and-thin with +2.7 /
++4.3 points at 125M / 350M (2402.14905); near 0.5B, SmolLM2-360M is 32 × 960, Qwen3-0.6B 28 × 1,024, MiniCPM4-0.5B
+24 × 1,024, against Olmicro-450M's shallow 15 × 768 with an 8× FFN (untied, 4:1 DeltaNet). *Upper loop:* the evidence
+is split by scale and compute. GLM-5.4 runs 28 layers twice with the second pass reusing the first pass's sparse
+picks (≈ 10 % more training compute in a 30B ablation; largest gains on maths, science and long context). Ouro loops
+its whole stack (at most 4 steps; MMLU 41.2 / 60.4 / 66.7 / 67.5 at 1 – 4 steps for the 1.4B, 7.7T tokens) but at
+53M – 1.36B on 20B tokens the plain model scored 0.015 – 0.039 higher (not compute-matched). Mixture-of-Recursions at
+equal FLOPs: a 167M recursive model beat a 315M plain one (NLL 2.751 against 2.782). Huginn (2 / 4 / 2 layers, loop
+count drawn per step, mean 32): ARC-Easy 34.9 → 69.9 and GSM8K 0 → 42.1 from 1 to 32 loops. Retrofitted recurrence on
+TinyLlama: GSM8K 52.0 against 46.2, MMLU level. So loops buy reasoning more than knowledge, and at our size and token
+count they may not pay per FLOP — hence the screen with a compute-matched comparison, and a draw of T per step so the
+model works at every depth.
+
+**Not in this run, on purpose.** (a) Gated DeltaNet layers: 38 of our 40 layers are already 128-token windows (a
+cheap:global ratio of 19:1 against the 3:1 of Qwen4 / Kimi K3 and Olmicro's 4:1), so decoding already keeps only
+128 tokens per local layer; what DeltaNet adds — mid-range memory — is the tree's job here, and it would add a
+dependency (`fla`) to the trainer. (Published at ≤ 1B the hybrids gain a little: commonsense 0.444 → 0.456 at 340M
+on 20B tokens, 2507.06457; Kimi Linear's ratio sweep puts 3:1 best and 15:1 worst, but against full attention, not
+against windows plus a sparse global read.) A follow-up if the 0.5B's mid-range (RULER 4k – 64k) trails. (b) The E41
+reasoner, plan and next-concept losses (not in the interim recipe). (c) More key/value heads or wider keys for the
+reading layer (the tree needs one 64-wide key per token; a follow-up named in the protocol's open questions).
+
+**Fast decoding.** Per token the model runs 54 layer passes of ≈ 11M weights each (≈ 0.6 GFLOP) plus the tree read,
+whose cost is bounded by the walk (64 followed per level) and the 512 opened tokens, plus the scan (one 64-number
+dot product per 8 tokens of context: 125k per query at 1M, 1.25M at 10M — the one part that grows). Local layers keep
+128 tokens each; only the reading layer keeps the whole context (64 + 64 numbers a token). The cached decoder gets
+the carry and the thinking loop (each pass of the block keeps its own 128-token caches).
+
+## Data
+**Trunk (rows of 4,096): `m21mix_v6` = `m21mix_v5`'s trunk sources at 85 % + reasoning traces at 15 %.** The v5
+trunk built 106.9B tokens (one pass of every source at 100B); 150B tokens at 85 % need 127.5B, so v6 builds the same
+sources ≈ 30 % larger from files not yet read (≈ $15 of CPU, the v5 job's recipe extended), no source read more than
+1.2 times. Trace sets (licences checked 2026-12-19, see below): question + worked solution + final answer as plain
+text, one document each, deduplicated, and decontaminated against every test we report (13-gram overlap with ARC,
+SciQ, HellaSwag, PIQA, Winogrande, LAMBADA, GSM8K and MATH-500 test items).
+
+**Why 15 % from the start (published).** arXiv 2611.19042 (Olmo-3 shape, 150M, 10B tokens; short worked maths
+solutions, GSM8K-solution cross-entropy): reasoning share 0 / 10 / 20 / 30 / 50 % → 1.785 / 1.613 / 1.608 / 1.674 /
+1.768; the 20 % share delayed by 0 / 2k / 4k / 8k of 10k steps → 1.744 / 1.754 / 1.771 / 2.411. arXiv 2612.10296
+(1.7B, 300B tokens, instruction + reasoning 42 % from the start): +9.8 to +20.1 on its reasoning suite, and later
+reasoning fine-tuning gains +10.7 to +15.8 with front-loading against −4.0 to −1.3 without; dropping the
+OpenThoughts3 traces from pre-training cut the suite gain from +7.6 to +1.7. OLMo 3's Dolmino mid-training holds
+≈ 8.3 % thinking traces (with vs without thinking and instruction data: maths 43.1 → 48.7). The cost reported:
+permissive reasoning-heavy mixes trail by 5.5 – 9.6 points on language understanding at 42 %; 15 % stays inside the
+measured best band (10 – 20 %) and leaves 85 % for our trunk.
+
+**Trace sets (licences checked 2026-12-19; every generator's licence allows training other models on its
+outputs):**
+
+| set | licence | rows | tokens (approx.) | generator | use |
+|---|---|---|---|---|---|
+| `open-thoughts/OpenThoughts3-1.2M` | Apache-2.0 | 1.2M (maths 850k, code 250k, science 100k) | ≈ 16.5B (SmolLM3 count), ≈ 14k a row | QwQ-32B (Apache-2.0) | complete traces only: 62.7 % of its answers never close the reasoning (2612.10296), dropped |
+| `nvidia/OpenMathReasoning` (CoT split) | CC BY 4.0 | 3.2M | ≈ 7k a row in our sample | DeepSeek-R1 (MIT, allows distillation), QwQ-32B | at most 2 solutions per problem |
+| `nvidia/Llama-Nemotron-Post-Training-Dataset` (R1 rows only) | CC BY 4.0 | R1 subset 3.64M (maths, code, science) | ≈ 18.7B, ≈ 5k a row | DeepSeek-R1 | rows from Llama or Qwen2.5 generators dropped (their terms bind the trained model's name or notices) |
+| `nvidia/OpenCodeReasoning-2` | CC BY 4.0 | 2.57M | — | DeepSeek-R1 | code share |
+| `nvidia/Nemotron-Post-Training-Dataset-v1` (stem, reasoning on) | CC BY 4.0 | 20.7M stem | — | DeepSeek-R1-0528, Qwen3-235B (Apache-2.0) | science and general reasoning share |
+
+Excluded: AM-DeepSeek-R1-Distilled (CC BY-NC), Nemotron-Post-Training v2 and Pretraining-SFT (gated, extra terms),
+OpenMathInstruct-2 and SwallowMath (Llama generators), PleIAs SYNTH (licence of its seeds unreconciled).
+Mix of the trace share: maths 50 %, code 25 %, science and general reasoning 25 %, ≈ 22.5B tokens for a 150B trunk
+(no set read more than once). The trunk's existing worked-solution sources (reasoning QA, maths textbooks,
+Nemotron-CC-Math; 14 % of v5) stay as they are: they are the short solutions 2611.19042 measured; the new share adds
+the long ones (2612.10296).
+
+**Format:** plain text, one document per problem: `Question:` … `Reasoning:` … `Answer:` …, the `<think>` tags and
+chat templates removed (OLMo 3 removed templates in favour of newlines).
+
+**Decay (the summary recipe, two fifths of the rows summaries-only):** ≈ 6B tokens at 16k rows, then 1B at 64k,
+learning rate falling to a tenth. **Half of every row is short high-quality text** (QA rewrites, maths, traces,
+Nemotron-CC high quality, DCLM-edu packed in), the other half the long sources: the 141.5M's 3.5B decay with 27 %
+short text cost 0.9 core (SciQ −5.8, ARC-Easy −1.6), ProLong's best long stage is 60 % short, OLMo 3's 66 %.
+
+**Long stage (one, rows of 262,144):** ≈ 1B tokens, three quarters natural long documents, a quarter short web text
+packed in (the interim recipe), plus **long worked solutions packed into 10 % of the rows** (protocol N7: the later
+steps and the answer read the earlier steps through the summaries on summaries-only rows); two fifths summaries-only;
+per-document root scoring. Nothing short after it.
+
+**Rows past 262,144 (protocol N6), gated.** A last slice of the long stage in rows of 1M – 4M tokens, read in 256k
+windows: the far windows build the tree with no gradient, the last window trains with the trained carry reading the
+whole tree. Built and screened at home on the interim model while the trunk runs (pre-flight P5); it enters E42 only if
+that screen lifts the interim model's 10M read above 20 of 28 later digits with no harm at 512k – 4M.
+
+## Why this is not a safe retread
+No model of ours has trained a loop over its upper layers, trained the carry, seen reasoning traces in its trunk, or
+been larger than 150M. The bet is one idea: depth that the model reuses — to reread its memory (the memory loop,
+trained to hold a place) and to think (the upper loop) — instead of depth paid in weights, at the size where our
+short-skill plateau and our 10M failure can both be attacked. Analogies: iterative refinement in numerical solvers
+(a fixed-point iteration whose step count is chosen per problem); saccades that return to a found place while
+re-reading (the carry) instead of searching the page anew.
+
+## Pre-flight (free or ≈ $30; before any paid training)
+| # | what | where, cost | decides | mark |
+|---|---|---|---|---|
+| P1 | **shape and thinking-loop screen** at the 141.5M size, 0.6B tokens each of the E42 trunk proxy (v5 trunk + 15 % traces, rows of 4k): ours (13 × 896, factorised 384 table); deep-and-thin (32 × 576, full-width table, 138M); deep-and-thin with the thinking loop (upper 8 layers, T ∈ {1,2,3}) | Odra cards 0 / 2, free, ≈ 2 days (or AWS 4 × L40S ≈ $45, ≈ 8 h) | the 0.5B's shape and whether the thinking loop is in | deep-and-thin chosen if ≥ 0.010 bits per byte better than ours at 0.6B tokens; the loop kept if at 0.5B tokens it is no worse than deep-and-thin at 0.6B (equal compute) on the trunk and ≥ 0.010 better on held-out traces, and T = 3 at test is no worse than T = 2 |
+| P2 | **H100 timing and learning rate**: the chosen 0.5B on one H100 (p5.4xlarge spot), 3 learning rates × 0.2B tokens | AWS ≈ $25 | the cost per billion tokens and Muon's peak | the cost table below is re-priced before launch |
+| P3 | **ceilings on our harness**: SmolLM2-360M and Olmicro-450M / 275M (7 core tasks, RULER 16k inside their windows, GSM8K 5-shot) | Odra, free | the core and reasoning marks | none (reference) |
+| P4 | **the trained carry on the interim model** (Odra, 128k rows, the decay recipe, 300 rows): later passes trained to read the earlier passes' places | Odra, free | whether the carry trains | 4M with the trained carry ≥ 48 of 56 (the test-time carry's), 512k – 2M within 3 of 56 / 50 / 50 |
+| P5 | **rows past 262,144** (N6) on the interim model | Odra + one 48 GB card for 10M (≈ $60) | whether E42's last slice uses them | 10M > 20 of 28 later digits; no harm at 512k – 4M (within 3) |
+
+P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only the decay and long stages.
+
+## Success criteria (release harness `scripts/release_evals.sh`, far read `jobs/e41_far_read.sh`; set before running)
+- **S1 (short skill, decides):** 7 core tasks ≥ **55.0 %** at the end (the interim model 48.13; SmolLM2-135M 53.5; the
+  ceiling at this size measured in P3).
+- **S2 (far read, decides):** planted numbers, later digits of 56 on the same repeat-free texts: **4M ≥ 48** and
+  **512k / 1M / 2M ≥ 53 each**, with no test-time switch (the trained carry is part of the model); **10M ≥ 21 of 28**
+  (the published model 20, the recall model 19).
+- **S3 (lookups):** RULER 13-task mean at 16k ≥ **0.60** (interim 0.489; Qwen3-0.6B 0.679 with full attention).
+- **S4 (long documents):** 128k documents better than the interim model's 2.3198 bits-per-token reading — compared
+  in bits per byte, as the tokenizers match — and the summaries' share of the far past at 128k ≥ 55 %.
+- **S5 (decoding):** greedy decoding at 1M of context ≥ 0.5 × its own speed at 4k (one GPU, T = 2), and tokens per
+  second reported against Qwen3.5-0.8B at its 262k window.
+- **Reported, no marks:** GSM8K 5-shot and MATH-500 (4-shot) against SmolLM2-360M and Olmicro (P3); the thinking loop
+  at T = 1 … 4 on core and GSM8K; the board place; Olmicro-450M / 810M on core.
+- The bet **succeeds** with S1 and S2.
+
+## Kill criteria
+- **K0 (pre-flight):** P1 shows neither deep-and-thin nor the loop pays → the run goes ahead as "ours scaled up", memory
+  loop only, and the spec says so before launch (a smaller bet, reported as such).
+- **K1 (early):** held-out bits per byte on the trunk validation at 5B tokens not below the 141.5M screen control's at
+  0.6B tokens by ≥ 0.05 → stop and debug (a 3.5× larger model on 8× the tokens must be clearly ahead).
+- **K2 (the trunk):** raw-trunk core at 40B tokens below **49.2 %** (the 141.5M's best raw trunk, at 40B) → stop the
+  trunk, report; the shape or the data is wrong at scale.
+- **K3 (money):** the author's cap (asked with the pitch); the launcher's guard stops every node at it.
+- **K4 (identity / plumbing):** thinking loop at T = 1 and the plain stack differ at step 0 by more than 1e-4 in loss, or
+  the trained carry with keep = 0 differs from the read without it → no launch.
+
+## Reading the result
+- S1 and S2 met → release the 0.5B as the family's flagship; the 10M claim made only if S2's 10M mark is met.
+- S1 met, S2 missed → the short skill scales; the 10M work (N6, N8) continues on this model at home.
+- S1 missed but the raw trunk still rising at the end → the plateau is data / tokens, not shape: extend the trunk
+  (the author decides spend).
+- S1 missed and the trunk flat from ≈ 60B → shape and loops do not lift short skill at our data; the next lever is
+  data (S1: a graft onto a stronger base).
+
+## Plan
+- **Compute:** one p5.48xlarge (8 × H100 80 GB, spot, us-east-1, $20.0 – 24.8/h on 2026-12-19; P-class spot quota
+  384 vCPUs, so one node, a second only for a parallel stage). Long rows fit 80 GB with layer checkpointing (estimate
+  ≈ 50 GB at 262,144 tokens for this size; checked in P2).
+- **Cost (to re-price after P2):**
+
+  | stage | tokens | tokens/s per node (estimate) | hours | $ at $20 – 25/h |
+  |---|---|---|---|---|
+  | trunk, rows of 4k | 150B | 400k – 600k | 70 – 104 | 1,400 – 2,600 |
+  | decay, 16k + 64k rows | 7B | 150k – 300k | 7 – 13 | 140 – 330 |
+  | long stage, 256k rows (+ N6 slice) | 1B | 40k – 60k | 5 – 7 | 100 – 175 |
+  | pre-flight P2, data builds, 10M reads on a 48 GB card | — | — | — | ≈ 150 |
+  | spot reclaims and relaunches (15 %) | | | | 270 – 490 |
+  | **total** | ≈ 158B | | ≈ 85 – 125 h | **≈ 2,050 – 3,750** |
+
+  The estimate assumes 15 – 25 % of the H100's bf16 peak (the 141.5M reaches ≈ 16 % on L40S). The "aim high"
+  extension — trunk to 200B if raw-trunk core still rises ≥ 0.5 a 20B tokens at 140B — adds ≈ $900 – 1,700.
+- **Checkpoints:** trunk every 10B tokens to S3; core probe on Odra after each (free) for K2 and the extension rule.
+- **Launch:** `infra/aws/launch.sh e42-trunk <hours> jobs/e42_trunk.sh <branch> p5.48xlarge` through
+  `infra/aws/keep_running.sh` with the money guard at the cap; size `m490d` (or the screen's choice) and arm
+  `tree_xl_scan_rr_open` + `think_loop` in `scripts/run_e33n.py`; mix `m21mix_v6`.
+- **New foundation code (config-selectable):** the thinking loop (`think_loop_layers`, `think_loop_rounds`,
+  `think_loop_draw`) in `nn/perceiver_ar_lm.py` and the cached decoder; the trained carry (pass-indexed, replay-safe
+  store in `nn/concept_tree.py`, allowed with gradients); sizes `m490d` / `m505w` and the screen sizes; the trace
+  builder (`scripts/build_traces.py`, job `jobs/m21v6_data_build.sh`); merge of `tree-read-per-doc`.
+
+## Log
+- **2026-12-19 15:00 UTC:** ID claimed; tokenizers measured (table above); AWS checked (no GPU nodes running in
+  us-east-1 / us-east-2 / us-west-2; P-class spot quota in us-east-1 384 vCPUs, G spot 128; p5.48xlarge spot $20.0 in
+  us-east-1c).
+
+## Result
+<Filled in after, by experiment-track.>
