@@ -413,6 +413,12 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   decay, long stage, side run and reads; the author is asked before that. K0 is replaced by the reasoning probes
   above (T = 1 – 4 every 10B; the switch-off rule at 40B, K0b) and the 141.5M side run with and without the loop
   (`e42-side`, p5.48xlarge spot us-east-1e $25.11/h, launched 19:16 UTC, max 5 h; `e42_preflight.sh side`).
+- **2026-12-20 19:58 UTC, three trunk launches died in their first step (out of memory), fixed.** 19:11 (us-east-1e),
+  19:33 and 19:50 (us-east-1b, $32.34/h): each ran out of GPU memory in the first forward at 16 rows of 4,096 a card
+  (77.4 GB allocated). `e33n_run.sh` gives layer recomputation only to the long phase; the P2 timing (48 GB at 16
+  rows) had it through `e42_preflight.sh`. The job then reported exit 0 (`e38_full.sh`), so the keeper relaunched it.
+  Keeper stopped 19:58 (by PID), `--grad_ckpt` added to the trunk's words in `infra/aws/jobs/e42_trunk.sh`
+  (commit `aafdc82c`), relaunched 20:00 UTC (us-east-1e, $25.11/h). The three launches cost ≈ $25 of node time.
 
 ## Result
 <Filled in after, by experiment-track.>
