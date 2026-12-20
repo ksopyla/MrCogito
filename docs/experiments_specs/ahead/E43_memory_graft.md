@@ -21,13 +21,18 @@
   up from 0.0047 at the quarter; control at step 858: 1.9151). Inside 131k the control's dense read sees every token,
   so this is the ceiling the graft approaches, not the test it must win; success criterion 2 (128k better than the
   control) is not met so far. No NaN; gradient norms 0.7–1.9. Graft pace ≈ 77 s/step: end of training ≈ 21:10 UTC.
-  **Control trained, 2026-12-20 12:45 UTC** (16.0 h; final in runs/e43/control/final/). Its far reads failed at
-  12:46 UTC: torch's `causal_lower_right(w, L)` hides an uninitialised (2, w, L) float tensor (128 GB at a 32k window
-  over 512k keys) that its 128 GB node could not give. The fix (`lower_right_bias`, tested) is on the branch; the
-  node's spans and core tests run on. The control's and the base's far reads rerun on a new one-card node
-  (`e43_stage.sh control … far`, events in events_far.log); at 12:51–12:54 UTC no g7e of 1–2 cards and no p5.4xlarge
-  had capacity in any zone, so a launcher retries every 20 min for up to 12 h. The graft's far reads use the tree
-  read and are unaffected.
+  **Control trained, 2026-12-20 12:45 UTC** (16.0 h; final in runs/e43/control/final/); its node ran its tests and
+  the base's, all eight failed, and it stopped at 13:00 UTC ($65 in all). Three causes, fixed on the branch:
+  (1) far reads: torch's `causal_lower_right(w, L)` hides an uninitialised (2, w, L) float tensor (128 GB at a 32k
+  window over 512k keys) that a 128 GB node cannot give (`lower_right_bias`, tested); (2) the 7 core tasks (batch 64
+  × 126 tokens): Inductor sends queries shorter than 128 to its flex-decoding kernel, which has no valid configuration
+  on RTX PRO 6000 cards (sm_120): such queries now take the main kernel there; (3) 64k documents: about 20 documents
+  in, the 128 dynamo recompiles ran out and eager flex needed 53 GB: the tests now allow 2,048, as the other AWS
+  evaluation jobs do. A tests-only node (`e43_stage.sh control …`, final model from S3, events in
+  events_tests.log) reruns the control's and the base's tests, a chain per model, short tests first; at
+  12:51–13:15 UTC no g7e of 1–2 cards and no p5.4xlarge had capacity in any zone, so a launcher retries every 20 min.
+  The graft node runs the old code after training: its core tasks will most likely fail the same way (its short
+  rows read through flex too) and get the same rerun; its far reads use the tree read.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
