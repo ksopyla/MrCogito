@@ -29,6 +29,14 @@ reading layer derives from many keys is rebuilt when it could change for the cur
   the page closes one position later and the previous position no longer reads it, so each step first redoes the
   previous position (two positions per step). Answers stay shorter than raw_window − lm_window, as for the catalogue.
 
+* E41 / E42's tree read, top-down (`tree_sparse`, a bound by descent at every level; 2026-12-20): the query is read by
+  the forward's own `tree_read_sparse` at q_offset t, which gathers only what it reads (its sinks, its block and the
+  one before, the tokens it opens, the summaries of the nodes it may reach). The tree and its sparse index are rebuilt
+  at block ends as above, so a token's read does not grow with the row (with `tree_scan` the choice still scores
+  every closed concept, one product each). E42's trained carry (`tree_carry`, and the test-time `set_tree_carry`):
+  each memory-loop pass of a position also reads the first `keep` tokens the earlier passes opened for it; the
+  carry's store lives for one position, as the forward's lives for one forward.
+
 The reading layer reads through the list read (`attend_list`, `ChoiceList`), which gives the table read's outputs
 (tests/test_catalogue_read.py::test_list_read_matches_table, tests/test_lsa_read.py::test_lsa_list_read_matches_table),
 or, for the concept and notes reads, one query's row of the table (the same `choose`) and one fp32 softmax.
@@ -49,7 +57,8 @@ identity, so a view stored next to its base and written in place would be split;
 Supported; anything else raises NotImplementedError before any work, so callers keep the uncached path: perceiver
 par_mode, causal, no message boundary, one global layer, the tied loop over [global read + span layers] with loop
 markers (and the prelude gate), sliding-window local layers without sinks; the reading layer is full attention,
-LSA's read, E37's concept read (with or without the reasoner and the length scale), the catalogue read (index notes
+LSA's read, E37's concept read (with or without the reasoner and the length scale), E41's tree read (any of its
+reads; E42's carry and tree_span on the top-down one), the catalogue read (index notes
 on non-overlapping pages, cosine score, no pass exclusion, one level), or E33p's notes read (tied keys, notes or
 nothing opened, argmax filing, the writer reading the token table). Not yet: page-level opening, note-age or count
 heads, write-back hooks, loop control, loop feedback.
@@ -153,8 +162,10 @@ def decode_kind(model: PerceiverARLM) -> str:
             _refuse("the concept read with a notebook or a compressor")
         if att.concept_stats is not None or getattr(att, "tree_stats", None) is not None:
             _refuse("a concept-read probe is armed")
-        if int((getattr(att, "tree", None) or {}).get("span", 0) or 0) > 0:
-            _refuse("the tree read with spans after opened tokens (tree_span: the forward only, so far)")
+        if getattr(att, "tree_oracle", None) is not None or getattr(att, "tree_router", None) is not None:
+            _refuse("a test-time tree hook (oracle summaries / routing keys) is armed")
+        if getattr(att, "stream", None) is not None:
+            _refuse("the reading layer is in streamed reading")
         return "concept"
     if att.lsa is not None:
         if m.memory_writer is not None:
@@ -295,6 +306,7 @@ class IncrementalDecoder:
         self.passes = seen.get(self.gi, 1)
         self._ds0 = doc_starts(self.doc)  # document starts of the prompt (answer slots are added per step)
         self._ds_cols: dict = {}
+        self._dsf = self._ds0.clone()  # [B, S]: every position's document start, exact up to the last written one
         if self.kind == "lsa":
             self._build_lsa()
         elif self.kind == "concept":
@@ -339,9 +351,11 @@ class IncrementalDecoder:
         sink = (pos - ds < int(c["sinks"])) & (doc >= 0)
         self.cc = []
         self.tt = []  # E41: each pass's tree (with the reasoner's corrections) and its plan per token
+        self.ts = []  # E41 top-down read: each pass's (tree in the queries' precision, sparse index, reads) or None
         tc = getattr(att, "tree", None)
         trs = getattr(att, "tree_reasoner", None)
         for r in range(self.passes):
+            self.ts.append(None)
             if att.concept_off:
                 self.cc.append(None)
                 self.tt.append(None)
@@ -373,6 +387,7 @@ class IncrementalDecoder:
                         dv_tok = tree_token_update(tree, dv[:, :tree.n_concepts], self.S)
                 self.cc.append((cidx, None, dv_tok))
                 self.tt.append((tree, plan))  # the plan per block; a token's plan is taken when it is read
+                self.ts[r] = self._sparse_plan(att, tree, self.K[(self.gi, r)].dtype)
                 continue
             self.tt.append(None)
             dv = dv_tok = None
@@ -380,6 +395,24 @@ class IncrementalDecoder:
                 dv = att.concept_reasoner(cidx.z, cidx.block_of, cidx.c_doc)
                 dv_tok = token_update(cidx, dv, self.S)
             self.cc.append((cidx, dv, dv_tok))
+
+    def _sparse_plan(self, att, tree, wd):
+        """What the decoder's top-down read needs, when the forward reads this tree top-down (`Attention._tree_read`:
+        `tree_sparse` and a bound by a node's own estimate at every level): the tree with its keys and values in the
+        queries' precision (`tree_read_sparse` casts them per call; here once per tree), its sparse index (children
+        and roots, built once per tree, not per token) and the evaluation reads. None: the dense read below."""
+        from nn.concept_tree import fixed_reads, reads_top_down, sparse_index
+
+        tc, c = att.tree, att.concept
+        reads = fixed_reads(self.B, tree.levels, follow=int(tc["follow"]), top_k=int(c["top_k"]),
+                            device=tree.key.device, cut=int(tc.get("cut", 0)))
+        if not (tc.get("sparse") and reads_top_down(reads, tc["route"])):
+            return None
+        ts = copy.copy(tree)
+        ts.key, ts.val = tree.key.to(wd), tree.val.to(wd)
+        if tree.val_h is not None:
+            ts.val_h = tree.val_h.to(wd)
+        return ts, sparse_index(tree), reads
 
     def _build_living(self) -> None:
         """E39: the spans and concepts of the written row from the cached first-pass keys (as `_living_read`'s first
@@ -490,6 +523,7 @@ class IncrementalDecoder:
         prev = self.doc[:, t - 1] if t else torch.full_like(self.doc[:, 0], -2)
         ds_t = torch.where(prev == self.doc[:, t], self._ds_col(t - 1), torch.full_like(prev, t))
         self._ds_cols[t] = ds_t
+        self._dsf[:, t] = ds_t
         if self.kind == "catalogue":
             self.cat.doc[:, t] = 0
             self.cat.tag[:, t] = 0
@@ -532,10 +566,14 @@ class IncrementalDecoder:
         orders = tuple(int(o) for o in (cfg.ngram_orders or ()))
         lo = max(0, t - (max(orders) if orders else 1) + 1)
         x0 = m.embed(self.buf[:, lo:t + 1], self.doc[:, lo:t + 1])[:, -1:]
-        pos = m._positions(t + 1, B, self.doc[:, :t + 1], dev)[:, t:t + 1]
+        # the position within its document (`PerceiverARLM._positions` over the row up to t), from t's document start
+        pos = (t - self._ds_col(t))[:, None]
         cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, x0.dtype)
         ids = self.buf[:, t:t + 1]
-        self._ds = doc_starts(self.doc) if self.kind in ("lsa", "concept", "living") else None
+        if self.kind == "concept":  # the document starts up to t, kept as the row is written (not rebuilt per token)
+            self._ds = self._dsf
+        else:
+            self._ds = doc_starts(self.doc) if self.kind in ("lsa", "living") else None
         self._carry = {}  # E42 trained carry: this position's first opened tokens per memory-loop pass
         n = len(m.layers)
         n_skip = n // 2
@@ -676,10 +714,18 @@ class IncrementalDecoder:
         block-aligned window (its block and the one before), the member tokens of the concepts it opens (largest
         estimated mass first, until top_k tokens) and one summary entry per other visible concept, with the summaries'
         bias log n + |q|² σ² / 2d (+ log ρ, the length scale). With the reasoner, keys before the query's block read
-        v + the update, its own block the raw v (attend_concepts' two copies; their masks do not overlap). fp32."""
+        v + the update, its own block the raw v (attend_concepts' two copies; their masks do not overlap). fp32.
+
+        Masks over every earlier position: the per-token cost grows with the row. A tree read top-down goes to
+        `_tree_read` instead (bounded); this path stays for E37's read, the tree's other reads and a probe's trace."""
         from nn.concept_memory import summary_log_scale, summary_logit
 
         c = att.concept
+        sp = self.ts[r] if r < len(self.ts) else None
+        if sp is not None and self.cc[r] is not None and self.trace is None:
+            return self._tree_read(q, K, V, r, t, att, sp)
+        if sp is not None and int(att.tree.get("span", 0) or 0) > 0:
+            _refuse("a probe's trace with tree_span (the spans are the top-down read's own)")
         blk, cap = int(c["block"]), int(c["top_k"])
         B, _, h, d = q.shape
         n = t + 1
@@ -716,7 +762,9 @@ class IncrementalDecoder:
                 g = torch.div(codes, ORD_MOD, rounding_mode="floor")
                 rank = row.gather(1, g.clamp(0, G - 1)) + (codes - g * ORD_MOD)           # place in t's opened list
                 hit = (codes >= 0) & (rank < cap) & ((t - jpos) >= blk)[None]
-                keep = keep | self._carried(r, att, hit, rank, doc == doc_t[:, None])
+                if sp is not None:  # the carry is the top-down read's (a probe's trace reads it through here)
+                    hit = self._carried(r, att, hit, rank, doc == doc_t[:, None])
+                keep = keep | hit
             if dv_tok is not None:
                 vt = torch.where((jpos < own_lo)[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
             if c["summaries"]:
@@ -787,6 +835,27 @@ class IncrementalDecoder:
         if sbias is not None and wide_h is not None:  # E41 wide summaries: a slice per head
             o = o + torch.einsum("bhc,bchd->bhd", w[..., n:], wide_h.float())
         return o[:, None].to(q.dtype)
+
+    def _tree_read(self, q, K, V, r, t, att, sp):
+        """E41 / E42's top-down read for the query t (`Attention._tree_read` → `tree_read_sparse`, the forward's own
+        code, for one query at q_offset t): sinks ‖ its block and the one before ‖ the tokens it opens (and, with the
+        trained carry, those the earlier memory-loop passes opened for it first) ‖ the summaries it may read. Only
+        those keys and values are gathered, so a token's cost does not grow with the row: the children of the nodes
+        it follows, the roots of its block's documents, `top_k` opened tokens, 2 blocks of window. (With `tree_scan`
+        the choice scores every closed concept, one product per concept: the read itself stays bounded.)"""
+        from nn.concept_tree import tree_read_sparse
+
+        c, tc = att.concept, att.tree
+        tree, index, reads = sp
+        carry = att._tree_carry()  # the forward's carry (config or set_tree_carry), with this position's store
+        if carry is not None:
+            carry = dict(carry, store=self._carry, **{"pass": r})
+        return tree_read_sparse(q, K, V, tree=tree, reads=reads, doc=self.doc, ds=self._ds, n_sinks=c["sinks"],
+                                key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
+                                summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
+                                dv_tok=self.cc[r][2], sum_len=c.get("sum_len", 0), q_offset=t, index=index,
+                                scan=bool(tc.get("scan")), span=int(tc.get("span", 0)),
+                                rerank=int(tc.get("rerank", 0) or 0), carry=carry)
 
     def _carried(self, r, att, hit, rank, same):
         """E42's trained carry for the query t on memory-loop pass r (`tree_read_sparse` `carried` with a pass index):
@@ -948,7 +1017,7 @@ class IncrementalDecoder:
         def pick(x: torch.Tensor) -> torch.Tensor:
             return x.index_select(0, rows)
 
-        self.buf, self.doc, self._ds0 = pick(self.buf), pick(self.doc), pick(self._ds0)
+        self.buf, self.doc, self._ds0, self._dsf = pick(self.buf), pick(self.doc), pick(self._ds0), pick(self._dsf)
         for store in (self.K, self.V, self.X):
             for key in list(store):
                 store[key] = pick(store[key])
