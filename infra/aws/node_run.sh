@@ -44,6 +44,7 @@ if [ "${MC_NODES:-1}" -gt 1 ]; then
   done
   IDS=$(aws s3 ls "$C/" | awk '{print $4}' | sort)
   [ "$(echo "$IDS" | wc -l)" -ge "$MC_NODES" ] || { echo "[node_run] pairing failed: $IDS"; kill "$HB"; heartbeat; sudo shutdown -h now; exit 1; }
+  export MC_NODES MC_PAIR_ID   # /etc/mrcogito.env sets them unexported; the job's own processes read them
   export MC_NODE_RANK=$(echo "$IDS" | grep -n "^$IID\$" | cut -d: -f1 | awk '{print $1 - 1}')
   export MC_MASTER_ADDR=$(aws s3 cp --only-show-errors "$C/$(echo "$IDS" | head -1)" -) MC_MASTER_PORT=29500
   # NCCL between the nodes over TCP on the primary interface (no EFA devices attached): many parallel flows, since a
