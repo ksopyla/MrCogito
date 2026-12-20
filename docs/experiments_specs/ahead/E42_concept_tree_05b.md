@@ -419,6 +419,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   rows) had it through `e42_preflight.sh`. The job then reported exit 0 (`e38_full.sh`), so the keeper relaunched it.
   Keeper stopped 19:58 (by PID), `--grad_ckpt` added to the trunk's words in `infra/aws/jobs/e42_trunk.sh`
   (commit `aafdc82c`), relaunched 20:00 UTC (us-east-1e, $25.11/h). The three launches cost ≈ $25 of node time.
+  Training from ≈ 20:04 UTC: **≈ 199k tokens/s** on the 8 cards (196.8k – 202.7k in the first logs, the re-price's
+  197k with the loop on), loss 6.42 → 6.17 by step ≈ 250 in the warm-up; ≈ $35 per billion trunk tokens at $25.11/h.
 
 ## Result
 <Filled in after, by experiment-track.>
