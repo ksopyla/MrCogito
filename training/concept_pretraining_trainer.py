@@ -218,6 +218,21 @@ class PerceiverDenoiseTrainer(Trainer):
                                           * logs["data/mean_sequence_length"] / 1e9)
         super().log(logs, start_time=start_time)
 
+    def _wrap_model(self, model, training=True, dataloader=None):
+        """E42 (2026-12-20), multi-node data parallelism over TCP: MC_DDP_BF16=1 sends the gradients in bf16 (half
+        the bytes between nodes; the optimizer still steps fp32 gradients) and MC_DDP_BUCKET_MB sets DDP's bucket
+        size (fewer, larger messages). Both act on the DDP options the Trainer hands accelerate; unset: unchanged."""
+        model = super()._wrap_model(model, training=training, dataloader=dataloader)
+        h = getattr(self.accelerator, "ddp_handler", None)
+        if h is not None:
+            if os.environ.get("MC_DDP_BF16") == "1":
+                from accelerate.utils import DDPCommunicationHookType
+
+                h.comm_hook = DDPCommunicationHookType.BF16
+            if os.environ.get("MC_DDP_BUCKET_MB"):
+                h.bucket_cap_mb = int(os.environ["MC_DDP_BUCKET_MB"])
+        return model
+
     def create_optimizer(self):
         """Build the configured Adam or Muon optimizer."""
         if self.optimizer_choice == "muon":
