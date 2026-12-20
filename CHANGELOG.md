@@ -15,6 +15,17 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-20] - AWS spend heartbeat at the node's own zone price (E42's cap)
+
+**Why:** `infra/aws/launch.sh` wrote the highest spot price across the zones into the node's spend heartbeat
+($38.5/h for a p5.48xlarge on 2026-12-19/20) while the node paid its own zone's price ($20.0 in us-east-1c, $24.9 in
+us-east-1e). The money guard (`keep_running.sh`, `status.sh`) then counted E42's $4,000 cap about 1.6x too fast and
+would have stopped the trunk near 55 – 65B tokens instead of the ≈ 85B the cap pays for.
+
+**What:** each zone tried gets its own user data with that zone's spot price (`@ZONE_PRICE@`); on demand, or a zone
+without a quote, keeps the old price. The launch check in `keep_running.sh` still uses the highest price (a launch
+may land in any zone). Heartbeats already written stay as they were (over-counted, the safe side).
+
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
 

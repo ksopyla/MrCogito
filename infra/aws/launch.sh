@@ -56,7 +56,7 @@ echo "MC_BUCKET=${MC_BUCKET}" > /etc/mrcogito.env
 echo "export AWS_DEFAULT_REGION=${MC_BUCKET_REGION}" >> /etc/mrcogito.env
 echo "MC_NAME=${NAME}" >> /etc/mrcogito.env
 echo "MC_DISK=\$DISK" >> /etc/mrcogito.env
-echo "MC_PRICE_PER_HOUR=${PRICE}" >> /etc/mrcogito.env
+echo "MC_PRICE_PER_HOUR=@ZONE_PRICE@" >> /etc/mrcogito.env
 sudo -u ubuntu bash -lc '
   set -e
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -74,18 +74,24 @@ ZONES="${MC_ZONES:-$(aws ec2 describe-instance-type-offerings --location-type av
 # spot: cheapest zone first (2026-12-05: the fixed order put the 100B run in us-east-1b at $8.55/h while us-east-1c
 # was $6.24/h for the same g6e.12xlarge, steady over three days)
 if [ "${MC_SPOT:-0}" = 1 ] && [ -z "${MC_ZONES:-}" ]; then
-  BYPRICE=$(aws ec2 describe-spot-price-history --instance-types "$TYPE" --product-descriptions Linux/UNIX \
+  SPOTS=$(aws ec2 describe-spot-price-history --instance-types "$TYPE" --product-descriptions Linux/UNIX \
     --start-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --query 'SpotPriceHistory[].[SpotPrice,AvailabilityZone]' \
-    --output text | sort -n | awk '{print $2}' | tr '\n' ' ')
+    --output text | sort -n)
+  BYPRICE=$(echo "$SPOTS" | awk '{print $2}' | tr '\n' ' ')
   for AZ in $ZONES; do case " $BYPRICE " in *" $AZ "*) ;; *) BYPRICE="$BYPRICE $AZ" ;; esac; done
   ZONES="$BYPRICE"
   echo "spot zones, cheapest first: $ZONES"
 fi
 # an on-demand launch has no market options: an empty array under set -u needs the +-guard on macOS bash 3.2
 # (2026-11-08: "MARKET[@]: unbound variable" before any request reached AWS); each try gets a fresh error file
-ID=""; ERR=$(mktemp)
+ID=""; ERR=$(mktemp); UD=$(mktemp)
 for AZ in $ZONES; do
   : > "$ERR"
+  # the spend heartbeat prices the node at its own zone's spot price (2026-12-20: the highest price across the zones,
+  # $38.5/h against the $20.0 - 24.9 the p5.48xlarge nodes paid, counted E42's $4,000 cap about 1.6x too fast);
+  # on demand, or a zone without a quote: PRICE as above (keep_running.sh's launch check keeps the highest price)
+  ZP=$(echo "${SPOTS:-}" | awk -v z="$AZ" '$2 == z {print $1; exit}')
+  sed "s/@ZONE_PRICE@/${ZP:-$PRICE}/" "$USERDATA" > "$UD"
   SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true "Name=availability-zone,Values=$AZ" \
     --query 'Subnets[0].SubnetId' --output text)
   [ "$SUBNET" = "None" ] && continue
@@ -95,15 +101,15 @@ for AZ in $ZONES; do
     --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=${MC_ROOT_GB},VolumeType=gp3,DeleteOnTermination=true}" \
     --metadata-options "HttpTokens=required,HttpEndpoint=enabled" \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=${NAME}},{Key=Project,Value=${MC_PROJECT_TAG}},{Key=MaxHours,Value=${MAX_HOURS}}]" \
-    --user-data "file://${USERDATA}" --query 'Instances[0].InstanceId' --output text 2>"$ERR"); then
+    --user-data "file://${UD}" --query 'Instances[0].InstanceId' --output text 2>"$ERR"); then
     break
   fi
   echo "no $TYPE in $AZ: $(grep -oE '\(([A-Za-z]+)\)' "$ERR" | head -1)"
   ID=""
 done
-rm -f "$USERDATA" "$ERR"
+rm -f "$USERDATA" "$ERR" "$UD"
 [ -z "$ID" ] && { echo "no capacity in any zone; try again later"; exit 2; }
-echo "launched $NAME = $ID ($TYPE in $AZ, max ${MAX_HOURS} h ≈ \$$(python3 -c "print(f'{$MAX_HOURS*$PRICE:.0f}')") cap)"
+echo "launched $NAME = $ID ($TYPE in $AZ at \$${ZP:-$PRICE}/h, max ${MAX_HOURS} h ≈ \$$(python3 -c "print(f'{$MAX_HOURS*${ZP:-$PRICE}:.0f}')"))"
 aws ec2 wait instance-running --instance-ids "$ID"
 IP=$(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
 echo "running at $IP — ssh -i $MC_KEY_FILE ubuntu@$IP ; tmux attach -t job"
