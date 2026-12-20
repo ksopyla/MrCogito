@@ -19,7 +19,7 @@ head-to-head can be recomputed from this repository alone: concept-tree-140m-12.
 6. [Long documents across models](#long-documents-across-models)
 7. [Our own long-context tests](#our-own-long-context-tests)
 8. [RULER](#ruler)
-9. [Planted numbers to 4M tokens](#planted-numbers-to-4m-tokens)
+9. [Planted numbers to 10M tokens](#planted-numbers-to-10m-tokens)
 10. [BABILong](#babilong)
 11. [Loading with from_pretrained](#loading-with-from_pretrained)
 12. [Text samples](#text-samples)
@@ -77,6 +77,7 @@ data and the later stages; one seed of each.
 | Share of the far past's worth the summaries alone keep, 64k / 128k | % ↑ | **58 / 55** | 35 / 32 | |
 | Planted number at 1M, digits right of 56 (length scale and carry on) | ↑ | **55** | 53 | |
 | Planted number at 4M, the same | ↑ | **48** | 36 | |
+| Planted number at 10M, digits right of 28 (length scale on; the carry on for this model; off for concept-tree-140m-12.2bt, where it changed nothing on two of the texts) | ↑ | **25** | 20 | |
 | Grammar (BLiMP) | % ↑ | **80.47** ± 0.14 | 80.37 ± 0.14 | |
 | Mean of 7 core tasks | % ↑ | **48.94** | 46.16 | |
 | ARC-Easy (board run) | % ↑ | **53.79** ± 1.02 | 49.20 ± 1.03 | |
@@ -356,7 +357,7 @@ The references at 4k and 8k and the two Qwen models at 4k–32k (Qwen3.5-0.8B-Ba
 `ruler/ref_*.json`. Our models trained on planted-fact lookups and recall rows, so their needle and several-values
 scores are not zero-shot; RULER's words are not in our training rows (checked when the rows were built).
 
-## Planted numbers to 4M tokens
+## Planted numbers to 10M tokens
 
 **The test** (`scripts/e41_long_needle.py`): held-out documents joined into one text of the asked length, RULER's
 number needle (`One of the special magic numbers for <word> is: <7 digits>.`) planted at evenly spread depths,
@@ -378,18 +379,23 @@ mixes finding the number with the answer's format; the digits are the measure.
   earlier pass opened). 512k–2M without the carry: one NVIDIA L40S, 2026-12-18; 4M: two RTX 3090, 2026-12-19
   00:34–04:31 UTC (without the carry) and 09:44–13:37 UTC (with); 512k–2M with the carry: two RTX 3090,
   2026-12-19 13:44–15:28 UTC.
+- **10M** (10,485,760 tokens, 4 texts, one number each at depth (d + 0.5) / 4 for d = 0–3; the same filler pool):
+  the same read with the length scale (×1.30) and the carry, each window's concepts built 128 blocks at a time
+  (`--slice_blocks 128`, code `4e022d8d`: the same read in less memory). This model: two RTX 3090, 2026-12-19 21:29
+  UTC – 2026-12-20 08:57 UTC. concept-tree-140m-12.2bt: one NVIDIA L40S per text, 2026-12-07 (without the carry, all
+  four texts) and 2026-12-09 (with the carry, the two farthest numbers' texts).
 - **The other models** get the same texts in their own tokens. concept-tree-140m-12.2bt reads them the same way
   (length scale on); Qwen3-0.6B-Base and Qwen3.5-0.8B-Base get their last window before the answer
   (`scripts/e41_long_needle_hf.py`; 32,768 and 262,144 tokens), and the whole text where it fits.
 
-| Digits right, of 7 × texts (whole number right, of texts) | 64k | 128k | 256k | 512k | 1M | 2M | 4M |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **this model, with the carry** | | | | **56/56 (8/8)** | **55/56 (7/8)** | **55/56 (7/8)** | **48/56 (4/8)** |
-| **this model** | **224/224 (31/32)** | 214/224 (**27/32**) | **223/224 (31/32)** | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) |
-| concept-tree-140m-12.2bt, with the carry | | | | 56/56 (6/8) | 53/56 (4/8) | 52/56 (3/8) | 36/56 (0/8) |
-| concept-tree-140m-12.2bt | 223/224 (15/32) | 213/224 (17/32) | 212/224 (21/32) | 52/56 (5/8) | 40/56 (3/8) | 42/56 (1/8) | 24/56 (0/8) |
-| Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — |
-| Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — |
+| Digits right, of 7 × texts (whole number right, of texts) | 64k | 128k | 256k | 512k | 1M | 2M | 4M | 10M |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **this model, with the carry** | | | | **56/56 (8/8)** | **55/56 (7/8)** | **55/56 (7/8)** | **48/56 (4/8)** | **25/28 (2/4)** |
+| **this model** | **224/224 (31/32)** | 214/224 (**27/32**) | **223/224 (31/32)** | **56/56 (8/8)** | 50/56 (5/8) | 50/56 (6/8) | 29/56 (0/8) | not read |
+| concept-tree-140m-12.2bt, with the carry | | | | 56/56 (6/8) | 53/56 (4/8) | 52/56 (3/8) | 36/56 (0/8) | 7/14 (0/2) |
+| concept-tree-140m-12.2bt | 223/224 (15/32) | 213/224 (17/32) | 212/224 (21/32) | 52/56 (5/8) | 40/56 (3/8) | 42/56 (1/8) | 24/56 (0/8) | 20/28 (1/4) |
+| Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224/224 (32/32)** | **222/224 (27/32)** | **223/224 (30/32)** | 31/56 (3/8) | 15/56 (2/8) | 6/56 (0/8) | — | — |
+| Qwen3-0.6B-Base, its last 32k | 117/224 (6/32) | 60/224 (4/32) | 33/224 (2/32) | 12/56 (0/8) | 1/56 (0/8) | 0/56 (0/8) | — | — |
 
 - **Inside 256k it is level with Qwen3.5-0.8B-Base**, which reads these texts whole: the whole number in 31, 27 and
   31 of 32 texts against 32, 27 and 30, the digits 224, 214 and 223 of 224 against 224, 222 and 223. Its first answer
@@ -409,7 +415,30 @@ mixes finding the number with the answer's format; the digits are the measure.
   NVIDIA L40S (peak 9.6 GB of GPU memory at 2M), 140, 370 and 1,034 s with the carry on one RTX 3090; 4M ≈3,440 s without the carry and ≈3,490 s with it on one RTX 3090,
   peak ≈17.5 GB either way. Qwen3.5-0.8B-Base reads its last 262k in 32–38 s a text.
 
-Result files: `long_context/beyond_window/` (`python summarise.py` there prints the table).
+### Ten million tokens
+
+| The number's distance before the question | this model, with the carry | concept-tree-140m-12.2bt | concept-tree-140m-12.2bt, with the carry |
+|---|---:|---:|---:|
+| ≈9.2M tokens (depth 1/8) | **5 of 7** | 2 of 7 | 2 of 7 |
+| ≈6.6M tokens (depth 3/8) | **6 of 7** | 5 of 7 | 5 of 7 |
+| ≈3.9M tokens (depth 5/8) | **7 of 7, whole** | **7 of 7, whole** | not read |
+| ≈1.3M tokens (depth 7/8) | **7 of 7, whole** | 6 of 7 | not read |
+| Digits right (whole numbers) | **25 of 28 (2 of 4)** | 20 of 28 (1 of 4) | 7 of 14 (0 of 2) |
+| First digit right | 4 of 4 | 4 of 4 | 2 of 2 |
+
+- **Read as measured:** with the carry this model gets 25 of the 28 digits and 2 whole numbers, concept-tree-140m-12.2bt
+  20 and 1 on the same texts, questions and read settings; the two farthest numbers (≈6.6M and ≈9.2M tokens back) are
+  not given whole by either model.
+- **What is not separated:** this model was not read at 10M without the carry. On concept-tree-140m-12.2bt the carry
+  changed nothing at 10M (2 and 5 of 7 on the two farthest numbers, with and without), so the difference between the
+  two models at 10M is this model's training and the carry together, not the carry alone.
+- **Four texts:** one text is 7 of the 28 digits, so a difference of a few digits is within chance.
+- **Time and memory:** this model ≈20,300 s (≈5.6 h) a text on one RTX 3090, peak ≈20.1 GB with the sliced build;
+  concept-tree-140m-12.2bt's reads of 2026-12-07, before the sliced build, ≈20,000 s a text (one card ran slow,
+  ≈27,900 s), peak ≈39.9 GB on one NVIDIA L40S.
+
+Result files: `long_context/beyond_window/` (`python summarise.py` there prints the table; the 10M files are
+`far_*_10M_*`).
 
 ## BABILong
 
@@ -466,7 +495,8 @@ beams, no repeated 3-gram, best by mean log-probability. 60 new tokens. All outp
 
 ## What we have not measured
 
-- **More than 8 texts per length past 256k**, and texts past 4M tokens; nothing in training is longer than 256k.
+- **More than 8 texts per length past 256k** (4 at 10M), and this model at 10M without the carry; nothing in training
+  is longer than 256k.
 - **The length scale and the carry on ordinary text past 256k** (their effect on predicting the next word, as
   opposed to finding a planted number), and the carry below 512k.
 - **A same-data control.** The continued training adds data and stages at once; the read and the data are not

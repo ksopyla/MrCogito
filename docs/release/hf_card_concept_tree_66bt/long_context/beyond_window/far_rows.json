@@ -40,6 +40,16 @@
   "seconds_per_text": 3488.2
  },
  {
+  "series": "this_model_carry",
+  "label": "concept-tree-140m-66.1bt (this model), with the carry",
+  "length": 10485760,
+  "right": 25,
+  "of": 28,
+  "whole": 2,
+  "texts": 4,
+  "seconds_per_text": 20306.2
+ },
+ {
   "series": "this_model",
   "label": "concept-tree-140m-66.1bt (this model)",
   "length": 65536,
@@ -150,6 +160,16 @@
   "seconds_per_text": 3552.2
  },
  {
+  "series": "ct12_carry",
+  "label": "concept-tree-140m-12.2bt, with the carry",
+  "length": 10485760,
+  "right": 7,
+  "of": 14,
+  "whole": 0,
+  "texts": 2,
+  "seconds_per_text": 20104.0
+ },
+ {
   "series": "ct12",
   "label": "concept-tree-140m-12.2bt",
   "length": 65536,
@@ -218,6 +238,16 @@
   "whole": 0,
   "texts": 8,
   "seconds_per_text": 3527.6
+ },
+ {
+  "series": "ct12",
+  "label": "concept-tree-140m-12.2bt",
+  "length": 10485760,
+  "right": 20,
+  "of": 28,
+  "whole": 1,
+  "texts": 4,
+  "seconds_per_text": 22056.6
  },
  {
   "series": "qwen35_08b",

@@ -38,7 +38,7 @@ long_docs.png    bits per byte on the last pages of 55 held-out 64k-token docume
 data_eff.png     score against training tokens (log scale): Pythia-160M's and SmolLM2-135M's published checkpoints
                  (scored by us, same harness) and the 150M models on the same data at 11.5B tokens.
 far_read.png     (cards with long_context/beyond_window/far_rows.json) the planted number's digits right against the
-                 text's length, 64k to 4M tokens, for this model and the models in that file.
+                 text's length, 64k to 10M tokens, for this model and the models in that file.
 
 All numbers come from eval_results/, long_context/ and ruler/: this card's model under plain names (ruler_*,
 compare_ours.json), every other model on the same data under its prefix (cm_, ti_, ca_, fa_; compare_<line>.json;
@@ -547,12 +547,13 @@ FAR_STYLE = {  # series of long_context/beyond_window/far_rows.json: (colour, li
 
 
 def far_read() -> None:
-    """Digits of the planted number right (%) against the text's length, 64k to 4M tokens, one line per series."""
+    """Digits of the planted number right (%) against the text's length, 64k to 10M tokens, one line per series."""
     f = LC / "beyond_window" / "far_rows.json"
     if not f.exists():
         print("skip far_read: no far_rows.json (run long_context/beyond_window/summarise.py)", file=sys.stderr)
         return
-    rows = json.load(open(f))
+    rows = [r for r in json.load(open(f)) if r["texts"] >= 4]  # a length read on fewer texts is in the tables only
+    xmax = max(r["length"] for r in rows)
     fig, ax = plt.subplots(figsize=(10.4, 5.0))
     ends = []
     for s, (col, ls, w, mk, extra) in FAR_STYLE.items():
@@ -572,7 +573,7 @@ def far_read() -> None:
     pos = spread([ends[i][1] for i in order], 6.5, -2, 104)
     for i, yy in zip(order, pos):
         x, y, txt, col, mine = ends[i]
-        ax.annotate(txt, xy=(x, y), xytext=(4194304 * 1.45, yy), va="center", fontsize=8.5,
+        ax.annotate(txt, xy=(x, y), xytext=(xmax * 1.45, yy), va="center", fontsize=8.5,
                     color=INK if mine else INK2, fontweight="bold" if mine else "normal", annotation_clip=False,
                     arrowprops=dict(arrowstyle="-", color=GRID, linewidth=0.8, shrinkB=3, relpos=(0, 0.5)))
     ax.axvspan(262144 * 1.12, 524288 / 1.12, color=GRID, alpha=0.45, zorder=0, linewidth=0)
@@ -581,11 +582,11 @@ def far_read() -> None:
     ax.axhline(10, color=MUTED, linewidth=0.8, linestyle=(0, (2, 2)), zorder=1)
     ax.annotate("guessing a digit: 10 %", xy=(65536, 10), xytext=(2, -11), textcoords="offset points", fontsize=7.5,
                 color=MUTED)
-    Ls = [65536, 131072, 262144, 524288, 1048576, 2097152, 4194304]
+    Ls = [L for L in (65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 10485760) if L <= xmax]
     ax.set_xscale("log", base=2)
     ax.set_xticks(Ls)
-    ax.set_xticklabels(["64k", "128k", "256k", "512k", "1M", "2M", "4M"])
-    ax.set_xlim(52000, 4194304 * 1.25)
+    ax.set_xticklabels([f"{L // 1048576}M" if L >= 1048576 else f"{L // 1024}k" for L in Ls])
+    ax.set_xlim(52000, xmax * 1.25)
     ax.set_ylim(-3, 104)
     ax.set_ylabel("digits of the planted number right, % ↑")
     ax.set_xlabel("length of the text, tokens (log scale)")
@@ -593,8 +594,8 @@ def far_read() -> None:
     for sp in ("top", "right"):
         ax.spines[sp].set_visible(False)
     fig.text(0.01, 0.01, "One 7-digit number hidden in held-out books, papers and reports, asked at the end; each digit "
-             "given the right ones before it. 64k–256k: 32 texts per length,\none forward. 512k–4M (right of the band): "
-             "8 other texts per length, no filler repeated, read window by window with the length scale on; the Qwen "
+             "given the right ones before it. 64k–256k: 32 texts per length,\none forward. 512k–10M (right of the band): "
+             "8 other texts per length (4 at 10M), no filler repeated, read window by window with the length scale on; the Qwen "
              "models\nget their last window (Qwen3.5-0.8B-Base: the whole text up to 256k). Diamonds: with the carry; "
              "dotted lines: without.", fontsize=7.5, color=MUTED)
     fig.subplots_adjust(left=0.08, right=0.70, top=0.96, bottom=0.2)

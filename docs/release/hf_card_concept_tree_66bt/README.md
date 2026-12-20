@@ -75,10 +75,12 @@ layer and a **carry** that lets the later passes of the looped reading layer kee
 
 ## Highlights
 
-- **Finds a planted number four million tokens back.** One 7-digit number hidden in 512k to 4M tokens of
-  non-repeating book, paper and report text (8 texts per length): with the carry this model gets **56, 55, 55 and 48
-  of the 56 digits** at 512k, 1M, 2M and 4M tokens, the whole number in 8, 7, 7 and 4 of 8 texts (without the carry
-  56, 50, 50 and 29). 4M is 16 times its longest training row, read window by window on one 24 GB card.
+- **Finds a planted number four million tokens back, and most of its digits at ten million.** One 7-digit number
+  hidden in 512k to 10M tokens of non-repeating book, paper and report text (8 texts per length, 4 at 10M): with the
+  carry this model gets **56, 55, 55 and 48 of the 56 digits** at 512k, 1M, 2M and 4M tokens, the whole number in 8,
+  7, 7 and 4 of 8 texts (without the carry 56, 50, 50 and 29), and **25 of 28 digits at 10M**, the whole number in 2
+  of 4 (concept-tree-140m-12.2bt on the same texts: 20 of 28, 1 of 4). 10M is 40 times its longest training row,
+  read window by window on one 24 GB card.
   Qwen3.5-0.8B-Base, which holds 262k tokens, gets 31, 15 and 6 of 56 from its last 262k at 512k, 1M and 2M; inside
   256k the two give the whole number equally often (89 of 96 texts each).
 - **Reads long documents as well as a model 2.5× its size.** On the last pages of 55 held-out 64k-token documents it
@@ -96,11 +98,12 @@ layer and a **carry** that lets the later passes of the looped reading layer kee
   loads it; the length scale and the carry are one line each (How to use). Every training source is a public Hugging
   Face dataset, and every number here has its raw result file in this repository.
 
-<p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 64k to 4M tokens. This model with the carry stays at 98–100 % to 2M and 86 % at 4M; concept-tree-140m-12.2bt with the carry 93–95 % at 1M–2M and 64 % at 4M, without it 71–75 % and 43 %; Qwen3.5-0.8B-Base is near 100 % inside its 262k window and falls to 11 % at 2M; Qwen3-0.6B-Base falls past its 32k window."></p>
+<p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 64k to 10M tokens. This model with the carry stays at 98–100 % to 2M, 86 % at 4M and 89 % at 10M; concept-tree-140m-12.2bt with the carry 93–95 % at 1M–2M and 64 % at 4M, without it 71–75 %, 43 % at 4M and 71 % at 10M; Qwen3.5-0.8B-Base is near 100 % inside its 262k window and falls to 11 % at 2M; Qwen3-0.6B-Base falls past its 32k window."></p>
 
 *The planted number's digits found, by length of the text. Up to 256k one forward per text (32 texts per length);
-past it, read window by window (8 other texts per length, the length scale on). The Qwen models read their last
-window; Qwen3.5-0.8B-Base holds texts up to 256k whole.*
+past it, read window by window (8 other texts per length, 4 at 10M, the length scale on). The Qwen models read their
+last window; Qwen3.5-0.8B-Base holds texts up to 256k whole. concept-tree-140m-12.2bt with the carry was read on two
+of the 10M texts only: in the table below, not drawn.*
 
 ## Results at a glance
 
@@ -169,7 +172,7 @@ documents. One RTX 3090; reference models 2026-11-18 and 2026-12-04, this model 
 
 | Model | Size | Training tokens | Reads at most | Bits per byte ↓ | Gain, 1k → most ↑ | Another document's far past ↓ |
 |---|---:|---:|---:|---:|---:|---:|
-| **concept-tree-140m-66.1bt** | 141.5M | 66.1B | 4M (tested to 64k here) | **0.776** | **0.049** [0.036, 0.065] | 0.813 |
+| **concept-tree-140m-66.1bt** | 141.5M | 66.1B | 10M (tested to 64k here) | **0.776** | **0.049** [0.036, 0.065] | 0.813 |
 | concept-tree-140m-12.2bt | 141.5M | 12.2B | 2M (tested to 64k here) | 0.789 | 0.054 [0.039, 0.070] | 0.828 |
 | concept-memory-140m-11.5bt | 141.5M | 11.5B | 64k | 0.795 | 0.051 [0.037, 0.067] | 0.832 |
 | SmolLM2-135M, 252B checkpoint | 134.5M | 252B | 2k | 0.933 | — | 0.932 |
@@ -200,26 +203,26 @@ token at 64k; reading through the summaries alone costs 0.11 (concept-tree-140m-
 
 ## Finding facts far back
 
-### Planted numbers, 64k to 4M tokens
+### Planted numbers, 64k to 10M tokens
 
 RULER's number needle (`One of the special magic numbers for <word> is: <7 digits>.`) planted in held-out books,
 papers and reports joined to the asked length, RULER's question at the end. Scored teacher-forced: the model's best
 guess at each of the number's 7 digits, given the right ones before it. Up to 256k tokens each text is one forward
 (32 texts per length); past 256k, this model's longest training row, it reads window by window with every earlier
-token still readable, the length scale on (8 texts per length, no filler text repeated: 13.4M distinct tokens).
+token still readable, the length scale on (8 texts per length, 4 at 10M, no filler text repeated: 13.4M distinct tokens).
 
-| Digits right (whole number right) | 64k ⁵ | 128k ⁵ | 256k ⁵ | 512k | 1M | 2M | 4M |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| | of 224 (32) | of 224 (32) | of 224 (32) | of 56 (8) | of 56 (8) | of 56 (8) | of 56 (8) |
-| **this model, with the carry** | | | | **56 (8)** | **55 (7)** | **55 (7)** | **48 (4)** |
-| **this model** | **224 (31)** | 214 (**27**) | **223 (31)** | **56 (8)** | 50 (5) | 50 (6) | 29 (0) |
-| concept-tree-140m-12.2bt, with the carry | | | | 56 (6) | 53 (4) | 52 (3) | 36 (0) |
-| concept-tree-140m-12.2bt | 223 (15) | 213 (17) | 212 (21) | 52 (5) | 40 (3) | 42 (1) | 24 (0) |
-| Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224 (32)** | **222 (27)** | **223 (30)** | 31 (3) | 15 (2) | 6 (0) | — |
-| Qwen3-0.6B-Base, its last 32k | 117 (6) | 60 (4) | 33 (2) | 12 (0) | 1 (0) | 0 (0) | — |
+| Digits right (whole number right) | 64k ⁵ | 128k ⁵ | 256k ⁵ | 512k | 1M | 2M | 4M | 10M |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| | of 224 (32) | of 224 (32) | of 224 (32) | of 56 (8) | of 56 (8) | of 56 (8) | of 56 (8) | of 28 (4) |
+| **this model, with the carry** | | | | **56 (8)** | **55 (7)** | **55 (7)** | **48 (4)** | **25 (2)** |
+| **this model** | **224 (31)** | 214 (**27**) | **223 (31)** | **56 (8)** | 50 (5) | 50 (6) | 29 (0) | not read |
+| concept-tree-140m-12.2bt, with the carry | | | | 56 (6) | 53 (4) | 52 (3) | 36 (0) | 7 (0) ⁷ |
+| concept-tree-140m-12.2bt | 223 (15) | 213 (17) | 212 (21) | 52 (5) | 40 (3) | 42 (1) | 24 (0) | 20 (1) |
+| Qwen3.5-0.8B-Base, the whole text, then its last 262k | **224 (32)** | **222 (27)** | **223 (30)** | 31 (3) | 15 (2) | 6 (0) | — | — |
+| Qwen3-0.6B-Base, its last 32k | 117 (6) | 60 (4) | 33 (2) | 12 (0) | 1 (0) | 0 (0) | — | — |
 
 ⁵ The texts of concept-tree-140m-12.2bt's card (held-out validation documents of the training mix, no text repeated
-up to 256k).
+up to 256k). ⁷ Two of the four 10M texts: of 14 digits (2 numbers); without the carry on the same two, also 7 (0).
 
 - **Inside 256k it answers as often as a model that reads the whole text:** the whole number in 31, 27 and 31 of
   32 texts at 64k, 128k and 256k (89 of 96), Qwen3.5-0.8B-Base 32, 27 and 30 (89); the digits 224, 214 and 223 of 224
@@ -231,8 +234,17 @@ up to 256k).
   lifts 4M from 29 to 48 digits and from 0 to 4 whole numbers, the best 4M read of any of our models (concept-tree-140m-12.2bt with the carry: 36 and
   0), and costs
   nothing below: 56, 55 and 55 digits at 512k, 1M and 2M against 56, 50 and 50 without it.
+- **Ten million tokens** (4 texts, 40 times its longest training row, with the carry): 25 of 28 digits and the whole
+  number in 2 of 4, against 20 of 28 and 1 of 4 for concept-tree-140m-12.2bt on the same texts. By the number's
+  distance before the question: ≈1.3M and ≈3.9M tokens back the whole number (concept-tree-140m-12.2bt: 6 of 7 digits
+  and the whole number), ≈6.6M back 6 of 7 digits (5), ≈9.2M back 5 of 7 (2); the two farthest are not given whole.
+  This model was not read at 10M without the carry, and on concept-tree-140m-12.2bt the carry changed nothing at 10M
+  (7 of 14 digits on two texts, with and without), so the difference is this model's training and the carry together,
+  not the carry alone.
 - **Time and memory:** a 4M text takes ≈58 minutes and ≈17.5 GB of GPU memory on one RTX 3090, read window by
-  window, with or without the carry. Method, every count and the time per length: [EVALUATION.md](EVALUATION.md#planted-numbers-to-4m-tokens).
+  window, with or without the carry; a 10M text ≈5.6 hours and ≈20 GB on one RTX 3090, with each window's concepts
+  built in slices (concept-tree-140m-12.2bt's 10M reads, before that change, used ≈40 GB on one NVIDIA L40S). Method,
+  every count and the time per length: [EVALUATION.md](EVALUATION.md#planted-numbers-to-10m-tokens).
 
 ### RULER
 
@@ -439,7 +451,9 @@ held-out long documents and the planted-number texts) are not in the training da
   bits per byte better and find more facts (RULER at 8k 0.73 and 0.83 against 0.56); Qwen3.5-0.8B-Base holds 256k-token texts whole and gets
   223 of 224 digits of the planted numbers there.
 - **Past 2M tokens** the read fades without the carry (29 of 56 digits at 4M) and keeps 48 with it, the whole number
-  in 4 of 8 texts; 8 texts per length past 256k, so a difference of a few digits is within chance. The first answer token
+  in 4 of 8 texts; at 10M, with the carry, the two numbers farthest from the question (≈6.6M and ≈9.2M tokens back)
+  miss 1 and 2 of their 7 digits. 8 texts per length from 512k to 4M and 4 at 10M, so a difference of a few digits is
+  within chance. The first answer token
   (a space before the number) is often a newline or a colon, which is why the digits are the measure.
 - **Hard RULER tasks:** following a chain of variables stays at 0.02–0.04 at every length; copying a 36-character
   ID falls with length (0.89 at 4k, 0.29 at 16k; concept-tree-140m-12.2bt 0.99 and 0.59), the misses repeating the
@@ -455,8 +469,9 @@ held-out long documents and the planted-number texts) are not in the training da
 
 ## What's next
 
-- **Training rows past 256k tokens, aimed at 10M:** the read fades past 2M (48 of 56 digits at 4M with the carry, 29
-  without); the 10M work starts from there.
+- **Training rows past 256k tokens, aimed at 10M:** at 10M the two farthest numbers are not given whole (6 and 5 of
+  7 digits ≈6.6M and ≈9.2M tokens back), and without the carry the read fades past 2M (29 of 56 digits at 4M); the
+  10M work starts from there.
 - **More trunk:** the 75B checkpoint of the same continued pre-training, after the same cool-down and a 256k stage of
   natural text, reads 128k documents ≈0.005 nats per token better and scores +0.35 on the seven tests than the 50B
   after the same stages (tested, not released): the trunk has flattened, the long stages move the model more.
@@ -509,7 +524,9 @@ loss = model(**inputs, labels=inputs["input_ids"]).loss
   The carry works in a forward pass (scoring); `generate`'s cached decoder refuses it. Every number past 256k on
   this card was read window by window with the repository's streamed read,
   `scripts/e41_long_needle.py --stream_from 524288 --q_scale_log 262144 [--carry 64]`, which applies the same two
-  switches; a 4M text needs ≈17.5 GB of GPU memory that way.
+  switches; a 4M text needs ≈17.5 GB of GPU memory that way. The 10M texts were read with `--slice_blocks 128` (code
+  [`4e022d8d`](https://github.com/ksopyla/MrCogito/tree/4e022d8d)), which builds each window's concepts a slice at a
+  time: the same read in ≈20 GB.
 - For exact scores, batch prompts of one length or score them one at a time: left padding moves the block edges and
   changes scores slightly.
 - `modeling_perceiver_ar.py` is generated from the MrCogito source (`export_manifest.json` names the commit) and holds
@@ -548,6 +565,9 @@ NVIDIA's terms; about half of the training tokens). See each dataset's card for 
 
 - 2026-12-19: first release (weights, modeling code with the length scale and the carry, card, evaluation page, raw
   results, figures).
+- 2026-12-20: planted numbers at 10M tokens (4 texts, with the carry): 25 of 28 digits, the whole number in 2 of 4;
+  concept-tree-140m-12.2bt on the same texts 20 of 28 and 1 of 4 (raw files `long_context/beyond_window/far_*_10M_*`);
+  the far-read table and figure run to 10M.
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.
