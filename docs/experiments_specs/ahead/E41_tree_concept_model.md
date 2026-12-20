@@ -4179,6 +4179,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   21:29 UTC, text 0 on card 0 from 21:40, then texts 3 and 2; ≈ 6 h a text, all four by ≈ 10:00 UTC on 2026-12-20.
   The comparison: the published model 20 of 28 later digits at 10M with the carry (AWS, 2026-12-09); the interim
   model at 4M 48 of 56 with the carry, 29 without. A text that runs out of memory is reported as such, with its peak.
+- **2026-12-20 03:20 UTC, result (2 of 4 texts): the interim model reads 10M on a 24 GB card, 11 of 14 later digits
+  on the texts where the published model read 7.** `Cache/e41/far/C2rep50_L10485760_d4_rr512_qlog262144_xl1_p{0,1}of4_carry64`
+  (Odra, carry 64, sliced build 128, int16 counts): text 1 (card 2, 21:29 – 03:08 UTC) first digit right, 6 of 7
+  later digits, peak 20.07 GiB, 20,328 s; text 0 (card 0, 21:40 – 03:18 UTC) first digit right, 5 of 7, peak 20.06
+  GiB, 20,255 s. Whole numbers 0 of 2 (one and two digits missed). The published model on the same two texts with the
+  carry (AWS, 2026-12-09): 2 and 5 of 7 (7 of 14, the plain read also 7); its texts 2 and 3 gave 13 of 14. So far
+  the interim model clears the 10M lever mark set for the carry (10 or more of 14) on the texts the published model
+  missed, without recall rows in training. The projection held (19.7 GiB projected, 20.07 measured): a 3090 is
+  enough for 10M with the streamed read. Texts 3 (card 2, from 03:08) and 2 (card 0, from 03:18) end ≈ 08:50 –
+  09:00 UTC; the 4-text total is compared with the published model's 20 of 28.
 
 ## Result
 <Filled in after, by experiment-track.>
