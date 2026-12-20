@@ -251,7 +251,13 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
 
 ## Kill criteria
 - **K0 (pre-flight):** P1 shows neither deep-and-thin nor the loop pays → the run goes ahead as "ours scaled up", memory
-  loop only, and the spec says so before launch (a smaller bet, reported as such).
+  loop only, and the spec says so before launch (a smaller bet, reported as such). *Tripped 2026-12-20 and set aside
+  with the author: it judged the loop by next-token loss (log, 19:10 UTC). Replaced by K0b.*
+- **K0b (the loop, on reasoning; set 2026-12-20 before any result):** at the 40B checkpoint, `evaluation/think_probe.py`
+  at T = 1, 2, 3. The loop stays if T = 2 or T = 3 beats T = 1 by more than two paired standard errors on the pooled
+  sums (arithmetic answered without steps) or on the computed numbers inside GSM8K worked solutions; otherwise the
+  rest of the trunk runs at T = 1 (≈ 9 % more tokens). Reported every 10B; the 141.5M side run (with and without the
+  loop, 1.2B tokens each) reported alongside, no mark.
 - **K1 (early):** held-out bits per byte on the trunk validation at 5B tokens not below the 141.5M screen control's at
   0.6B tokens by ≥ 0.05 → stop and debug (a 3.5× larger model on 8× the tokens must be clearly ahead).
 - **K2 (the trunk):** raw-trunk core at 40B tokens below **49.2 %** (the 141.5M's best raw trunk, at 40B) → stop the
@@ -394,8 +400,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   loop's 9 %; the loop judged on reasoning instead — every 10B tokens the model at T = 1 – 4 on answers computed
   without written steps (arithmetic, maths final answers) and on the computed numbers inside held-out worked
   solutions; a 141.5M side run with and without the loop at equal tokens, weights kept, the same probes (≈ $50);
-  if at 40B extra passes still gain nothing on these (inside the 0.008 seed spread), the rest of the trunk runs at
-  T = 1. Awaiting the author's answer.
+  if at 40B extra passes still gain nothing on these, the rest of the trunk runs at T = 1 (K0b). Awaiting the
+  author's answer.
 
 - **2026-12-20 19:11 UTC, the trunk launched (the author: "Launch it").** The approved design: m490d (40 × 1,024,
   489.8M weights), arm `e42` (thinking loop over layers 30 – 37, T ∈ {1, 2, 3}; the memory loop ×4; the trained
@@ -405,7 +411,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   launches, guard `MC_BUDGET_USD=3300` over the `e42*` heartbeats (E42 recorded $129.50 at launch), so relaunches
   stop once ≈ $2,380 is recorded and the last launch ends near $3,000 real, leaving ≈ $1,000 of the $4,000 for the
   decay, long stage, side run and reads; the author is asked before that. K0 is replaced by the reasoning probes
-  above (T = 1 – 4 every 10B; the switch-off rule at 40B) and the 141.5M side run with and without the loop.
+  above (T = 1 – 4 every 10B; the switch-off rule at 40B, K0b) and the 141.5M side run with and without the loop
+  (`e42-side`, p5.48xlarge spot us-east-1e $25.11/h, launched 19:16 UTC, max 5 h; `e42_preflight.sh side`).
 
 ## Result
 <Filled in after, by experiment-track.>
