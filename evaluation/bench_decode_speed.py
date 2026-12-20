@@ -27,6 +27,9 @@ def main() -> None:
     ap.add_argument("--think", type=int, default=0)
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--attn", default="", help="attn_backend override (flex for long prompts on CUDA)")
+    ap.add_argument("--sparse_from", type=int, default=-1,
+                    help="the decoder's per-token read: dense below this context, top-down from it (0: always "
+                         "top-down; -1: the model's default)")
     a = ap.parse_args()
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -37,11 +40,14 @@ def main() -> None:
                                                  dtype=getattr(torch, a.dtype), **kw).cuda().eval()
     if a.think:
         model._think_rounds_override = a.think
+    if a.sparse_from >= 0:
+        model.decode_sparse_from = a.sparse_from
     n_params = sum(p.numel() for p in model.parameters())
     unit = tok("The quick brown fox jumps over the lazy dog near the old river bank. ")["input_ids"]
     for L in (int(x) for x in a.lengths.split(",")):
         ids = torch.tensor([(unit * (L // len(unit) + 1))[:L]], device="cuda")
-        res = {"length": L, "params_M": round(n_params / 1e6, 1), "think": a.think or None}
+        res = {"length": L, "params_M": round(n_params / 1e6, 1), "think": a.think or None,
+               "sparse_from": getattr(model, "decode_sparse_from", None)}
         try:
             with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
                 model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2, min_new_tokens=2,
