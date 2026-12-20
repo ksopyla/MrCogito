@@ -33,6 +33,17 @@ AMI=$(aws ssm get-parameter --name "$AMI_PARAM" --query Parameter.Value --output
 VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
 SG=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=${MC_SG}" "Name=vpc-id,Values=${VPC}" \
   --query 'SecurityGroups[0].GroupId' --output text)
+# MC_NODES=N (2026-12-20, E42): N nodes for ONE job (multi-node data parallel), launched together in one zone (all or
+# none), each also in the cluster group that lets the job's nodes reach each other (nothing else); node_run.sh pairs
+# them through S3 (coord/<pair id>/) and gives each its rank. Default 1: exactly the single-node launch.
+NODES="${MC_NODES:-1}"
+SGIDS="$SG"; PAIR=""
+if [ "$NODES" -gt 1 ]; then
+  SG2=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=${MC_SG_CLUSTER:-mrcogito-train-cluster}" \
+    "Name=vpc-id,Values=${VPC}" --query 'SecurityGroups[0].GroupId' --output text)
+  [ "$SG2" = "None" ] && { echo "MC_NODES=$NODES: no '${MC_SG_CLUSTER:-mrcogito-train-cluster}' security group"; exit 3; }
+  SGIDS="$SG $SG2"; PAIR="${NAME}-$(date -u +%Y%m%dT%H%M%S)"
+fi
 
 USERDATA=$(mktemp)
 cat > "$USERDATA" <<EOF
@@ -57,6 +68,8 @@ echo "export AWS_DEFAULT_REGION=${MC_BUCKET_REGION}" >> /etc/mrcogito.env
 echo "MC_NAME=${NAME}" >> /etc/mrcogito.env
 echo "MC_DISK=\$DISK" >> /etc/mrcogito.env
 echo "MC_PRICE_PER_HOUR=@ZONE_PRICE@" >> /etc/mrcogito.env
+echo "MC_NODES=${NODES}" >> /etc/mrcogito.env
+echo "MC_PAIR_ID=${PAIR}" >> /etc/mrcogito.env
 sudo -u ubuntu bash -lc '
   set -e
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -96,12 +109,12 @@ for AZ in $ZONES; do
     --query 'Subnets[0].SubnetId' --output text)
   [ "$SUBNET" = "None" ] && continue
   if ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --key-name "$MC_KEY" \
-    --subnet-id "$SUBNET" --security-group-ids "$SG" --iam-instance-profile "Name=${MC_ROLE}" \
+    --subnet-id "$SUBNET" --security-group-ids $SGIDS --count "$NODES" --iam-instance-profile "Name=${MC_ROLE}" \
     --instance-initiated-shutdown-behavior terminate ${MARKET[@]+"${MARKET[@]}"} \
     --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=${MC_ROOT_GB},VolumeType=gp3,DeleteOnTermination=true}" \
     --metadata-options "HttpTokens=required,HttpEndpoint=enabled" \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=${NAME}},{Key=Project,Value=${MC_PROJECT_TAG}},{Key=MaxHours,Value=${MAX_HOURS}}]" \
-    --user-data "file://${UD}" --query 'Instances[0].InstanceId' --output text 2>"$ERR"); then
+    --user-data "file://${UD}" --query 'Instances[].InstanceId' --output text 2>"$ERR"); then
     break
   fi
   echo "no $TYPE in $AZ: $(grep -oE '\(([A-Za-z]+)\)' "$ERR" | head -1)"
@@ -110,7 +123,7 @@ done
 rm -f "$USERDATA" "$ERR" "$UD"
 [ -z "$ID" ] && { echo "no capacity in any zone; try again later"; exit 2; }
 echo "launched $NAME = $ID ($TYPE in $AZ at \$${ZP:-$PRICE}/h, max ${MAX_HOURS} h ≈ \$$(python3 -c "print(f'{$MAX_HOURS*${ZP:-$PRICE}:.0f}')"))"
-aws ec2 wait instance-running --instance-ids "$ID"
-IP=$(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+aws ec2 wait instance-running --instance-ids $ID
+IP=$(aws ec2 describe-instances --instance-ids $ID --query 'Reservations[].Instances[].PublicIpAddress' --output text)
 echo "running at $IP — ssh -i $MC_KEY_FILE ubuntu@$IP ; tmux attach -t job"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) launch $NAME $ID $TYPE${MARKET[*]+${MARKET[*]:+ spot}} max ${MAX_HOURS}h job ${JOB} branch ${BRANCH}" >> "$(dirname "$0")/runs.log"

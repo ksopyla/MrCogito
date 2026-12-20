@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -691,12 +692,16 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
     # rows: micro × accum × gpus. When gpus does not divide the step (64 rows on 3 GPUs) the step is rounded down
     # and the step count rises to keep the same total tokens.
     gpus = max(1, int(gpus))
-    accum = max(1, rows_per_step // (micro * gpus))
-    if micro * accum * gpus != rows_per_step:
+    # MC_NODES (set on a multi-node AWS job by infra/aws/node_run.sh, 2026-12-20): `gpus` per node, NODES nodes; the
+    # step keeps its rows, spread over every card of every node
+    nodes = max(1, int(os.environ.get("MC_NODES", "1") or 1))
+    world = gpus * nodes
+    accum = max(1, rows_per_step // (micro * world))
+    if micro * accum * world != rows_per_step:
         import sys
-        print(f"note: {micro}×{accum}×{gpus} = {micro * accum * gpus} rows per step instead of {rows_per_step}",
+        print(f"note: {micro}×{accum}×{world} = {micro * accum * world} rows per step instead of {rows_per_step}",
               file=sys.stderr)
-    steps = max(1, int(round(tokens / (micro * accum * gpus * seq))))
+    steps = max(1, int(round(tokens / (micro * accum * world * seq))))
     if muon_peak and optimizer == "muon" and phase != "sft":
         # a whole Muon run from one peak, each phase as the AdamW recipe: trunk and decay start at the peak (the decay
         # ends at 10 % of it), the 64k phase starts where the decay ended; the AdamW fallback scales the same way
@@ -705,7 +710,12 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         lr = 0.1 * muon_peak if phase in ("long", "split") else muon_peak
         muon_adamw_lr = muon_adamw_lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])
     lr = lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])  # long, split: the rate the decay ended on
-    launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
+    if nodes > 1:
+        launch = ["torchrun", f"--nnodes={nodes}", f"--node_rank={os.environ['MC_NODE_RANK']}",
+                  f"--master_addr={os.environ['MC_MASTER_ADDR']}", f"--master_port={os.environ.get('MC_MASTER_PORT', 29500)}",
+                  f"--nproc_per_node={gpus}"]
+    else:
+        launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
     cmd = ["uv", "run", *launch, "training/train_concept_pretraining.py"]
     for k, v in args.items():
         cmd += [f"--{k}", str(v)]

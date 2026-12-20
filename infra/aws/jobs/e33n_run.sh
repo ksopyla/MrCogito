@@ -63,6 +63,7 @@ mkdir -p "$R" "$WANDB_DIR"
 log() { echo "[e33n $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*" | tee -a "$R/events.log"; }
 sync_up() {
   [ -n "$S3R" ] || return 0
+  [ "${MC_NODE_RANK:-0}" = 0 ] || return 0   # a multi-node job: the first node keeps the run folder in S3
   if [ -n "${E33N_CKPT_S3:-}" ]; then
     aws s3 sync --only-show-errors "$R/" "$S3R/" || true
   else

@@ -26,12 +26,32 @@ heartbeat() {
     "$MC_NAME" "$IID" "$ITYPE" "$START" "$now" "$hours" "$(python3 -c "print(round($hours*$PRICE,2))")" "$JOB" \
     > "$MC_DISK/spend.json"
   aws s3 cp --only-show-errors "$MC_DISK/spend.json" "s3://$MC_BUCKET/spend/$IID.json" || true
-  aws s3 cp --only-show-errors "$MC_DISK/job.log" "s3://$MC_BUCKET/logs/$MC_NAME/job.log" || true
+  aws s3 cp --only-show-errors "$MC_DISK/job.log" "s3://$MC_BUCKET/logs/$MC_NAME/$LOGKEY" || true
 }
+# a multi-node job (launch.sh MC_NODES > 1): each node its own log (job_<instance>.log)
+LOGKEY=job.log; [ "${MC_NODES:-1}" -gt 1 ] && LOGKEY="job_$IID.log"
 ( while true; do heartbeat; sleep 300; done ) &
 HB=$!
 
 echo "[node_run] $(date -u) $MC_NAME $IID $ITYPE job=$JOB"
+if [ "${MC_NODES:-1}" -gt 1 ]; then
+  # pair the job's nodes through S3: each writes its private address under coord/<pair id>/<instance>, waits for
+  # all, and takes its rank from the sorted instance ids (rank 0's address is the rendezvous); 30 min at most
+  C="s3://$MC_BUCKET/coord/$MC_PAIR_ID"
+  md local-ipv4 | aws s3 cp --only-show-errors - "$C/$IID"
+  for _ in $(seq 180); do
+    [ "$(aws s3 ls "$C/" | wc -l)" -ge "$MC_NODES" ] && break; sleep 10
+  done
+  IDS=$(aws s3 ls "$C/" | awk '{print $4}' | sort)
+  [ "$(echo "$IDS" | wc -l)" -ge "$MC_NODES" ] || { echo "[node_run] pairing failed: $IDS"; kill "$HB"; heartbeat; sudo shutdown -h now; exit 1; }
+  export MC_NODE_RANK=$(echo "$IDS" | grep -n "^$IID\$" | cut -d: -f1 | awk '{print $1 - 1}')
+  export MC_MASTER_ADDR=$(aws s3 cp --only-show-errors "$C/$(echo "$IDS" | head -1)" -) MC_MASTER_PORT=29500
+  # NCCL between the nodes over TCP on the primary interface (no EFA devices attached): many parallel flows, since a
+  # single flow outside a cluster placement group is capped at 5 Gbps
+  export NCCL_SOCKET_IFNAME=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
+  export NCCL_SOCKET_NTHREADS=8 NCCL_NSOCKS_PERTHREAD=4 GLOO_SOCKET_IFNAME=$NCCL_SOCKET_IFNAME
+  echo "[node_run] node $MC_NODE_RANK of $MC_NODES (rendezvous $MC_MASTER_ADDR:$MC_MASTER_PORT, interface $NCCL_SOCKET_IFNAME)"
+fi
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || true
 if grep -q '^# mc: no-sync' "$JOB"; then
   echo "[node_run] job asks for no uv sync (CPU-only job)"
