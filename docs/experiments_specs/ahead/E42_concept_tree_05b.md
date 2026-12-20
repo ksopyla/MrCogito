@@ -397,5 +397,15 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   if at 40B extra passes still gain nothing on these (inside the 0.008 seed spread), the rest of the trunk runs at
   T = 1. Awaiting the author's answer.
 
+- **2026-12-20 19:11 UTC, the trunk launched (the author: "Launch it").** The approved design: m490d (40 × 1,024,
+  489.8M weights), arm `e42` (thinking loop over layers 30 – 37, T ∈ {1, 2, 3}; the memory loop ×4; the trained
+  carry, idle in the trunk's every-node read; fused norm), full-width tied table, Muon peak 0.01, m21mix_v6, rows of
+  4,096, 16 a pass a card, 524,288 tokens a step, checkpoints every 954 steps (0.5B) to S3. Node `e42-trunk`
+  p5.48xlarge spot, us-east-1e, $25.11/h (us-east-1c had no capacity). Keeper: max 24 h a launch, at most 20
+  launches, guard `MC_BUDGET_USD=3300` over the `e42*` heartbeats (E42 recorded $129.50 at launch), so relaunches
+  stop once ≈ $2,380 is recorded and the last launch ends near $3,000 real, leaving ≈ $1,000 of the $4,000 for the
+  decay, long stage, side run and reads; the author is asked before that. K0 is replaced by the reasoning probes
+  above (T = 1 – 4 every 10B; the switch-off rule at 40B) and the 141.5M side run with and without the loop.
+
 ## Result
 <Filled in after, by experiment-track.>
