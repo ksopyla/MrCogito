@@ -40,8 +40,11 @@
   the base with the full past, 0.020 with 1k: the stage on our mix helped everywhere); the far past swapped for another
   document's: base 0.5089, control 0.4997, so the document's own far past is worth 0.025 / 0.028. Far read without the
   test-time scale, later digits of 56 at 512k / 1M / 2M (chance ≈ 5.6): base 5 / 1 / 0, control 19 / 5 / 0, whole
-  numbers 0 of 8 for both (Qwen3.5-0.8B's 31 / 15 / 6 is the success mark). The scaled far reads (512k–4M) run next
-  on the same node.
+  numbers 0 of 8 for both (Qwen3.5-0.8B's 31 / 15 / 6 is the success mark). **With the test-time scale (16:05 UTC),
+  later digits of 56 at 512k / 1M / 2M / 4M:** base (scale at 65,536) 17 / 18 / 5 / 6, whole numbers 1 / 1 / 0 / 0
+  of 8; **control (scale at 131,072) 51 / 42 / 37 / 13**, whole numbers 5 / 3 / 3 / 1: the matched dense control
+  alone passes Qwen3.5-0.8B's mark at every length, so criterion 1's bar is the control's 51 / 42 / 37. The node
+  stopped at 16:06 UTC (2.9 h, ≈ $24).
   **Graft at three quarters (step 858, 15:00 UTC):** 1.9236, control 1.9151 (control 0.0085 ahead; 0.0075 at half).
   **Added 2026-12-20 15:30 UTC for the closing tests (spec measures the job lacked):** the 128k documents (15
   held-out documents of 128k+: gutenberg 4, arxiv 1, doab 8, usgpo 2; no hansard document is that long), built by
