@@ -43,6 +43,9 @@ def main() -> None:
         ids = torch.tensor([(unit * (L // len(unit) + 1))[:L]], device="cuda")
         res = {"length": L, "params_M": round(n_params / 1e6, 1), "think": a.think or None}
         try:
+            with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
+                model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2, min_new_tokens=2,
+                               do_sample=False)
             times = {}
             for n in (1, 1 + a.new):
                 torch.cuda.synchronize()
