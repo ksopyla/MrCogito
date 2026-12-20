@@ -422,5 +422,23 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   Training from ≈ 20:04 UTC: **≈ 199k tokens/s** on the 8 cards (196.8k – 202.7k in the first logs, the re-price's
   197k with the loop on), loss 6.42 → 6.17 by step ≈ 250 in the warm-up; ≈ $35 per billion trunk tokens at $25.11/h.
 
+- **2026-12-20 21:18 UTC, the side run (the loop judged on reasoning at 141.5M) done.** Deep and thin (s138d) with
+  and without the thinking loop, 1.2B tokens each, the same seed and rows, 4 H100s each (207k tokens/s without the
+  loop; the loop ≈ 9 % slower), weights in `s3://…/evals/e42_preflight/side/<arm>/final/`. Held-out bits per byte at
+  4,096 (web / code / maths, mean of 7; traces, mean of 7): without the loop 0.8843 / 0.7772; with it at T = 1 / 2 / 3
+  0.8855 / 0.7793, **0.8831 / 0.7764**, 0.8853 / 0.7784 — a tie. Reasoning probes (`think_probe.py`, nats per answer
+  summed over its tokens, lower is better; exact match in brackets):
+
+  | probe | no loop | loop T = 1 | T = 2 | T = 3 | T = 4 |
+  |---|---|---|---|---|---|
+  | sums without steps (1,000) | **5.016** (4.3 %) | 5.219 (2.8 %) | 5.186 (2.6 %) | 5.189 | 5.200 |
+  | GSM8K computed numbers in worked solutions (1,319) | **8.856** (9.0 %) | 10.070 (6.2 %) | 10.127 (6.8 %) | 10.195 | 10.254 |
+  | GSM8K answers without steps (1,319) | 5.953 (2.7 %) | **5.660** (3.1 %) | 5.851 (2.9 %) | 5.999 | 6.089 |
+
+  Inside the loop model, paired against T = 1: T = 2 lowers the sums by 0.033 (standard error 0.005) and raises the
+  computed numbers by 0.057 (0.010) and the direct answers by 0.191 (0.008). At this size and 1.2B tokens the loop
+  does not compute better and extra passes do not help: evidence against it, early and near the floor (≤ 9 % exact).
+  Reported, no mark; the 0.5B's K0b at 40B decides.
+
 ## Result
 <Filled in after, by experiment-track.>
