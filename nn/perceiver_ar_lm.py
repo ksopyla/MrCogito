@@ -1101,6 +1101,27 @@ _FLEX_CACHE: dict = {}
 _flex_attention_fn = None
 
 
+def _short_queries_on_main_kernel(flex):
+    """Queries shorter than 128 go to the main flex kernel on RTX PRO 6000 (sm_120) cards. Inductor sends them to its
+    flex-decoding kernel, which finds no valid configuration on these cards ("NoValidChoicesError: No choices exist
+    for backend", E43's 7 core tasks at batch 64 × 126 tokens, torch 2.11, 2026-12-20); the main kernel serves the
+    same call (what training and every longer row use). Other cards keep torch's choice."""
+    from torch.nn.attention.flex_attention import FlexKernelOptions
+
+    key = ("BACKEND", "TRITON") if "BACKEND" in getattr(FlexKernelOptions, "__annotations__", {}) \
+        else ("FORCE_USE_FLEX_ATTENTION", True)
+
+    def call(query, key_, value, *args, **kw):
+        if query.shape[-2] < 128 and query.is_cuda and torch.cuda.get_device_capability(query.device)[0] >= 12:
+            ko = dict(kw.get("kernel_options") or {})
+            if "BACKEND" not in ko and "FORCE_USE_FLEX_ATTENTION" not in ko:
+                ko[key[0]] = key[1]
+            kw["kernel_options"] = ko
+        return flex(query, key_, value, *args, **kw)
+
+    return call
+
+
 def _get_flex():
     global _flex_attention_fn
     if _flex_attention_fn is None:
@@ -1125,7 +1146,7 @@ def _get_flex():
                 dyn_cfg.accumulated_cache_size_limit = max(
                     int(dyn_cfg.accumulated_cache_size_limit), 1024, 8 * lim
                 )
-            _flex_attention_fn = torch.compile(flex_attention, dynamic=False)
+            _flex_attention_fn = _short_queries_on_main_kernel(torch.compile(flex_attention, dynamic=False))
         else:
             _flex_attention_fn = flex_attention
     return _flex_attention_fn

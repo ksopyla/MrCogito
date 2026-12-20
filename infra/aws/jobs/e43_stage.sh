@@ -11,8 +11,8 @@
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
 #   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS]
-#   TESTS: which tests to run, of far,spans,core (default all); e.g. "control 600000000 5e-5 50 131072 far" on a node
-#   after training reruns only the far reads of the control and the base (the final model comes from S3).
+#   TESTS: which tests to run, of far,spans,core (default all). A node launched once the final model is in S3 only
+#   tests (e.g. "control 600000000 5e-5 50 131072" reruns the control's and the base's tests; events in events_tests.log).
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 #   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
@@ -33,7 +33,8 @@ W="$MC_DISK/e43"
 MIX="$W/m21mix_xl1_natrep_dolma2"
 R="$W/$ARM"
 mkdir -p "$W" "$R" "$W/results"
-EVK=events.log; [ "$TESTS" != far,spans,core ] && EVK="events_${TESTS//,/_}.log"  # a tests-only node keeps its own log
+EVK=events.log  # a tests-only node (final model already in S3) keeps its own log: events_tests.log
+aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1 && EVK=events_tests.log
 say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/$EVK" || true; }
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
@@ -140,28 +141,35 @@ core() {  # GPU MODEL TAG
   say "core7 $3 exit $rc"
 }
 F="$FINAL"
-run() { if [ "$G" -ge 4 ]; then "$@" & else "$@"; fi; }  # one test per card, or one after another on a smaller node
-c() { echo $(( $1 % G )); }
-if [ "$TESTS" = far ] && [ "$ARM" = control ]; then  # far reads only: the control's chain and the base's, a card each
+export MC_DYNAMO_CACHE_LIMIT=${MC_DYNAMO_CACHE_LIMIT:-2048}  # tests compile a flex graph per document length (the
+# default 128 ran out after ~20 of the 64k documents on 2026-12-20, then the eager fallback needed 53 GB)
+if [ "$ARM" = control ]; then  # the base itself (Ai2's final model, dense) is read on the same tests
   uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
-  ( far "$(c 0)" "$F" control_scaled 524288,1048576,2097152,4194304 "$SEQ"; far "$(c 0)" "$F" control_plain 524288,1048576,2097152 0 ) &
-  [ "$G" -ge 2 ] || wait
-  ( far "$(c 1)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536; far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0 ) &
-  wait
-  say "done"
-  exit 0
 fi
-run far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 "$SEQ"
-run far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0
-run spans "$(c 2)" "$F" "$ARM"
-run core "$(c 3)" "$F" "$ARM"
-wait
-if [ "$ARM" = control ]; then  # the base itself (Ai2's final model) on the same tests
-  uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
-  run far "$(c 0)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536
-  run far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0
-  run spans "$(c 2)" "$W/base_810m" base
-  run core "$(c 3)" "$W/base_810m" base
+c() { echo $(( $1 % G )); }
+if [ "$G" -ge 4 ]; then  # one test per card
+  far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 "$SEQ" &
+  far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0 &
+  spans "$(c 2)" "$F" "$ARM" &
+  core "$(c 3)" "$F" "$ARM" &
+  wait
+  if [ "$ARM" = control ]; then
+    far "$(c 0)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536 &
+    far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0 &
+    spans "$(c 2)" "$W/base_810m" base &
+    core "$(c 3)" "$W/base_810m" base &
+    wait
+  fi
+else  # one model's tests one after another on a card; the base's on the second card, or after them on a one-card node
+  chain() {  # GPU MODEL TAG SCALE_REF (the short tests first: they show early whether the card runs every kernel)
+    core "$1" "$2" "$3"
+    spans "$1" "$2" "$3"
+    far "$1" "$2" "${3}_plain" 524288,1048576,2097152 0
+    far "$1" "$2" "${3}_scaled" 524288,1048576,2097152,4194304 "$4"
+  }
+  chain "$(c 0)" "$F" "$ARM" "$SEQ" &
+  [ "$G" -ge 2 ] || wait
+  [ "$ARM" = control ] && chain "$(c 1)" "$W/base_810m" base 65536 &
   wait
 fi
 say "done"
