@@ -86,6 +86,8 @@ class PerceiverDenoiseTrainer(Trainer):
             "batches": 0.0,
         }
         self._padding_window_started: float | None = None
+        self._think_acc: dict[int, list] = {}   # E42: thinking-loop passes T -> [loss sum (device), micro-steps]
+        self._detail_log = os.environ.get("MC_DETAIL_LOG") == "1"   # E42: the detailed W&B numbers
         self.anchor_loss = anchor_loss
         self.anchor_loss_weight = anchor_loss_weight
         self.anchor_standardize = anchor_standardize
@@ -204,6 +206,16 @@ class PerceiverDenoiseTrainer(Trainer):
             pop = getattr(model, "pop_train_stats", None)
             if callable(pop):
                 logs = {**logs, **pop()}
+            if self._think_acc:   # E42: rank-local means (T is drawn the same on every card); the scaled micro loss
+                for T, (tot, n) in sorted(self._think_acc.items()):
+                    logs[f"think/loss_T{T}"] = float(tot) / max(n, 1) * self.current_gradient_accumulation_steps
+                    logs[f"think/share_T{T}"] = n / max(sum(v[1] for v in self._think_acc.values()), 1)
+                self._think_acc = {}
+            if self._detail_log and "data/mean_sequence_length" in logs:   # tokens seen, from the step count
+                a = self.args
+                logs["train/tokens_B"] = (self.state.global_step * a.per_device_train_batch_size
+                                          * a.gradient_accumulation_steps * a.world_size
+                                          * logs["data/mean_sequence_length"] / 1e9)
         super().log(logs, start_time=start_time)
 
     def create_optimizer(self):
@@ -596,6 +608,11 @@ class PerceiverDenoiseTrainer(Trainer):
         base = model.module if hasattr(model, "module") else model
         base._train_progress = self.state.global_step / max(int(self.state.max_steps or 0), 1)  # tree_row_mix_end
         loss = super().training_step(model, inputs, num_items_in_batch)
+        T = getattr(base, "_think_last", None) if self._detail_log else None
+        if T is not None:   # E42: the training loss by the passes the loop ran on this micro-step (same T every card)
+            acc = self._think_acc.setdefault(int(T), [torch.zeros((), device=loss.device), 0])
+            acc[0] += loss.detach().float()
+            acc[1] += 1
         if memlog:
             print(f"[memlog] step {self.state.global_step}: normal pass peak "
                   f"{torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held after its backward "

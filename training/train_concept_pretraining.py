@@ -328,9 +328,14 @@ def main():
     compile_mode = str(getattr(model_args, "model_compile", "off") or "off").lower()
     if model_args.torch_compile_dynamic and compile_mode == "off":
         compile_mode = "dynamic"
-    if compile_mode not in ("off", "static", "dynamic", "regional"):
-        raise ValueError(f"--model_compile must be off, static, dynamic or regional, got {compile_mode!r}")
-    if compile_mode == "regional":  # E42 (2026-12-19): only the small repeated pieces (feed-forward, norms)
+    if compile_mode not in ("off", "static", "dynamic", "regional", "blocks"):
+        raise ValueError(f"--model_compile must be off, static, dynamic, regional or blocks, got {compile_mode!r}")
+    if compile_mode == "blocks":  # E42 (2026-12-20): each whole local layer compiled in place, the reading layer eager
+        if not hasattr(model, "compile_blocks"):
+            raise ValueError("--model_compile blocks: this model has no compile_blocks()")
+        if torch.cuda.is_available():
+            logger.info(f"block torch.compile: {model.compile_blocks()} local layers (the reading layer eager)")
+    elif compile_mode == "regional":  # E42 (2026-12-19): only the small repeated pieces (feed-forward, norms)
         if not hasattr(model, "compile_regions"):
             raise ValueError("--model_compile regional: this model has no compile_regions()")
         if torch.cuda.is_available():
@@ -499,6 +504,10 @@ def main():
     wallclock = StopAfterHoursCallback(data_args.max_train_hours) if data_args.max_train_hours > 0 else None
     if wallclock is not None:
         callbacks.append(wallclock)
+    if os.environ.get("MC_DETAIL_LOG") == "1" and hasattr(model, "layers"):  # E42: per-part norms, the loop, memory
+        from training.detail_callback import DetailCallback
+
+        callbacks.append(DetailCallback())
     if int(getattr(data_args, "flow_every", 0) or 0) > 0 or int(getattr(data_args, "snapshot_every", 0) or 0) > 0:
         from training.flow_callback import FlowCallback, SnapshotCallback
 

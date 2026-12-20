@@ -17,6 +17,7 @@
 # Usage (launch.sh JOB words; the node needs the mix on its NVMe disk):
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p2 3 "infra/aws/jobs/e42_preflight.sh timing" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p1 5 "infra/aws/jobs/e42_preflight.sh screen" claude/tree-05b-8ec331 p5.48xlarge
+#   MC_SPOT=1 bash infra/aws/launch.sh e42-sprint 2 "infra/aws/jobs/e42_preflight.sh sprint" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-side 5 "infra/aws/jobs/e42_preflight.sh side" claude/tree-05b-8ec331 p5.48xlarge
 # Results: s3://BUCKET/evals/e42_preflight/<mode>/ (events.log, each run's log and command, results/*.json); the
 # done-marker is results/done.json.
@@ -31,24 +32,29 @@ S3R="s3://$MC_BUCKET/evals/e42_preflight/$MODE"
 W="$MC_DISK/e42/$MODE"
 mkdir -p "$W/results"
 say() { echo "[e42 $MODE] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
-if [ "$MODE" = profile ]; then  # one GPU, no data: where a 0.5B training step's time goes (scripts/e42_step_profile.py)
+if [ "$MODE" = profile ] || [ "$MODE" = sprint ]; then  # one GPU per variant, no data: where a 0.5B step's time goes
   say "start on $(nvidia-smi -L | wc -l) card(s) ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1))"
-  # one variant per card, all at once (an 8-card node: no card idle); the kernel table of "base"
+  # one variant per card, all at once (an 8-card node: no card idle); the kernel table of "base" (profile) or of the
+  # trunk as it runs and the compiled one (sprint, 2026-12-20: compiled layers, Liger, rows, recomputation)
   sz=m490d; g=0; NG=$(nvidia-smi -L | wc -l)
-  for v in $(echo "${E42_PROFILE_VARIANTS:-base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree}" | tr ',' ' '); do
+  if [ "$MODE" = sprint ]; then VL="b16,reg16,blk16,blkg16,blk16_lig,blk32_lig,blk16_lig_nockpt,blk8_lig_nockpt"; PROF="b16 blk16_lig"
+  else VL="base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree"; PROF="base"; fi
+  for v in $(echo "${E42_PROFILE_VARIANTS:-$VL}" | tr ',' ' '); do
     CUDA_VISIBLE_DEVICES=$g uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 --variants "$v" \
-      --profile "$([ "$v" = base ] && echo base)" --out "$W/results/profile_${sz}_$v.json" \
+      --profile "$(echo " $PROF " | grep -q " $v " && echo "$v")" --out "$W/results/profile_${sz}_$v.json" \
       > "$W/results/profile_${sz}_$v.log" 2>&1 &
     g=$((g + 1)); if [ "$g" -ge "$NG" ]; then wait; g=0; fi
   done
   wait
   say "$sz: $(cat "$W"/results/profile_${sz}_*.log | grep -E '^[a-zA-Z0-9_]+ \{' | sed 's/"s_per_micro"[^,]*, //' | tr '\n' ';')"
   aws s3 sync --only-show-errors "$W/results/" "$S3R/results/" || true
-  echo "{\"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$W/results/done.json"
-  aws s3 cp --only-show-errors "$W/results/done.json" "$S3R/results/done.json" || true
-  say "done"; sudo shutdown -h now; exit 0
+  if [ "$MODE" = profile ]; then
+    echo "{\"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$W/results/done.json"
+    aws s3 cp --only-show-errors "$W/results/done.json" "$S3R/results/done.json" || true
+    say "done"; sudo shutdown -h now; exit 0
+  fi
 fi
-case "$MODE" in timing) MIX=m21mix_v5 ;; screen|side) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen | side | profile"; exit 2 ;; esac
+case "$MODE" in timing) MIX=m21mix_v5 ;; screen|side|sprint) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen | side | sprint | profile"; exit 2 ;; esac
 D="$MC_DISK/data/$MIX"
 say "start on $(nvidia-smi -L | wc -l) cards ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)); syncing $MIX"
 aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/$MIX/" "$D/"
@@ -77,7 +83,13 @@ train() {  # NAME CARDS SIZE ARM TOKENS MUON_PEAK SEED EVAL_EVERY [extra run_e33
 }
 final_of() { ls -d "$W/$1"/trunk/*/final 2>/dev/null | tail -1; }
 
-if [ "$MODE" = timing ]; then
+if [ "$MODE" = sprint ]; then
+  # the real trainer path on all eight cards, 80 steps of 524,288 tokens: compiled local layers, Liger's fused
+  # cross-entropy, 16 rows a pass with recomputation, and the detailed W&B numbers (MC_DETAIL_LOG) - tokens per second
+  # of the whole launcher chain, against the trunk's 199k
+  export MC_DETAIL_LOG=1 E42_MICRO=16
+  train sprint_real_blk_lig 0,1,2,3,4,5,6,7 m490d e42 4.2e7 0.01 42 0 --compile blocks --liger
+elif [ "$MODE" = timing ]; then
   # 1. speed: 80 steps of 524,288 tokens each on all eight cards
   train speed_m490d_e42 0,1,2,3,4,5,6,7 m490d e42 4.2e7 0.01 42 0
   train speed_m505w 0,1,2,3,4,5,6,7 m505w tree_xl_scan_rr_open 4.2e7 0.01 42 0

@@ -4790,6 +4790,21 @@ class PerceiverARLM(PreTrainedModel):
                 n += 1
         return n
 
+    def compile_blocks(self, include_global: bool = False) -> int:
+        """E42 (2026-12-20): torch.compile, in place, of each whole local layer (attention with its flex block masks,
+        the norms, the feed-forward, the skips), static shapes. One graph per layer instead of the hundreds of small
+        kernels an eager layer launches: on an H100 the 0.5B's step was ~60 % elementwise kernels and launch-bound
+        (CPU time 2.0 s against 1.3 s of GPU time a step). The reading layer (the tree read, data-dependent picks)
+        stays eager unless include_global. State-dict keys are unchanged (Module.compile). Training only. Returns
+        the number of layers compiled."""
+        n = 0
+        for layer in self.layers:
+            if layer.attn.pattern == "full" and not include_global:
+                continue
+            layer.compile(dynamic=False)
+            n += 1
+        return n
+
     def _think_rounds(self) -> int:
         """E42: passes of the thinking loop for this forward. Training: think_loop_rounds ("fixed") or a draw from
         U{1..rounds} seeded by the forward count ("uniform": the same on every card, as the tree read's per-step
