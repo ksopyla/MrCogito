@@ -239,6 +239,10 @@ class IncrementalDecoder:
         self.cfg = model.config
         self.kind = decode_kind(model)
         self.gi = self.cfg.global_layer_index
+        # local layers' caches as rings of their window (`_ring_size`). A subclass with its own local read keeps
+        # full-length caches: nn/agent_split.SplitDecoder restores only the reading layer's caches between questions
+        # and relies on the local layers' prompt keys staying in place
+        self.ring_local = type(self)._window_read is IncrementalDecoder._window_read
         # probes (scripts/a2a_split_probe.py): trace(r, t, keys_read [B, n], summaries_read [B, C] or None), called by
         # the concept read with what the query t read on loop pass r; None = off, no effect on the outputs
         self.trace: Optional[Callable] = None
@@ -277,11 +281,18 @@ class IncrementalDecoder:
         def hook(mod, args, kwargs):
             x = args[0]
             xkv = kwargs.get("x_kv")  # E40 depth mixes: the keys' and the values' own inputs
-            k_raw, v = mod.kv_raw(x if xkv is None else xkv[0], kwargs.get("ids"),
-                                  xv=None if xkv is None else xkv[1])
+            ring = self._ring_size(mod)
+            # a local layer keeps the last `ring` positions of the prompt only (each key is position-wise: computed
+            # from those rows alone); the reading layer every position
+            sl = slice(max(0, self.L0 - ring), self.L0) if ring else slice(None)
+            ids = kwargs.get("ids")
+            k_raw, v = mod.kv_raw((x if xkv is None else xkv[0])[:, sl], None if ids is None else ids[:, sl],
+                                  xv=None if xkv is None else xkv[1][:, sl])
             k = mod.k_norm(k_raw)
             if mod.use_rope:
-                k = apply_rope(k, kwargs["cos"], kwargs["sin"])
+                k = apply_rope(k, kwargs["cos"][:, sl], kwargs["sin"][:, sl])
+            if ring:
+                k, v = self._to_ring(k, ring), self._to_ring(v, ring)
             xr = x if xkv is None else xkv[0]  # the reasoner reads the keys' input (as `_concept_read`)
             calls.append((mod.layer_idx, k, v, xr if (keep_x and mod.layer_idx == self.gi) else None))
             if kwargs.get("message") is not None:
@@ -320,6 +331,21 @@ class IncrementalDecoder:
         elif self.kind == "notes":
             self._build_notes(msgs.get(self.gi))
         return h[:, :self.L0] if all_positions else h[:, self.L0 - 1]
+
+    def _ring_size(self, att) -> int:
+        """Slots of a local layer's key / value cache: its window (a ring, position j in slot j mod size, 2026-12-20),
+        so its memory does not grow with the row; 0 for the reading layer (every position kept), and for every layer
+        when `ring_local` is off."""
+        if not self.ring_local or att.pattern != "swa" or att.layer_idx == self.gi:
+            return 0
+        return max(1, min(int(att.window), self.S))
+
+    def _to_ring(self, x: torch.Tensor, size: int) -> torch.Tensor:
+        """x [B, n, …]: the prompt's last n ≤ size positions (L0 − n … L0 − 1) → the ring [B, size, …], position j in
+        slot j mod size (the slots of later positions are written by the steps before they are read)."""
+        n = x.shape[1]
+        slot = torch.arange(self.L0 - n, self.L0, device=x.device) % size
+        return x.new_zeros((x.shape[0], size) + tuple(x.shape[2:])).index_copy_(1, slot, x)
 
     def _ds_col(self, j: int) -> torch.Tensor:
         """[B] document start of position j (prompt: from the prefill; answer slots: as written)."""
@@ -658,8 +684,9 @@ class IncrementalDecoder:
             q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
         q = att._scale_q(q, pos)
         K, V = self.K[(i, r)], self.V[(i, r)]
-        K[:, t] = k[:, 0]
-        V[:, t] = v[:, 0]
+        slot = t % K.shape[1]  # a local layer's ring (`_ring_size`): slot t mod its size; a full cache: t
+        K[:, slot] = k[:, 0]
+        V[:, slot] = v[:, 0]
         if (i, r) in self.X:
             self.X[(i, r)][:, t] = (h if h_kv is None else h_kv[0])[:, 0]
         if att.pattern == "swa":
@@ -686,9 +713,15 @@ class IncrementalDecoder:
         return out
 
     def _window_read(self, q, K, V, t, w):
-        """Keys [t − w + 1, t] of the query's document (make_mask_pred: causal, window, same document)."""
+        """Keys [t − w + 1, t] of the query's document (make_mask_pred: causal, window, same document). K / V shorter
+        than the row: a local layer's ring (`_ring_size`, at least the window's keys), read in position order."""
         lo = max(0, t - w + 1)
-        k, v = K[:, lo:t + 1], V[:, lo:t + 1]
+        ring = K.shape[1]
+        if ring < self.S:
+            slot = torch.arange(lo, t + 1, device=K.device) % ring
+            k, v = K.index_select(1, slot), V.index_select(1, slot)
+        else:
+            k, v = K[:, lo:t + 1], V[:, lo:t + 1]
         ok = self.doc[:, lo:t + 1] == self.doc[:, t:t + 1]                                  # [B, L]
         h, g = q.shape[2], k.shape[2]
         qt, kt, vt = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
