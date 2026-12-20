@@ -15,6 +15,31 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-20] - E42 speed work: compiled layers, detailed W&B numbers, multi-node AWS jobs
+
+**Why:** the 0.5B trunk trains at ≈ 199k tokens/s on 8 H100s, ≈ 9 % of their bf16 peak. The 2026-12-19 H100 profile
+of one step: ≈ 60 % of GPU time in small elementwise kernels (multiplies, copies, adds, sums), ≈ 25 % in the matrix
+products, and more CPU time launching kernels (2.0 s) than GPU time (1.3 s). The author asked to squeeze the H100s
+and use two nodes; W&B showed only loss, gradient norm, rate, data counts and speed.
+
+**What:**
+- `PerceiverARLM.compile_blocks()` + `--model_compile blocks` (`run_e33n.py --compile blocks`): each whole local
+  layer compiled in place (static shapes), the reading layer eager. Same loss and gradients as eager on a tiny model
+  (CPU: loss within 5e-7, gradients within 2e-11).
+- `scripts/e42_step_profile.py` sprint variants and `e42_preflight.sh sprint`: the trunk as it runs against compiled
+  layers, only the feed-forward and norms compiled, Liger's fused linear cross-entropy, 32 rows, no recomputation,
+  one per H100; then 80 real trainer steps on 8 cards with compiled layers and Liger.
+- `training/detail_callback.py` + `MC_DETAIL_LOG=1`: per part of the stack (prelude, memory loop, middle, thinking
+  loop, coda, table) the gradient and weight norms, the thinking loop's gate and pass-embedding sizes, peak memory;
+  the trainer logs the loss by the passes the loop ran (`think/loss_T<k>`) and tokens seen (`train/tokens_B`).
+- Multi-node data parallelism (`MC_NODES=N`; 1, the default, is the old single-node path unchanged): `launch.sh`
+  starts N nodes together in one zone, also in a cluster security group (`MC_SG_CLUSTER`); `node_run.sh` pairs them
+  through `s3://BUCKET/coord/<pair>/` (rank, rendezvous address) and sets NCCL over TCP with many flows;
+  `run_e33n.py` runs `torchrun --nnodes` and spreads a step's rows over every card; only the first node uploads the
+  run folder; `keep_running.sh` counts every node in its budget check. `jobs/e42_pair_test.sh` +
+  `scripts/nccl_bench.py`: the all-reduce bandwidth and 60 trunk steps on 16 H100s.
+- `infra/aws/jobs/e42_trunk.sh`: layer recomputation in the trunk phase (the first three launches ran out of memory).
+
 ## [2026-12-20] - AWS spend heartbeat at the node's own zone price (E42's cap)
 
 **Why:** `infra/aws/launch.sh` wrote the highest spot price across the zones into the node's spend heartbeat
