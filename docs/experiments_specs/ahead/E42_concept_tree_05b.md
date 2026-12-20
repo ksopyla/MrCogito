@@ -344,5 +344,29 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   missing. At ≈ 85B tokens no web source repeats. P1 (the shape and thinking-loop screen, `e42-p1`, p5.48xlarge
   spot, max 5 h) launched 08:14 UTC, the four arms training from 08:17 (us-east-1e, $24.9/h).
 
+- **2026-12-20 11:10 UTC, P1 (the screen) done — K0 trips.** Four 141.5M-class arms on m21mix_v6, two H100s each,
+  16 rows of 4,096 a pass, Muon 0.01, training 08:17 – 09:51 UTC (≈ 1.6 h, not 5: 96k – 106k tokens/s per pair);
+  node gone 09:55 UTC. Bits per byte at 4,096 tokens, 64 held-out rows per source (lower is better; mean of the
+  seven web / code / maths sources, and of the seven trace sources):
+
+  | arm | tokens | web / code / maths | traces | held-out loss (nats) |
+  |---|---|---|---|---|
+  | ours (13 × 896, factorised table) | 0.6B | 0.9375 | **0.8270** | 2.2314 |
+  | deep and thin (32 × 576) | 0.6B | 0.9375 | 0.8303 | 2.2326 |
+  | deep and thin, seed 43 | 0.6B | 0.9379 | 0.8288 | 2.2331 |
+  | deep and thin + thinking loop, T = 2 | 0.5B | 0.9602 | 0.8502 | 2.2811 |
+  | the same at T = 1 / 3 / 4 | 0.5B | 0.9631 / 0.9617 / 0.9641 | 0.8533 / 0.8516 / 0.8538 | |
+
+  Deep and thin ties ours (0.000 on the trunk sources, 0.003 behind on traces; the mark asked ≥ 0.010 better). The
+  loop at equal compute is 0.023 behind on the trunk and 0.020 on traces (mark: no worse, and ≥ 0.010 better on
+  traces); T = 3 at test is worse than T = 2 (mark: no worse). At equal tokens the loop is even: held-out loss at
+  0.5B 2.2811 against the deep-and-thin's 2.2854 interpolated between its 0.45B and 0.6B evaluations (0.004 nats,
+  inside the two seeds' 0.008 spread at 0.45B); it pays its passes in compute (≈ 10 % a token on H100 here, 25 % in
+  matrix work) and gains nothing a token, and a third pass does not help. **K0: neither deep-and-thin nor the loop
+  pays → the rule says the run goes ahead as "ours scaled up" (m505w, 18 × 1,536, full-width tied table, 513M), the
+  memory loop and the trained carry kept, no thinking loop** — a smaller bet. Asked the author whether to follow the
+  rule (the author asked for the thinking loop by name). P4 (the trained carry on the interim model) started on
+  Odra cards 0 / 2 at 11:02 UTC (the parent session freed them 08:57; the 300 rows ≈ 4 h, the far reads ≈ 11 h).
+
 ## Result
 <Filled in after, by experiment-track.>
