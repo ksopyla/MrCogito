@@ -4164,6 +4164,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   passing, the 10M read with the carry, 4 texts at depth 4 (texts 0 and 2 on card 0, 1 and 3 on card 2 once the
   recheck passes), ≈ 6 h a text (the 4M text took 1 h; the read's cost grows with the square of the length).
   Failing, no 10M read.
+- **2026-12-19 20:36 UTC, the interim model published: https://huggingface.co/Meridian21Lab/concept-tree-140m-66.1bt**
+  (the author's "Yes, publish" in chat; release side session, branch `hf-card-tree66`). The C2rep50 weights, 66.1B
+  tokens in all (the published model's stages 1–4 and first summary-stage run, then 50.0B of continued pre-training,
+  the cool-down and the 256k stage); weights sha256 `40dd45c74fca…`, Hub commit `adc8b64c` (164 files). Its modeling
+  code ships the length scale and the carry (`set_tree_carry(model, 64)`). Card source
+  `docs/release/hf_card_concept_tree_66bt/` (dev `1d28cd57`; export manifest commit `8e29125a`, code link `09f22039`).
+  Checks before the public switch: CUDA export tests, the board through the stock `hf` loader equal to our adapter,
+  the Hub smoke test from the Hub id on Transformers 4.57.6 and 5.23.0. On the card: planted numbers with the carry
+  56 / 55 / 55 / 48 of 56 digits at 512k / 1M / 2M / 4M (whole number 8 / 7 / 7 / 4 of 8); long documents 0.776
+  bits per byte (published model 0.789); the summaries alone keep 58 % of the far past at 64k (35 %); RULER mean
+  0.61 / 0.56 / 0.49 / 0.47 at 4k–32k (+0.03 to +0.05); seven standard tests 48.9 % (46.2 %); Tiny-ML Leaderboard
+  18th of 101 (23rd). The family cards got the link in the same minute: `concept-tree-140m-12.2bt` (Hub `5f50e4da`,
+  with the length-scale table to 2M) and `concept-memory-140m-11.5bt` (`bd1f37b2`). The 10M read below came after
+  the card was frozen and is not on it.
 - **2026-12-19 21:40 UTC, the 4M recheck: the same digits, 10.10 GiB (mark 10, missed by 0.1); the peak located on the
   GPU; the 10M read launched on Odra cards 0 and 2 (free).** The int16 counts cut the 4M peak 11.60 → 10.10 GiB (7 of
   7 later digits again, 3554 s), 1.5 GiB = the kept table's own saving (385 B a token), not the 3.5 GiB expected: the
