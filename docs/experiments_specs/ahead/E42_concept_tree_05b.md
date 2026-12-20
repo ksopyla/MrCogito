@@ -2,7 +2,9 @@
 
 - **Status:** approved 2026-12-19 20:35 UTC ("Go, cap $4,000"): spec, alignment page and a **budget cap of $4,000**
   for everything paid in E42 (pre-flight P2, data builds, trunk, decay, long stage, 10M reads). The 200B extension
-  needs a new cap from the author.
+  needs a new cap from the author. 2026-12-20 08:10 UTC, the author: "lets keep for 4000 for know, when we aproach
+  to limit then I will decide" — the trunk runs inside $4,000 (≈ 80 – 90B tokens) and the author is asked again
+  before the spend reaches the cap.
 - **Serves:** Vision priority 2 (about 10M tokens of context with a read that does not grow with the text) and the
   meridian21 goal (a first model to show: far context and the ≤ 64k needle, short skill fair against small open
   models). Protocol row S2 (`training_protocol.md` v2.3, part H7).
@@ -327,6 +329,20 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   screen ≈ $60, decay 3.5B ≈ $400 – 600 with the bounded read, long stage ≈ $200, reclaims 10 %) the trunk fits
   **≈ 80 – 90B tokens**. Per the plan the trunk is cut, not the decay or long stage; the author decides between
   that and a larger cap.
+
+- **2026-12-20 08:30 UTC, the author keeps the cap; P2 learning rate; data; the screen launched.** The author keeps
+  $4,000 for now and decides on more when the spend nears it (asked before the guard stops a node). Muon peak after
+  0.2B tokens of m490d (held-out trunk loss in nats, lower is better): 0.005 → 3.707, **0.01 → 3.573**, 0.02 → 3.529.
+  The trunk takes **0.01**: 0.02 leads by 0.044 at 0.2B, but the best rate of a short run sits above the best rate of
+  a long one (the optimum falls as the token horizon grows), 0.01 is the rate the 141.5M tree held for 75B tokens
+  without a spike, and a 40-layer stack is the more fragile at a high rate; K1 at 5B checks the choice. Tokens per
+  second in the sweep (8 rows a pass, before the fused norm): 121k – 126k with evaluation. m21mix_v6 built
+  (2026-12-19 23:09 UTC; 1,486 files, 279 GB): the v5 trunk sources (weights × 0.85, repeat ≤ 1.3) and seven
+  trace sources at 15.0 % of the trunk (OpenMathReasoning 4.9 %, the STEM fill 4.6 %, OpenThoughts3 maths 2.6 % /
+  code 0.8 % / science 0.5 %, Llama-Nemotron code 1.5 % / science 0.2 %; the two Llama-Nemotron sources were short
+  of their plan and the STEM fill took the rest); 13-gram decontamination against the evaluation sets; nothing
+  missing. At ≈ 85B tokens no web source repeats. P1 (the shape and thinking-loop screen, `e42-p1`, p5.48xlarge
+  spot, max 5 h) launched 08:20 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
