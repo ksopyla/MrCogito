@@ -440,5 +440,18 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   does not compute better and extra passes do not help: evidence against it, early and near the floor (≤ 9 % exact).
   Reported, no mark; the 0.5B's K0b at 40B decides.
 
+- **2026-12-20 21:30 – 22:30 UTC, speed work (the author: squeeze the H100s, use two nodes).** H100 sprint (one
+  card per variant, the trunk's step at 16 rows): as built 25.6k tokens/s a card; the feed-forward and norms
+  compiled in place **27.9k (+9 %), the same first loss (10.899)**; each whole local layer compiled ran out of memory
+  (inside a compiled layer flex attention's backward fell back to its dense form, 16 GB) - a follow-up. The trunk
+  moved to two nodes (`MC_NODES=2`, cluster security group `mrcogito-train-cluster` created with the author's OK,
+  only its own members may connect): checkpoint 1908 → pair launched 22:00 UTC (us-east-1e, $25.27/h each),
+  paired through S3, NCCL over TCP, 8 rows a card: **250 – 282k tokens/s, 1.35x one node for 2x the price** (a token
+  ≈ 60 % dearer; inside the cap the trunk would shrink from ≈ 85B to ≈ 55B). So from checkpoint 2862 (1.50B tokens):
+  **256 rows a step (1,048,576 tokens), 16 a card**, the gradients between the nodes in bf16 (DDP communication hook)
+  in 100 MB buckets, Muon peak 0.01 kept (past the warm-up), checkpoints every 477 steps (0.5B). Tokens seen:
+  524,288 × min(step, 2862) + 1,048,576 × (step − 2862). Detailed W&B numbers on since checkpoint 1908 (per-part
+  gradient and weight norms, loss by thinking passes, tokens seen, peak memory).
+
 ## Result
 <Filled in after, by experiment-track.>
