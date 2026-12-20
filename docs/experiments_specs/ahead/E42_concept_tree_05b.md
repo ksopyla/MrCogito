@@ -368,5 +368,34 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   rule (the author asked for the thinking loop by name). P4 (the trained carry on the interim model) started on
   Odra cards 0 / 2 at 11:02 UTC (the parent session freed them 08:57; the 300 rows ≈ 4 h, the far reads ≈ 11 h).
 
+- **2026-12-20 19:10 UTC, K0 reconsidered (the author challenged dropping the loop).** The author: "Do you really
+  think that dropping the loop based on this evidence is valid? ... this is a research project, we should explore
+  unknown." On review the rule was mis-specified, not the loop refuted:
+  - K0 judged the loop by next-token loss. The loop's published case is reasoning at equal or worse perplexity
+    (Saunshi et al., ICLR 2025, 2502.17416: looped models trail on perplexity yet match or beat iso-FLOP models on
+    reasoning; Ouro: loops help knowledge manipulation, not storage). The screen measured only the axis where a loop
+    is predicted to lose; it measured no reasoning.
+  - Per token the loop is even (above); its cost is throughput, 96.6k against 106k tokens/s a pair (9 %). The
+    "0.023 behind at equal compute" is that 9 – 17 % token cut read on the steepest part of the curve (0.45 → 0.6B
+    lowered the deep-and-thin's held-out loss by 0.079 nats); at 80B tokens the curve is near flat (the interim
+    trunk's core 48.79 / 48.89 / 48.48 % at 60 / 70 / 75B), so the same cut costs far less.
+  - T = 3 not beating T = 2 after 0.5B tokens is expected: Huginn and Ouro show test-time depth gains only after
+    long training.
+  - Adding the loop later (retrofitted recurrence) needs its own training; the decay and long stages are ≈ 7B tokens.
+  - The deep-and-thin verdict has the same blind spot (MobileLLM's deep-and-thin gains are accuracy, not loss).
+  - The screen kept only scores (`infra/aws/jobs/e42_preflight.sh` synced results, not weights): no reasoning
+    re-test of its models is possible.
+  **Width and the factorised table:** at 0.5B the head stays full width. Godey et al. 2024 (2404.07647): heads
+  under ≈ 1,000 dimensions saturate late in pretraining; the interim model's head read a 384-wide vector and its
+  trunk stopped paying at ≈ 40B — the same pattern (a suspect, not shown; Godey's spectrum diagnostic on the
+  interim checkpoints 30 – 75B would test it at home). The factorised table would save ≈ 50M weights and two
+  thirds of the head's matrix work at 1,536, at that risk. **Proposed to the author:** the approved design
+  (m490d, 40 × 1,024, both loops, full-width tied table, arm `e42`), the trunk ≈ 78B instead of ≈ 85B for the
+  loop's 9 %; the loop judged on reasoning instead — every 10B tokens the model at T = 1 – 4 on answers computed
+  without written steps (arithmetic, maths final answers) and on the computed numbers inside held-out worked
+  solutions; a 141.5M side run with and without the loop at equal tokens, weights kept, the same probes (≈ $50);
+  if at 40B extra passes still gain nothing on these (inside the 0.008 seed spread), the rest of the trunk runs at
+  T = 1. Awaiting the author's answer.
+
 ## Result
 <Filled in after, by experiment-track.>
