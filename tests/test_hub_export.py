@@ -134,7 +134,8 @@ def test_export_folder(exported, arm):
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
     want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
-            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
+            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"},
+            "tree_think": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
     for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
         assert (opt in man["vendored_modules"]) == (opt in want)
     assert man["files"]["model.safetensors"]["sha256"]

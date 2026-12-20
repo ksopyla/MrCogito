@@ -155,8 +155,6 @@ def decode_kind(model: PerceiverARLM) -> str:
             _refuse("a concept-read probe is armed")
         if int((getattr(att, "tree", None) or {}).get("span", 0) or 0) > 0:
             _refuse("the tree read with spans after opened tokens (tree_span: the forward only, so far)")
-        if int((getattr(att, "tree", None) or {}).get("carry", 0) or 0) > 0:
-            _refuse("the tree read that carries places from pass to pass (set_tree_carry: the forward only)")
         return "concept"
     if att.lsa is not None:
         if m.memory_writer is not None:
@@ -538,6 +536,7 @@ class IncrementalDecoder:
         cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, x0.dtype)
         ids = self.buf[:, t:t + 1]
         self._ds = doc_starts(self.doc) if self.kind in ("lsa", "concept", "living") else None
+        self._carry = {}  # E42 trained carry: this position's first opened tokens per memory-loop pass
         n = len(m.layers)
         n_skip = n // 2
 
@@ -715,8 +714,9 @@ class IncrementalDecoder:
                 row.scatter_(1, ids[:, 0], off[:, 0].to(torch.int32))
                 codes = gi.codes[0, :, :n].long()
                 g = torch.div(codes, ORD_MOD, rounding_mode="floor")
-                hit = (codes >= 0) & (row.gather(1, g.clamp(0, G - 1)) + (codes - g * ORD_MOD) < cap)
-                keep = keep | (hit & ((t - jpos) >= blk)[None])
+                rank = row.gather(1, g.clamp(0, G - 1)) + (codes - g * ORD_MOD)           # place in t's opened list
+                hit = (codes >= 0) & (rank < cap) & ((t - jpos) >= blk)[None]
+                keep = keep | self._carried(r, att, hit, rank, doc == doc_t[:, None])
             if dv_tok is not None:
                 vt = torch.where((jpos < own_lo)[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
             if c["summaries"]:
@@ -787,6 +787,32 @@ class IncrementalDecoder:
         if sbias is not None and wide_h is not None:  # E41 wide summaries: a slice per head
             o = o + torch.einsum("bhc,bchd->bhd", w[..., n:], wide_h.float())
         return o[:, None].to(q.dtype)
+
+    def _carried(self, r, att, hit, rank, same):
+        """E42's trained carry for the query t on memory-loop pass r (`tree_read_sparse` `carried` with a pass index):
+        what the pass reads among the tokens before its window. hit [B, n]: the tokens this pass opens; rank [B, n]
+        their places in its opened list (best concepts first, a concept's members oldest first: the order of
+        `open_from`'s list); same [B, n]: the query's document. The pass keeps its first `keep` opened tokens
+        (`_position` empties the store at every position, as the forward empties it at every forward). "add": it
+        reads its own and those of every earlier pass (each position once); "replace": passes below `upto` read their
+        own, every later pass only the union of those passes' first `keep` (its own choice still decides which
+        concepts leave the summaries). No carry: `hit`."""
+        tc = att.tree
+        n_keep = int(tc.get("carry", 0) or 0)
+        if n_keep <= 0:
+            return hit
+        self._carry.setdefault(r, hit & same & (rank < n_keep))
+        replace = tc.get("carry_mode", "add") == "replace"
+        upto = int(tc.get("carry_upto", 2))
+        earlier = [m for j, m in sorted(self._carry.items()) if j < (min(r, upto) if replace else r)]
+        if not earlier:
+            return hit
+        cm = earlier[0]
+        for m in earlier[1:]:
+            cm = cm | m
+        if replace:
+            return hit if r < upto else cm
+        return hit | cm
 
     def _living_read(self, q, K, V, r, t, att):
         """E39 (nn.living_concepts.living_read_stream, the full forward's reference read) for the query t, with the
