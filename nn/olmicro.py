@@ -50,6 +50,18 @@ except Exception:  # pragma: no cover - depends on the environment
 LEAN_SLICE = int(os.environ.get("MC_OLMICRO_LEAN_SLICE", "16384"))
 
 
+def lower_right_bias(w: int, L: int):
+    """torch's `causal_lower_right(w, L)` without its hidden allocation. `CausalBias` is a Tensor subclass whose
+    constructor arguments reach `Tensor.__new__` as a shape, so `causal_lower_right(w, L)` allocates an uninitialised
+    (2, w, L) float tensor: 128 GB for a 32k window over 512k keys, which a 128 GB node cannot give (E43's control
+    far read, 2026-12-20). Built on an empty tensor instead; SDPA reads only the variant and the two lengths."""
+    from torch.nn.attention.bias import CausalBias, CausalVariant
+
+    bias = CausalBias.__new__(CausalBias)
+    bias.__init__(CausalVariant.LOWER_RIGHT, w, L)
+    return bias
+
+
 def _ckpt(fn, *args):
     return torch.utils.checkpoint.checkpoint(fn, *args, use_reentrant=False)
 
@@ -451,8 +463,6 @@ class GraftAttention(nn.Module):
         lower-right causal bias (no mask tensor, no per-shape kernel compile). Query head i reads key/value head
         i // (H/G), so the query heads j, j + H/G, j + 2·H/G, … line up one to one with the key/value heads: one
         call per j, and the keys are never repeated (a 4M-token cache stays 8 GB, not 16)."""
-        from torch.nn.attention.bias import causal_lower_right
-
         if cache.get("k") is not None:
             k = torch.cat([cache["k"], k], 1)
             v = torch.cat([cache["v"], v], 1)
@@ -461,7 +471,7 @@ class GraftAttention(nn.Module):
         L, G = k.shape[1], k.shape[2]
         r = H // G
         kt, vt = k.transpose(1, 2), v.transpose(1, 2)                      # [B, G, L, D]
-        bias = causal_lower_right(w, L)
+        bias = lower_right_bias(w, L)
         out = torch.empty_like(q)
         for j in range(r):  # query heads j, j + r, j + 2r, …: one per key/value head, in key/value order
             qj = q[:, :, j::r].transpose(1, 2)                                 # [B, G, w, D]

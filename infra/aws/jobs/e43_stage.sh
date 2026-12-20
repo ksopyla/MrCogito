@@ -10,7 +10,9 @@
 # filler, the test-time scale at the row length), the release documents (64k spans), the 7 core tasks; the control job also
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
-#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ]
+#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS]
+#   TESTS: which tests to run, of far,spans,core (default all); e.g. "control 600000000 5e-5 50 131072 far" on a node
+#   after training reruns only the far reads of the control and the base (the final model comes from S3).
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 #   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
@@ -20,7 +22,8 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
-ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072}
+ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072} TESTS=${6:-far,spans,core}
+want() { [[ ",$TESTS," == *",$1,"* ]]; }
 # (rows of 131,072: a 262k row of the 810M graft needs ≈ 88-91 GB by Odra's measures to 32k on 2026-12-19, too close
 # to a 96 GB card; 131k ≈ 50 GB)
 BASE=allenai/olmicro-810m-base
@@ -30,7 +33,8 @@ W="$MC_DISK/e43"
 MIX="$W/m21mix_xl1_natrep_dolma2"
 R="$W/$ARM"
 mkdir -p "$W" "$R" "$W/results"
-say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/events.log" || true; }
+EVK=events.log; [ "$TESTS" != far,spans,core ] && EVK="events_${TESTS//,/_}.log"  # a tests-only node keeps its own log
+say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/$EVK" || true; }
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
 uv pip install --quiet flash-linear-attention==0.5.2 || { say "fla install failed"; exit 1; }
@@ -59,7 +63,7 @@ while ! aws s3 ls "$D2/DONE" > /dev/null 2>&1; do
     && aws s3 rm --only-show-errors "$D2/CONVERTING" \
     && say "mix converted and uploaded ($(du -sh "$MIX" | cut -f1))"
 done
-if [ ! -f "$MIX/mix.json" ]; then
+if [ ! -f "$MIX/mix.json" ] && ! aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1; then
   aws s3 sync --only-show-errors "$D2/" "$MIX/" --exclude "DONE" --exclude "CONVERTING"
   say "mix from S3: $(du -sh "$MIX" | cut -f1)"
 fi
@@ -107,6 +111,7 @@ fi
 
 # -- tests, one per card ------------------------------------------------------------------------------------------
 far() {  # GPU MODEL TAG LENGTHS SCALE_REF
+  want far || return 0
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python scripts/e43_far_read.py --model "$2" --smol_tokenizer "$W/smol_tokenizer" \
     --mix "$W/filler" --lengths "$4" --depths 8 --log_scale_ref "$5" --out "$W/results/far_$3.json" \
     > "$W/results/far_$3.log" 2>&1
@@ -116,6 +121,7 @@ far() {  # GPU MODEL TAG LENGTHS SCALE_REF
   say "far $3 exit $rc: $(tail -1 "$W/results/far_$3.log" | cut -c1-400)"
 }
 spans() {  # GPU MODEL TAG
+  want spans || return 0
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/long_context_compare.py score --spans "$W/spans_64k.json.gz" \
     --model "$2" --swap > "$W/results/spans64k_$3.json" 2> "$W/results/spans64k_$3.log"
   local rc=$?
@@ -124,6 +130,7 @@ spans() {  # GPU MODEL TAG
   say "spans $3 exit $rc"
 }
 core() {  # GPU MODEL TAG
+  want core || return 0
   CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/run_lm_eval_suite.py --hf_model "$2" --dtype bfloat16 \
     --tag "e43_$3_core7" --tasks arc_challenge,arc_easy,hellaswag,lambada_openai,piqa,sciq,winogrande,wikitext \
     --out_dir "$W/results/core7_$3" > "$W/results/core7_$3.log" 2>&1
@@ -135,6 +142,15 @@ core() {  # GPU MODEL TAG
 F="$FINAL"
 run() { if [ "$G" -ge 4 ]; then "$@" & else "$@"; fi; }  # one test per card, or one after another on a smaller node
 c() { echo $(( $1 % G )); }
+if [ "$TESTS" = far ] && [ "$ARM" = control ]; then  # far reads only: the control's chain and the base's, a card each
+  uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
+  ( far "$(c 0)" "$F" control_scaled 524288,1048576,2097152,4194304 "$SEQ"; far "$(c 0)" "$F" control_plain 524288,1048576,2097152 0 ) &
+  [ "$G" -ge 2 ] || wait
+  ( far "$(c 1)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536; far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0 ) &
+  wait
+  say "done"
+  exit 0
+fi
 run far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 "$SEQ"
 run far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0
 run spans "$(c 2)" "$F" "$ARM"

@@ -259,3 +259,20 @@ def test_lean_checkpointing_changes_only_memory():
     assert abs(res[0][0] - res[1][0]) < 1e-6
     for a, b in zip(res[0][1:], res[1][1:]):
         torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
+
+
+def test_lower_right_bias_allocates_nothing_and_masks_like_the_dense_mask():
+    """The streamed dense read's causal bias: no (2, w, L) tensor behind it, and SDPA with it equals SDPA with the
+    explicit lower-right mask (the last w queries of L positions)."""
+    import torch.nn.functional as F
+    from nn.olmicro import lower_right_bias
+
+    big = lower_right_bias(32768, 524288)
+    assert big.untyped_storage().nbytes() == 0
+    torch.manual_seed(0)
+    w, L = 5, 12
+    q, k, v = torch.randn(1, 2, w, 8), torch.randn(1, 2, L, 8), torch.randn(1, 2, L, 8)
+    mask = torch.ones(w, L, dtype=torch.bool).tril(L - w)
+    want = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+    got = F.scaled_dot_product_attention(q, k, v, attn_mask=lower_right_bias(w, L))
+    torch.testing.assert_close(got, want)
