@@ -4203,6 +4203,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   missed, without recall rows in training. The projection held (19.7 GiB projected, 20.07 measured): a 3090 is
   enough for 10M with the streamed read. Texts 3 (card 2, from 03:08) and 2 (card 0, from 03:18) end ≈ 08:50 –
   09:00 UTC; the 4-text total is compared with the published model's 20 of 28.
+- **2026-12-20 09:00 UTC, result (4 of 4 texts): the interim model with the carry reads 10M at 25 of 28 later digits,
+  whole numbers 2 of 4; the published model 20 of 28, whole 1 of 4.** Texts 3 (card 2, 03:08 – 08:47 UTC) and 2
+  (card 0, 03:18 – 08:57) both 7 of 7 and the whole number; peaks 20.15 and 20.13 GiB; 20,336 and 20,305 s. By
+  distance before the question: ≈ 9.2M back 5 of 7 (published 2), ≈ 6.6M 6 of 7 (5), ≈ 3.9M 7 of 7 whole (7, whole),
+  ≈ 1.3M 7 of 7 whole (6); first digit 4 of 4 (4 of 4). Against the 2026-12-07 marks (holds at 21 of 28, breaks at or
+  below 14): **holds**, and above the carry's lever mark on the two far texts (11 of 14). Not separated: the interim
+  model without the carry at 10M was not run (at 4M the carry took it from 29 to 48 of 56); on the published model the
+  carry changed nothing at 10M, so the gain is the interim model's training (50B tokens, cool-down, one 256k natural
+  stage) together with the carry, not the carry alone. Still open at 10M: the two farthest numbers are not said whole.
+  Cost: free (Odra, 2 × 5.6 h a card; the AWS 10M reads needed a 48 GB card at 39.9 GB). Report page: the 10M row
+  (`Cache/ops/report_page/add_far_rows_v8.py`, far data v8) and the two 10M sentences updated.
 
 ## Result
 <Filled in after, by experiment-track.>
