@@ -4214,6 +4214,38 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   stage) together with the carry, not the carry alone. Still open at 10M: the two farthest numbers are not said whole.
   Cost: free (Odra, 2 × 5.6 h a card; the AWS 10M reads needed a 48 GB card at 39.9 GB). Report page: the 10M row
   (`Cache/ops/report_page/add_far_rows_v8.py`, far data v8) and the two 10M sentences updated.
+- **2026-12-20 09:28 UTC, pre-flight for N7 (do worked solutions train the summaries?): long solutions lean on their
+  far past as much as long documents do, and the interim model's summaries already carry 62 % of it.** Odra card 2,
+  free (`Cache/ops/trace_use.py`, `Cache/ops/odra_trace_use.sh`; results `Cache/e41/traces/out/trace_use_*.json`).
+  32 held-out solutions from OpenMathReasoning's CoT split (CC BY 4.0; AoPS problems, DeepSeek-R1 / QwQ-32B
+  solutions; last shard, one solution per problem, 8,192 – 32,768 tokens), each its own row ("problem", two
+  newlines, the solution), scored on its last 2,048 tokens and on the written answer after "</think>"; nats per
+  token, lower is better:
+
+  | model | part | normal | memory off | summaries only | past swapped | far gain | summaries' share | own content |
+  |---|---|---|---|---|---|---|---|---|
+  | interim (C2rep50) | last 2,048 | 0.894 | 1.139 | 0.985 | 1.048 | 0.245 | 63 % | 0.154 |
+  | interim (C2rep50) | answer | 0.544 | 0.741 | 0.619 | 0.670 | 0.197 | 62 % | 0.125 |
+  | published (12.2B) | last 2,048 | 0.941 | 1.224 | 1.083 | 1.110 | 0.283 | 50 % | 0.169 |
+  | published (12.2B) | answer | 0.585 | 0.815 | 0.702 | 0.727 | 0.229 | 49 % | 0.142 |
+
+  (far gain = memory off − normal; share = (memory off − summaries only) / far gain; own content = swapped − normal:
+  the same last 3,072 tokens after another problem's solution.) Reading: the far gain at the end of a solution
+  (0.25 nats a token) is close to that of 64k real documents (0.29 for run 8, last 4,096), and two thirds of it is
+  the solution's own problem and steps, not "more maths before". The summary training transfers to text neither
+  model trained on: the interim model's summaries carry 62 – 63 % (its 64k documents: 58 %), the published model's
+  49 – 50 % (35 %). So N7's mark as written (answer with summaries only within 50 % of the full read's gain) is met
+  before any trace training: it had no measured ceiling. **New marks for the N7 screen, set now:** from the interim
+  model, 600 rows of 128k (78.6M tokens), the published model's home recipe (two fifths summaries-only, Muon 3e-4 /
+  AdamW 2e-5 decaying, seed 42), two arms on Odra: worked solutions at 20 % of the rows (OpenMathReasoning CoT shards
+  139 – 142, problems of the held-out shard 143 dropped, at most 2 solutions a problem, 1k – 32k tokens, packed several
+  to a row, each its own document; `Cache/ops/trace_rows.py`, `make_trace_mix.py`) against the same pool alone
+  (`Cache/ops/queue_n7.sh`). **Traces train the summaries** if, on the 32 held-out solutions, the answer's summaries'
+  share reaches 75 % and beats the control's by 8 points or more; **no harm** if, against the control, 64k documents
+  are within 0.002 nats on the normal and summaries-only reads, core 7 within 0.5, and the far read with the carry
+  at 512k / 1M / 2M (texts 0 – 3, the start 28 / 27 / 27 of 28) within 2 later digits; **kill** if the share gains
+  under 3 points over the control. Either arm's 128k stage after the 256k stage is itself the polish risk (part 4,
+  Stage 4): the control measures it.
 
 ## Result
 <Filled in after, by experiment-track.>
