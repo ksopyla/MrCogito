@@ -342,7 +342,7 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   code 0.8 % / science 0.5 %, Llama-Nemotron code 1.5 % / science 0.2 %; the two Llama-Nemotron sources were short
   of their plan and the STEM fill took the rest); 13-gram decontamination against the evaluation sets; nothing
   missing. At ≈ 85B tokens no web source repeats. P1 (the shape and thinking-loop screen, `e42-p1`, p5.48xlarge
-  spot, max 5 h) launched 08:20 UTC.
+  spot, max 5 h) launched 08:14 UTC, the four arms training from 08:17 (us-east-1e, $24.9/h).
 
 ## Result
 <Filled in after, by experiment-track.>
