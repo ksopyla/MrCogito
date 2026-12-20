@@ -10,9 +10,15 @@
 # filler, the test-time scale at the row length), the release documents (64k spans), the 7 core tasks; the control job also
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
-#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS]
-#   TESTS: which tests to run, of far,spans,core (default all). A node launched once the final model is in S3 only
-#   tests (e.g. "control 600000000 5e-5 50 131072" reruns the control's and the base's tests; events in events_tests.log).
+#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS] [ALSO]
+#   TESTS: which tests to run, of far,spans,core,spans128,ruler (default far,spans,core). spans128: the 15 held-out
+#   documents of 128k+ (data/longctx_release/spans_128k.json.gz, built 2026-12-20 by long_context_compare.py prepare
+#   --span 131072, the 64k set's recipe; the 64k rebuild matched the stored one byte for byte); ruler: RULER's 13 tasks
+#   at 4k-32k, E43_RULER_LIMIT documents each (default 50). A node launched once the final model is in S3 only tests
+#   (e.g. "control 600000000 5e-5 50 131072" reruns the control's and the base's tests; events in events_tests.log).
+#   ALSO: more models to test on the same node, comma-separated: base (Ai2's final model, dense) or another arm whose
+#   final model is in S3 (e.g. "graft ... 131072 core,spans128,ruler control,base": one chain per model, a card each;
+#   every result lands in this ARM's results/ folder, named by the model's tag).
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 #   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
@@ -22,7 +28,7 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
-ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072} TESTS=${6:-far,spans,core}
+ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072} TESTS=${6:-far,spans,core} ALSO=${7:-}
 want() { [[ ",$TESTS," == *",$1,"* ]]; }
 # (rows of 131,072: a 262k row of the 810M graft needs ≈ 88-91 GB by Odra's measures to 32k on 2026-12-19, too close
 # to a 96 GB card; 131k ≈ 50 GB)
@@ -39,6 +45,7 @@ say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
 uv pip install --quiet flash-linear-attention==0.5.2 || { say "fla install failed"; exit 1; }
+want ruler && { uv pip install --quiet wonderwords || say "wonderwords install failed: RULER will fail"; }
 uv run --no-sync python -c "import fla, torch; print('fla', fla.__version__, 'torch', torch.__version__)" | tee -a "$W/events.log"
 
 # -- data -------------------------------------------------------------------------------------------------------
@@ -73,6 +80,7 @@ for s in books arxiv doab usgpo hansard; do   # the battery's repeat-free filler
 done
 aws s3 sync --only-show-errors "$S3D/m21mix_xl1/tokenizer/" "$W/smol_tokenizer/"
 aws s3 cp --only-show-errors "$S3D/longctx_release/spans_64k.json.gz" "$W/spans_64k.json.gz"
+aws s3 cp --only-show-errors "$S3D/longctx_release/spans_128k.json.gz" "$W/spans_128k.json.gz"
 
 # -- training (resumes from the newest complete checkpoint in S3; skipped when S3 holds the final model) ----------
 if aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1; then
@@ -121,14 +129,26 @@ far() {  # GPU MODEL TAG LENGTHS SCALE_REF
   aws s3 cp --only-show-errors "$W/results/far_$3.log" "$S3R/results/" || true
   say "far $3 exit $rc: $(tail -1 "$W/results/far_$3.log" | cut -c1-400)"
 }
-spans() {  # GPU MODEL TAG
-  want spans || return 0
-  CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/long_context_compare.py score --spans "$W/spans_64k.json.gz" \
-    --model "$2" --swap > "$W/results/spans64k_$3.json" 2> "$W/results/spans64k_$3.log"
+spans() {  # GPU MODEL TAG [64k|128k]
+  local k=${4:-64k}
+  if [ "$k" = 64k ]; then want spans || return 0; else want spans128 || return 0; fi
+  CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/long_context_compare.py score --spans "$W/spans_$k.json.gz" \
+    --model "$2" --swap > "$W/results/spans${k}_$3.json" 2> "$W/results/spans${k}_$3.log"
   local rc=$?
-  aws s3 cp --only-show-errors "$W/results/spans64k_$3.json" "$S3R/results/" || true
-  aws s3 cp --only-show-errors "$W/results/spans64k_$3.log" "$S3R/results/" || true
-  say "spans $3 exit $rc"
+  aws s3 cp --only-show-errors "$W/results/spans${k}_$3.json" "$S3R/results/" || true
+  aws s3 cp --only-show-errors "$W/results/spans${k}_$3.log" "$S3R/results/" || true
+  say "spans$k $3 exit $rc"
+}
+ruler() {  # GPU MODEL TAG (the model's own tokenizer sizes the prompts; greedy answers through its streamed state)
+  want ruler || return 0
+  CUDA_VISIBLE_DEVICES=$1 uv run --no-sync python evaluation/run_lsa_suite.py --hf_model "$2" --tokenizer "$2" \
+    --suite ruler --lengths 4096,8192,16384,32768 --limit "${E43_RULER_LIMIT:-50}" --batch 8 \
+    --answers_out "$W/results/ruler_$3_answers.jsonl" --out "$W/results/ruler_$3.json" > "$W/results/ruler_$3.log" 2>&1
+  local rc=$?
+  for f in "ruler_$3.json" "ruler_$3_answers.jsonl" "ruler_$3.log"; do
+    aws s3 cp --only-show-errors "$W/results/$f" "$S3R/results/" || true
+  done
+  say "ruler $3 exit $rc: $(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('mean'))" "$W/results/ruler_$3.json" 2>/dev/null)"
 }
 core() {  # GPU MODEL TAG
   want core || return 0
@@ -143,33 +163,43 @@ core() {  # GPU MODEL TAG
 F="$FINAL"
 export MC_DYNAMO_CACHE_LIMIT=${MC_DYNAMO_CACHE_LIMIT:-2048}  # tests compile a flex graph per document length (the
 # default 128 ran out after ~20 of the 64k documents on 2026-12-20, then the eager fallback needed 53 GB)
-if [ "$ARM" = control ]; then  # the base itself (Ai2's final model, dense) is read on the same tests
+models=("$ARM|$F|$SEQ")  # TAG|FOLDER|SCALE_REF (the far read's test-time scale: the row length it trained at)
+[ "$ARM" = control ] && models+=("base||65536")  # the base itself (Ai2's final model, dense) on the same tests
+for m in ${ALSO//,/ }; do
+  case "$m" in
+    base) [[ " ${models[*]} " == *" base|"* ]] || models+=("base||65536") ;;
+    *) if aws s3 ls "s3://$MC_BUCKET/runs/e43/$m/final/model.safetensors" > /dev/null 2>&1 \
+          && aws s3 sync --only-show-errors "s3://$MC_BUCKET/runs/e43/$m/final/" "$W/${m}_final/"; then
+         models+=("$m|$W/${m}_final|$SEQ")
+       else say "no final model of $m in S3: skipped"; fi ;;
+  esac
+done
+if [[ " ${models[*]} " == *" base|"* ]]; then
   uv run --no-sync python scripts/e43_make_checkpoint.py --base "$BASE" --read dense --out "$W/base_810m" > "$W/base.log" 2>&1
 fi
 c() { echo $(( $1 % G )); }
-if [ "$G" -ge 4 ]; then  # one test per card
+chain() {  # GPU MODEL TAG SCALE_REF (the short tests first: they show early whether the card runs every kernel)
+  core "$1" "$2" "$3"
+  spans "$1" "$2" "$3" 64k
+  spans "$1" "$2" "$3" 128k
+  ruler "$1" "$2" "$3"
+  far "$1" "$2" "${3}_plain" 524288,1048576,2097152 0
+  far "$1" "$2" "${3}_scaled" 524288,1048576,2097152,4194304 "$4"
+}
+n=${#models[@]}
+if [ "$n" = 1 ] && [ "$G" -ge 4 ]; then  # one model on a 4-card node: one test per card
   far "$(c 0)" "$F" "${ARM}_scaled" 524288,1048576,2097152,4194304 "$SEQ" &
   far "$(c 1)" "$F" "${ARM}_plain" 524288,1048576,2097152 0 &
-  spans "$(c 2)" "$F" "$ARM" &
-  core "$(c 3)" "$F" "$ARM" &
+  { spans "$(c 2)" "$F" "$ARM" 64k; spans "$(c 2)" "$F" "$ARM" 128k; } &
+  { core "$(c 3)" "$F" "$ARM"; ruler "$(c 3)" "$F" "$ARM"; } &
   wait
-  if [ "$ARM" = control ]; then
-    far "$(c 0)" "$W/base_810m" base_scaled 524288,1048576,2097152,4194304 65536 &
-    far "$(c 1)" "$W/base_810m" base_plain 524288,1048576,2097152 0 &
-    spans "$(c 2)" "$W/base_810m" base &
-    core "$(c 3)" "$W/base_810m" base &
-    wait
-  fi
-else  # one model's tests one after another on a card; the base's on the second card, or after them on a one-card node
-  chain() {  # GPU MODEL TAG SCALE_REF (the short tests first: they show early whether the card runs every kernel)
-    core "$1" "$2" "$3"
-    spans "$1" "$2" "$3"
-    far "$1" "$2" "${3}_plain" 524288,1048576,2097152 0
-    far "$1" "$2" "${3}_scaled" 524288,1048576,2097152,4194304 "$4"
-  }
-  chain "$(c 0)" "$F" "$ARM" "$SEQ" &
-  [ "$G" -ge 2 ] || wait
-  [ "$ARM" = control ] && chain "$(c 1)" "$W/base_810m" base 65536 &
+else  # a chain per model, a card each; with more models than cards, a card runs its chains one after another
+  for k in $(seq 0 $(( (n < G ? n : G) - 1 ))); do
+    ( for (( i = k; i < n; i += G )); do
+        IFS='|' read -r tag dir ref <<< "${models[$i]}"
+        chain "$k" "${dir:-$W/base_810m}" "$tag" "$ref"
+      done ) &
+  done
   wait
 fi
 say "done"

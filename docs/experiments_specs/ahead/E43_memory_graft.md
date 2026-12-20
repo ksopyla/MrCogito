@@ -33,6 +33,23 @@
   12:51–12:56 UTC no g7e of 1–2 cards and no p5.4xlarge had capacity in any zone; at 13:14 UTC `e43-tests`
   i-09d9c365a01926679 (on-demand g7e.12xlarge, 2 cards, $8.29/h, us-east-1c, max 30 h) started: control on card 0, base
   on card 1.
+  **Control and base tests, 2026-12-20 13:15–14:07 UTC (the rerun node; all three fixes work on RTX PRO 6000):**
+  7 core tasks (zero-shot, mean accuracy): base 64.50 %, control 64.58 % (a tie; every task within 1.1 points;
+  WikiText word perplexity 15.93 → 15.31). 64k documents (55 held-out spans, last 4,096 tokens, bits per byte, lower
+  is better): base 0.5324 with 1k of context → 0.4835 with the full 61k; control 0.5128 → 0.4715 (0.012 better than
+  the base with the full past, 0.020 with 1k: the stage on our mix helped everywhere); the far past swapped for another
+  document's: base 0.5089, control 0.4997, so the document's own far past is worth 0.025 / 0.028. Far read without the
+  test-time scale, later digits of 56 at 512k / 1M / 2M (chance ≈ 5.6): base 5 / 1 / 0, control 19 / 5 / 0, whole
+  numbers 0 of 8 for both (Qwen3.5-0.8B's 31 / 15 / 6 is the success mark). The scaled far reads (512k–4M) run next
+  on the same node.
+  **Graft at three quarters (step 858, 15:00 UTC):** 1.9236, control 1.9151 (control 0.0085 ahead; 0.0075 at half).
+  **Added 2026-12-20 15:30 UTC for the closing tests (spec measures the job lacked):** the 128k documents (15
+  held-out documents of 128k+: gutenberg 4, arxiv 1, doab 8, usgpo 2; no hansard document is that long), built by
+  the 64k set's recipe (`long_context_compare.py prepare --span 131072`; the 64k rebuild matched the stored set byte
+  for byte), in data/longctx_release/spans_128k.json.gz; RULER 13 tasks at 4k–32k, 50 documents each (the path
+  checked on the laptop's CPU with the 450M base: needle 2 of 2 at 4k). The job takes `spans128`, `ruler` and an
+  ALSO list of models; after the graft's own tests, one node runs graft, control and base on 128k documents and RULER
+  (plus whatever of the graft's tests failed), a card per model.
   The graft node runs the old code after training: its core tasks will most likely fail the same way (its short
   rows read through flex too) and get the same rerun; its far reads use the tree read.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
