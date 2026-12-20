@@ -18,5 +18,7 @@ export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E4
 # 16 rows of 4,096 per pass and card (one pass per step on 8 cards): +11 % tokens/s over 8 rows on one H100
 # (2026-12-19 profile; 48 GB at 16 rows with layer recomputation)
 export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16
-export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0"
+# --grad_ckpt: layer recomputation, as the P2 timing ran (e33n_run.sh gives it only to the long phase; without it the
+# 0.5B runs out of memory at 8 rows on 80 GB, and at 16 the first three launches died in the first step, 2026-12-20)
+export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt"
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_full.sh" 42 "$ARM"
