@@ -10,6 +10,13 @@
   estimated): 1,144 steps ≈ 23 h ≈ $210; control ≈ 48 s per step on its one card: ≈ 15 h ≈ $61. Held-out every
   286 steps (a quarter): graft at step 0 2.1558 (4 rows of 131k); its quarter check falls ≈ 02:30 UTC on 20 Dec.
   Projected in all with the tests ≈ $350–450 of the $2,000 cap.
+  **Quarter check passed 2026-12-20 ≈ 02:40 UTC (step 286, 12 held-out rows of 131k, cross-entropy per token):**
+  graft 2.1558 → 1.9547 (0.201 better than its step 0: kill criterion not met, training continues). Control on the
+  same rows: 2.2162 at step 0 (the base's own dense attention at 131k is 0.060 worse than our read before any
+  training) → 1.9500 at step 286: the control has closed that gap and sits 0.005 ahead of the graft (a tie at this
+  point). No NaN; gradient norms 1.0–1.5. Pace with evaluations: graft ≈ 75 s/step (end of training ≈ 20:15 UTC
+  20 Dec), control ≈ 52 s/step (≈ 13:00 UTC 20 Dec). Spend at 02:55 UTC: graft 6.3 h, control 6.2 h ($25); the
+  graft's spend file books $12.14/h (the dearest zone) where us-east-1c bills ≈ $9.20/h, so ≈ $58 real, ≈ $83 in all.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
