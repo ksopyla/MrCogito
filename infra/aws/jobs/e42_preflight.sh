@@ -10,11 +10,14 @@
 #           32 x 576) 0.6B; deep and thin with the thinking loop 0.5B (equal compute: T averages 2 over 8 of 32 layers);
 #           deep and thin, seed 43, 0.6B (how far two runs of one recipe land apart). Then each final's loss per source
 #           at 4,096 (bits per byte), and the loop's model at T = 1, 2, 3, 4.
+#   side    (2026-12-20, the loop judged on reasoning) deep and thin with and without the thinking loop, the same tokens
+#           (1.2B), four cards each, weights kept; then loss per source and the reasoning probes, the loop at T = 1 - 4.
 #   profile one GPU, no data: time per training micro-step of the 0.5B for variants (checkpointing off, T fixed,
 #           no thinking loop, no memory loop, no tree, the feed-forward and norms compiled) and its top kernels.
 # Usage (launch.sh JOB words; the node needs the mix on its NVMe disk):
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p2 3 "infra/aws/jobs/e42_preflight.sh timing" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p1 5 "infra/aws/jobs/e42_preflight.sh screen" claude/tree-05b-8ec331 p5.48xlarge
+#   MC_SPOT=1 bash infra/aws/launch.sh e42-side 5 "infra/aws/jobs/e42_preflight.sh side" claude/tree-05b-8ec331 p5.48xlarge
 # Results: s3://BUCKET/evals/e42_preflight/<mode>/ (events.log, each run's log and command, results/*.json); the
 # done-marker is results/done.json.
 set -uo pipefail
@@ -45,7 +48,7 @@ if [ "$MODE" = profile ]; then  # one GPU, no data: where a 0.5B training step's
   aws s3 cp --only-show-errors "$W/results/done.json" "$S3R/results/done.json" || true
   say "done"; sudo shutdown -h now; exit 0
 fi
-case "$MODE" in timing) MIX=m21mix_v5 ;; screen) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen | profile"; exit 2 ;; esac
+case "$MODE" in timing) MIX=m21mix_v5 ;; screen|side) MIX=m21mix_v6 ;; *) echo "[e42] mode timing | screen | side | profile"; exit 2 ;; esac
 D="$MC_DISK/data/$MIX"
 say "start on $(nvidia-smi -L | wc -l) cards ($(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)); syncing $MIX"
 aws s3 sync --only-show-errors "s3://$MC_BUCKET/data/$MIX/" "$D/"
@@ -95,6 +98,35 @@ for d in sorted(p for p in w.iterdir() if p.is_dir() and (p / "trunk.log").exist
                    "eval_loss": ev, "train_loss_last": loss[-1] if loss else None}
 print(json.dumps(out, indent=1))
 PY
+elif [ "$MODE" = side ]; then
+  # the loop judged on reasoning: deep and thin with and without the thinking loop, the same tokens (E42_SIDE_TOKENS,
+  # default 1.2B = 2,289 steps), four cards each; the weights kept in S3 this time; then each final's loss per source
+  # and the reasoning probes (evaluation/think_probe.py: sums and GSM8K answers without steps, the computed numbers
+  # inside GSM8K worked solutions), the loop's model at T = 1 - 4
+  export E42_MICRO=16
+  TOK="${E42_SIDE_TOKENS:-1.2e9}"
+  train side_plain 0,1,2,3 s138d e42_plain "$TOK" 0.01 42 1144 &
+  train side_loop 4,5,6,7 s138d e42_think "$TOK" 0.01 42 1144 &
+  wait
+  SRC=$(python3 -c "import json;m=json.load(open('$D/mix.json'));print(','.join(s['name'] for s in m['phases']['trunk']['eval']))")
+  g=0
+  for n in side_plain side_loop; do
+    f=$(final_of "$n"); [ -n "$f" ] || { say "$n: no final checkpoint"; continue; }
+    aws s3 sync --only-show-errors "$f/" "$S3R/$n/final/" && say "$n: weights in $S3R/$n/final/"
+    ( CUDA_VISIBLE_DEVICES=$g uv run python evaluation/think_probe.py --checkpoint "$f" --tokenizer "$D/tokenizer" \
+        --rounds 1,2,3,4 --out "$W/results/probe_${n}.json" > "$W/results/probe_${n}.log" 2>&1
+      aws s3 cp --only-show-errors "$W/results/probe_${n}.json" "$S3R/results/" || true ) &
+    g=$((g + 1))
+    for T in $([ "$n" = side_loop ] && echo "1 2 3 4" || echo 0); do
+      ( CUDA_VISIBLE_DEVICES=$g uv run python evaluation/long_doc_loss.py --checkpoint "$f" --data "$D" --lengths 4096 \
+          --rows 64 --sources "$SRC" --eot 0 --tokenizer "$D/tokenizer" $([ "$T" != 0 ] && echo "--think_rounds $T") \
+          --out "$W/results/loss_${n}_T${T}.json" > "$W/results/loss_${n}_T${T}.log" 2>&1
+        aws s3 cp --only-show-errors "$W/results/loss_${n}_T${T}.json" "$S3R/results/" || true ) &
+      g=$(( (g + 1) % 8 ))
+    done
+  done
+  wait
+  for n in side_plain side_loop; do say "$n probes: $(grep '^T=' "$W/results/probe_${n}.log" | tr '\n' ';')"; done
 else
   export E42_MICRO=16
   # the screen: four arms at once, two cards each; 0.6B tokens = 1,144 steps of 524,288 (0.5B = 954)
