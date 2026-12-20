@@ -30,7 +30,9 @@
   in, the 128 dynamo recompiles ran out and eager flex needed 53 GB: the tests now allow 2,048, as the other AWS
   evaluation jobs do. A tests-only node (`e43_stage.sh control …`, final model from S3, events in
   events_tests.log) reruns the control's and the base's tests, a chain per model, short tests first; at
-  12:51–13:15 UTC no g7e of 1–2 cards and no p5.4xlarge had capacity in any zone, so a launcher retries every 20 min.
+  12:51–12:56 UTC no g7e of 1–2 cards and no p5.4xlarge had capacity in any zone; at 13:14 UTC `e43-tests`
+  i-09d9c365a01926679 (on-demand g7e.12xlarge, 2 cards, $8.29/h, us-east-1c, max 30 h) started: control on card 0, base
+  on card 1.
   The graft node runs the old code after training: its core tasks will most likely fail the same way (its short
   rows read through flex too) and get the same rerun; its far reads use the tree read.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
