@@ -17,6 +17,10 @@
   point). No NaN; gradient norms 1.0–1.5. Pace with evaluations: graft ≈ 75 s/step (end of training ≈ 20:15 UTC
   20 Dec), control ≈ 52 s/step (≈ 13:00 UTC 20 Dec). Spend at 02:55 UTC: graft 6.3 h, control 6.2 h ($25); the
   graft's spend file books $12.14/h (the dearest zone) where us-east-1c bills ≈ $9.20/h, so ≈ $58 real, ≈ $83 in all.
+  **Half-way, 2026-12-20 ≈ 08:55 UTC (step 572, same 12 rows):** graft 1.9371, control 1.9296 (control 0.0075 ahead,
+  up from 0.0047 at the quarter; control at step 858: 1.9151). Inside 131k the control's dense read sees every token,
+  so this is the ceiling the graft approaches, not the test it must win; success criterion 2 (128k better than the
+  control) is not met so far. No NaN; gradient norms 0.7–1.9. Graft pace ≈ 77 s/step: end of training ≈ 21:10 UTC.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
