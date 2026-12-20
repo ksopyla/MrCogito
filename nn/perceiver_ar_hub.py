@@ -33,6 +33,11 @@ local layers' reach is inside the overlap (to the streamed read's near-tie toler
 (`generate(..., stream_prefill_from=..., stream_prefill_window=..., stream_prefill_overlap=...)`) or on the model; a
 model the streamed reading does not cover (`IncrementalDecoder.stream_refusal`) is prefilled in one forward.
 
+A tree model's steps read each query densely below `decode_sparse_from` tokens of context (1,048,576 by default) and
+top-down from there on (`IncrementalDecoder.sparse_from`, 2026-12-21: on an RTX 3090 the dense read was the faster one
+up to 256k; the top-down read keeps a step's memory bounded). Per call (`generate(..., decode_sparse_from=...)`) or on
+the model.
+
 `use_cache=False` (in `generate` or a plain call) is the model's own forward over the given ids (the scoring path).
 """
 from __future__ import annotations
@@ -76,9 +81,9 @@ class PerceiverARCache:
     is_compileable = False
     to_legacy_cache = None  # read by generate's `return_legacy_cache` check
 
-    def __init__(self, headroom: int = GEN_PAD, stream: Optional[dict] = None):
+    def __init__(self, headroom: int = GEN_PAD, opts: Optional[dict] = None):
         self.headroom = max(1, int(headroom))
-        self.stream = dict(stream or {})  # generate's stream_prefill_* for this call (the model's when absent)
+        self.opts = dict(opts or {})  # generate's stream_prefill_* / decode_sparse_from (the model's when absent)
         self.dec: Optional[IncrementalDecoder] = None
         self.uncached = False
         self.row_len = 0  # uncached rows: the fixed row length (grown when the answer passes it)
@@ -103,13 +108,16 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
     `logits_to_keep`, and `generate` is 🤗's (the repo's own uncached probe sampler is `PerceiverARLM.generate`)."""
 
     _gen_headroom: Optional[int] = None
-    _gen_stream: Optional[dict] = None
+    _gen_opts: Optional[dict] = None
     # prompts this long or longer are prefilled window by window (0 = never); the window and its left overlap, in
     # tokens (multiples of the concept block; the overlap covers the local layers' reach)
     stream_prefill_from: int = 262144
     stream_prefill_window: int = 65536
     stream_prefill_overlap: int = 8192
-    _STREAM_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap")
+    # a tree model's steps read each query top-down from this context length on, densely below it
+    # (`IncrementalDecoder.sparse_from`; 0 = always top-down)
+    decode_sparse_from: int = 1 << 20
+    _GEN_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap", "decode_sparse_from")
 
     @classmethod
     def _supports_default_dynamic_cache(cls) -> bool:
@@ -123,14 +131,14 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         new = kwargs.get("max_new_tokens", getattr(gc if gc is not None else self.generation_config,
                                                     "max_new_tokens", None))
         self._gen_headroom = int(new) if new else GEN_PAD
-        self._gen_stream = {k: int(kwargs.pop(k)) for k in self._STREAM_KW if kwargs.get(k) is not None}
-        for k in self._STREAM_KW:
+        self._gen_opts = {k: int(kwargs.pop(k)) for k in self._GEN_KW if kwargs.get(k) is not None}
+        for k in self._GEN_KW:
             kwargs.pop(k, None)
         try:
             return GenerationMixin.generate(self, *args, **kwargs)
         finally:
             self._gen_headroom = None
-            self._gen_stream = None
+            self._gen_opts = None
 
     def prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, use_cache=True,
                                       logits_to_keep=None, inputs_embeds=None, **kwargs):
@@ -139,7 +147,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         if use_cache and not isinstance(past_key_values, PerceiverARCache):
             if past_key_values is not None and int(getattr(past_key_values, "get_seq_length", lambda: 0)() or 0):
                 raise ValueError(f"past_key_values must be a PerceiverARCache, got {type(past_key_values).__name__}")
-            past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD, self._gen_stream)
+            past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD, self._gen_opts)
         return {"input_ids": input_ids, "attention_mask": attention_mask, "past_key_values": past_key_values,
                 "use_cache": use_cache, "logits_to_keep": logits_to_keep}
 
@@ -234,6 +242,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             except NotImplementedError:
                 cache.dec, cache.uncached = None, True
                 return self._uncached_hidden(input_ids, attention_mask, cache)
+            dec.sparse_from = self._opt(cache, "decode_sparse_from")
             buf, doc = self._row(input_ids, attention_mask, _round_up(L + cache.headroom, GEN_PAD))
             all_positions = not (isinstance(keep, int) and keep == 1)
             stream = self._stream_for(L, dec, cache)
@@ -249,13 +258,16 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         cache.since += n_new
         return torch.stack(hs, 1)
 
+    def _opt(self, cache: PerceiverARCache, name: str) -> int:
+        """A generation option: this generate call's, else the model's attribute."""
+        return int(cache.opts.get(name, getattr(self, name)))
+
     def _stream_for(self, L: int, dec: IncrementalDecoder, cache: PerceiverARCache) -> Optional[tuple]:
         """(window, overlap) when a prompt of L tokens is prefilled window by window, else None."""
-        get = lambda k: int(cache.stream.get(k, getattr(self, k)))
-        frm = get("stream_prefill_from")
+        frm = self._opt(cache, "stream_prefill_from")
         if frm <= 0 or L < frm or dec.stream_refusal() is not None:
             return None
-        return get("stream_prefill_window"), get("stream_prefill_overlap")
+        return self._opt(cache, "stream_prefill_window"), self._opt(cache, "stream_prefill_overlap")
 
     @torch.no_grad()
     def _uncached_hidden(self, input_ids, attention_mask, cache: PerceiverARCache) -> torch.Tensor:

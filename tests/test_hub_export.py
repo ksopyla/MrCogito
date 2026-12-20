@@ -286,6 +286,25 @@ def test_long_prompts_prefill_window_by_window(exported, arm, monkeypatch):
     assert torch.equal(a, model.generate(input_ids=ids, use_cache=False, **kw))
 
 
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_the_step_read_switches_at_decode_sparse_from(exported, arm, monkeypatch):
+    """The folder's own code: below `decode_sparse_from` a step reads each query densely, from there on top-down
+    (IncrementalDecoder.sparse_from); an answer that crosses it writes the uncached path's tokens."""
+    model = _load(exported[arm][1])
+    mod = sys.modules[type(model).__module__]
+    seen = []
+    real = mod.IncrementalDecoder._tree_read
+    monkeypatch.setattr(mod.IncrementalDecoder, "_tree_read",
+                        lambda self, q, K, V, r, t, *a, **k: seen.append(t) or real(self, q, K, V, r, t, *a, **k))
+    ids = _prompt(150, B=2)
+    kw = dict(max_new_tokens=32, min_new_tokens=32, do_sample=False)
+    a = model.generate(input_ids=ids, decode_sparse_from=166, **kw)
+    assert seen and min(seen) == 165 and max(seen) == 180
+    assert torch.equal(a, model.generate(input_ids=ids, use_cache=False, **kw))
+    seen.clear()
+    assert torch.equal(model.generate(input_ids=ids, **kw), a) and not seen  # the default: dense on short rows
+
+
 def test_unsupported_read_falls_back_to_the_uncached_loop():
     # the cache covers one global layer (and the tied loop needs exactly one)
     model = _tiny("dense", cls=PerceiverARForCausalLM, global_layers=2, message_loop_rounds=1)
