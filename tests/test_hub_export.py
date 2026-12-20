@@ -49,6 +49,12 @@ ARMS = {
     "tree": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
                  tree_route="descent", tree_scan=True, tree_rerank=16, lm_head_tied=True, logit_softcap=30.0,
                  ngram_orders=(), **IDS),
+    # E42 (the 0.5B): the tree read with the thinking loop over the upper layers (T drawn 1-3 in training, 2 at
+    # evaluation) and the trained carry; the deeper stack leaves room for the loop above the memory loop
+    "tree_think": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
+                       tree_route="descent", tree_scan=True, tree_rerank=16, tree_carry=8, lm_head_tied=True,
+                       logit_softcap=30.0, ngram_orders=(), stack_layers=6, think_loop_layers=2, think_loop_rounds=3,
+                       think_loop_draw="uniform", think_loop_eval_rounds=2, **IDS),
 }
 
 
