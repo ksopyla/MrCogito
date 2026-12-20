@@ -37,6 +37,12 @@ reading layer derives from many keys is rebuilt when it could change for the cur
   each memory-loop pass of a position also reads the first `keep` tokens the earlier passes opened for it; the
   carry's store lives for one position, as the forward's lives for one forward.
 
+Memory (2026-12-20). A local (sliding-window) layer keeps its keys and values in a ring of its window (position j in
+slot j mod window), so only the reading layer's cache grows with the row. A prompt too long for one forward can be
+prefilled window by window (`prefill(stream=(window, overlap))`, the model's streamed reading of a tree model): the
+cache then holds the reading layer's keys and values of the whole prompt and each local layer's last window, and the
+states are the single forward's as far as the local layers' reach is inside the overlap.
+
 The reading layer reads through the list read (`attend_list`, `ChoiceList`), which gives the table read's outputs
 (tests/test_catalogue_read.py::test_list_read_matches_table, tests/test_lsa_read.py::test_lsa_list_read_matches_table),
 or, for the concept and notes reads, one query's row of the table (the same `choose`) and one fp32 softmax.
@@ -256,10 +262,14 @@ class IncrementalDecoder:
 
     # ------------------------------------------------------------------ prefill
     @torch.no_grad()
-    def prefill(self, buf: torch.Tensor, doc: torch.Tensor, L0: int, all_positions: bool = False) -> torch.Tensor:
+    def prefill(self, buf: torch.Tensor, doc: torch.Tensor, L0: int, all_positions: bool = False,
+                stream: Optional[tuple] = None) -> torch.Tensor:
         """buf [B, Lb]: the prompt in [0, L0), anything after; doc [B, Lb]: document ids, −1 = padding or not yet
         written. Runs the model's forward over the row and keeps every attention call's keys and values. Returns the
-        final-norm hidden state at L0 − 1 [B, d] (`all_positions`: of every prompt position [B, L0, d])."""
+        final-norm hidden state at L0 − 1 [B, d] (`all_positions`: of every prompt position [B, L0, d]).
+
+        `stream` (window, overlap): the prompt is read window by window (`_prefill_streamed`, the model's streamed
+        reading), so a prompt too long for one forward fits the card."""
         m, cfg = self.m, self.cfg
         mult = int(cfg.attn_pad_multiple)
         S0 = buf.shape[1]
@@ -298,12 +308,15 @@ class IncrementalDecoder:
             if kwargs.get("message") is not None:
                 msgs[mod.layer_idx] = kwargs["message"]
 
-        handles = [b.attn.register_forward_pre_hook(hook, with_kwargs=True) for b in m.layers]
-        try:
-            h = m.hidden_states(self.buf, doc_ids=self.doc)
-        finally:
-            for hd in handles:
-                hd.remove()
+        if stream is not None:
+            h, calls = self._prefill_streamed(int(stream[0]), int(stream[1]), all_positions)
+        else:
+            handles = [b.attn.register_forward_pre_hook(hook, with_kwargs=True) for b in m.layers]
+            try:
+                h = m.hidden_states(self.buf, doc_ids=self.doc)
+            finally:
+                for hd in handles:
+                    hd.remove()
         self.K: dict = {}
         self.V: dict = {}
         self.X: dict = {}  # the reading layer's input per pass (the concept reasoner's states)
@@ -330,7 +343,114 @@ class IncrementalDecoder:
                 self.cat.ni.groups.doc_start = self.cat.ni.groups.doc_start.clone()
         elif self.kind == "notes":
             self._build_notes(msgs.get(self.gi))
+        if stream is not None:
+            return h
         return h[:, :self.L0] if all_positions else h[:, self.L0 - 1]
+
+    def stream_refusal(self) -> Optional[str]:
+        """Why the prompt cannot be read window by window (`prefill(stream=...)`), or None. The model's streamed
+        reading (`PerceiverARLM.hidden_states_streamed`) reads a tree without a reasoner or wide summaries; the decoder
+        then reads it top-down per token, so the model must read that way too; and the windows count positions from
+        their own start, so the reading layer must not depend on absolute positions (no RoPE, no position-scaled
+        queries), and the local layers keep rings (their keys are rotated again at their absolute positions)."""
+        att = self.m.layers[self.gi].attn
+        tc = getattr(att, "tree", None)
+        if self.kind != "concept" or tc is None:
+            return "streamed reading is the tree read's"
+        if getattr(att, "tree_reasoner", None) is not None or getattr(att, "tree_writer", None) is not None:
+            return "streamed reading: a tree read without a reasoner or wide summaries"
+        if att.concept_off or att.concept_reasoner is not None:
+            return "streamed reading with the memory switched off or E37's reasoner"
+        from nn.concept_tree import fixed_reads, reads_top_down
+
+        reads = fixed_reads(1, 2, follow=int(tc["follow"]), top_k=int(att.concept["top_k"]), device="cpu",
+                            cut=int(tc.get("cut", 0)))
+        if not (tc.get("sparse") and reads_top_down(reads, tc["route"])):
+            return "streamed reading needs the top-down read (tree_sparse, tree_follow > 0, tree_route descent)"
+        if att.use_rope or att.logit_scale is not None or getattr(att, "logit_rel", None) is not None:
+            return "streamed reading: the reading layer depends on absolute positions (RoPE or a position scale)"
+        if not self.ring_local:
+            return "streamed reading keeps the local layers' last window only (ring caches)"
+        return None
+
+    def _prefill_streamed(self, window: int, overlap: int, all_positions: bool) -> tuple:
+        """The prompt [0, L0) read window by window, as `PerceiverARLM.hidden_states_streamed` reads a row (the same
+        grid; its loop, as `evaluation.streamed_generate.StreamedPrefix`, with hooks on the last window): window k
+        reads from max(0, start − overlap), the local layers see the overlap as left context, and the reading layer
+        reads the whole prompt so far through the memory of its keys and values (one pair per loop pass). Its states
+        are the single forward's as far as the local layers' reach is inside the overlap (to the streamed read's
+        near-tie tolerance). Kept for the steps: the reading layer's memory of the whole prompt, and each local layer's
+        last window (computed from the last window's layer inputs, rotated at the absolute positions the steps use).
+        The free slots after L0 are zeros (never read: a step writes its position before reading it).
+        Returns (states, calls): the final-norm states at L0 − 1 [B, d] (`all_positions`: [B, L0, d]) and the calls
+        `prefill` stores."""
+        why = self.stream_refusal()
+        if why is not None:
+            _refuse(why)
+        m, cfg, L0 = self.m, self.cfg, self.L0
+        att = m.layers[self.gi].attn
+        blk = int(att.concept["block"])
+        if window % blk or overlap % blk or not 0 <= overlap < window:
+            raise ValueError(f"window and overlap must be multiples of {blk}, overlap below window")
+        grid, a = [], 0
+        while a < L0:  # hidden_states_streamed's windows
+            lo = max(0, a - overlap)
+            b = min(L0, lo + window)
+            grid.append((lo, a, b))
+            a = b
+        lo_last = grid[-1][0]
+        rings = {b_.attn.layer_idx: self._ring_size(b_.attn) for b_ in m.layers}
+        if any(r and max(0, L0 - r) < lo_last for r in rings.values()):
+            _refuse(f"a local window ({max(rings.values())}) longer than the last streamed window's "
+                    f"{L0 - lo_last} tokens (raise the overlap)")
+        ds0 = doc_starts(self.doc)
+        calls: list = []
+
+        def hook(mod, args, kwargs):  # the last window: each local layer's keys and values of its last window
+            ring = rings[mod.layer_idx]
+            if not ring:
+                return
+            j0 = max(0, L0 - ring)
+            sl = slice(j0 - lo_last, L0 - lo_last)                                       # window coordinates
+            x, xkv, ids = args[0], kwargs.get("x_kv"), kwargs.get("ids")
+            k_raw, v = mod.kv_raw((x if xkv is None else xkv[0])[:, sl], None if ids is None else ids[:, sl],
+                                  xv=None if xkv is None else xkv[1][:, sl])
+            k = mod.k_norm(k_raw)
+            if mod.use_rope:  # the absolute position in the document, as the single forward and the steps rotate
+                pos = torch.arange(j0, L0, device=k.device)[None] - ds0[:, j0:L0]
+                cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, kwargs["cos"].dtype)
+                k = apply_rope(k, cos, sin)
+            calls.append((mod.layer_idx, self._to_ring(k, ring), self._to_ring(v, ring), None))
+
+        outs, mem = [], None
+        att.stream = {"overlap": int(overlap), "pass": 0, "mem": [], "doc": None, "len": 0, "doc_new": None}
+        try:
+            for lo, a, b in grid:
+                last = b == L0
+                handles = ([b_.attn.register_forward_pre_hook(hook, with_kwargs=True) for b_ in m.layers]
+                           if last else [])
+                try:
+                    h = m.hidden_states(self.buf[:, lo:b], doc_ids=self.doc[:, lo:b])
+                finally:
+                    for hd in handles:
+                        hd.remove()
+                if all_positions:
+                    outs.append(h[:, a - lo:b - lo])
+                elif last:
+                    outs.append(h[:, L0 - 1 - lo])
+                st = att.stream
+                if last:
+                    mem = list(st["mem"])
+                st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
+                st["mem"] = [(km[:, :b], vm[:, :b]) for km, vm in st["mem"]]              # without a padded tail
+        finally:
+            att.stream = None
+        for km, vm in mem:  # the reading layer, one pair per loop pass: the prompt's, zeros after it
+            K = km.new_zeros((self.B, self.S) + tuple(km.shape[2:]))
+            V = vm.new_zeros((self.B, self.S) + tuple(vm.shape[2:]))
+            K[:, :L0], V[:, :L0] = km[:, :L0], vm[:, :L0]
+            calls.append((self.gi, K, V, None))
+        return (torch.cat(outs, 1) if all_positions else outs[0]), calls
 
     def _ring_size(self, att) -> int:
         """Slots of a local layer's key / value cache: its window (a ring, position j in slot j mod size, 2026-12-20),

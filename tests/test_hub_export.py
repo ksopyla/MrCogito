@@ -268,6 +268,24 @@ def test_row_grows_past_its_end(exported, arm):
     assert cache.dec.S == 512 and torch.equal(a, b)
 
 
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_long_prompts_prefill_window_by_window(exported, arm, monkeypatch):
+    """The folder's own code: a prompt past `stream_prefill_from` is prefilled window by window (the model's streamed
+    reading; tests/test_streamed_prefill.py) and the tokens are the uncached path's."""
+    model = _load(exported[arm][1])
+    mod = sys.modules[type(model).__module__]
+    calls = []
+    real = mod.IncrementalDecoder._prefill_streamed
+    monkeypatch.setattr(mod.IncrementalDecoder, "_prefill_streamed",
+                        lambda self, *a, **k: calls.append(a) or real(self, *a, **k))
+    ids = _prompt(400, B=2)
+    kw = dict(max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    a = model.generate(input_ids=ids, stream_prefill_from=256, stream_prefill_window=128, stream_prefill_overlap=64,
+                       **kw)
+    assert calls == [(128, 64, False)]
+    assert torch.equal(a, model.generate(input_ids=ids, use_cache=False, **kw))
+
+
 def test_unsupported_read_falls_back_to_the_uncached_loop():
     # the cache covers one global layer (and the tied loop needs exactly one)
     model = _tiny("dense", cls=PerceiverARForCausalLM, global_layers=2, message_loop_rounds=1)

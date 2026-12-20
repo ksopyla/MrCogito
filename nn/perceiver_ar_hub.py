@@ -24,6 +24,15 @@ prefill of those tokens has. Beam search reorders the cache's rows (`Incremental
 decoder does not cover (`decode_kind` refuses, and the catalogue / notes reads under beam search) fall back to the
 harness's uncached loop: every step reads the whole row again.
 
+Long prompts (2026-12-20): a prompt of `stream_prefill_from` tokens or more (262,144 by default; 0 = never) is prefilled
+window by window (`IncrementalDecoder.prefill(stream=(window, overlap))`, the model's streamed reading,
+`PerceiverARLM.hidden_states_streamed`): one forward over the whole prompt keeps every layer's states of every position
+(out of memory at 1M tokens on a 24 GB card), a window keeps one window's, and the cache keeps the reading layer's keys
+and values of the whole prompt and each local layer's last window. Its states are the single forward's as far as the
+local layers' reach is inside the overlap (to the streamed read's near-tie tolerance). Set per call
+(`generate(..., stream_prefill_from=..., stream_prefill_window=..., stream_prefill_overlap=...)`) or on the model; a
+model the streamed reading does not cover (`IncrementalDecoder.stream_refusal`) is prefilled in one forward.
+
 `use_cache=False` (in `generate` or a plain call) is the model's own forward over the given ids (the scoring path).
 """
 from __future__ import annotations
@@ -67,8 +76,9 @@ class PerceiverARCache:
     is_compileable = False
     to_legacy_cache = None  # read by generate's `return_legacy_cache` check
 
-    def __init__(self, headroom: int = GEN_PAD):
+    def __init__(self, headroom: int = GEN_PAD, stream: Optional[dict] = None):
         self.headroom = max(1, int(headroom))
+        self.stream = dict(stream or {})  # generate's stream_prefill_* for this call (the model's when absent)
         self.dec: Optional[IncrementalDecoder] = None
         self.uncached = False
         self.row_len = 0  # uncached rows: the fixed row length (grown when the answer passes it)
@@ -93,6 +103,13 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
     `logits_to_keep`, and `generate` is 🤗's (the repo's own uncached probe sampler is `PerceiverARLM.generate`)."""
 
     _gen_headroom: Optional[int] = None
+    _gen_stream: Optional[dict] = None
+    # prompts this long or longer are prefilled window by window (0 = never); the window and its left overlap, in
+    # tokens (multiples of the concept block; the overlap covers the local layers' reach)
+    stream_prefill_from: int = 262144
+    stream_prefill_window: int = 65536
+    stream_prefill_overlap: int = 8192
+    _STREAM_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap")
 
     @classmethod
     def _supports_default_dynamic_cache(cls) -> bool:
@@ -106,10 +123,14 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         new = kwargs.get("max_new_tokens", getattr(gc if gc is not None else self.generation_config,
                                                     "max_new_tokens", None))
         self._gen_headroom = int(new) if new else GEN_PAD
+        self._gen_stream = {k: int(kwargs.pop(k)) for k in self._STREAM_KW if kwargs.get(k) is not None}
+        for k in self._STREAM_KW:
+            kwargs.pop(k, None)
         try:
             return GenerationMixin.generate(self, *args, **kwargs)
         finally:
             self._gen_headroom = None
+            self._gen_stream = None
 
     def prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, use_cache=True,
                                       logits_to_keep=None, inputs_embeds=None, **kwargs):
@@ -118,7 +139,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         if use_cache and not isinstance(past_key_values, PerceiverARCache):
             if past_key_values is not None and int(getattr(past_key_values, "get_seq_length", lambda: 0)() or 0):
                 raise ValueError(f"past_key_values must be a PerceiverARCache, got {type(past_key_values).__name__}")
-            past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD)
+            past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD, self._gen_stream)
         return {"input_ids": input_ids, "attention_mask": attention_mask, "past_key_values": past_key_values,
                 "use_cache": use_cache, "logits_to_keep": logits_to_keep}
 
@@ -215,12 +236,26 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
                 return self._uncached_hidden(input_ids, attention_mask, cache)
             buf, doc = self._row(input_ids, attention_mask, _round_up(L + cache.headroom, GEN_PAD))
             all_positions = not (isinstance(keep, int) and keep == 1)
-            h = dec.prefill(buf, doc, L, all_positions=all_positions)
+            stream = self._stream_for(L, dec, cache)
+            try:
+                h = dec.prefill(buf, doc, L, all_positions=all_positions, stream=stream)
+            except NotImplementedError:  # this grid does not hold a local window: one forward
+                if stream is None:
+                    raise
+                h = dec.prefill(buf, doc, L, all_positions=all_positions)
             cache.dec, cache.since = dec, 0
             return h if all_positions else h[:, None]
         hs = [dec.step(input_ids[:, j]) for j in range(int(dec.t), L)]
         cache.since += n_new
         return torch.stack(hs, 1)
+
+    def _stream_for(self, L: int, dec: IncrementalDecoder, cache: PerceiverARCache) -> Optional[tuple]:
+        """(window, overlap) when a prompt of L tokens is prefilled window by window, else None."""
+        get = lambda k: int(cache.stream.get(k, getattr(self, k)))
+        frm = get("stream_prefill_from")
+        if frm <= 0 or L < frm or dec.stream_refusal() is not None:
+            return None
+        return get("stream_prefill_window"), get("stream_prefill_overlap")
 
     @torch.no_grad()
     def _uncached_hidden(self, input_ids, attention_mask, cache: PerceiverARCache) -> torch.Tensor:
