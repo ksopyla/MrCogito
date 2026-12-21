@@ -76,6 +76,25 @@
   control). 128k documents (15 held-out, full 127k): graft 0.4660, control 0.4639 (graft 0.002 behind: criterion 2
   not met against the control; the base's 128k pending). Control RULER at 4k / 8k / 16k / 32k (13 tasks, 50 each):
   0.761 / 0.702 / 0.675 / 0.619. The graft node stopped at 02:13 UTC (29.6 h, ≈ $272 at ≈ $9.20/h spot).
+  **Closing node cut, relaunched (21 Dec):** the first closing node hit its own 8 h cap (MAX_HOURS 8, my setting) at
+  05:10 UTC with the graft's RULER and the base's chain unfinished (≈ $66; its events kept as
+  graft/events_tests_close1.log). Relaunched as `e43-close` i-031038b82817f08fa (on-demand g7e.12xlarge, 05:39 UTC,
+  20 h cap); its fixed ALSO list re-ran the control's 128k and RULER first, which delayed the base's chain.
+  **Graft RULER (16:13 UTC, 13 tasks, 50 each) at 4k / 8k / 16k / 32k: 0.748 / 0.709 / 0.696 / 0.617** (mean 0.693);
+  the control's rerun on the same node 0.766 / 0.700 / 0.671 / 0.619 (mean 0.689; first node 0.761 / 0.702 / 0.675 /
+  0.619): a tie, the graft 1.8 points behind at 4k and 2.5 ahead at 16k. The bounded read costs nothing measurable
+  inside 32k. The graft's RULER took 8.1 h against the control's 2.1 h (generation through the tree read, one row at a
+  time). **Base 128k documents (16:15 UTC): 0.7580** bits per byte with the full 127k (0.4779 with 28k): the base
+  breaks past its own 64k, where the graft (0.4660) and the control (0.4639) hold. Criterion 2: better than the base
+  by 0.29, behind the control by 0.002, **not met**. The base's RULER runs last on this node.
+  **4M far read, fixed (21 Dec 11:2x UTC):** the streamed tree read rebuilt the summaries over the whole row every
+  64k window (≈ 3.8 KB a token a head row); the sliced build from the 10M streamed-read work (built a chunk of blocks
+  at a time, the same summaries field for field; test G7b in tests/test_olmicro_graft.py) replaces it (`--slice_blocks
+  256`). The 4M rows are the battery's (512k–4M draws, `--compute 4194304`), the same texts the control and the base
+  read. No 2- or 4-card g7e had on-demand capacity 11:30–16:30 UTC; launched instead as four one-card nodes, one
+  quarter of the 16 rows each (`far4m - plain:0/2` … `scaled:1/2`, events in graft/events_far4m_*.log), each row's
+  result uploaded as it lands. 8M is out of reach on one 96 GB card for any model here without moving the kept
+  keys off the card (3 attention layers × 8 heads × 128 × 2 × 2 bytes ≈ 12 KB a token: ≈ 96 GB at 8M).
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
