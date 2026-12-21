@@ -578,3 +578,6 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   2.31, `tokens_B` 15.02 at step 24820 (right). Against the earlier EFA pairs at 2.25 s: ≈ +8 %, so the recompute
   skip pays more in the real step than the profile's 4 %. Cost ≈ $51.4/h for 1.8B tokens/h ≈ $28.5 per billion
   (one node $30). At this rate 20B tokens ≈ 19:30 UTC, 40B (K0b, K2) ≈ 06:30 UTC 2026-12-22.
+  16:48 UTC, 310 steps in: median 2.05 s a step, **≈ 510k tokens/s** (+11 % over the earlier pairs, 2.1x one node),
+  ≈ $28 per billion. The resume did what it should (trunk.log 16:34 UTC): skipped 21,942 batches a process to data
+  cursor 5,617,152, 3,663,360 rows trained by step 24804 (15.0B tokens), max_steps 143,051 -> 153,545.
