@@ -528,3 +528,14 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   node; the dry run passed 11:10 UTC; the cluster group got its self egress rule). The single node stopped after
   checkpoint 20034 (10.50B tokens) at 11:38 UTC; the two-node keeper's first try at 11:48 found no pair capacity
   (three zones still counted the old node against the spot limit); it retries every 5 min.
+
+- **2026-12-21 13:20 UTC, two EFA nodes work but are no faster at 8 rows a card.** Pair 1 (11:55 UTC, us-east-1e,
+  $25.52/h each): 32 EFA devices per node, NCCL "Using network Libfabric", efa-direct, GPUDirect RDMA; 2.26 s a step
+  (steps 20040 – 20780). Pair 2 (12:59 UTC, after checkpoint 20988): all-reduce timed first — 1.96 GB fp32 in 8 ms
+  across the 16 cards (bus bandwidth 461 GB/s; bf16 0.98 GB 4 ms), then bf16 gradients in 100 MB buckets and AWS's
+  P5 NCCL buffers: 2.24 – 2.27 s a step. One node at 16 rows a card: 2.19 s. So the exchange between nodes costs
+  ~0.01 s, and a step at 8 rows a card costs as much as at 16: the step is bound by the CPU launching kernels at 8
+  rows (one-H100 sprint: 16 rows 1.89 s, 32 rows 3.47 s), not by the network. Two nodes pay only at 16 rows a card,
+  i.e. 256 rows (1,048,576 tokens) a step: expected ≈ 2.3 s a step, ≈ 455k tokens/s (1.9× one node) for ≈ 5 % more
+  per token — a change of batch mid-run, asked of the author. Until then the trunk returns to one node after
+  checkpoint 21942 (`Cache/ops/e42_back_to_one.sh`). Elastic IPs: 2 in the tagged pool (`infra/aws/efa_ips.sh`).
