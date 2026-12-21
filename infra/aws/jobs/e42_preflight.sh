@@ -19,6 +19,7 @@
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-p1 5 "infra/aws/jobs/e42_preflight.sh screen" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-sprint 2 "infra/aws/jobs/e42_preflight.sh sprint" claude/tree-05b-8ec331 p5.48xlarge
 #   MC_SPOT=1 bash infra/aws/launch.sh e42-side 5 "infra/aws/jobs/e42_preflight.sh side" claude/tree-05b-8ec331 p5.48xlarge
+#   bash infra/aws/launch.sh e42-ckskip 2 "infra/aws/jobs/e42_preflight.sh profile ckskip" claude/tree-05b-8ec331 p5.4xlarge
 # Results: s3://BUCKET/evals/e42_preflight/<mode>/ (events.log, each run's log and command, results/*.json); the
 # done-marker is results/done.json.
 set -uo pipefail
@@ -29,6 +30,8 @@ export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1
 MODE="${1:?timing or screen}"
 [ "${2:-}" = real3 ] && export E42_SPRINT_REAL=3   # sprint real3: the three real-trainer runs only (no profiles)
+# profile ckskip (2026-12-21, one H100): 16 rows a pass with recomputation skipped for 20-30 single-pass layers
+[ "${2:-}" = ckskip ] && export E42_PROFILE_VARIANTS="blk16_lig,sk20,sk24,sk28,sk30,blk16_lig_T3,sk24_T3,sk28_T3,sk30_T3"
 S3R="s3://$MC_BUCKET/evals/e42_preflight/$MODE"
 W="$MC_DISK/e42/$MODE"
 mkdir -p "$W/results"

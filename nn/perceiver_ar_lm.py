@@ -3905,6 +3905,17 @@ def _block_forward_mixed(self, x, x0, skip, din, **kw):
 Block._forward_mixed = _block_forward_mixed
 
 
+def _layer_set(spec: str) -> frozenset:
+    """'0-3,6-25,38' -> the layer indices it names (empty string: none)."""
+    out = set()
+    for part in (p.strip() for p in spec.split(",")):
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        out.update(range(int(lo), int(hi or lo) + 1))
+    return frozenset(out)
+
+
 def _call_block(layer, x, x0, skip, **kwargs):
     return layer(x, x0, skip, **kwargs)
 
@@ -4284,6 +4295,19 @@ class PerceiverARLM(PreTrainedModel):
         self._collect_loop_states = False
         self.gradient_checkpointing = False
         self.checkpoint_in_eval = False  # also checkpoint blocks in eval mode (test-time tuning with grads, E41 oracle)
+        # E42 (2026-12-21): layers that keep their activations under gradient checkpointing, MC_CKPT_SKIP_LAYERS
+        # ("0-3,6-25"): no recomputation for them, about 2.3 GB more a layer at 16 rows of 4,096. Only layers that run
+        # once a step: the memory loop's and the thinking loop's layers run several times and always recompute.
+        self.ckpt_skip_layers = _layer_set(os.environ.get("MC_CKPT_SKIP_LAYERS", ""))
+        if self.ckpt_skip_layers:
+            rep = set(range(*self.think_span)) if self.think_span is not None else set()
+            if self.loop_rounds > 1:
+                gi = cfg.global_layer_index
+                rep |= set(range(gi, gi + 1 + int(getattr(cfg, "message_loop_span", 1))))
+            if self.ckpt_skip_layers & rep:
+                raise ValueError(f"MC_CKPT_SKIP_LAYERS: layers {sorted(self.ckpt_skip_layers & rep)} run several "
+                                 "times a step (memory or thinking loop); they keep recomputation")
+            logger.info(f"gradient checkpointing skips layers {sorted(self.ckpt_skip_layers)}")
         self._flce = None
         self._tree_aux = []                 # E41: this forward's auxiliary losses of the tree read
         self._tree_acc = torch.zeros(6)     # E41: running sums for the training log (loss, 4 aux, count)
@@ -4981,7 +5005,8 @@ class PerceiverARLM(PreTrainedModel):
                 else:
                     x, aux = fn(x, x0, skip)
                 self._tree_aux.append(aux)
-            elif self.gradient_checkpointing and (self.training or (self.checkpoint_in_eval and torch.is_grad_enabled())):
+            elif self.gradient_checkpointing and i not in self.ckpt_skip_layers and (
+                    self.training or (self.checkpoint_in_eval and torch.is_grad_enabled())):
                 fn = partial(_call_block, layer, **kwargs)
                 if kwargs["message"] is not None:
                     fn = _replay_message_state(fn, kwargs["message"])

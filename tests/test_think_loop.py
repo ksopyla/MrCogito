@@ -192,3 +192,20 @@ def test_cached_decoding_runs_the_thinking_loop():
                 ref = m.hidden_states(b, doc_ids=d)[:, t]
                 h = h[:, -1] if h.dim() == 3 else h
                 assert float((h - ref).abs().max()) < 2e-4, (T, t)
+
+
+def test_layers_without_recomputation_change_nothing(monkeypatch):
+    """E42 (2026-12-21) MC_CKPT_SKIP_LAYERS: the named single-pass layers keep their activations, the others recompute;
+    the loss and gradients are those without checkpointing. Loop layers in the list are refused."""
+    monkeypatch.setenv("MC_CKPT_SKIP_LAYERS", "0,3,6-7")         # outside the memory loop [1, 3) and thinking [4, 6)
+    m, _ = _pair()
+    assert m.ckpt_skip_layers == {0, 3, 6, 7}
+    ids = _ids(S=224, B=2)
+    l0, g0 = _loss_and_grads(m, ids, False)
+    l1, g1 = _loss_and_grads(m, ids, True)
+    assert abs(l0 - l1) < 1e-6 and g0.keys() == g1.keys()
+    for n in g0:
+        torch.testing.assert_close(g1[n], g0[n], atol=2e-5, rtol=1e-4, msg=n)
+    monkeypatch.setenv("MC_CKPT_SKIP_LAYERS", "3-4")             # 4 is in the thinking loop
+    with pytest.raises(ValueError):
+        _pair()

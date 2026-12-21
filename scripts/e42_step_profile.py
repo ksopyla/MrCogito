@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -94,6 +95,16 @@ def main():
         "blk16_lig_nockpt": ({}, False, None, 16, "blocks", True),
         "blk8_lig_nockpt": ({}, False, None, 8, "blocks", True),
         "lig16": ({}, True, None, 16, None, True),
+        # 2026-12-21: no recomputation for the single-pass layers (MC_CKPT_SKIP_LAYERS; pre layers 0-3, plain 6-29,
+        # coda 38-39; the memory loop's 4-5 and the thinking loop's 30-37 always recompute). _T3: the deepest step
+        "sk20": ({}, True, None, 16, "blocks", True, "0-3,6-21"),
+        "sk24": ({}, True, None, 16, "blocks", True, "0-3,6-25"),
+        "sk28": ({}, True, None, 16, "blocks", True, "0-3,6-29"),
+        "sk30": ({}, True, None, 16, "blocks", True, "0-3,6-29,38-39"),
+        "blk16_lig_T3": ({}, True, 3, 16, "blocks", True),
+        "sk24_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-25"),
+        "sk28_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-29"),
+        "sk30_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-29,38-39"),
         # small-card checks (24 GB): the same comparisons at 4 rows
         "b4": ({}, True, None, 4, None, False),
         "reg4": ({}, True, None, 4, "regional", False),
@@ -101,12 +112,15 @@ def main():
     }
     res = {}
     for name in a.variants.split(","):
+        skip = ""
         if name in sprint:
-            extra, ckpt, T, micro, comp, liger = sprint[name]
+            extra, ckpt, T, micro, comp, liger, *rest = sprint[name]
+            skip = rest[0] if rest else ""
         else:
             (extra, ckpt, T), comp, liger = variants[name], ("regional" if name == "regional" else None), False
             micro = 2 * a.micro if name.endswith("m16") else a.micro
         torch.manual_seed(0)
+        os.environ["MC_CKPT_SKIP_LAYERS"] = skip   # read when the model is built
         model, vocab = build(a.size, a.arm, extra, dev, liger=liger)
         model.train()
         if comp == "regional":
