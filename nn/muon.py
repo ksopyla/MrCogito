@@ -21,6 +21,12 @@ from torch.optim import Optimizer
 
 # Newton-Schulz 5th-order coefficients (optimal for 5 iterations, from the Muon repo).
 _NS_A, _NS_B, _NS_C = 3.4445, -4.7750, 2.0315
+# The iteration's float32 matrix products on TF32 tensor cores (10-bit mantissa; the Muon reference iterates in bf16,
+# 7-bit): on the 0.5B the float32 iteration was the largest part of a step outside the forward and backward
+# (2026-12-21). "highest" restores exact float32 (MC_MUON_NS_PRECISION).
+import os as _os
+
+_NS_MATMUL_PRECISION = _os.environ.get("MC_MUON_NS_PRECISION", "high")
 
 
 @torch.no_grad()
@@ -29,6 +35,8 @@ def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e
     iteration. Works on the last two dims; keeps G tall internally so the [m x m]
     intermediate stays small. Returns the same shape/dtype as G."""
     X = G.float()
+    prec = torch.get_float32_matmul_precision()
+    torch.set_float32_matmul_precision(_NS_MATMUL_PRECISION)   # E42 2026-12-21: TF32 tensor cores ("high")
     transposed = X.size(-2) > X.size(-1)
     if transposed:
         X = X.mT                                   # keep tall: [m<=n]
@@ -39,6 +47,7 @@ def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e
         X = _NS_A * X + B @ X
     if transposed:
         X = X.mT
+    torch.set_float32_matmul_precision(prec)
     return X.to(G.dtype)
 
 
