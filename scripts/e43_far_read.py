@@ -97,6 +97,15 @@ def main() -> None:
     out = {"model": a.model, "read": model.config.read, "log_scale_ref": model.config.log_scale_ref,
            "last": a.last, "window": a.window, "lengths": {}, "depths": a.depths, "seed": a.seed, "mix": str(a.mix),
            "sources": a.sources, "compute": sorted(compute), "part": a.part, "slice_blocks": a.slice_blocks}
+    def record(S: int, r: dict) -> None:  # written after every row: a node stopped mid-length keeps its rows
+        out["lengths"][str(S)] = {
+            "whole_numbers": r["all"], "first_token": r["first"], "digits_right": r["digits"],
+            "digits_of": r["digits_of"], "rows": r["n"], "mean_tokens": r["tokens"] / max(r["n"], 1),
+            "said_first_instead": r["said"], "seconds_per_row": r["seconds"] / max(r["n"], 1), "per_row": r["rows"]}
+        out["peak_gpu_gb"] = torch.cuda.max_memory_allocated() / 2 ** 30
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(json.dumps(out, indent=1))
+
     for S in lengths:
         r = {"all": 0, "first": 0, "digits": 0, "digits_of": 0, "n": 0, "seconds": 0.0, "tokens": 0, "said": {},
              "rows": []}
@@ -142,15 +151,7 @@ def main() -> None:
             print(f"L={S} depth {d + 1}/{a.depths}: whole {r['all']}/{r['n']}  digits {r['digits']}/{r['digits_of']}  "
                   f"({r['seconds'] / r['n']:.0f}s a row, {L} tokens, peak "
                   f"{torch.cuda.max_memory_allocated() / 2 ** 30:.1f} GB)", flush=True)
-        if S not in compute:
-            continue
-        out["lengths"][str(S)] = {
-            "whole_numbers": r["all"], "first_token": r["first"], "digits_right": r["digits"],
-            "digits_of": r["digits_of"], "rows": r["n"], "mean_tokens": r["tokens"] / max(r["n"], 1),
-            "said_first_instead": r["said"], "seconds_per_row": r["seconds"] / max(r["n"], 1), "per_row": r["rows"]}
-        out["peak_gpu_gb"] = torch.cuda.max_memory_allocated() / 2 ** 30
-        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.out).write_text(json.dumps(out, indent=1))
+            record(S, r)
     print(json.dumps({k: {kk: v[kk] for kk in ("whole_numbers", "digits_right", "digits_of", "mean_tokens")}
                       for k, v in out["lengths"].items()}))
 

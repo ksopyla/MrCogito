@@ -10,7 +10,7 @@
 # filler, the test-time scale at the row length), the release documents (64k spans), the 7 core tasks; the control job also
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
-#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS] [ALSO]
+#   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS] [ALSO] [PICK]
 #   TESTS: which tests to run, of far,spans,core,spans128,ruler,far4m (default far,spans,core). far4m: the ARM's
 #   model on the 4M rows, plain and scaled, split over the cards (sliced concept build). spans128: the 15 held-out
 #   documents of 128k+ (data/longctx_release/spans_128k.json.gz, built 2026-12-20 by long_context_compare.py prepare
@@ -19,7 +19,9 @@
 #   (e.g. "control 600000000 5e-5 50 131072" reruns the control's and the base's tests; events in events_tests.log).
 #   ALSO: more models to test on the same node, comma-separated: base (Ai2's final model, dense) or another arm whose
 #   final model is in S3 (e.g. "graft ... 131072 core,spans128,ruler control,base": one chain per model, a card each;
-#   every result lands in this ARM's results/ folder, named by the model's tag).
+#   every result lands in this ARM's results/ folder, named by the model's tag). "-" for none.
+#   PICK (far4m only, 2026-12-21): one MODE:I/P, e.g. scaled:0/2 (the depths d with d % P == I, with or without the
+#   test-time scale), for a one-card node; the other parts on other nodes, each with its own events log.
 #   e.g. MC_SPOT=1 bash infra/aws/launch.sh e43-graft 40 "infra/aws/jobs/e43_stage.sh graft" claude/memory-graft-1e4c3e g7e.24xlarge
 #   A node with fewer than 4 cards (the control on one card) accumulates the 4 rows and runs the tests one by one.
 set -uo pipefail
@@ -29,7 +31,8 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 export MC_SPARSE_CHUNK_LOG2=${MC_SPARSE_CHUNK_LOG2:-30}  # the tree read in larger chunks (Odra profile: 17 % faster, 96 GB cards)
-ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072} TESTS=${6:-far,spans,core} ALSO=${7:-}
+ARM=$1 TOKENS=${2:-600000000} LR=${3:-5e-5} SAVE=${4:-50} SEQ=${5:-131072} TESTS=${6:-far,spans,core} ALSO=${7:-} PICK=${8:-}
+[ "$ALSO" = - ] && ALSO=
 want() { [[ ",$TESTS," == *",$1,"* ]]; }
 # (rows of 131,072: a 262k row of the 810M graft needs ≈ 88-91 GB by Odra's measures to 32k on 2026-12-19, too close
 # to a 96 GB card; 131k ≈ 50 GB)
@@ -42,7 +45,7 @@ R="$W/$ARM"
 mkdir -p "$W" "$R" "$W/results"
 EVK=events.log  # a tests-only node (final model already in S3) keeps its own log: events_tests.log
 aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1 && EVK=events_tests.log
-want far4m && EVK=events_far4m.log  # its own log: another tests-only node may be writing events_tests.log
+want far4m && EVK=events_far4m${PICK:+_${PICK//[:\/]/_}}.log  # its own log (another node may write events_tests.log)
 say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/$EVK" || true; }
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
@@ -192,20 +195,32 @@ chain() {  # GPU MODEL TAG SCALE_REF (the short tests first: they show early whe
 # at 4M), with and without the test-time scale, the concepts built E43_SLICE blocks at a time (the whole-row build ran
 # out of a 96 GB card at 4M); the 16 rows split over the cards, a card reading its parts one after another.
 if want far4m; then
-  P=$(( G >= 2 ? G / 2 : 1 ))
-  jobs4m=()
-  for set in "plain|0" "scaled|$SEQ"; do
-    for (( i = 0; i < P; i++ )); do jobs4m+=("${set%%|*}|${set##*|}|$i"); done
-  done
+  if [ -n "$PICK" ]; then  # one part of one set on this node
+    pm=${PICK%%:*} pp=${PICK#*:}
+    P=${pp##*/}
+    jobs4m=("$pm|$([ "$pm" = scaled ] && echo "$SEQ" || echo 0)|${pp%%/*}")
+  else
+    P=$(( G >= 2 ? G / 2 : 1 ))
+    jobs4m=()
+    for set in "plain|0" "scaled|$SEQ"; do
+      for (( i = 0; i < P; i++ )); do jobs4m+=("${set%%|*}|${set##*|}|$i"); done
+    done
+  fi
   for k in $(seq 0 $(( (${#jobs4m[@]} < G ? ${#jobs4m[@]} : G) - 1 ))); do
     ( for (( j = k; j < ${#jobs4m[@]}; j += G )); do
         IFS='|' read -r mode ref i <<< "${jobs4m[$j]}"
         tag="${ARM}_${mode}_4m_p${i}of${P}"
+        ( while sleep 600; do  # each row's result to S3 as it lands (a row takes an hour or more at 4M)
+            aws s3 cp --only-show-errors "$W/results/far_$tag.log" "$S3R/results/" || true
+            aws s3 cp --only-show-errors "$W/results/far_$tag.json" "$S3R/results/" 2>/dev/null || true
+          done ) &
+        up=$!
         CUDA_VISIBLE_DEVICES=$(c "$k") uv run --no-sync python scripts/e43_far_read.py --model "$F" \
           --smol_tokenizer "$W/smol_tokenizer" --mix "$W/filler" --lengths 524288,1048576,2097152,4194304 \
           --compute 4194304 --part "$i/$P" --depths 8 --log_scale_ref "$ref" --slice_blocks "${E43_SLICE:-256}" \
           --out "$W/results/far_$tag.json" > "$W/results/far_$tag.log" 2>&1
         rc=$?
+        kill "$up" 2>/dev/null
         aws s3 cp --only-show-errors "$W/results/far_$tag.json" "$S3R/results/" || true
         aws s3 cp --only-show-errors "$W/results/far_$tag.log" "$S3R/results/" || true
         say "far $tag exit $rc: $(tail -1 "$W/results/far_$tag.log" | cut -c1-300)"
