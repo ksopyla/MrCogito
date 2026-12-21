@@ -4276,6 +4276,38 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   they displaced. Consequence for the protocol: solutions go into the next long stage at 10 % (N7's original form),
   not a stage of their own; the 0.5B run already has 15 % traces in its trunk. Not tested: solutions longer than
   32k, solution rows read summaries-only every time, trace sets other than competition maths.
+- **2026-12-21 14:30 UTC, where the summaries fall short on the solutions (per token, free): evenly.** Odra card 0,
+  ≈ 100 s a model (`Cache/ops/trace_gap.py`, `trace_gap_read.py`; `Cache/e41/traces/out/trace_gap_*.npz`). Each
+  token with a far past is put in one class by the 4 tokens ending at it: a far copy (they occurred in the far past
+  and not in the local window, 14 % of tokens), a near copy (31 %), or new (55 %). On the solutions arm the summaries'
+  share is 68.5 % on far copies, 69.0 % on new tokens, 55 % on near copies; far copies are half the remaining gap
+  (they carry 0.55 nats a token of far gain), new tokens 43 %; the share falls only from 70 % to 66 % between copies
+  2k and 8k+ back. So the summaries do not fail on one kind of token (exact copies, numbers): they carry about two
+  thirds of every kind, a capacity-like ratio. What the solutions changed against the control: on the whole
+  solution the far gain itself fell (0.192 → 0.152 nats a token: maths became more predictable locally), and the
+  share rose partly as a ratio; on the written answer both rose (far gain 0.196 → 0.208, summaries alone 0.123 →
+  0.141), the summaries' gain on new answer tokens most (0.121 → 0.156) and on numbers (0.172 → 0.207), not on far
+  copies (0.494 → 0.481). The pre-registered measure (the answer) was the right one; the effect is real on what is
+  not copied.
+- **2026-12-21 14:34 UTC, N9 launched (free, Odra): rows whose far past matters, chosen by the model itself.** Why:
+  the summaries-only gain follows the summaries-only rows seen (2026-12-01: doubling the rows bought 0.0055 nats at
+  64k), so the lever left is what each row teaches. Controlled studies select long training documents by how much
+  the far past lowers their loss: Jia et al. 2026 (arXiv 2610.24469, Qwen2.5-3B at 128k, 6B tokens, three seeds):
+  LongPPL key-token density on the front half beats random long documents by 3.28 RULER / 4.54 HELMET points (also
+  at 256k and in 66 / 34 short / long mixes, short tasks within 0.23), where perplexity, gzip and an LLM judge do
+  not beat random; LongFilter (Deng et al. 2025, arXiv 2510.25804): 1.5B filtered tokens match 3 – 4B unfiltered.
+  Ours scores with its own reads: 'on' against 'off' (local window only) is exactly their long against short
+  context. Build: the long stage's first 1,500 candidate rows (the control's manifest, its seeded order), the front
+  65,536 tokens of each read twice by the interim model (`Cache/ops/dep_rows.py`, cards 0 and 2, half each); key
+  density = share of tokens past 4,096 with far gain > 2 nats and normal loss < 2 nats (LongPPL's α, β); per source
+  the 40 % with the highest density kept (600 rows, the control's source shares unchanged: only the choice of rows
+  within a source changes; `dep_select.py` → `Cache/e41/m21xl128_mixsel_home`); then N7's control recipe exactly
+  (`Cache/ops/queue_n9.sh`). **Marks, against N7's control (same start, same recipe, random rows):** selection
+  **trains the summaries** if 64k documents' summaries-only read is better by 0.005 nats a token or more (what
+  doubling the rows bought) with the normal read within +0.002; **no harm** if core 7 is within 0.5 of 47.86 and
+  the far read with the carry at 512k / 1M / 2M within 2 later digits of 28 / 26 / 26; **kill** if the summaries-only
+  gain is under 0.002 (the paired noise at 64k is ±0.0015). Reported beside them: the normal read (a long-context
+  gain without the summaries is a data win, not a summaries win), 128k, RULER 16k, the held-out solutions' share.
 
 ## Result
 <Filled in after, by experiment-track.>
