@@ -462,6 +462,14 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   running on card 2. Mark: 4M ≥ 48 (the test-time carry's) — **missed by 3**; 512k – 2M within 3 of 56 / 50 / 50 —
   met. Reading waits for the control's 4M.
 
+- **2026-12-21 02:39 UTC, P4 done: the trained carry adds nothing on this read.** The control's 4M read: **46 of 56**
+  (0.821), against the carry's 45. Over 512k / 1M / 2M / 4M: carry 56 / 54 / 54 / 45, control 55 / 54 / 54 / 46 — a
+  tie at every length (one digit either way). The carry trains (it does not break the read) but does not lift it;
+  neither arm reaches the 48 that the test-time carry read at 4M, so the 4M mark is missed by the arm and by its
+  control alike. Reading: the trained carry stays in the decay and long stages only as the planned slot (it costs
+  nothing in the trunk, where the dense read does not use it); P5 and the long stage decide whether it is kept in
+  the release, no further carry-only runs.
+
 - **2026-12-21 02:29 UTC, the trunk faster on one node; generation on consumer cards.** Real trainer on 8 H100s
   (120 steps each): 196k tokens/s as it ran (feed-forward and norms compiled), **216k with whole local layers
   compiled (the flex call kept out of the compiled layer) + Liger's fused cross-entropy** (same 18 GB peak; without
