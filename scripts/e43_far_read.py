@@ -55,6 +55,15 @@ def main() -> None:
     ap.add_argument("--last", type=int, default=0, help="read only the last N tokens before the answer (0: all)")
     ap.add_argument("--log_scale_ref", type=int, default=-1, help="test-time query scale ref (-1: the folder's own)")
     ap.add_argument("--dtype", default="bfloat16")
+    ap.add_argument("--compute", default="",
+                    help="(2026-12-21) the lengths actually read, comma-separated (default: all of --lengths). The "
+                         "others' rows are still drawn, so e.g. --lengths 524288,...,4194304 --compute 4194304 reads "
+                         "exactly the 4M rows of a 512k-4M run")
+    ap.add_argument("--part", default="", help="i/n: read only the depths d with d %% n == i (rows drawn as usual)")
+    ap.add_argument("--slice_blocks", type=int, default=0,
+                    help="(2026-12-21) the tree read's streamed form builds each window's concepts this many blocks "
+                         "at a time (nn/concept_tree.py set_stream_slice: the same concepts, a fraction of the peak "
+                         "memory; the whole-row build ran out of a 96 GB card at 4M). 0: the whole-row build")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -67,6 +76,10 @@ def main() -> None:
     tok = load_olmicro_tokenizer(a.model)
     model = load_graft_for_eval(a.model, device="cuda", dtype=getattr(torch, a.dtype),
                                 log_scale_ref=None if a.log_scale_ref < 0 else a.log_scale_ref)
+    if a.slice_blocks:
+        from nn.concept_tree import set_stream_slice
+        print(f"sliced concept build ({a.slice_blocks} blocks a chunk) in {set_stream_slice(model, a.slice_blocks)} "
+              f"tree reads", flush=True)
     eos = int(model.config.eos_token_id)
     blk = 512
 
@@ -78,10 +91,12 @@ def main() -> None:
 
     rng = random.Random(a.seed)
     lengths = [int(x) for x in a.lengths.split(",")]
+    compute = {int(x) for x in a.compute.split(",")} if a.compute else set(lengths)
+    part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
     text = filler(a.mix, a.sources.split(","), max(lengths) + 4096, a.eot)
     out = {"model": a.model, "read": model.config.read, "log_scale_ref": model.config.log_scale_ref,
            "last": a.last, "window": a.window, "lengths": {}, "depths": a.depths, "seed": a.seed, "mix": str(a.mix),
-           "sources": a.sources}
+           "sources": a.sources, "compute": sorted(compute), "part": a.part, "slice_blocks": a.slice_blocks}
     for S in lengths:
         r = {"all": 0, "first": 0, "digits": 0, "digits_of": 0, "n": 0, "seconds": 0.0, "tokens": 0, "said": {},
              "rows": []}
@@ -91,6 +106,8 @@ def main() -> None:
             needle, ask, ans = senc(p_needle), senc(p_ask), senc(p_ans)
             body = S - 1 - len(needle) - len(ask) - len(ans)
             off = rng.randrange(0, max(len(text) - body, 1))
+            if S not in compute or d % part_n != part_i:  # drawn (the next rows stay the battery's), not read
+                continue
             fill = text[off:off + body].tolist()
             at = int((d + 0.5) / a.depths * body)
             ctx = henc(smol.decode(fill[:at])) + henc(p_needle) + henc(smol.decode(fill[at:]) + p_ask)
@@ -123,7 +140,10 @@ def main() -> None:
                 r["said"][ps[0]] = r["said"].get(ps[0], 0) + 1
             r["rows"].append({"depth": d, "target": ts, "said": ps, "digits_right": dr, "tokens": L})
             print(f"L={S} depth {d + 1}/{a.depths}: whole {r['all']}/{r['n']}  digits {r['digits']}/{r['digits_of']}  "
-                  f"({r['seconds'] / r['n']:.0f}s a row, {L} tokens)", flush=True)
+                  f"({r['seconds'] / r['n']:.0f}s a row, {L} tokens, peak "
+                  f"{torch.cuda.max_memory_allocated() / 2 ** 30:.1f} GB)", flush=True)
+        if S not in compute:
+            continue
         out["lengths"][str(S)] = {
             "whole_numbers": r["all"], "first_token": r["first"], "digits_right": r["digits"],
             "digits_of": r["digits_of"], "rows": r["n"], "mean_tokens": r["tokens"] / max(r["n"], 1),

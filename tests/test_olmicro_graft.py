@@ -276,3 +276,18 @@ def test_lower_right_bias_allocates_nothing_and_masks_like_the_dense_mask():
     want = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
     got = F.scaled_dot_product_attention(q, k, v, attn_mask=lower_right_bias(w, L))
     torch.testing.assert_close(got, want)
+
+
+def test_the_sliced_concept_build_reads_like_the_whole_row_build():
+    """G7b (2026-12-21): the streamed tree read with the concepts built a few blocks at a time (set_stream_slice,
+    the far read past 2M) gives the whole-row build's hidden states, heads folded into rows as the graft reads."""
+    from nn.concept_tree import set_stream_slice
+
+    m = _model("tree", {**BOUNDED, "tree_row_mix": ""}, log_scale_ref=32)
+    ids = torch.randint(1, 97, (1, 400), generator=torch.Generator().manual_seed(11))
+    with torch.no_grad():
+        whole = m.hidden_states_streamed(ids, window=48)
+        assert set_stream_slice(m, 3) == 2  # the two attention layers' tree reads
+        sliced = m.hidden_states_streamed(ids, window=48)
+        set_stream_slice(m, 0)
+    torch.testing.assert_close(sliced, whole, atol=1e-5, rtol=1e-5)
