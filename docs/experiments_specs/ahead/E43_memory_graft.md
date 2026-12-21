@@ -55,6 +55,27 @@
   (plus whatever of the graft's tests failed), a card per model.
   The graft node runs the old code after training: its core tasks will most likely fail the same way (its short
   rows read through flex too) and get the same rerun; its far reads use the tree read.
+  **Graft trained, 2026-12-20 20:55 UTC** (24.2 h; final in runs/e43/graft/final/). Held-out loss (12 rows of 131k)
+  at steps 0 / 286 / 572 / 858 / 1,144: graft 2.1558 / 1.9547 / 1.9371 / 1.9236 / **1.9170**, control 2.2162 /
+  1.9500 / 1.9296 / 1.9151 / **1.9093** (control 0.0077 ahead at the end). Its node's core tasks failed as predicted
+  (the flex-decoding error); its 64k documents and far reads ran. The closing node `e43-close` i-02361d9288b3cfd6b
+  (on-demand g7e.12xlarge, $8.29/h, 21:10 UTC; `e43_stage.sh graft … core,spans,spans128,ruler control,base`, events
+  in graft/events_tests.log) reruns them with the fixes: graft and base chains on card 0, control on card 1.
+  **Graft far read (tree read, later digits of 56, 8 texts each):** without the test-time scale (01:50 UTC, 21 Dec)
+  **35 / 39 / 42** at 512k / 1M / 2M, whole numbers 1 / 3 / 1 of 8 (control 19 / 5 / 0, base 5 / 1 / 0): the only
+  model whose score rises with length. With the scale at 131,072 (02:12 UTC) **52 / 45 / 32**, whole numbers 3 / 2 /
+  1 (control 51 / 42 / 37): the scale helps the graft at 512k and 1M and costs it 10 digits at 2M. **4M not
+  measured:** out of memory on the 96 GB card while building the 4M row's summaries (`groups_from_spans`, peak
+  91 GB already at 2M; 1,424 s per 2M text, ≈ 2.6× per doubling). Criterion 1, judged before the remaining tests:
+  above Qwen3.5-0.8B's 31 / 15 / 6 in both settings; against the control at the same setting, far above without the
+  scale and 5 digits below at 2M with it; each model at its best (graft 52 / 45 / 42, control 51 / 42 / 37), above
+  by 1 / 3 / 5 digits, less than one text's worth (7 digits) at every length: **a narrow edge, not a clear pass**.
+  **Other graft tests (closing node, 21:21–22:24 UTC):** 7 core tasks 64.25 % (base 64.50 %, control rerun 64.58 %,
+  the same as on the first node): within 0.25 points of the base. 64k documents, bits per byte with the full 61k:
+  graft 0.4732, control 0.4715, base 0.4835 (graft 0.010 better than the base: criterion 3 met; 0.0017 behind the
+  control). 128k documents (15 held-out, full 127k): graft 0.4660, control 0.4639 (graft 0.002 behind: criterion 2
+  not met against the control; the base's 128k pending). Control RULER at 4k / 8k / 16k / 32k (13 tasks, 50 each):
+  0.761 / 0.702 / 0.675 / 0.619. The graft node stopped at 02:13 UTC (29.6 h, ≈ $272 at ≈ $9.20/h spot).
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
