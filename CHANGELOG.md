@@ -15,6 +15,31 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-21] - Fast generation on consumer GPUs; compiled layers keep flex fused; Muon on TF32
+
+**Why:** the author asked for faster training on H100s and fast inference on consumer cards (RTX 3090 – 5090). The
+cached decoder refused E42's trained carry, re-read the whole past per token, kept full-length caches in local
+layers, prefilled in one forward (1M out of memory on 24 GB) and ran each token as thousands of small
+Python-launched kernels (≈ 25 tokens/s on a 3090 for the 141.5M, 15 for the 0.5B).
+
+**What (decoder, nn/incremental.py, nn/perceiver_ar_hub.py; each exact against the forward, tests added):**
+- the trained carry in cached decoding (add and replace); the per-token read top-down from `decode_sparse_from`
+  (1,048,576) and dense below; local layers' caches are rings of their window; long prompts prefilled window by
+  window (`stream_prefill_from`, 262,144), also for a densely read tree (E42's trunk read); a block end re-groups only
+  the closed block;
+- **CUDA-graph steps** (`decode_graphs`, on by default on CUDA): every position-dependent index read from a device
+  tensor, captured once per block and replayed per token, the eager step's output bit for bit. RTX 3090, greedy, 128
+  new tokens, eager → graphs: 141.5M 30 → 223 tokens/s at 1k, 28 → 195 at 16k, 25 → 155 at 64k, 25 → 123 at 256k;
+  0.5B (T = 2) 18 → 119, 16 → 112, 15 → 101, 15 → 107; the 0.5B at 1M from out of memory to ≈ 53 at 8.1 GB. Greedy
+  tokens identical in every graph/eager comparison (both models, 1k – 256k, real text).
+
+**What (training):** `compile_blocks` keeps the local attention's flex call out of the compiled layer
+(`torch.compiler.disable(recursive=False)`), so flex keeps its fused forward and backward; the E42 trunk runs whole
+local layers compiled + Liger's fused cross-entropy (real trainer on 8 H100s: 216k against 196k tokens/s, the same
+18 GB peak). Muon's Newton-Schulz products run on TF32 tensor cores (`MC_MUON_NS_PRECISION`, RTX 3090: 0.55 s against
+0.76 s for the 0.5B's matrices, results within 0.2 %). Splitting the iteration over the processes (exact) is on branch
+`claude/tree-05b-muon-shard`, not yet GPU-tested.
+
 ## [2026-12-20] - E42 speed work: compiled layers, detailed W&B numbers, multi-node AWS jobs
 
 **Why:** the 0.5B trunk trains at ≈ 199k tokens/s on 8 H100s, ≈ 9 % of their bf16 peak. The 2026-12-19 H100 profile
