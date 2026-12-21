@@ -213,7 +213,7 @@ class PerceiverDenoiseTrainer(Trainer):
                 self._think_acc = {}
             if self._detail_log and "data/mean_sequence_length" in logs:   # tokens seen, from the step count
                 a = self.args
-                logs["train/tokens_B"] = (self.state.global_step * a.per_device_train_batch_size
+                logs["tokens_B"] = (self.state.global_step * a.per_device_train_batch_size
                                           * a.gradient_accumulation_steps * a.world_size
                                           * logs["data/mean_sequence_length"] / 1e9)
         super().log(logs, start_time=start_time)
