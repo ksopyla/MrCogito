@@ -31,7 +31,9 @@ window by window (`IncrementalDecoder.prefill(stream=(window, overlap))`, the mo
 and values of the whole prompt and each local layer's last window. Its states are the single forward's as far as the
 local layers' reach is inside the overlap (to the streamed read's near-tie tolerance). Set per call
 (`generate(..., stream_prefill_from=..., stream_prefill_window=..., stream_prefill_overlap=...)`) or on the model; a
-model the streamed reading does not cover (`IncrementalDecoder.stream_refusal`) is prefilled in one forward.
+model the streamed reading does not cover (`IncrementalDecoder.stream_refusal`) is prefilled in one forward. Since
+2026-12-21 that includes a tree the forward reads densely with a bound by descent (E42's 0.5B trunk: one forward
+over 1M tokens keeps its U-net skips of every position, out of memory on a 24 GB card).
 
 A tree model's steps read each query densely below `decode_sparse_from` tokens of context (1,048,576 by default) and
 top-down from there on (`IncrementalDecoder.sparse_from`, 2026-12-21: on an RTX 3090 the dense read was the faster one
@@ -41,7 +43,8 @@ the model.
 On a CUDA card the steps are replayed from CUDA graphs (`decode_graphs`, on by default, 2026-12-21;
 `IncrementalDecoder.graphs`): the step is captured once per state of the decoder (again after each 512-token block end
 of a tree model, when its read's plans are rebuilt) and replayed per token, instead of thousands of small kernel
-launches from Python. Per call (`generate(..., decode_graphs=False)`) or on the model.
+launches from Python; the same numbers as the eager step, bit for bit. Per call
+(`generate(..., decode_graphs=False)`) or on the model.
 
 `use_cache=False` (in `generate` or a plain call) is the model's own forward over the given ids (the scoring path).
 """
