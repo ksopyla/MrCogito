@@ -446,12 +446,14 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   (inside a compiled layer flex attention's backward fell back to its dense form, 16 GB) - a follow-up. The trunk
   moved to two nodes (`MC_NODES=2`, cluster security group `mrcogito-train-cluster` created with the author's OK,
   only its own members may connect): checkpoint 1908 → pair launched 22:00 UTC (us-east-1e, $25.27/h each),
-  paired through S3, NCCL over TCP, 8 rows a card: **250 – 282k tokens/s, 1.35x one node for 2x the price** (a token
-  ≈ 60 % dearer; inside the cap the trunk would shrink from ≈ 85B to ≈ 55B). So from checkpoint 2862 (1.50B tokens):
-  **256 rows a step (1,048,576 tokens), 16 a card**, the gradients between the nodes in bf16 (DDP communication hook)
-  in 100 MB buckets, Muon peak 0.01 kept (past the warm-up), checkpoints every 477 steps (0.5B). Tokens seen:
-  524,288 × min(step, 2862) + 1,048,576 × (step − 2862). Detailed W&B numbers on since checkpoint 1908 (per-part
-  gradient and weight norms, loss by thinking passes, tokens seen, peak memory).
+  paired through S3, NCCL over TCP, 8 rows a card. **Two nodes were slower than one**: W&B's steps took 4.26 s each
+  (10 steps every 42.6 s, steps 1910 – 3520 from 22:07 to 00:02 UTC; ≈ 123k tokens/s) against 2.63 s on one node
+  (≈ 205k); the logged `perf/real_tokens_per_second` (250 – 282k) is about twice the true rate on two nodes and
+  misled the first reading. The gradients crossing the nodes over TCP every step cost more than the second node adds;
+  EFA (the p5's fast interconnect) would be needed, a follow-up. A planned switch to 1M tokens a step with bf16
+  gradient exchange was dropped (code kept: `MC_DDP_BF16`, `MC_DDP_BUCKET_MB`); the pair keeper stopped 00:03 UTC
+  and the trunk returns to one node at the same 524,288 tokens a step with the compiled feed-forward and norms and
+  the detailed W&B numbers (per-part gradient and weight norms, loss by thinking passes, tokens seen, peak memory).
 
 ## Result
 <Filled in after, by experiment-track.>
