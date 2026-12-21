@@ -86,7 +86,10 @@
   inside 32k. The graft's RULER took 8.1 h against the control's 2.1 h (generation through the tree read, one row at a
   time). **Base 128k documents (16:15 UTC): 0.7580** bits per byte with the full 127k (0.4779 with 28k): the base
   breaks past its own 64k, where the graft (0.4660) and the control (0.4639) hold. Criterion 2: better than the base
-  by 0.29, behind the control by 0.002, **not met**. The base's RULER runs last on this node.
+  by 0.29, behind the control by 0.002, **not met**. **Base RULER (17:47 UTC): 0.768 / 0.698 / 0.680 / 0.622**
+  (mean 0.692): base, control and graft all within 0.4 points on the mean, so neither the long-row training nor the
+  tree read moved RULER inside 32k. The closing node finished at 17:47 UTC (12.2 h, ≈ $101). E43 spend so far
+  ≈ $528 (graft node 272, control node 65, first test node 24, first closing node 66, second 101) + the 4M nodes.
   **4M far read, fixed (21 Dec 11:2x UTC):** the streamed tree read rebuilt the summaries over the whole row every
   64k window (≈ 3.8 KB a token a head row); the sliced build from the 10M streamed-read work (built a chunk of blocks
   at a time, the same summaries field for field; test G7b in tests/test_olmicro_graft.py) replaces it (`--slice_blocks
