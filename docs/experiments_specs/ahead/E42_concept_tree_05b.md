@@ -568,3 +568,13 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   thinking loop's 30 – 37). No single H100 was free on AWS (p5.4xlarge, every zone), so each trunk launch now times
   the deepest step (T = 3) on three cards first — all recomputed, 20 and 24 layers kept — and takes the most layers
   under a 64 GB profile peak that is faster (`e42_trunk.sh`); expected ≈ +10 % tokens/s.
+- **2026-12-21 16:40 UTC, trunk on two EFA nodes at 1M tokens a step: ≈ 500k tokens/s (2.1x one node).**
+  Switch at checkpoint 24804 (15.0B tokens trained; the one-node keeper stopped 16:10, the node took 11 min to end,
+  the first pair launch 16:21 hit the spot quota still counting it, the second launched 16:28 in us-east-1e at
+  $25.68/h a node). All-reduce again 8 ms (1.96 GB fp32, 460 GB/s). Recompute check on both nodes (T = 3, 16 rows,
+  one H100): all layers recomputed 1.94 s at 13.9 GB, 24 single-pass layers kept 1.86 s at 63.9 GB (-4 %; the 20-layer
+  variant was missing from the profile, added for later launches) -> `MC_CKPT_SKIP_LAYERS=0-3,6-25`. First 80 steps
+  from 24820: 1.95 – 2.25 s a step (mean 2.09 s), **≈ 500k tokens/s** logged, peak **67.8 GB** a card, loss 2.25 –
+  2.31, `tokens_B` 15.02 at step 24820 (right). Against the earlier EFA pairs at 2.25 s: ≈ +8 %, so the recompute
+  skip pays more in the real step than the profile's 4 %. Cost ≈ $51.4/h for 1.8B tokens/h ≈ $28.5 per billion
+  (one node $30). At this rate 20B tokens ≈ 19:30 UTC, 40B (K0b, K2) ≈ 06:30 UTC 2026-12-22.
