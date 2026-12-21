@@ -19,7 +19,9 @@ export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E4
 # 16 rows of 4,096 a card, one pass a step on one 8-card node (128 rows, 524,288 tokens a step). Two nodes over TCP
 # (2026-12-20, MC_NODES=2, 8 rows a card) took 4.26 s a step against 2.63 s on one node: the gradients crossing the
 # nodes every step cost more than the second node adds, so the trunk runs on one node (EFA would be needed).
-export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16
+# 2026-12-21 (author: "Yes, set up EFA"): two nodes again, with the p5's EFA attached (launch.sh MC_EFA=1, NCCL over
+# the OFI plugin): the same 128 rows a step, 8 a card on 16 cards (no change to the schedule or the data order).
+export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=$((16 / ${MC_NODES:-1}))
 # 2026-12-20 speed sprint (one H100, 16 rows): the feed-forward and norms compiled in place 27.9k tokens/s against
 # 25.6k as built, the same first loss; whole compiled layers ran out of memory (flex attention's backward fell back
 # to its dense form inside the compiled layer). W&B: per-part norms, loss by thinking passes, tokens seen, memory.

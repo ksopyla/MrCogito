@@ -9,6 +9,7 @@
 # MC_SPOT=1: a spot (interruptible) node, about half the on-demand price; AWS may take it back with 2 min notice
 #   (the node then terminates). Use with jobs that keep their checkpoints in S3 and resume on relaunch
 #   (e33n_run.sh with E33N_CKPT_S3=1). The spend heartbeat uses the highest current spot price across the zones.
+# MC_DRY_RUN=1: AWS checks the request without launching; each zone prints "(DryRunOperation)" when it would succeed.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 
@@ -44,6 +45,35 @@ if [ "$NODES" -gt 1 ]; then
   [ "$SG2" = "None" ] && { echo "MC_NODES=$NODES: no '${MC_SG_CLUSTER:-mrcogito-train-cluster}' security group"; exit 3; }
   SGIDS="$SG $SG2"; PAIR="${NAME}-$(date -u +%Y%m%dT%H%M%S)"
 fi
+# MC_EFA=1 (2026-12-21, E42; p5.48xlarge, with MC_NODES > 1): attach the instance type's EFA devices at launch, as
+# AWS's "use case 1" for P5 (docs: efa-acc-inst-types): the primary ENA interface on network card 0 (its public IP
+# auto-assigned, both groups), then an EFA-only interface at card 0 device 1 and at device 0 of every other card
+# (32 on a p5.48xlarge, 3,200 Gbps), in the cluster group only. EFA-only interfaces take no IP address, so the node
+# keeps one private and one public IP. node_run.sh then points NCCL at the OFI plugin (libfabric's efa provider).
+# Over TCP two nodes were slower than one (2026-12-20: 4.26 s a step against 2.63 s).
+EFA="${MC_EFA:-0}"
+if [ "$EFA" = 1 ]; then
+  [ "$NODES" -gt 1 ] || { echo "MC_EFA=1 needs MC_NODES > 1"; exit 3; }
+  CARDS=$(aws ec2 describe-instance-types --instance-types "$TYPE" \
+    --query 'InstanceTypes[0].NetworkInfo.EfaInfo.MaximumEfaInterfaces' --output text)
+  case "$CARDS" in ''|None|0) echo "MC_EFA=1: $TYPE has no EFA"; exit 3 ;; esac
+fi
+# netargs SUBNET: the network part of run-instances (EFA interfaces, or the plain subnet and groups)
+netargs() {
+  if [ "$EFA" = 1 ]; then
+    NETARGS=(--network-interfaces "$(python3 -c "
+import json, sys
+subnet, sg, sg2, cards = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+efa = lambda card, dev: {'NetworkCardIndex': card, 'DeviceIndex': dev, 'InterfaceType': 'efa-only',
+                         'SubnetId': subnet, 'Groups': [sg2], 'DeleteOnTermination': True}
+nis = [{'NetworkCardIndex': 0, 'DeviceIndex': 0, 'InterfaceType': 'interface', 'SubnetId': subnet,
+        'Groups': [sg, sg2], 'AssociatePublicIpAddress': True, 'DeleteOnTermination': True}, efa(0, 1)]
+nis += [efa(c, 0) for c in range(1, cards)]
+print(json.dumps(nis))" "$1" "$SG" "$SG2" "$CARDS")")
+  else
+    NETARGS=(--subnet-id "$1" --security-group-ids $SGIDS)
+  fi
+}
 
 USERDATA=$(mktemp)
 cat > "$USERDATA" <<EOF
@@ -108,8 +138,9 @@ for AZ in $ZONES; do
   SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true "Name=availability-zone,Values=$AZ" \
     --query 'Subnets[0].SubnetId' --output text)
   [ "$SUBNET" = "None" ] && continue
+  netargs "$SUBNET"
   if ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --key-name "$MC_KEY" \
-    --subnet-id "$SUBNET" --security-group-ids $SGIDS --count "$NODES" --iam-instance-profile "Name=${MC_ROLE}" \
+    "${NETARGS[@]}" --count "$NODES" --iam-instance-profile "Name=${MC_ROLE}" ${MC_DRY_RUN:+--dry-run} \
     --instance-initiated-shutdown-behavior terminate ${MARKET[@]+"${MARKET[@]}"} \
     --block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=${MC_ROOT_GB},VolumeType=gp3,DeleteOnTermination=true}" \
     --metadata-options "HttpTokens=required,HttpEndpoint=enabled" \

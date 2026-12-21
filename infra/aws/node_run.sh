@@ -51,6 +51,18 @@ if [ "${MC_NODES:-1}" -gt 1 ]; then
   # single flow outside a cluster placement group is capped at 5 Gbps
   export NCCL_SOCKET_IFNAME=$(ip -o -4 route show to default | awk '{print $5}' | head -1)
   export NCCL_SOCKET_NTHREADS=8 NCCL_NSOCKS_PERTHREAD=4 GLOO_SOCKET_IFNAME=$NCCL_SOCKET_IFNAME
+  # EFA devices attached (launch.sh MC_EFA=1): NCCL crosses the nodes through the AWS OFI plugin over libfabric's
+  # efa provider with GPUDirect RDMA (the Deep Learning AMI installs both); the socket settings above then serve
+  # only NCCL's bootstrap. NCCL's INIT/NET log names the transport ("Using network Libfabric" or "... Socket").
+  if [ -d /sys/class/infiniband ] && [ -n "$(ls /sys/class/infiniband 2>/dev/null)" ]; then
+    OFI=""; for d in /opt/amazon/ofi-nccl/lib /opt/amazon/ofi-nccl/lib64 /opt/aws-ofi-nccl/lib; do
+      [ -d "$d" ] && { OFI=$d; break; }; done
+    export FI_PROVIDER=efa FI_EFA_USE_DEVICE_RDMA=1 NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,NET
+    export LD_LIBRARY_PATH="${OFI:+$OFI:}/opt/amazon/efa/lib:${LD_LIBRARY_PATH:-}"
+    [ -n "$OFI" ] && [ -f "$OFI/libnccl-net-ofi.so" ] && export NCCL_NET_PLUGIN=ofi
+    echo "[node_run] EFA: $(ls /sys/class/infiniband | wc -l) devices, OFI plugin ${OFI:-NOT FOUND} ($(ls ${OFI:-/nonexistent} 2>/dev/null | grep -o 'libnccl-net[^ ]*' | tr '\n' ' '))"
+    fi_info -p efa -t FI_EP_RDM 2>/dev/null | grep -m1 -E "provider|fabric" || /opt/amazon/efa/bin/fi_info -p efa 2>/dev/null | head -3
+  fi
   echo "[node_run] node $MC_NODE_RANK of $MC_NODES (rendezvous $MC_MASTER_ADDR:$MC_MASTER_PORT, interface $NCCL_SOCKET_IFNAME)"
 fi
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || true
