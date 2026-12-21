@@ -60,6 +60,8 @@ if [ "${MC_NODES:-1}" -gt 1 ]; then
     export FI_PROVIDER=efa FI_EFA_USE_DEVICE_RDMA=1 NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,NET
     export LD_LIBRARY_PATH="${OFI:+$OFI:}/opt/amazon/efa/lib:${LD_LIBRARY_PATH:-}"
     [ -n "$OFI" ] && [ -f "$OFI/libnccl-net-ofi.so" ] && export NCCL_NET_PLUGIN=ofi
+    # AWS's NCCL buffer settings for P5 (larger NCCL buffers and network chunks)
+    export NCCL_BUFFSIZE=8388608 NCCL_P2P_NET_CHUNKSIZE=524288
     echo "[node_run] EFA: $(ls /sys/class/infiniband | wc -l) devices, OFI plugin ${OFI:-NOT FOUND} ($(ls ${OFI:-/nonexistent} 2>/dev/null | grep -o 'libnccl-net[^ ]*' | tr '\n' ' '))"
     fi_info -p efa -t FI_EP_RDM 2>/dev/null | grep -m1 -E "provider|fabric" || /opt/amazon/efa/bin/fi_info -p efa 2>/dev/null | head -3
   fi

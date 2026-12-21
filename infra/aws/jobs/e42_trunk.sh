@@ -22,6 +22,14 @@ export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E4
 # 2026-12-21 (author: "Yes, set up EFA"): two nodes again, with the p5's EFA attached (launch.sh MC_EFA=1, NCCL over
 # the OFI plugin): the same 128 rows a step, 8 a card on 16 cards (no change to the schedule or the data order).
 export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=$((16 / ${MC_NODES:-1}))
+# Two nodes over EFA at 8 rows a card took 2.26 s a step (12:00 - 12:35 UTC), against an expected ~1.3 s (one H100 at
+# 8 rows ≈ 1.0 s): ~1 s a step lost between the nodes. On a multi-node launch: time the all-reduce between all cards
+# first (scripts/nccl_bench.py, its NCCL_BENCH line in the job log), and send the gradients in bf16 in 100 MB buckets.
+if [ "${MC_NODES:-1}" -gt 1 ]; then
+  export MC_DDP_BF16=1 MC_DDP_BUCKET_MB=100
+  uv run torchrun --nnodes="$MC_NODES" --node_rank="$MC_NODE_RANK" --master_addr="$MC_MASTER_ADDR" \
+    --master_port="${MC_MASTER_PORT:-29500}" --nproc_per_node=8 scripts/nccl_bench.py 2>&1 | grep -E "NCCL_BENCH|Error" || true
+fi
 # 2026-12-20 speed sprint (one H100, 16 rows): the feed-forward and norms compiled in place 27.9k tokens/s against
 # 25.6k as built, the same first loss; whole compiled layers ran out of memory (flex attention's backward fell back
 # to its dense form inside the compiled layer). W&B: per-part norms, loss by thinking passes, tokens seen, memory.
