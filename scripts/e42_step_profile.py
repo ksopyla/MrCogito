@@ -102,6 +102,7 @@ def main():
         "sk28": ({}, True, None, 16, "blocks", True, "0-3,6-29"),
         "sk30": ({}, True, None, 16, "blocks", True, "0-3,6-29,38-39"),
         "blk16_lig_T3": ({}, True, 3, 16, "blocks", True),
+        "sk20_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-21"),
         "sk24_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-25"),
         "sk28_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-29"),
         "sk30_T3": ({}, True, 3, 16, "blocks", True, "0-3,6-29,38-39"),
