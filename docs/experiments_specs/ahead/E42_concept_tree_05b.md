@@ -484,3 +484,19 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
 
 ## Result
 <Filled in after, by experiment-track.>
+
+- **2026-12-21 05:24 UTC, K1 (5B tokens) passed by three times the margin.** Checkpoint 9540 (5.00B tokens, reached
+  05:05 UTC) scored on Odra card 1 with `evaluation/long_doc_loss.py`, the screen's setting (64 held-out rows of
+  4,096 per source, the m21mix_v6 trunk sources). Bits per byte (lower is better), mean of the seven web / code /
+  maths sources and of the seven trace sources:
+
+  | model | tokens | web / code / maths | traces |
+  |---|---|---|---|
+  | the screen's 141.5M (ours, 13 × 896) | 0.6B | 0.9375 | 0.8270 |
+  | **the 0.5B, T = 2** | 5.0B | **0.7839** (−0.154) | **0.6835** (−0.144) |
+  | the 0.5B, T = 1 / T = 3 | 5.0B | 0.7872 / 0.7844 | 0.6863 / 0.6840 |
+
+  Mark: at least 0.05 lower — met on both groups and on every one of the 14 sources (−0.13 to −0.19). The thinking
+  loop on text at 5B: T = 2 is 0.003 lower than T = 1 on all 14 sources (spread across sources 0.0005), T = 3 no
+  better than T = 2 — the same small, even gain on next-token loss the screen showed (0.003). The loop's verdict
+  stays with the reasoning probes (K0b at 40B). Results in `Cache/e42/k1/` (Odra and laptop).
