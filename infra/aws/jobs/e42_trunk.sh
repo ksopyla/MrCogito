@@ -14,19 +14,28 @@
 set -uo pipefail
 SIZE="${1:?size (m490d or m505w)}"; ARM="${2:?arm (e42 or e42_carry)}"; PEAK="${3:?Muon peak}"; TOK="${4:-1.5e11}"
 export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS="$TOK" \
-  E38_SAVE_EVERY=954 E38_TAG=trunk E38_PLAIN_NOTE="from scratch, reasoning traces 15 %"
+  E38_TAG=trunk E38_PLAIN_NOTE="from scratch, reasoning traces 15 %"
 # (2026-12-19 profile: 16 rows a pass +11 % tokens/s over 8 on one H100, 48 GB with layer recomputation)
 # 16 rows of 4,096 a card, one pass a step on one 8-card node (128 rows, 524,288 tokens a step). Two nodes over TCP
-# (2026-12-20, MC_NODES=2, 8 rows a card) took 4.26 s a step against 2.63 s on one node: the gradients crossing the
-# nodes every step cost more than the second node adds, so the trunk runs on one node (EFA would be needed).
-# 2026-12-21 (author: "Yes, set up EFA"): two nodes again, with the p5's EFA attached (launch.sh MC_EFA=1, NCCL over
-# the OFI plugin): the same 128 rows a step, 8 a card on 16 cards (no change to the schedule or the data order).
-export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=$((16 / ${MC_NODES:-1}))
-# Two nodes over EFA at 8 rows a card took 2.26 s a step (12:00 - 12:35 UTC), against an expected ~1.3 s (one H100 at
-# 8 rows ≈ 1.0 s): ~1 s a step lost between the nodes. On a multi-node launch: time the all-reduce between all cards
-# first (scripts/nccl_bench.py, its NCCL_BENCH line in the job log), and send the gradients in bf16 in 100 MB buckets.
-if [ "${MC_NODES:-1}" -gt 1 ]; then
-  export MC_DDP_BF16=1 MC_DDP_BUCKET_MB=100
+# (2026-12-20, MC_NODES=2) took 4.26 s a step against 2.63 s on one node; those steps had 256 rows (see below), so TCP
+# gave 1.24x one node's tokens/s.
+# 2026-12-21 (author: "Yes, set up EFA"): two nodes with the p5's EFA attached (launch.sh MC_EFA=1, NCCL over the OFI
+# plugin). The EFA pairs (11:58 - 13:45 UTC) ran 2.25 s a step, but each card ran 16 rows, not the 8 they were given:
+# HF's resume takes the per-device batch from the checkpoint's trainer_state.json, so those steps (and the TCP pair's
+# on 2026-12-20) were 256 rows (1,048,576 tokens): 461k tokens/s, 1.93x one node; all-reduce of the fp32 gradients
+# 8 ms (scripts/nccl_bench.py). The resumes also skipped to the wrong rows (training/rows_progress.py has the fix).
+# Author 2026-12-21 ("Please optimize the batch size and maximize the number of tokens processed in time unit"):
+# 16 rows a card on every node, so two nodes are 256 rows (1M tokens) a step, one node 128; a checkpoint every 0.5B
+# tokens either way. Each checkpoint now carries mc_progress.json (rows trained, data cursor); the checkpoints
+# written before it take MC_PROGRESS_LEGACY: 3,297,024 rows trained by step 21942 (1-node stretches 128 rows a step,
+# the TCP pair and both EFA pairs 256), 128 a step after it on one node, and the next row to read 5,617,152 (past
+# every row the earlier stretches read; the rows they skipped stay unread, 2.0B tokens were read twice).
+NODES="${MC_NODES:-1}"
+export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16 E38_SAVE_EVERY=$((954 / NODES))
+export MC_PROGRESS_LEGACY="21942:3297024:128:5617152"
+ROWS_SET=""; [ "$NODES" -gt 1 ] && ROWS_SET="--rows $((128 * NODES))"
+# On a multi-node launch: time the all-reduce between all cards first (its NCCL_BENCH line in the job log)
+if [ "$NODES" -gt 1 ]; then
   uv run torchrun --nnodes="$MC_NODES" --node_rank="$MC_NODE_RANK" --master_addr="$MC_MASTER_ADDR" \
     --master_port="${MC_MASTER_PORT:-29500}" --nproc_per_node=8 scripts/nccl_bench.py 2>&1 | grep -E "NCCL_BENCH|Error" || true
 fi
@@ -39,5 +48,5 @@ fi
 export MC_DETAIL_LOG=1
 # --grad_ckpt: layer recomputation, as the P2 timing ran (e33n_run.sh gives it only to the long phase; without it the
 # 0.5B runs out of memory at 8 rows on 80 GB, and at 16 the first three launches died in the first step, 2026-12-20)
-export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger"
+export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger $ROWS_SET"
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_full.sh" 42 "$ARM"

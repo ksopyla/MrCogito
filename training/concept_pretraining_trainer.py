@@ -16,13 +16,14 @@ from training.concept_pretraining_objectives import (
     OBJECTIVE_PREFIX_SUFFIX,
     OBJECTIVE_RECONSTRUCTION,
 )
+from training.rows_progress import RowsProgressMixin
 from training.utils_training import is_main_process
 
 
 logger = logging.get_logger("training.train_concept_pretraining")
 
 
-class PerceiverDenoiseTrainer(Trainer):
+class PerceiverDenoiseTrainer(RowsProgressMixin, Trainer):
     def __init__(
         self,
         *args,
@@ -211,11 +212,15 @@ class PerceiverDenoiseTrainer(Trainer):
                     logs[f"think/loss_T{T}"] = float(tot) / max(n, 1) * self.current_gradient_accumulation_steps
                     logs[f"think/share_T{T}"] = n / max(sum(v[1] for v in self._think_acc.values()), 1)
                 self._think_acc = {}
-            if self._detail_log and "data/mean_sequence_length" in logs:   # tokens seen, from the step count
-                a = self.args
-                logs["tokens_B"] = (self.state.global_step * a.per_device_train_batch_size
-                                          * a.gradient_accumulation_steps * a.world_size
-                                          * logs["data/mean_sequence_length"] / 1e9)
+            if self._detail_log and "data/mean_sequence_length" in logs:
+                # tokens trained (repeats included) from the rows a step of every stretch (training/rows_progress.py)
+                logs["tokens_B"] = (self.rows_trained(self.state.global_step)
+                                    * logs["data/mean_sequence_length"] / 1e9)
+                now = time.perf_counter()   # wall seconds a step since the last log (evaluations included)
+                last = getattr(self, "_last_log_at", None)
+                if last is not None and self.state.global_step > last[1]:
+                    logs["perf/step_seconds"] = (now - last[0]) / (self.state.global_step - last[1])
+                self._last_log_at = (now, self.state.global_step)
         super().log(logs, start_time=start_time)
 
     def _wrap_model(self, model, training=True, dataloader=None):
