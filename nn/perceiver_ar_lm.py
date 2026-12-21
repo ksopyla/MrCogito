@@ -1174,6 +1174,15 @@ def _get_flex():
     return _flex_attention_fn
 
 
+@torch.compiler.disable(recursive=False)
+def _flex_call(qt, kt, vt, bm, enable_gqa):
+    """The local attention's flex call, kept out of an enclosing compiled region (`compile_blocks`): compiled whole
+    layers step around it and the call runs flex's own compiled kernel, forward and backward. Inside a compiled
+    layer its backward fell back to the dense form (16 GB at 16 rows of 4k, H100 sprint 2026-12-20). In eager code
+    the decorator does nothing."""
+    return _get_flex()(qt, kt, vt, block_mask=bm, enable_gqa=enable_gqa)
+
+
 def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, batch,
                      sink=False, sink_pos=None):
     from torch.nn.attention.flex_attention import create_block_mask
@@ -1356,7 +1365,7 @@ def attend(
             if block_masks is not None:
                 block_masks[memo_key] = bm
         qt, kt, vt = qt.contiguous(), kt.contiguous(), vt.contiguous()
-        out = _get_flex()(qt, kt, vt, block_mask=bm, enable_gqa=(g != h))
+        out = _flex_call(qt, kt, vt, bm, g != h)
         return out.transpose(1, 2)
     # sdpa reference
     if g != h:

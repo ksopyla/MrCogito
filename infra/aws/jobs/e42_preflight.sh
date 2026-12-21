@@ -28,6 +28,7 @@ source /etc/mrcogito.env
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True WANDB_MODE=offline PYTHONUNBUFFERED=1
 MODE="${1:?timing or screen}"
+[ "${2:-}" = real3 ] && export E42_SPRINT_REAL=3   # sprint real3: the three real-trainer runs only (no profiles)
 S3R="s3://$MC_BUCKET/evals/e42_preflight/$MODE"
 W="$MC_DISK/e42/$MODE"
 mkdir -p "$W/results"
@@ -37,7 +38,8 @@ if [ "$MODE" = profile ] || [ "$MODE" = sprint ]; then  # one GPU per variant, n
   # one variant per card, all at once (an 8-card node: no card idle); the kernel table of "base" (profile) or of the
   # trunk as it runs and the compiled one (sprint, 2026-12-20: compiled layers, Liger, rows, recomputation)
   sz=m490d; g=0; NG=$(nvidia-smi -L | wc -l)
-  if [ "$MODE" = sprint ]; then VL="b16,reg16,blk16,blkg16,blk16_lig,blk32_lig,blk16_lig_nockpt,blk8_lig_nockpt"; PROF="b16 blk16_lig"
+  if [ "$MODE" = sprint ] && [ "${E42_SPRINT_REAL:-}" = 3 ]; then VL="${E42_PROFILE_VARIANTS:-}"; PROF=""   # real runs only
+  elif [ "$MODE" = sprint ]; then VL="b16,reg16,blk16,blkg16,blk16_lig,blk32_lig,blk16_lig_nockpt,blk8_lig_nockpt"; PROF="b16 blk16_lig"
   else VL="base,normcast,m16,normcast_m16,nockpt,T1,T3,noloop,nomemloop,notree"; PROF="base"; fi
   for v in $(echo "${E42_PROFILE_VARIANTS:-$VL}" | tr ',' ' '); do
     CUDA_VISIBLE_DEVICES=$g uv run python scripts/e42_step_profile.py --size "$sz" --arm e42 --micro 8 --variants "$v" \
@@ -70,7 +72,7 @@ train() {  # NAME CARDS SIZE ARM TOKENS MUON_PEAK SEED EVAL_EVERY [extra run_e33
   k=$(echo "$g" | tr ',' '\n' | wc -l)
   mkdir -p "$out"
   cmd=$(uv run python scripts/run_e33n.py cmd --arm "$arm" --size "$size" --phase trunk --data "$out" --out "$out" \
-        --mix "$D" --mix_lenient --tokens "$tok" --micro "${E42_MICRO:-8}" --gpus "$k" --grad_ckpt --seed "$sd" --optimizer muon \
+        --mix "$D" --mix_lenient --tokens "$tok" --micro "${E42_MICRO:-8}" --gpus "$k" $([ "${E42_NO_CKPT:-0}" = 1 ] || echo --grad_ckpt) --seed "$sd" --optimizer muon \
         --muon_peak "$lr" --fast --workers 4 --eval_every "$ev" --save_every 1000000 "${TRUNK_SET[@]}" "$@" \
         2>> "$out/cmd.err") || { say "$n: the command failed: $(tail -3 "$out/cmd.err")"; return 1; }
   echo "$cmd" > "$out/trunk.cmd"
@@ -88,7 +90,16 @@ if [ "$MODE" = sprint ]; then
   # cross-entropy, 16 rows a pass with recomputation, and the detailed W&B numbers (MC_DETAIL_LOG) - tokens per second
   # of the whole launcher chain, against the trunk's 199k
   export MC_DETAIL_LOG=1 E42_MICRO=16
-  train sprint_real_blk_lig 0,1,2,3,4,5,6,7 m490d e42 4.2e7 0.01 42 0 --compile blocks --liger
+  if [ "${E42_SPRINT_REAL:-}" = 3 ]; then
+    # (2026-12-21) the real chain, 120 steps each, true step time from the trainer log: the trunk as it runs
+    # (feed-forward and norms compiled, 16 rows, recomputation), whole layers + Liger (16 rows, recomputation), and
+    # whole layers + Liger without recomputation (8 rows, two passes a step: the same 128 rows a step)
+    train real_reg16 0,1,2,3,4,5,6,7 m490d e42 6.3e7 0.01 42 0 --compile regional
+    train real_blk16_lig 0,1,2,3,4,5,6,7 m490d e42 6.3e7 0.01 42 0 --compile blocks --liger
+    E42_MICRO=8 E42_NO_CKPT=1 train real_blk8_lig_nockpt 0,1,2,3,4,5,6,7 m490d e42 6.3e7 0.01 42 0 --compile blocks --liger
+  else
+    train sprint_real_blk_lig 0,1,2,3,4,5,6,7 m490d e42 4.2e7 0.01 42 0 --compile blocks --liger
+  fi
 elif [ "$MODE" = timing ]; then
   # 1. speed: 80 steps of 524,288 tokens each on all eight cards
   train speed_m490d_e42 0,1,2,3,4,5,6,7 m490d e42 4.2e7 0.01 42 0

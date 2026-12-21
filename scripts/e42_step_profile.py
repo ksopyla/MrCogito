@@ -94,6 +94,10 @@ def main():
         "blk16_lig_nockpt": ({}, False, None, 16, "blocks", True),
         "blk8_lig_nockpt": ({}, False, None, 8, "blocks", True),
         "lig16": ({}, True, None, 16, None, True),
+        # small-card checks (24 GB): the same comparisons at 4 rows
+        "b4": ({}, True, None, 4, None, False),
+        "reg4": ({}, True, None, 4, "regional", False),
+        "blk4": ({}, True, None, 4, "blocks", False),
     }
     res = {}
     for name in a.variants.split(","):
