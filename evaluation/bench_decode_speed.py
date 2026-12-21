@@ -158,6 +158,17 @@ def main() -> None:
     a = ap.parse_args()
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers.generation.stopping_criteria import StoppingCriteria, StoppingCriteriaList
+
+    class _StopAt(StoppingCriteria):
+        """Stops 🤗 generate once a row has `n` tokens (a 1-token call sized for the long one's row)."""
+
+        def __init__(self, n: int):
+            self.n = int(n)
+
+        def __call__(self, input_ids, scores, **kw):
+            return torch.full((input_ids.shape[0],), input_ids.shape[1] >= self.n, dtype=torch.bool,
+                              device=input_ids.device)
 
     kw = {"attn_backend": a.attn} if a.attn else {}
     tok = AutoTokenizer.from_pretrained(a.export_dir, trust_remote_code=True, local_files_only=True)
@@ -187,17 +198,23 @@ def main() -> None:
                     if g is not None:
                         model.decode_graphs = g
                     sfx = "" if g is None else ("_graphs" if g else "_eager")
-                    with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
-                        model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2,
-                                       min_new_tokens=2, do_sample=False)
+                    # every call sizes its row for 1 + NEW tokens (the row length is the prompt + max_new_tokens,
+                    # rounded up), the 1-token call stopped after its first token: the two timed calls prefill the
+                    # same row, and the untimed one before them compiles that row's attention kernels
+                    with torch.no_grad():
+                        model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=1 + a.new,
+                                       min_new_tokens=1 + a.new, do_sample=False,
+                                       stopping_criteria=StoppingCriteriaList([_StopAt(L + 2)]))
                     times = {}
                     for n in (1, 1 + a.new):
                         torch.cuda.synchronize()
                         torch.cuda.reset_peak_memory_stats()
                         t0 = time.perf_counter()
                         with torch.no_grad():
-                            gen = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
-                                                 min_new_tokens=n, do_sample=False, return_dict_in_generate=True)
+                            gen = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=1 + a.new,
+                                                 min_new_tokens=1 + a.new, do_sample=False,
+                                                 return_dict_in_generate=True,
+                                                 stopping_criteria=StoppingCriteriaList([_StopAt(L + n)]))
                         torch.cuda.synchronize()
                         times[n] = time.perf_counter() - t0
                         out = gen.sequences

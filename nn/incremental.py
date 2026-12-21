@@ -293,10 +293,11 @@ class IncrementalDecoder:
     # 0: always top-down. The RTX 3090 (141.5M tree model, 2026-12-21): the dense read was the faster one up to 256k.
     sparse_from: int = 1 << 20
     # CUDA graphs (2026-12-21, `_graph_step`): on a CUDA card each step is replayed from graphs captured once per state
-    # of the decoder (rebuilt at block ends), instead of thousands of small kernel launches from Python. False: the
-    # eager step. Rows on the CPU, and positions before every local window is full, always run eagerly. "uncaptured":
-    # the graph step's device-indexed body run eagerly, on any device (tests, debugging).
-    graphs = False
+    # of the decoder (rebuilt at block ends), instead of thousands of small kernel launches from Python; the same
+    # numbers as the eager step, bit for bit. False: the eager step. Rows on the CPU, and positions before every local
+    # window is full, always run eagerly. "uncaptured": the graph step's device-indexed body run eagerly, on any device
+    # (tests, debugging).
+    graphs = True
 
     def __init__(self, model: PerceiverARLM):
         self.m = model
