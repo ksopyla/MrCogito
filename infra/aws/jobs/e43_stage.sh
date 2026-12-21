@@ -11,7 +11,7 @@
 # reads the BASE (Ai2's final model, dense) on the same battery with its scale at 65,536, and the 2M / 4M rows no
 # 24 GB card holds.
 #   launch.sh words: infra/aws/jobs/e43_stage.sh ARM [TOKENS] [LR] [SAVE] [SEQ] [TESTS] [ALSO] [PICK]
-#   TESTS: which tests to run, of far,spans,core,spans128,ruler,far4m (default far,spans,core). far4m: the ARM's
+#   TESTS: which tests to run, of far,spans,core,spans128,ruler,far4m,thresh (default far,spans,core). far4m: the ARM's
 #   model on the 4M rows, plain and scaled, split over the cards (sliced concept build). spans128: the 15 held-out
 #   documents of 128k+ (data/longctx_release/spans_128k.json.gz, built 2026-12-20 by long_context_compare.py prepare
 #   --span 131072, the 64k set's recipe; the 64k rebuild matched the stored one byte for byte); ruler: RULER's 13 tasks
@@ -45,7 +45,8 @@ R="$W/$ARM"
 mkdir -p "$W" "$R" "$W/results"
 EVK=events.log  # a tests-only node (final model already in S3) keeps its own log: events_tests.log
 aws s3 ls "$S3R/final/model.safetensors" > /dev/null 2>&1 && EVK=events_tests.log
-want far4m && EVK=events_far4m${PICK:+_${PICK//[:\/]/_}}.log  # its own log (another node may write events_tests.log)
+want far4m && EVK=events_far4m${PICK:+_${PICK//[:\/]/_}}.log # own logs (another node may write events_tests.log)
+want thresh && EVK=events_thresh.log
 say() { echo "[e43] $(date -u +%Y-%m-%dT%H:%M:%SZ) $ARM: $*" | tee -a "$W/events.log"; aws s3 cp --only-show-errors "$W/events.log" "$S3R/$EVK" || true; }
 G=$(nvidia-smi -L | wc -l)
 say "node: $G x $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | head -1), $(nproc) CPUs"
@@ -227,6 +228,23 @@ if want far4m; then
       done ) &
   done
   wait
+fi
+# thresh (2026-12-21, diagnosis): the graft read nothing at 4M (0 of 21 digits, generic answers even near the start)
+# where it read 42 of 56 at 2M. The 4M row's kept keys hold 8 x 4.0M x 128 = 4.1e9 numbers, past 2^31; the 2M row's
+# 2.04e9, just under. Same text, needle and question read twice: the whole 2.24M row (past 2^31) and only its last
+# 2.05M tokens (under it, the needle still inside): a collapse in the first alone is a size bug, not the model.
+if want thresh; then
+  for run in "full|0" "last|2050000"; do
+    IFS='|' read -r tag last <<< "$run"
+    CUDA_VISIBLE_DEVICES=$(c 0) uv run --no-sync python scripts/e43_far_read.py --model "$F" \
+      --smol_tokenizer "$W/smol_tokenizer" --mix "$W/filler" --lengths 2359296 --depths 8 --part 1/4 \
+      --log_scale_ref 0 --last "$last" --slice_blocks "${E43_SLICE:-256}" \
+      --out "$W/results/far_${ARM}_thresh_$tag.json" > "$W/results/far_${ARM}_thresh_$tag.log" 2>&1
+    rc=$?
+    aws s3 cp --only-show-errors "$W/results/far_${ARM}_thresh_$tag.json" "$S3R/results/" || true
+    aws s3 cp --only-show-errors "$W/results/far_${ARM}_thresh_$tag.log" "$S3R/results/" || true
+    say "far thresh $tag exit $rc: $(tail -1 "$W/results/far_${ARM}_thresh_$tag.log" | cut -c1-300)"
+  done
 fi
 n=${#models[@]}
 if [ "$n" = 1 ] && [ "$G" -ge 4 ]; then  # one model on a 4-card node: one test per card
