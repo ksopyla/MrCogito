@@ -500,3 +500,31 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   loop on text at 5B: T = 2 is 0.003 lower than T = 1 on all 14 sources (spread across sources 0.0005), T = 3 no
   better than T = 2 — the same small, even gain on next-token loss the screen showed (0.003). The loop's verdict
   stays with the reasoning probes (K0b at 40B). Results in `Cache/e42/k1/` (Odra and laptop).
+
+- **2026-12-21 12:00 UTC, 10B tokens: healthy, ties the published 140M on the same texts; first reasoning probes;
+  the trunk moves to two EFA nodes.** Checkpoint 19080 (10.0B tokens) scored on Odra card 1 (11:08 – 11:37 UTC),
+  the 140M models on the same held-out texts (11:37 – 11:49 UTC). Bits per byte, 64 rows of 4,096 per source:
+
+  | model | tokens | web / code / maths | traces |
+  |---|---|---|---|
+  | 140M concept memory, from scratch (stage 1 final, m21mix_v2) | 8B | 0.8218 | 0.8603 |
+  | the 0.5B, T = 2 | 5B | 0.7839 | 0.6835 |
+  | **the 0.5B, T = 2 / T = 1** | **10B** | **0.7671** / 0.7679 | **0.6683** / 0.6686 |
+  | the 140M tree, continued pre-training at 30B (42.2B in all, no cool-down) | 42.2B | 0.7689 | 0.8132 |
+  | concept-tree-140m-66.1bt (C2rep50, published) | 66.1B | 0.7682 | 0.7946 |
+
+  The 0.5B at 10B beats the 140M at 8B on all 7 web / code / maths sources (−0.02 to −0.08) and ties the published
+  140M on the mean (behind on nemotron_cc_hq, dclm_edu, code_files, wiki_rewrite, nemotron_cc_math by 0.016 – 0.058;
+  ahead on rqa and math_textbooks by 0.09; the 140M had its cool-down). The 140M models never trained on traces.
+  The loop on text: T = 2 vs T = 1 0.0008 at 10B (0.003 at 5B). Reasoning probes at 10B (`evaluation/think_probe.py`,
+  paired vs T = 1, nats over the answer): sums/all T2 −0.0078 (SE 0.0028, 2.8 SE better), T3 −0.0084 (2.3 SE);
+  gsm_steps/computed T2 +0.0255 (5.5 SE worse), T3 +0.032; gsm_steps/final T2 −0.128 (24 SE better); gsm_direct/final
+  T2 +0.010 (3.5 SE worse). Under K0b (decided at 40B) sums/all already passes. W&B health (step timestamps):
+  2.19 s a step (239k tokens/s) since the speed work; gradient jumps above 3× the previous 50 logs: 1 in 14,700 steps
+  (the 140M from scratch: 1); per-part gradients flat; weights within 2 % per part except the tied word table
+  (+17 %, 264 → 308, from 3B to 10.7B tokens; watch); peak memory 17.8 GB a card. Report:
+  https://wandb.ai/ksopyla/MrCogito/reports/0.5B-concept-tree-vs-the-140M-models:-training-health-at-10B-tokens--VmlldzoxODQ2NDUyMQ==
+  (builder and numbers `Cache/e42/cmp140/`). EFA: launch.sh `MC_EFA=1` (32 EFA-only interfaces + an Elastic IP per
+  node; the dry run passed 11:10 UTC; the cluster group got its self egress rule). The single node stopped after
+  checkpoint 20034 (10.50B tokens) at 11:38 UTC; the two-node keeper's first try at 11:48 found no pair capacity
+  (three zones still counted the old node against the spot limit); it retries every 5 min.
