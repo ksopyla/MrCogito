@@ -67,9 +67,14 @@ def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
     with torch.no_grad():
         h = dec.prefill(buf, doc, L)
         tok = F.linear(h, W).argmax(-1)
-        for _ in range(warm):
+        firsts = []
+        for _ in range(warm):  # the first step captures the graphs (graph step on)
+            torch.cuda.synchronize()
+            t0 = time.perf_counter()
             h = dec.step(tok)
             tok = F.linear(h, W).argmax(-1)
+            torch.cuda.synchronize()
+            firsts.append(round(1e3 * (time.perf_counter() - t0), 1))
         torch.cuda.synchronize()
         t0 = time.perf_counter()
         for _ in range(steps):  # wall time with the reads synchronised (their share)
@@ -91,7 +96,7 @@ def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
                 tok = F.linear(h, W).argmax(-1)
             torch.cuda.synchronize()
     ev = prof.events()
-    kern = [e for e in ev if e.device_type == DeviceType.CUDA]
+    kern = [e for e in ev if e.device_type == DeviceType.CUDA and e.name != "reading_layer_read"]
     ops = [e for e in ev if e.device_type == DeviceType.CPU and e.name.startswith("aten::")
            and (e.cpu_parent is None or not e.cpu_parent.name.startswith("aten::"))]
 
@@ -114,7 +119,8 @@ def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
     top = {}
     for e in kern:
         top[e.name[:60]] = top.get(e.name[:60], 0.0) + (e.time_range.end - e.time_range.start)
-    return {"step_ms": round(1e3 * wall, 2), "step_ms_reads_synced": round(1e3 * wall_sync, 2),
+    return {"first_steps_ms": firsts, "graph": getattr(dec, "_graph_off", None) or getattr(dec, "_g_caps", None),
+            "step_ms": round(1e3 * wall, 2), "step_ms_reads_synced": round(1e3 * wall_sync, 2),
             "read_ms_synced": round(1e3 * acc["s"] / steps, 2),
             "kernels_per_step": round(len(kern) / steps, 1),
             "gpu_busy_ms": round(sum(e.time_range.end - e.time_range.start for e in kern) / 1e3 / steps, 2),

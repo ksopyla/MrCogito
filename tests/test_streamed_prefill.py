@@ -31,9 +31,19 @@ def _row(L0: int, S: int, B: int = 2):
     return ids, buf, doc
 
 
-@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+# E42's 0.5B trunk: the thinking loop and a configured carry over a tree the forward reads densely (tree_sparse off,
+# no scan): its read has no carry, and the windows read it top-down without one (2026-12-21)
+TRUNK = dict(tree_sparse=False, tree_scan=False, tree_rerank=0)
+
+
+def _arm(arm, cls=None):
+    kw = {} if cls is None else {"cls": cls}
+    return _tiny("tree_think", **kw, **TRUNK) if arm == "trunk" else _tiny(arm, **kw)
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think", "trunk"])
 def test_the_streamed_prefill_keeps_the_one_forward_cache_and_steps_as_the_forward(arm, monkeypatch):
-    m = _tiny(arm)
+    m = _arm(arm)
     L0, S = 400, 448
     ids, buf, doc = _row(L0, S)
     lengths = []
@@ -79,6 +89,8 @@ def test_the_streamed_prefill_refuses_what_it_does_not_cover():
         _, buf, doc = _row(400, 448)
         with pytest.raises(NotImplementedError):
             dec.prefill(buf, doc, 400, stream=(W, OV))
+        m = _tiny("tree", tree_follow=0)                                 # every node followed: no descent bound
+        assert IncrementalDecoder(m).stream_refusal() is not None
         m = _tiny("tree")
         dec = IncrementalDecoder(m)
         assert dec.stream_refusal() is None
@@ -88,9 +100,9 @@ def test_the_streamed_prefill_refuses_what_it_does_not_cover():
             dec.prefill(buf.clone(), doc.clone(), 400, stream=(100, 50))
 
 
-@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+@pytest.mark.parametrize("arm", ["tree", "tree_think", "trunk"])
 def test_generate_streams_long_prompts(arm, monkeypatch):
-    model = _tiny(arm, cls=PerceiverARForCausalLM)
+    model = _arm(arm, cls=PerceiverARForCausalLM)
     ids = _prompt(400, B=2)
     kw = dict(max_new_tokens=24, min_new_tokens=24, do_sample=False)
     calls = []

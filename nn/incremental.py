@@ -397,10 +397,13 @@ class IncrementalDecoder:
 
     def stream_refusal(self) -> Optional[str]:
         """Why the prompt cannot be read window by window (`prefill(stream=...)`), or None. The model's streamed
-        reading (`PerceiverARLM.hidden_states_streamed`) reads a tree without a reasoner or wide summaries; the decoder
-        then reads it top-down per token, so the model must read that way too; and the windows count positions from
-        their own start, so the reading layer must not depend on absolute positions (no RoPE, no position-scaled
-        queries), and the local layers keep rings (their keys are rotated again at their absolute positions)."""
+        reading (`PerceiverARLM.hidden_states_streamed`) reads a tree without a reasoner or wide summaries, top-down,
+        so the model's read must be bounded by descent at every level (the top-down read and the dense read of such a
+        bound are the same read; a tree the forward reads densely, tree_sparse off, streams too, 2026-12-21, without
+        the trained carry, which only the top-down forward reads: `_prefill_streamed`); and the windows count
+        positions from their own start, so the reading layer must not depend on absolute positions (no RoPE, no
+        position-scaled queries), and the local layers keep rings (their keys are rotated again at their absolute
+        positions)."""
         att = self.m.layers[self.gi].attn
         tc = getattr(att, "tree", None)
         if self.kind != "concept" or tc is None:
@@ -413,8 +416,8 @@ class IncrementalDecoder:
 
         reads = fixed_reads(1, 2, follow=int(tc["follow"]), top_k=int(att.concept["top_k"]), device="cpu",
                             cut=int(tc.get("cut", 0)))
-        if not (tc.get("sparse") and reads_top_down(reads, tc["route"])):
-            return "streamed reading needs the top-down read (tree_sparse, tree_follow > 0, tree_route descent)"
+        if not reads_top_down(reads, tc["route"]):
+            return "streamed reading needs a read bounded by descent (tree_follow > 0, tree_route descent)"
         if att.use_rope or att.logit_scale is not None or getattr(att, "logit_rel", None) is not None:
             return "streamed reading: the reading layer depends on absolute positions (RoPE or a position scale)"
         if not self.ring_local:
@@ -471,6 +474,12 @@ class IncrementalDecoder:
             calls.append((mod.layer_idx, self._to_ring(k, ring), self._to_ring(v, ring), None))
 
         outs, mem = [], None
+        # a tree the forward reads densely (tree_sparse off) has no carry in its read; the windows read it top-down,
+        # which would apply a configured carry: off while streaming (E42's 0.5B trunk, tree_carry 64)
+        no_carry = not att.tree.get("sparse") and getattr(att, "tree_carry_store", None) is not None
+        carry_store = att.tree_carry_store if no_carry else None
+        if no_carry:
+            att.tree_carry_store = None
         att.stream = {"overlap": int(overlap), "pass": 0, "mem": [], "doc": None, "len": 0, "doc_new": None}
         try:
             for lo, a, b in grid:
@@ -493,6 +502,8 @@ class IncrementalDecoder:
                 st["mem"] = [(km[:, :b], vm[:, :b]) for km, vm in st["mem"]]              # without a padded tail
         finally:
             att.stream = None
+            if no_carry:
+                att.tree_carry_store = carry_store
         for km, vm in mem:  # the reading layer, one pair per loop pass: the prompt's, zeros after it
             K = km.new_zeros((self.B, self.S) + tuple(km.shape[2:]))
             V = vm.new_zeros((self.B, self.S) + tuple(vm.shape[2:]))

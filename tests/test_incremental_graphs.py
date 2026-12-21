@@ -182,7 +182,8 @@ def test_graphs_replay_the_body(case):
             decs[mode] = dec
     assert torch.equal(outs[True], outs["uncaptured"])
     g = decs[True]
-    assert g._graph_off is None and g._g_caps >= 3 and g._g_steps > 0, (g._graph_off, g._g_caps)
+    caps = 1 if case == "reasoner" else 4  # a read in the graph: captured again at each of the 3 block ends
+    assert g._graph_off is None and g._g_caps == caps and g._g_steps > 0, (g._graph_off, g._g_caps)
     _pair_steps(m, buf.cuda(), doc.cuda(), L0, ids[:, L0:S].cuda(), b_kw={"graphs": True}, atol=1e-4)
 
 
