@@ -462,5 +462,17 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   running on card 2. Mark: 4M ≥ 48 (the test-time carry's) — **missed by 3**; 512k – 2M within 3 of 56 / 50 / 50 —
   met. Reading waits for the control's 4M.
 
+- **2026-12-21 02:29 UTC, the trunk faster on one node; generation on consumer cards.** Real trainer on 8 H100s
+  (120 steps each): 196k tokens/s as it ran (feed-forward and norms compiled), **216k with whole local layers
+  compiled (the flex call kept out of the compiled layer) + Liger's fused cross-entropy** (same 18 GB peak; without
+  recomputation out of memory). Muon's Newton-Schulz on TF32 (RTX 3090: 0.55 s against 0.76 s a step for the 0.5B's
+  matrices, within 0.2 %). The trunk restarted from checkpoint 5724 (3.0B tokens) at 02:29 UTC with both (us-east-1e,
+  $25.49/h). Hub generation (AutoModel, transformers 4.57 and 5.27): the trained carry decoded, local caches as
+  rings, streamed prefill, CUDA-graph steps — RTX 3090 greedy tokens/s, eager → graphs: the 0.5B (checkpoint 1908,
+  T = 2) 18 → 119 at 1k, 16 → 112 at 16k, 15 → 101 at 64k, 15 → 107 at 256k (17.6 GB), ≈ 53 at 1M (8.1 GB; was out
+  of memory); the 141.5M 223 / 195 / 155 / 123. Greedy tokens identical between graph and eager steps everywhere
+  checked. Note: with the trunk's read (tree_sparse off) the configured carry is read by neither the forward nor the
+  decoder; it acts in the decay and long stages' top-down read, as planned.
+
 ## Result
 <Filled in after, by experiment-track.>
