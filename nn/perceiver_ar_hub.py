@@ -38,6 +38,11 @@ top-down from there on (`IncrementalDecoder.sparse_from`, 2026-12-21: on an RTX 
 up to 256k; the top-down read keeps a step's memory bounded). Per call (`generate(..., decode_sparse_from=...)`) or on
 the model.
 
+On a CUDA card the steps are replayed from CUDA graphs (`decode_graphs`, on by default, 2026-12-21;
+`IncrementalDecoder.graphs`): the step is captured once per state of the decoder (again after each 512-token block end
+of a tree model, when its read's plans are rebuilt) and replayed per token, instead of thousands of small kernel
+launches from Python. Per call (`generate(..., decode_graphs=False)`) or on the model.
+
 `use_cache=False` (in `generate` or a plain call) is the model's own forward over the given ids (the scoring path).
 """
 from __future__ import annotations
@@ -117,7 +122,10 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
     # a tree model's steps read each query top-down from this context length on, densely below it
     # (`IncrementalDecoder.sparse_from`; 0 = always top-down)
     decode_sparse_from: int = 1 << 20
-    _GEN_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap", "decode_sparse_from")
+    # on a CUDA card, each step replayed from CUDA graphs (`IncrementalDecoder.graphs`); False: the eager step
+    decode_graphs = True
+    _GEN_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap", "decode_sparse_from",
+               "decode_graphs")
 
     @classmethod
     def _supports_default_dynamic_cache(cls) -> bool:
@@ -131,7 +139,8 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         new = kwargs.get("max_new_tokens", getattr(gc if gc is not None else self.generation_config,
                                                     "max_new_tokens", None))
         self._gen_headroom = int(new) if new else GEN_PAD
-        self._gen_opts = {k: int(kwargs.pop(k)) for k in self._GEN_KW if kwargs.get(k) is not None}
+        self._gen_opts = {k: (kwargs.pop(k) if k == "decode_graphs" else int(kwargs.pop(k)))
+                          for k in self._GEN_KW if kwargs.get(k) is not None}
         for k in self._GEN_KW:
             kwargs.pop(k, None)
         try:
@@ -243,6 +252,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
                 cache.dec, cache.uncached = None, True
                 return self._uncached_hidden(input_ids, attention_mask, cache)
             dec.sparse_from = self._opt(cache, "decode_sparse_from")
+            dec.graphs = cache.opts.get("decode_graphs", self.decode_graphs)
             buf, doc = self._row(input_ids, attention_mask, _round_up(L + cache.headroom, GEN_PAD))
             all_positions = not (isinstance(keep, int) and keep == 1)
             stream = self._stream_for(L, dec, cache)

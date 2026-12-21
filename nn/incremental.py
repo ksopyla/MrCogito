@@ -237,6 +237,39 @@ class _Catalogue:
     ev: Optional[torch.Tensor]
 
 
+class _Static:
+    """The device input of a graph step (`IncrementalDecoder._graph_step`): the position t [1] long, written before
+    each replay. What the step derives from it (cache slots, window positions and masks, t's document) is made once per
+    run of the body (`memo`), inside the graph. `n`: the reading layer's fixed read length (keys 0 … n − 1, those
+    after t masked); `inline`: the reading layer is read inside the graph (`_concept_read_static`)."""
+
+    def __init__(self, dev, n: int, inline: bool):
+        self.t = torch.zeros(1, dtype=torch.long, device=dev)
+        self.n, self.inline = int(n), bool(inline)
+        self.memo: dict = {}
+
+    def _get(self, key, make):
+        got = self.memo.get(key)
+        if got is None:
+            got = self.memo[key] = make()
+        return got
+
+    def arange(self, k: int) -> torch.Tensor:
+        return self._get(("arange", k), lambda: torch.arange(k, device=self.t.device))
+
+    def slot(self, size: int) -> torch.Tensor:
+        """[1]: t's slot in a cache of `size` slots (a local layer's ring: t mod its size; a full cache: t)."""
+        return self._get(("slot", size), lambda: torch.remainder(self.t, size))
+
+    def emb(self, n_ord: int) -> torch.Tensor:
+        """[n_ord]: the positions the input layer reads for t (its n-gram tables read the n_ord − 1 before it)."""
+        return self.t if n_ord <= 1 else self._get(("emb", n_ord), lambda: self.t - (n_ord - 1) + self.arange(n_ord))
+
+    def doc_t(self, doc: torch.Tensor) -> torch.Tensor:
+        """[B, 1]: t's document id."""
+        return self._get("doc_t", lambda: doc.index_select(1, self.t))
+
+
 class IncrementalDecoder:
     """Prefill once, then one position per step. `greedy` is the drop-in for the uncached harness loop."""
 
@@ -245,12 +278,19 @@ class IncrementalDecoder:
     # over every earlier position: fewer operations, a cost that grows with the context). Both are the forward's read.
     # 0: always top-down. The RTX 3090 (141.5M tree model, 2026-12-21): the dense read was the faster one up to 256k.
     sparse_from: int = 1 << 20
+    # CUDA graphs (2026-12-21, `_graph_step`): on a CUDA card each step is replayed from graphs captured once per state
+    # of the decoder (rebuilt at block ends), instead of thousands of small kernel launches from Python. False: the
+    # eager step. Rows on the CPU, and positions before every local window is full, always run eagerly. "uncaptured":
+    # the graph step's device-indexed body run eagerly, on any device (tests, debugging).
+    graphs = False
 
     def __init__(self, model: PerceiverARLM):
         self.m = model
         self.cfg = model.config
         self.kind = decode_kind(model)
         self.gi = self.cfg.global_layer_index
+        self._epoch = 0                     # bumped when the reading layer's derived state is rebuilt (graph keys)
+        self._graph_off: Optional[str] = None  # why graphs stopped for this decoder (a failed capture), or None
         # local layers' caches as rings of their window (`_ring_size`). A subclass with its own local read keeps
         # full-length caches: nn/agent_split.SplitDecoder restores only the reading layer's caches between questions
         # and relies on the local layers' prompt keys staying in place
@@ -277,6 +317,8 @@ class IncrementalDecoder:
         `stream` (window, overlap): the prompt is read window by window (`_prefill_streamed`, the model's streamed
         reading), so a prompt too long for one forward fits the card."""
         m, cfg = self.m, self.cfg
+        self._epoch += 1
+        self._gs = None  # graphs of an earlier row (`_graph_step`)
         mult = int(cfg.attn_pad_multiple)
         S0 = buf.shape[1]
         if mult > 1 and S0 % mult:  # the forward's own right padding (`_pad_inputs`), done once here
@@ -514,6 +556,7 @@ class IncrementalDecoder:
         forward's own functions (`build_concepts(labels=...)`, `build_tree`)."""
         from nn.concept_memory import build_concepts, token_update
 
+        self._epoch += 1  # new plans: a graph that reads them is captured again
         att = self.m.layers[self.gi].attn
         c = att.concept
         doc = self.doc
@@ -784,17 +827,8 @@ class IncrementalDecoder:
 
     def _position(self, t: int) -> torch.Tensor:
         """Run position t (already written) through the layers with the cached keys of the earlier positions, writing
-        its own keys and values; its final-norm hidden state [B, d]."""
-        m, cfg = self.m, self.cfg
-        B = self.B
-        dev = self.buf.device
-        orders = tuple(int(o) for o in (cfg.ngram_orders or ()))
-        lo = max(0, t - (max(orders) if orders else 1) + 1)
-        x0 = m.embed(self.buf[:, lo:t + 1], self.doc[:, lo:t + 1])[:, -1:]
-        # the position within its document (`PerceiverARLM._positions` over the row up to t), from t's document start
-        pos = (t - self._ds_col(t))[:, None]
-        cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, x0.dtype)
-        ids = self.buf[:, t:t + 1]
+        its own keys and values; its final-norm hidden state [B, d]. With `graphs` on a CUDA card the step is replayed
+        from CUDA graphs once every shape in it is fixed (`_graph_step`); otherwise the body runs eagerly."""
         if self.kind == "concept":  # the document starts up to t, kept as the row is written (not rebuilt per token)
             self._row_state()
             self._ds = self._dsf
@@ -803,6 +837,45 @@ class IncrementalDecoder:
         self._carry = {}  # E42 trained carry: this position's first opened tokens per memory-loop pass
         self._tq = None   # [t] as a tensor, made once per position
         self._wc = {}     # the local layers' window reads of this position: (window, ring) → (slots, mask)
+        if self.graphs:
+            h = self._graph_step(t)
+            if h is not None:
+                return h
+        return self._drive(self._body(t, None), t)
+
+    def _drive(self, body, t: int) -> torch.Tensor:
+        """Run a step body (`_body`) to its end, doing each read it hands out eagerly; returns its state [B, d]."""
+        try:
+            req = next(body)
+            while True:
+                req = body.send(self._read_out(*req, t=t))
+        except StopIteration as e:
+            return e.value
+
+    def _body(self, t: int, st: Optional[_Static]):
+        """Position t through the layers, the loops and the skips of `PerceiverARLM.hidden_states` for one position,
+        as a generator that returns the final-norm state [B, d].
+
+        st None: the eager step, every index taken from the Python int t. st (`_Static`): every index taken from the
+        device tensor st.t, so the work is the same kernels at every position, which a CUDA graph replays
+        (`_graph_step`). The reading layer is then read inside the body when its read has a fixed-shape form
+        (st.inline, `_concept_read_static`); otherwise the body yields (i, r, att, q) and receives that read's
+        attention output [B, 1, d], which the caller makes eagerly."""
+        m, cfg = self.m, self.cfg
+        if st is None:
+            orders = tuple(int(o) for o in (cfg.ngram_orders or ()))
+            lo = max(0, t - (max(orders) if orders else 1) + 1)
+            x0 = m.embed(self.buf[:, lo:t + 1], self.doc[:, lo:t + 1])[:, -1:]
+            # the position within its document (`PerceiverARLM._positions` over the row up to t), from t's start
+            pos = (t - self._ds_col(t))[:, None]
+            ids = self.buf[:, t:t + 1]
+        else:
+            st.memo = {}
+            e = st.emb(self._n_ord())
+            x0 = m.embed(self.buf.index_select(1, e), self.doc.index_select(1, e))[:, -1:]
+            pos = st.t - self._dsf.index_select(1, st.t)                                    # [B, 1]
+            ids = self.buf.index_select(1, st.t)
+        cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, x0.dtype)
         n = len(m.layers)
         n_skip = n // 2
 
@@ -812,6 +885,13 @@ class IncrementalDecoder:
 
             dstate = DepthState(m.depth_mix)
 
+        def attn(i, r, att, h, h_kv=None):
+            if st is None:  # (a subclass's `_attn` may not take h_kv: passed only with depth mixes)
+                if h_kv is None:
+                    return self._attn(i, r, att, h, ids, cos, sin, pos, t)
+                return self._attn(i, r, att, h, ids, cos, sin, pos, t, h_kv=h_kv)
+            return (yield from self._attn_static(i, r, att, h, ids, cos, sin, pos, st, h_kv=h_kv))
+
         def run(i, x, skips, r):
             layer = m.layers[i]
             skip = skips.pop() if (i >= n - n_skip and skips) else None
@@ -820,13 +900,13 @@ class IncrementalDecoder:
                 din = dstate.inputs(dstate.start(x))
             if din is None:
                 x = layer.mix(x, x0, skip)
-                x = x + self._attn(i, r, layer.attn, layer.attn_norm(x), ids, cos, sin, pos, t)
+                x = x + (yield from attn(i, r, layer.attn, layer.attn_norm(x)))
                 x = x + layer.mlp(layer.mlp_norm(x))
             else:  # as `Block._forward_mixed`
                 xin = layer.mix(x, x0, skip)
                 xq, xk, xv = (layer.mix(g, x0, skip) for g in din)
-                a = self._attn(i, r, layer.attn, layer.attn_norm(xq), ids, cos, sin, pos, t,
-                               h_kv=(layer.attn_norm(xk), layer.attn_norm(xv)))
+                a = yield from attn(i, r, layer.attn, layer.attn_norm(xq),
+                                    (layer.attn_norm(xk), layer.attn_norm(xv)))
                 x = xin + a + layer.mlp(layer.mlp_norm(xq + a))
             if i < n_skip:
                 skips.append(x)
@@ -840,11 +920,11 @@ class IncrementalDecoder:
             # forward called each of those layers think_T times)
             if span is None:
                 for i in range(start, n):
-                    x = run(i, x, skips, 0)
+                    x = yield from run(i, x, skips, 0)
                 return x
             a, b = span
             for i in range(start, a):
-                x = run(i, x, skips, 0)
+                x = yield from run(i, x, skips, 0)
             xin, s0, s = x, list(skips), skips
             for r in range(think_T):
                 x = x + m.think_emb[min(r, m.think_emb.shape[0] - 1)].to(x.dtype)
@@ -852,16 +932,16 @@ class IncrementalDecoder:
                     x = x + m.think_gate.to(x.dtype) * xin
                 s = list(s0)
                 for i in range(a, b):
-                    x = run(i, x, s, r)
+                    x = yield from run(i, x, s, r)
             for i in range(b, n):
-                x = run(i, x, s, 0)
+                x = yield from run(i, x, s, 0)
             return x
 
         x, skips = x0, []
         if m.loop_emb is not None:
             core = range(self.gi, self.gi + 1 + int(cfg.message_loop_span))
             for i in range(self.gi):
-                x = run(i, x, skips, 0)
+                x = yield from run(i, x, skips, 0)
             prelude, skips0 = x, list(skips)
             s = skips0
             for r in range(int(m.loop_rounds)):
@@ -870,14 +950,16 @@ class IncrementalDecoder:
                     x = x + m.loop_gate.to(x.dtype) * prelude
                 s = list(skips0)
                 for i in core:
-                    x = run(i, x, s, r)
+                    x = yield from run(i, x, s, r)
             skips = s
-            x = tail(x, skips, core.stop)
+            x = yield from tail(x, skips, core.stop)
         else:
-            x = tail(x, skips, 0)
+            x = yield from tail(x, skips, 0)
         return m.final_norm(x)[:, 0]
 
-    def _attn(self, i, r, att, h, ids, cos, sin, pos, t, h_kv=None):
+    @staticmethod
+    def _qkv(att, h, ids, cos, sin, pos, h_kv=None):
+        """The query [B, 1, h, dh] and the new key and value [B, 1, g, dh] of one position (as `Attention.forward`)."""
         B = h.shape[0]
         q = att.q_norm(att.wq(h).view(B, 1, att.h, att.dh))
         k_raw, v = att.kv_raw(h if h_kv is None else h_kv[0], ids, xv=None if h_kv is None else h_kv[1])
@@ -885,7 +967,11 @@ class IncrementalDecoder:
         if att.use_rope:  # one rotation for the queries and the key (elementwise: the same numbers as two)
             qk = apply_rope(torch.cat([q, k], 2), cos, sin)
             q, k = qk[:, :, :att.h], qk[:, :, att.h:]
-        q = att._scale_q(q, pos)
+        return att._scale_q(q, pos), k, v
+
+    def _attn(self, i, r, att, h, ids, cos, sin, pos, t, h_kv=None):
+        B = h.shape[0]
+        q, k, v = self._qkv(att, h, ids, cos, sin, pos, h_kv)
         K, V = self.K[(i, r)], self.V[(i, r)]
         slot = t % K.shape[1]  # a local layer's ring (`_ring_size`): slot t mod its size; a full cache: t
         K[:, slot:slot + 1] = k
@@ -894,6 +980,36 @@ class IncrementalDecoder:
             self.X[(i, r)][:, t] = (h if h_kv is None else h_kv[0])[:, 0]
         if att.pattern == "swa":
             o = self._window_read(q, K, V, t, int(att.window))
+            return att.wo(o.reshape(B, 1, att.h * att.dh))
+        return self._read_out(i, r, att, q, t=t)
+
+    def _attn_static(self, i, r, att, h, ids, cos, sin, pos, st, h_kv=None):
+        """`_attn` with the position on the device (a generator, see `_body`): the key and value written at slot
+        t mod the cache's size by index, a local layer's window gathered at its full length (`_window_read_static`),
+        the reading layer read in place when st.inline, else handed to the caller."""
+        B = h.shape[0]
+        q, k, v = self._qkv(att, h, ids, cos, sin, pos, h_kv)
+        K, V = self.K[(i, r)], self.V[(i, r)]
+        slot = st.slot(K.shape[1])
+        K.index_copy_(1, slot, k.to(K.dtype))
+        V.index_copy_(1, slot, v.to(V.dtype))
+        if (i, r) in self.X:
+            X = self.X[(i, r)]
+            X.index_copy_(1, st.t, (h if h_kv is None else h_kv[0]).to(X.dtype))
+        if att.pattern == "swa":
+            o = self._window_read_static(q, K, V, int(att.window), st)
+            return att.wo(o.reshape(B, 1, att.h * att.dh))
+        if not st.inline:
+            return (yield i, r, att, q)
+        return self._read_out(i, r, att, q, st=st)
+
+    def _read_out(self, i, r, att, q, *, t: Optional[int] = None, st: Optional[_Static] = None) -> torch.Tensor:
+        """The reading layer's read of the query q [B, 1, h, dh] (position t, loop pass r) through its output projection
+        (with E41's plan): the attention output [B, 1, d]. st: the fixed-shape read of a graph step."""
+        B = q.shape[0]
+        K, V = self.K[(i, r)], self.V[(i, r)]
+        if st is not None:
+            o = self._concept_read_static(q, K, V, r, att, st)
         elif self.kind == "dense":
             o = self._window_read(q, K, V, t, t + 1)
         elif self.kind == "lsa":
@@ -907,7 +1023,7 @@ class IncrementalDecoder:
         else:
             o = self._catalogue_read(q, K, V, r, t)
         out = att.wo(o.reshape(B, 1, att.h * att.dh))
-        if att.pattern == "full" and self.kind == "concept" and getattr(att, "tree", None) is not None:
+        if st is None and self.kind == "concept" and getattr(att, "tree", None) is not None:
             tt = self.tt[r] if r < len(self.tt) else None
             if tt is not None and tt[1] is not None:  # E41: the plan of the token's block
                 from nn.concept_tree import plan_at
@@ -932,6 +1048,23 @@ class IncrementalDecoder:
             k, v = K.index_select(1, slot), V.index_select(1, slot)
         else:
             k, v = K[:, lo:t + 1], V[:, lo:t + 1]
+        return self._sdpa(q, k, v, ok)
+
+    def _window_read_static(self, q, K, V, w, st):
+        """`_window_read` at its full length (t ≥ w − 1): positions t − w + 1 … t gathered by index from the ring (or
+        the full cache) and masked to the query's document, the same numbers in the same order."""
+        ring = K.shape[1] if K.shape[1] < self.S else 0
+        got = st.memo.get(("window", w, ring))
+        if got is None:
+            p = st.t - (w - 1) + st.arange(w)
+            got = ((p % ring) if ring else p, (self.doc.index_select(1, p) == st.doc_t(self.doc))[:, None, None, :])
+            st.memo[("window", w, ring)] = got
+        slot, ok = got
+        return self._sdpa(q, K.index_select(1, slot), V.index_select(1, slot), ok)
+
+    @staticmethod
+    def _sdpa(q, k, v, ok):
+        """One query [B, 1, h, dh] over keys / values [B, L, g, dh] with the mask ok [B, 1, 1, L] → [B, 1, h, dh]."""
         h, g = q.shape[2], k.shape[2]
         qt, kt, vt = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
         if g != h:
@@ -1117,6 +1250,318 @@ class IncrementalDecoder:
             return hit if r < upto else cm
         return hit | cm
 
+    # ------------------------------------------------------------------ the graph step
+    def _static_read(self, t: int) -> bool:
+        """Whether the reading layer's read of position t has a fixed-shape form a CUDA graph can hold
+        (`_concept_read_static`): the concept read with the tree (E41 / E42) read densely (below `sparse_from`, or a
+        tree the forward does not read top-down), without a plan, a probe's trace or tree_span; or its window-only
+        read while no concept has closed. Every other read runs eagerly between the graphs."""
+        if self.kind != "concept" or self.trace is not None:
+            return False
+        att = self.m.layers[self.gi].attn
+        for r in range(self.passes):
+            if self.cc[r] is None:
+                continue
+            tt = self.tt[r] if r < len(self.tt) else None
+            if tt is None or tt[1] is not None:  # E37's read (no tree), or the tree reasoner's plan
+                return False
+            if self.ts[r] is not None and (t + 1 >= int(self.sparse_from) or int(att.tree.get("span", 0) or 0) > 0):
+                return False                     # the top-down read (eager), or a dense read the decoder refuses
+        return True
+
+    def _n_ord(self) -> int:
+        orders = tuple(int(o) for o in (self.cfg.ngram_orders or ()))
+        return max(orders) if orders else 1
+
+    def _graph_able(self, t: int) -> bool:
+        """A position the graph step covers: CUDA rows, the base class's own local and reading-layer reads (a subclass
+        that overrides them, as nn/agent_split.SplitDecoder, steps eagerly), no probe, no E40 depth mixes, and every
+        local window full at t (fixed window shapes)."""
+        if self._graph_off is not None or self.trace is not None:
+            return False
+        if not self.buf.is_cuda and self.graphs != "uncaptured":
+            return False
+        if self.m.depth_mix is not None or not self.ring_local:
+            return False
+        cls = type(self)
+        for name in ("_attn", "_attn_static", "_window_read", "_window_read_static", "_read_out", "_body",
+                     "_concept_read", "_concept_read_static"):
+            if getattr(cls, name) is not getattr(IncrementalDecoder, name):
+                return False
+        if getattr(self, "_g_from", None) is None:
+            wins = [int(b.attn.window) for b in self.m.layers if b.attn.pattern == "swa"]
+            self._g_from = max(wins + [self._n_ord(), 1]) - 1
+        return t >= self._g_from
+
+    def _graph_ptrs(self, inline: bool) -> tuple:
+        """The addresses a captured step reads and writes: a replaced tensor (a new row, a reorder, a restore) means a
+        new capture."""
+        ts = [self.buf, self.doc, self._dsf] + [self.K[k] for k in self.K] + [self.V[k] for k in self.V] \
+            + [self.X[k] for k in self.X]
+        if inline:
+            ts += [self._sink, self._ar]
+        return tuple(x.data_ptr() for x in ts)
+
+    def _graph_step(self, t: int) -> Optional[torch.Tensor]:
+        """Position t from CUDA graphs: the step body (`_body` with the position on the device) is captured once per
+        state of the decoder and replayed per token, the reading layer's read with it when the read has a fixed-shape
+        form (`_static_read`; a new capture after every block end, when the read's plans are rebuilt), else that read
+        runs eagerly between the graphs. Returns position t's state [B, d], or None: this position runs eagerly."""
+        if not self._graph_able(t):
+            return None
+        inline = self._static_read(t)
+        n = 0
+        if inline:
+            blk = int(self.m.layers[self.gi].attn.concept["block"])
+            n = min(self.S, (t // blk + 1) * blk)  # to the end of t's block, where the plans are rebuilt
+        if self.graphs == "uncaptured":  # the graph step's body run eagerly (tests on the CPU, debugging)
+            st = _Static(self.buf.device, n, inline)
+            st.t.fill_(t)
+            return self._drive(self._body(t, st), t)
+        think = self.m._think_rounds() if getattr(self.m, "think_span", None) is not None else 1
+        key = (self.B, self.S, think, inline, n, self._epoch if inline else -1, self._graph_ptrs(inline))
+        gs = getattr(self, "_gs", None)
+        if gs is None or gs.key != key:
+            return self._graph_capture(t, key, inline, n)
+        gs.st.t.fill_(t)
+        for j, g in enumerate(gs.graphs):
+            g.replay()
+            if j < len(gs.reads):
+                gs.a.copy_(self._read_out(*gs.reads[j], t=t))
+        self._g_steps = getattr(self, "_g_steps", 0) + 1
+        return gs.h.clone()
+
+    def _graph_capture(self, t: int, key: tuple, inline: bool, n: int) -> torch.Tensor:
+        """Position t through the device-indexed body, run eagerly on a side stream (the warm-up a capture needs: lazy
+        initialisations happen outside it; its state is position t's), then the same body captured: one CUDA graph
+        per stretch between two eager reads, all in one memory pool. A capture that fails turns graphs off for this
+        decoder (`_graph_off` says why); position t's state stands."""
+        self._gs = None
+        caps = getattr(self, "_g_caps", 0) + 1
+        self._g_caps = caps
+        if caps > 4 and caps * 16 > getattr(self, "_g_steps", 0):  # beam search: a new state every step
+            self._graph_off = "the decoder's state changed at almost every step (captured again each time)"
+            return self._drive(self._body(t, None), t)
+        dev = self.buf.device
+        att = self.m.layers[self.gi].attn
+        if inline:
+            for r in range(self.passes):
+                if self.cc[r] is not None:
+                    self._static_consts(r, att)  # the read budget's checks, before the capture (they sync)
+        st = _Static(dev, n, inline)
+        st.t.fill_(t)
+        cur = torch.cuda.current_stream(dev)
+        side = getattr(self, "_side", None)
+        if side is None:
+            side = self._side = torch.cuda.Stream(device=dev)
+        side.wait_stream(cur)
+        with torch.cuda.stream(side):
+            h = self._drive(self._body(t, st), t)  # position t itself
+            a = torch.empty(self.B, 1, self.cfg.hidden_size, dtype=h.dtype, device=dev)
+            graphs, reads, out = [], [], None
+            pool = torch.cuda.graph_pool_handle()
+            body = self._body(t, st)
+            self._carry = {}  # the trained carry's store: per position, filled by the reads in the graph
+            try:
+                while out is None:
+                    g = torch.cuda.CUDAGraph()
+                    g.capture_begin(pool=pool)
+                    try:
+                        req = body.send(a) if graphs else next(body)
+                    except StopIteration as e:
+                        out = e.value
+                    except BaseException:
+                        try:
+                            g.capture_end()
+                        except Exception:
+                            pass
+                        raise
+                    g.capture_end()
+                    graphs.append(g)
+                    if out is None:
+                        reads.append(req)
+            except Exception as e:  # an operation a graph cannot hold: this decoder steps eagerly from here on
+                self._graph_off = f"capture failed: {type(e).__name__}: {e}"
+                graphs = None
+        cur.wait_stream(side)
+        self._carry = {}
+        if graphs is not None:
+            self._gs = SimpleNamespace(key=key, st=st, graphs=graphs, reads=reads, a=a, h=out)
+        return h
+
+    def _sum_scale_at(self, st: _Static, c: dict, blk: int) -> Optional[torch.Tensor]:
+        """`summary_log_scale` of the query t alone (the same elementwise numbers): [B] fp32, or None when off."""
+        sum_len = int(c.get("sum_len", 0) or 0)
+        if sum_len <= 0:
+            return None
+        n_train = max((sum_len - 1) // blk - 1, 1) * blk
+        first = (self._ds.index_select(1, st.t)[:, 0] + blk - 1) // blk          # first block of t's document
+        n = ((st.t // blk) - 1 - first).clamp_min(1) * blk
+        return torch.where(n > n_train, math.log(n_train) - n.float().log(), torch.zeros_like(n, dtype=torch.float32))
+
+    def _static_consts(self, r: int, att) -> dict:
+        """What `choose_chunk` decides from the row's read budget (`RowReads`) with host syncs, decided once per build
+        for `_choose_static`: which rows choose by a node's own estimate, each level's follow-all flag and top count,
+        whether some row's token budget is below top_k. Also builds the re-rank's member table (kept on the index).
+        Kept on the build's plan of the pass (`tp[r]`)."""
+        pre = self.tp[r]
+        got = pre.get("static")
+        if got is not None:
+            return got
+        from nn.concept_tree import ALL, member_table
+
+        tree, reads, tc, c = self.tt[r][0], pre["reads"], att.tree, att.concept
+        own = reads.descent
+        if own is None:
+            own = torch.full((self.B,), str(tc["route"]) != "lookahead", dtype=torch.bool, device=tree.key.device)
+        levels = {}
+        for lv in range(2, tree.levels + 1):
+            lo, hi = tree.span(lv)
+            kf = reads.follow[:, lv]
+            every = bool((kf == ALL).all())
+            levels[lv] = (every, 0 if every else int(min(max(int(kf.max()), 1), hi - lo)))
+        got = {"own": own, "look": bool((~own).any()), "desc": bool(own.any()), "levels": levels,
+               "budget": bool((reads.cap < int(c["top_k"])).any())}
+        if bool(tc.get("scan")) and int(tc.get("rerank", 0) or 0) > 0:
+            member_table(tree.cidx.groups)
+        pre["static"] = got
+        return got
+
+    @staticmethod
+    @torch.no_grad()
+    def _choose_static(qc, qd, qp, tree, reads, k: dict, *, top_k: int, width: int, variance: bool,
+                       open_tokens: bool, need_x: bool, scan: bool, rerank: int, kt: torch.Tensor):
+        """`nn.concept_tree.choose_chunk` without host syncs: its checks of `reads` come from `k` (`_static_consts`),
+        every other operation is choose_chunk's, in its order (tests/test_incremental_graphs.py holds the two to equal
+        outputs). Returns (ids, off, Xc) as choose_chunk."""
+        from nn.concept_tree import ALL, _lse_to_parents, member_best, member_table, node_logit
+
+        neg = float("-inf")
+        B, ch = qd.shape
+        cidx = tree.cidx
+        gi = cidx.groups
+        C1, L = tree.n_concepts, tree.levels
+        own, look, desc = k["own"], k["look"], k["desc"]
+        sc1 = node_logit(qc, tree, 0, C1, variance=variance).amax(2)                        # [B, ch, C1]
+        par_ok, Xc = None, None
+        if need_x:
+            up, prev = {}, sc1
+            for lv in range(2, L + 1):
+                lo, hi = tree.span(lv)
+                if look:
+                    plo_, phi_ = tree.span(lv - 1)
+                    prev = _lse_to_parents(prev, tree.par[:, plo_:phi_], tree.pfrm[:, plo_:phi_], lo, hi - lo)
+                    up[lv] = prev
+                if desc:
+                    mine = node_logit(qc, tree, lo, hi, variance=variance).amax(2)
+                    up[lv] = torch.where(own[:, None, None], mine, up[lv]) if look else mine
+            Xc = torch.zeros(B, ch, tree.n_entries - C1, dtype=torch.bool, device=qc.device)
+            for lv in range(L, 1, -1):
+                lo, hi = tree.span(lv)
+                avail = ((tree.frm[:, None, lo:hi] <= qp[None, :, None]) & (tree.doc[:, None, lo:hi] == qd[..., None])
+                         & (qd[..., None] >= 0))
+                root = tree.pfrm[:, None, lo:hi] > qp[None, :, None]
+                if lv < L:
+                    pe = (tree.par[:, lo:hi] - C1).clamp_min(0)[:, None].expand(B, ch, hi - lo)
+                    cand = avail & (root | Xc.gather(2, pe))
+                else:
+                    cand = avail
+                kf = reads.follow[:, lv]
+                every, kmax = k["levels"][lv]
+                if every:
+                    sel = cand
+                else:
+                    sc = torch.where(cand & torch.isfinite(up[lv]), up[lv], torch.full_like(up[lv], -math.inf))
+                    top = sc.topk(kmax, dim=-1).values                                   # [B, ch, kmax]
+                    pick = (kf.clamp(1, kmax) - 1)[:, None, None].expand(B, ch, 1)
+                    thr = top.gather(2, pick)
+                    sel = cand & (sc >= thr) & torch.isfinite(sc) & (kf > 0)[:, None, None]
+                    sel = torch.where((kf == ALL)[:, None, None], cand, sel)
+                Xc[:, :, lo - C1:hi - C1] = sel
+            pe1 = (tree.par[:, :C1] - C1).clamp_min(0)[:, None].expand(B, ch, C1)
+            par_ok = (tree.pfrm[:, None, :C1] > qp[None, :, None]) | Xc.gather(2, pe1)
+        if not open_tokens:
+            return None, None, Xc
+        visible = (gi.g_close[:, None, :] <= qp[None, :, None]) & torch.isfinite(sc1)
+        if par_ok is not None and not scan:
+            visible = visible & par_ok
+        visible = visible & (reads.cap > 0)[:, None, None]
+        score = torch.nan_to_num(sc1, neginf=-1e30)
+        if rerank > 0 and scan:
+            top = score.masked_fill(~visible, neg).topk(min(max(int(width), int(rerank)), C1), dim=-1)
+            best = member_best(qc, kt, member_table(gi), top.indices, top.values > neg, gi.doc_start[:, qp],
+                               (qp - cidx.block)[None])
+            score = torch.full_like(score, -1e30).scatter_(2, top.indices, torch.nan_to_num(best, neginf=-1e30))
+            visible = visible & (score > -1e29)
+        ids, off = choose(score, visible, gi, qp, m=width, cap=top_k, raw_window=cidx.block)
+        if k["budget"]:  # a row's smaller budget: groups that start past it stay closed
+            off = torch.where(off.long() < reads.cap[:, None, None], off, torch.full_like(off, top_k))
+        return ids, off, Xc
+
+    def _concept_read_static(self, q, K, V, r, att, st: _Static):
+        """`_concept_read` (the dense per-token read with the tree's top-down choice) at the fixed length st.n: keys
+        0 … n − 1 with those after t masked, every index from st.t, and the choice's checks of the read budget made
+        once per build (`_choose_static`), so the read is a fixed sequence of kernels. The same read as `_concept_read`
+        up to float rounding (its softmax and products run over n keys instead of t + 1)."""
+        c = att.concept
+        blk, cap = int(c["block"]), int(c["top_k"])
+        B, _, h, d = q.shape
+        n, t1 = st.n, st.t
+        jpos = self._ar[:n]
+        doc = self.doc[:, :n]
+        doc_t = st.doc_t(self.doc)[:, 0]                                                    # [B]
+        own_lo = (t1 // blk) * blk                                                          # [1]
+        keep = (jpos >= own_lo - blk)[None] | self._sink[:, :n]
+        vt = V[:, :n]
+        sbias = ks = vs = wide_h = None
+        built = self.cc[r]
+        if built is not None:  # the tree's read (`_static_read`)
+            cidx, _, dv_tok = built
+            pre, tree, tc = self.tp[r], self.tt[r][0], att.tree
+            G, C1 = cidx.groups.n_groups, tree.n_concepts
+            ids, off, Xc = self._choose_static(
+                q, doc_t[:, None], t1, tree, pre["reads"], self._static_consts(r, att), top_k=cap,
+                width=int(c["width"]), variance=bool(c["variance"]), open_tokens=bool(c.get("open", True)),
+                need_x=not pre["flat"], scan=bool(tc.get("scan")), rerank=int(tc.get("rerank", 0) or 0),
+                kt=K[:, :n, 0])
+            row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
+            if ids is not None:
+                row.scatter_(1, ids[:, 0], off[:, 0].to(torch.int32))
+                rank = row.gather(1, pre["g"][:, :n]) + pre["ord"][:, :n]                  # place in t's opened list
+                hit = pre["member"][:, :n] & (rank < cap) & (jpos <= t1 - blk)[None]
+                if self.ts[r] is not None:  # the carry is the top-down read's (as `_concept_read`)
+                    hit = self._carried(r, att, hit, rank, doc == doc_t[:, None])
+                keep = keep | hit
+            if dv_tok is not None:
+                vt = torch.where((jpos < own_lo)[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
+            if c["summaries"]:
+                vis = (t1 >= pre["frm"]) & (pre["doc"] == doc_t[:, None]) & (doc_t >= 0)[:, None]
+                gone = row[:, :C1] < cap                                                   # opened
+                if Xc is not None:
+                    gone = torch.cat([gone, Xc[:, 0]], 1)                                  # followed
+                    vis = vis & ((t1 < pre["pfrm"]) | Xc[:, 0].gather(1, pre["pe"]))
+                vis = vis & ~gone
+                qn2 = (q.float() ** 2).sum(-1)[:, 0] / d                                    # [B, h]
+                sb = pre["n_bias"][:, None, :] + qn2[..., None] * pre["vhalf"][:, None, :]  # [B, h, hi]
+                lr = self._sum_scale_at(st, c, blk)
+                if lr is not None:
+                    sb = sb + lr[:, None, None]
+                sbias = sb.masked_fill(~vis[:, None, :], float("-inf"))
+                ks, vs, wide_h = pre["ks"], pre["vs"], pre["wide"]
+        mask = keep & (doc == doc_t[:, None]) & (doc_t >= 0)[:, None] & (jpos <= t1)[None]  # [B, n]
+        kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                                  # one key head
+        bias = torch.zeros(B, n, device=q.device).masked_fill(~mask, float("-inf"))[:, None].expand(B, h, n)
+        if sbias is not None:
+            kk = torch.cat([kk, ks], 1)
+            vv = torch.cat([vv, vs], 1)
+            bias = torch.cat([bias, sbias], -1)
+        lg = torch.einsum("bhd,bkd->bhk", q[:, 0].float(), kk) / math.sqrt(d) + bias
+        w = torch.softmax(lg, -1)
+        o = torch.einsum("bhk,bkd->bhd", w, vv)
+        if sbias is not None and wide_h is not None:  # E41 wide summaries: a slice per head
+            o = o + torch.einsum("bhc,bchd->bhd", w[..., n:], wide_h)
+        return o[:, None].to(q.dtype)
+
     def _living_read(self, q, K, V, r, t, att):
         """E39 (nn.living_concepts.living_read_stream, the full forward's reference read) for the query t, with the
         grouping of the written row and this pass's statistics. fp32 inside."""
@@ -1266,11 +1711,13 @@ class IncrementalDecoder:
 
     # ------------------------------------------------------------------ read once, answer many
     _SHARED = ("m", "cfg", "kind", "gi")
+    _UNSAVED = ("_gs", "_side")  # CUDA graphs of the current state (`_graph_step`): never copied, made again
 
     def snapshot(self) -> dict:
         """A copy of everything a step changes: the cached keys and values, the row, the reading layer's indexes.
         Taken after `prefill` over a document it is that document's cache; `restore` (or `ask`) starts from it."""
-        return _clone_state({k: v for k, v in self.__dict__.items() if k not in self._SHARED})
+        return _clone_state({k: v for k, v in self.__dict__.items()
+                             if k not in self._SHARED and k not in self._UNSAVED})
 
     def restore(self, snap: dict) -> None:
         """Back to a snapshot (copied again, so the snapshot can be restored any number of times)."""

@@ -10,6 +10,9 @@ at that context. Prints one JSON line per length: prefill seconds, generated tok
 The prompt is the tokenizer's encoding of repeated plain sentences (any text: speed does not depend on content).
 `--think T` sets the thinking loop's passes for the run (E42 models; default: the model's own evaluation T).
 
+`--graphs both` (2026-12-21) times the eager step and the CUDA-graph step (`decode_graphs`) one after the other and
+compares their greedy tokens (the first differing position and the text around it).
+
 `--profile N` (2026-12-21) also profiles N decode steps of the cached decoder at each length (torch.profiler, after
 warm-up steps, no block end inside): per step the wall time, the CPU operators and GPU kernels launched, the GPU busy
 time, and the reading layer's share (its per-token read, timed with synchronisation and counted in the profile).
@@ -135,6 +138,10 @@ def main() -> None:
                          "top-down; -1: the model's default)")
     ap.add_argument("--profile", type=int, default=0, help="also profile this many decode steps per length")
     ap.add_argument("--no_time", action="store_true", help="skip the generate timing (with --profile)")
+    ap.add_argument("--text", default="", help="prompt text file (repeated to each length; default: one sentence)")
+    ap.add_argument("--graphs", default="model", choices=["model", "on", "off", "both"],
+                    help="CUDA-graph steps (decode_graphs): the model's default, on, off, or both (timed one after "
+                         "the other, greedy tokens compared)")
     a = ap.parse_args()
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -147,31 +154,52 @@ def main() -> None:
         model._think_rounds_override = a.think
     if a.sparse_from >= 0:
         model.decode_sparse_from = a.sparse_from
+    modes = {"model": [None], "on": [True], "off": [False], "both": [False, True]}[a.graphs]
+    if a.graphs in ("on", "off"):
+        model.decode_graphs = a.graphs == "on"
     n_params = sum(p.numel() for p in model.parameters())
-    unit = tok("The quick brown fox jumps over the lazy dog near the old river bank. ")["input_ids"]
+    text = "The quick brown fox jumps over the lazy dog near the old river bank. "
+    if a.text:  # any longer text: greedy continuations of real text have closer calls than a repeated sentence
+        with open(a.text, encoding="utf-8") as f:
+            text = f.read()
+    unit = tok(text)["input_ids"]
     for L in (int(x) for x in a.lengths.split(",")):
         ids = torch.tensor([(unit * (L // len(unit) + 1))[:L]], device="cuda")
         res = {"length": L, "params_M": round(n_params / 1e6, 1), "think": a.think or None,
                "sparse_from": getattr(model, "decode_sparse_from", None)}
         try:
             if not a.no_time:
-                with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
-                    model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2, min_new_tokens=2,
-                                   do_sample=False)
-                times = {}
-                for n in (1, 1 + a.new):
-                    torch.cuda.synchronize()
-                    torch.cuda.reset_peak_memory_stats()
-                    t0 = time.perf_counter()
-                    with torch.no_grad():
-                        out = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
-                                             min_new_tokens=n, do_sample=False)
-                    torch.cuda.synchronize()
-                    times[n] = time.perf_counter() - t0
-                    assert out.shape[1] == L + n
-                res.update({"prefill_s": round(times[1], 3),
-                            "decode_tok_per_s": round(a.new / max(times[1 + a.new] - times[1], 1e-9), 1),
-                            "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)})
+                outs = {}
+                for g in modes:
+                    if g is not None:
+                        model.decode_graphs = g
+                    sfx = "" if g is None else ("_graphs" if g else "_eager")
+                    with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
+                        model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2,
+                                       min_new_tokens=2, do_sample=False)
+                    times = {}
+                    for n in (1, 1 + a.new):
+                        torch.cuda.synchronize()
+                        torch.cuda.reset_peak_memory_stats()
+                        t0 = time.perf_counter()
+                        with torch.no_grad():
+                            out = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
+                                                 min_new_tokens=n, do_sample=False)
+                        torch.cuda.synchronize()
+                        times[n] = time.perf_counter() - t0
+                        assert out.shape[1] == L + n
+                    outs[g] = out[0, L:].tolist()
+                    res.update({"prefill_s" + sfx: round(times[1], 3),
+                                "decode_tok_per_s" + sfx: round(a.new / max(times[1 + a.new] - times[1], 1e-9), 1),
+                                "peak_gb" + sfx: round(torch.cuda.max_memory_allocated() / 2**30, 2)})
+                if len(outs) == 2:  # the greedy tokens of the two steps
+                    x, y = outs[False], outs[True]
+                    diff = [i for i, (u, v) in enumerate(zip(x, y)) if u != v]
+                    res["same_tokens"] = not diff
+                    if diff:
+                        res["first_diff"] = diff[0]
+                        res["tokens_eager"] = tok.decode(x[max(0, diff[0] - 4):diff[0] + 8])
+                        res["tokens_graphs"] = tok.decode(y[max(0, diff[0] - 4):diff[0] + 8])
             if a.profile:
                 res["profile"] = _profile(model, ids, a.profile)
         except torch.OutOfMemoryError:
