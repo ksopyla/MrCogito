@@ -43,6 +43,16 @@ prefilled window by window (`prefill(stream=(window, overlap))`, the model's str
 cache then holds the reading layer's keys and values of the whole prompt and each local layer's last window, and the
 states are the single forward's as far as the local layers' reach is inside the overlap.
 
+CUDA graphs (2026-12-21, `graphs`, on in the 🤗 model's generate). A step was thousands of small kernels launched from
+Python (RTX 3090, 16k: 34 ms a token for the 141.5M tree model, 60 ms for the 0.5B, against 5 and 9 ms of GPU work),
+the reading layer's per-token read about half of it, with host syncs. The step body (`_body`) runs either eagerly or
+with every position-dependent index on the device (`_Static`: window positions, cache slots and masks from a tensor
+t), so it is the same kernels at every position: captured once per state of the decoder (again after each block end,
+when the tree read's plans are rebuilt) and replayed per token. The tree read joins the graph at a fixed length (keys to
+the end of t's block, later ones masked; the eager read uses that length too) with the choice's host syncs decided per
+build (`_choose_static`); other reads run eagerly between graphs. The graph step makes the eager step's numbers bit for
+bit (tests/test_incremental_graphs.py).
+
 The reading layer reads through the list read (`attend_list`, `ChoiceList`), which gives the table read's outputs
 (tests/test_catalogue_read.py::test_list_read_matches_table, tests/test_lsa_read.py::test_lsa_list_read_matches_table),
 or, for the concept and notes reads, one query's row of the table (the same `choose`) and one fp32 softmax.
