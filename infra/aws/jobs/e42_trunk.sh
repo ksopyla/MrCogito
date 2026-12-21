@@ -46,6 +46,43 @@ fi
 # compiled; whole local layers compiled (the flex call kept out) + Liger's fused cross-entropy 216k (+10 %, the same
 # 18 GB peak); without recomputation (8 rows, two passes) out of memory. Muon's iteration on TF32 (nn/muon.py).
 export MC_DETAIL_LOG=1
+# Per-layer recomputation (2026-12-21; MC_CKPT_SKIP_LAYERS, nn/perceiver_ar_lm.py): at 16 rows a card the trunk peaks
+# at 18 GB of 80 with every layer recomputed. Before each launch, three cards of this node time the deepest step
+# (thinking loop T = 3, 16 rows) as the trunk runs and with 20 or 24 single-pass layers keeping their activations
+# (scripts/e42_step_profile.py, ~4 min); the trunk takes the most layers whose peak stays under 64 GB (the trainer
+# adds ~4 GB: optimizer, DDP buckets) and that is faster than recomputing all. E42_CKSKIP=off: recompute all.
+if [ "${E42_CKSKIP:-auto}" = auto ]; then
+  source /etc/mrcogito.env
+  P="$MC_DISK/ckskip"; mkdir -p "$P"
+  for v in blk16_lig_T3:0 sk20_T3:1 sk24_T3:2; do
+    CUDA_VISIBLE_DEVICES=${v#*:} PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run python scripts/e42_step_profile.py \
+      --size m490d --arm e42 --steps 4 --variants "${v%:*}" --profile "" --out "$P/${v%:*}.json" > "$P/${v%:*}.log" 2>&1 &
+  done
+  wait
+  SKIP=$(python3 - "$P" <<'PY'
+import json, sys, pathlib
+P = pathlib.Path(sys.argv[1])
+r = {}
+for n in ("blk16_lig_T3", "sk20_T3", "sk24_T3"):
+    try:
+        r[n] = json.loads((P / f"{n}.json").read_text())[n]
+    except Exception as e:
+        r[n] = {"error": repr(e)[:80]}
+base = r["blk16_lig_T3"].get("s_per_micro")
+pick = ""
+for n, spec in (("sk24_T3", "0-3,6-25"), ("sk20_T3", "0-3,6-21")):
+    x = r[n]
+    if base and x.get("s_per_micro") and x["peak_gb"] <= 64 and x["s_per_micro"] < 0.98 * base:
+        pick = spec
+        break
+print(pick)
+print("[e42_trunk] recompute check (T = 3, 16 rows, one H100): " + "; ".join(
+    f"{n} " + (f"{x['s_per_micro']:.2f} s, {x['peak_gb']:.1f} GB" if "s_per_micro" in x else x.get("error", "?"))
+    for n, x in r.items()) + f" -> skip '{pick}'", file=sys.stderr)
+PY
+)
+  export MC_CKPT_SKIP_LAYERS="$SKIP"
+fi
 # --grad_ckpt: layer recomputation, as the P2 timing ran (e33n_run.sh gives it only to the long phase; without it the
 # 0.5B runs out of memory at 8 rows on 80 GB, and at 16 the first three launches died in the first step, 2026-12-20)
 export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger $ROWS_SET"
