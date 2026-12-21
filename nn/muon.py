@@ -80,9 +80,26 @@ class Muon(Optimizer):
         )
         super().__init__(params, defaults)
 
+    @staticmethod
+    def _shard():
+        """(rank, world) when the Newton-Schulz work is split over the data-parallel processes, else None.
+        E42 2026-12-21: every process computed the iteration for every matrix (0.5B: ≈ 0.55 – 0.76 s a step on an
+        RTX 3090); split, process r orthogonalises the matrices i with i % world == r and broadcasts them. The
+        gradients and momentum are identical on every process after DDP's all-reduce, so the update is bit-identical.
+        MC_MUON_SHARD=0 switches it off."""
+        import torch.distributed as dist
+
+        if _os.environ.get("MC_MUON_SHARD", "1") == "0" or not (dist.is_available() and dist.is_initialized()):
+            return None
+        w = dist.get_world_size()
+        return (dist.get_rank(), w) if w > 1 else None
+
     @torch.no_grad()
     def step(self, closure=None):
         loss = closure() if closure is not None else None
+        shard = self._shard()
+        k = 0              # index of the Muon matrix across all groups (the same order on every process)
+        pending = []       # (param, update buffer, alpha, work handle) of the sharded matrices
         for group in self.param_groups:
             mu_lr = group["lr"]
             mom = group["momentum"]
@@ -108,12 +125,23 @@ class Muon(Optimizer):
                     buf = state["momentum"]
                     buf.mul_(mom).add_(g)
                     update = g.add(buf, alpha=mom) if nesterov else buf
-                    update = zeropower_via_newtonschulz5(update, steps=ns)
                     # scale so the update magnitude is comparable across shapes
                     scale = max(1.0, g.size(-2) / g.size(-1)) ** 0.5
                     if wd:
                         p.mul_(1 - mu_lr * wd)
-                    p.add_(update, alpha=-mu_lr * scale)
+                    if shard is None:
+                        update = zeropower_via_newtonschulz5(update, steps=ns)
+                        p.add_(update, alpha=-mu_lr * scale)
+                    else:
+                        import torch.distributed as dist
+
+                        owner = k % shard[1]
+                        if owner == shard[0]:
+                            update = zeropower_via_newtonschulz5(update, steps=ns).contiguous()
+                        else:
+                            update = torch.empty_like(p)
+                        pending.append((p, update, -mu_lr * scale, dist.broadcast(update, src=owner, async_op=True)))
+                    k += 1
                 else:
                     if "step" not in state:
                         state["step"] = 0
@@ -129,4 +157,7 @@ class Muon(Optimizer):
                     if p_wd:
                         p.mul_(1 - a_lr * p_wd)
                     p.addcdiv_(m, vhat, value=-a_lr)
+        for p, update, alpha, work in pending:
+            work.wait()
+            p.add_(update, alpha=alpha)
         return loss
