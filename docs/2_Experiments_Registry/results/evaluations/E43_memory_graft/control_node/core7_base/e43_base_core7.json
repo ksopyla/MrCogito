@@ -1,0 +1,142 @@
+{
+  "tag": "e43_base_core7",
+  "model_kind": "hf",
+  "model": "/opt/dlami/nvme/e43/base_810m",
+  "tasks": [
+    "arc_challenge",
+    "arc_easy",
+    "hellaswag",
+    "lambada_openai",
+    "piqa",
+    "sciq",
+    "winogrande",
+    "wikitext"
+  ],
+  "num_fewshot": 0,
+  "limit": null,
+  "max_length": 2048,
+  "elapsed_s": 395.1886532306671,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.3703071672354949,
+      "acc_stderr,none": 0.014111298751675015,
+      "acc_norm,none": 0.4061433447098976,
+      "acc_norm_stderr,none": 0.014351656690097877
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.7335858585858586,
+      "acc_stderr,none": 0.009071357971078843,
+      "acc_norm,none": 0.7142255892255892,
+      "acc_norm_stderr,none": 0.009270380606981266
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.4364668392750448,
+      "acc_stderr,none": 0.004949335356882041,
+      "acc_norm,none": 0.5769766978689504,
+      "acc_norm_stderr,none": 0.004930293787545529
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 7.7201554390495986,
+      "perplexity_stderr,none": 0.20819645157594704,
+      "acc,none": 0.5629730254220843,
+      "acc_stderr,none": 0.006910508219287014
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.7230685527747551,
+      "acc_stderr,none": 0.010440499969334648,
+      "acc_norm,none": 0.7230685527747551,
+      "acc_norm_stderr,none": 0.010440499969334648
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.943,
+      "acc_stderr,none": 0.007335175853706905,
+      "acc_norm,none": 0.927,
+      "acc_norm_stderr,none": 0.008230354715243976
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 15.92701311377443,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.678050900863623,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.7467864781792617,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.6045777426992897,
+      "acc_stderr,none": 0.013741678387545343
+    }
+  },
+  "versions": {
+    "arc_challenge": 1.0,
+    "arc_easy": 1.0,
+    "hellaswag": 1.0,
+    "lambada_openai": 1.0,
+    "piqa": 1.0,
+    "sciq": 1.0,
+    "wikitext": 2.0,
+    "winogrande": 1.0
+  },
+  "n_samples": {
+    "wikitext": {
+      "original": 62,
+      "effective": 62
+    },
+    "winogrande": {
+      "original": 1267,
+      "effective": 1267
+    },
+    "sciq": {
+      "original": 1000,
+      "effective": 1000
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "lambada_openai": {
+      "original": 5153,
+      "effective": 5153
+    },
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "lm_eval_config": {
+    "model": "/opt/dlami/nvme/e43/base_810m",
+    "model_args": null,
+    "model_num_parameters": 810354816,
+    "model_dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "model_sha": "",
+    "batch_size": null,
+    "batch_sizes": [
+      64
+    ],
+    "device": null,
+    "use_cache": null,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "gen_kwargs": null,
+    "random_seed": 1234,
+    "numpy_seed": 1234,
+    "torch_seed": 1234,
+    "fewshot_seed": 1234
+  }
+}

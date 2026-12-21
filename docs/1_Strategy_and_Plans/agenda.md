@@ -1,6 +1,6 @@
 # MrCogito — Research Agenda (living)
 
-**Updated:** 2026-11-22 · The daily driver for *current* work. Overarching direction: [vision_and_goals.md](vision_and_goals.md). Results ledger: [master_experiment_log.md](../2_Experiments_Registry/master_experiment_log.md). Specs: [experiments_specs](../experiments_specs/).
+**Updated:** 2026-12-21 · The daily driver for *current* work. Overarching direction: [vision_and_goals.md](vision_and_goals.md). Results ledger: [master_experiment_log.md](../2_Experiments_Registry/master_experiment_log.md). Specs: [experiments_specs](../experiments_specs/).
 
 > This is **research / exploration** — the direction is genuinely open. This file
 > stays small on purpose: how we work, the immediate focus, and a neutral record
@@ -20,17 +20,6 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
-- **2026-12-19 — E43, the memory graft (asked for by the author: "graft our memory onto other modern model … I
-  would like to see how our memory improve the model itself"; spec and alignment page waiting for the author; free
-  checks running on Odra; no paid run before his go-ahead and budget cap).** E41's tree of summaries and its read go
-  into the three attention layers of Ai2's Olmicro-810M (a hybrid of linear-recurrent and position-free attention
-  layers, 64k window, every checkpoint public), with no new weights and nothing frozen; one 256k stage on our own
-  256k mix (re-tokenized), two fifths summaries-only. Compared with the base itself and with a matched dense control
-  (same rows and steps, its own attention). Marks: far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56
-  digits and above the control; 128k documents better than both; core within 0.5 points and 64k documents within
-  0.005 bits per byte of the base. Our PyTorch Olmicro equals Ai2's code (loss to 1e-6, 1,024 tokens). Spec
-  [E43](../experiments_specs/ahead/E43_memory_graft.md) · plan [E43_plan](../experiments_specs/ahead/E43_plan.md)
-  · alignment page [e43_architecture.html](../3_Evaluations_and_Baselines/e43_architecture.html).
 - **2026-11-26 — E41, the tree concept model (asked for by the author: "Build and train 150M … go all in", AWS up
   to $2,000; in build and checks, first 150M run next).** Concept memory's concepts become the leaves of a tree of
   exact summaries (512 → 4k → 32k … tokens per container); a reader walks it top-down and reads what it does not
@@ -268,6 +257,18 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   tokens ≥ 10% of the weighted loss). The number goes into the spec's Plan before the run starts.
 
 ## What we've explored so far
+- **2026-12-19 → 21 — E43, memory graft (E41's tree of summaries and its read in the three attention layers of
+  Ai2's Olmicro-810M, no new weights, nothing frozen; 600M tokens of 131k rows on AWS; ≈ $580 of $2,000): closed,
+  mixed.**
+  - The read transfers to another lab's pretrained hybrid and costs nothing inside the window: core 64.25 vs the
+    base's 64.50 %, 64k documents 0.4732 vs 0.4835 bits per byte, RULER 4k–32k a tie with base and control.
+  - Without any test-time setting it is the only model whose far read grows with length (later digits of 56 at
+    512k / 1M / 2M: 35 / 39 / 42; matched dense control 19 / 5 / 0).
+  - But the matched dense control (same rows, its own attention) plus a test-time scale reads 51 / 42 / 37 and ties
+    the graft at 4M (13 vs 10–12 of 56) and at 128k documents (0.4639 vs 0.4660); the base breaks at 128k (0.758).
+    On this base the long-row stage, not the memory, buys most of the gain. Spec
+    [E43](../experiments_specs/done_failed/E43_memory_graft.md) · report
+    [e43_memory_graft_20261221](../2_Experiments_Registry/run_reports/e43_memory_graft_20261221.md).
 - **2026-11-24 → 25 — E40, depth-mixed read (DeepCrossAttention as a retrofit of the 150M concept-memory model;
   Odra, 154M tokens per arm, $0): closed, K3 tripped.**
   - Concepts alone (summaries, nothing opened): 18 % of the memory read's benefit at 64k, 24 % at 16k, worse than a

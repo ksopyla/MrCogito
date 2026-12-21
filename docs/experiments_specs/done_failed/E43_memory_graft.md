@@ -1,6 +1,6 @@
 # E43 — Memory graft: our tree of summaries as the long read of a pretrained modern model (Olmicro-810M)
 
-- **Status:** approved 2026-12-19 ≈ 20:30 UTC: the author set a **budget cap of $2,000** for E43's paid runs (graft,
+- **Status:** **done 2026-12-21, mixed** (criterion 2 not met, criterion 1 a narrow edge; see Result). Approved 2026-12-19 ≈ 20:30 UTC: the author set a **budget cap of $2,000** for E43's paid runs (graft,
   control, evaluations; estimate ≈ $480–610). Launched 2026-12-19: graft `e43-graft` i-06b134d089faee6f6 (spot
   g7e.24xlarge, us-east-1c, ≈ $9.20/h, 20:37 UTC, max 60 h; converts the mix on its CPUs first); control `e43-control`
   i-0034668955a2d4dc9 (on-demand g7e.4xlarge at $4.00/h: no 1-card spot capacity in any zone at 20:40 UTC; 20:41 UTC,
@@ -98,10 +98,16 @@
   quarter of the 16 rows each (`far4m - plain:0/2` … `scaled:1/2`, events in graft/events_far4m_*.log), each row's
   result uploaded as it lands. 8M is out of reach on one 96 GB card for any model here without moving the kept
   keys off the card (3 attention layers × 8 heads × 128 × 2 × 2 bytes ≈ 12 KB a token: ≈ 96 GB at 8M).
-  **4M rows so far (spot g7e.4xlarge × 4, 16:32 UTC):** 4,200–4,250 s a row, peak 92.7–93.7 GB of the 96 GB card
-  (the sliced build fits, barely); after 8 of 16 rows (19:40 UTC) **1 later digit of 56**, plain 0 / 28, scaled
-  1 / 28, no whole number: the graft answers with generic tokens (" $", "1", ".", ".") even for a number planted
-  near the start, where at 2M it read 42 (plain) and 32 (scaled) of 56.
+  **4M far read, all 16 rows (spot g7e.4xlarge × 4 in us-east-1c at ≈ $2.38/h, 16:33–21:16 UTC, ≈ $45):**
+  4,200–4,250 s a row, peak 92.7–93.7 GB of the 96 GB card (the sliced build fits, barely). **Later digits of 56:
+  plain 10, scaled 12** (chance ≈ 5.6), whole numbers 0 of 8 in both; control (scaled) 13, whole 1; base (scaled) 6.
+  Per text: the graft read the number planted last (depth 8 of 8, ≈ 260k tokens before the question) 7 of 7 in both
+  settings and sits at chance on the other seven (plain 3 of 49, scaled 5 of 49); the control likewise read that
+  number 7 of 7 and 6 digits elsewhere. **At 4M graft and control tie: both read only the nearest number.** The
+  distance alone does not explain it: graft plain at 2M read the number planted first (≈ 1.9M back) 7 of 7, at 4M
+  one ≈ 790k back (depth 7 of 8) 1 of 7; so past 2M the whole length blurs the read; the
+  test-time scale set at 131k for 131k training rows is one candidate (untested). (After the first 8 of 16 rows,
+  19:40 UTC, the count stood at 1 of 56: each part read its deeper numbers first.)
   **Diagnosis, a size bug ruled out (21 Dec 18:00–19:47 UTC, spot g7e.4xlarge, ≈ $6.5):** the 4M row's kept keys hold
   8 × 4.0M × 128 = 4.1e9 numbers, past 2^31; the 2M row's 2.04e9, just under; so a kernel indexing with 32-bit
   offsets would read 2M and fail at 4M. Job step `thresh`: two rows of 2.25M (depths 1 and 5 of 8) read whole (past
@@ -110,6 +116,8 @@
   nothing: the 4M collapse is the model's read, not the code. (A per-row read written for the case, the same states
   in its exactness test, was dropped unused.) 2.25M already reads worse than the 2M battery (9 of 28 on these four
   reads against 42 of 56): the graft's far read falls off between 2M and 4M.
+  **Closed 2026-12-21 21:25 UTC:** every planned measure is in and no E43 node runs. E43 spend ≈ $580 of the $2,000
+  cap ($528 above + diagnosis ≈ $6.5 + 4M nodes ≈ $45). Result below.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
@@ -142,7 +150,8 @@
   experiment, I would like to see how our memory improve the model itself".
 - **Implementation plan:** [E43_plan.md](E43_plan.md)
 - **Alignment page:** `docs/3_Evaluations_and_Baselines/e43_architecture.html`
-- **Owner / dates:** Krzysztof Sopyla · opened 2026-12-19 · closed —
+- **Owner / dates:** Krzysztof Sopyla · opened 2026-12-19 · trained 2026-12-19 → 20 · evaluated 2026-12-20 → 21 ·
+  closed 2026-12-21
 - **ID:** a new family: a different body (another lab's pretrained 810M weights and tokenizer) carrying E41's memory.
   First written as E42 (2026-12-19 15:27 UTC); the 0.5B from-scratch session had committed E42 25 s earlier
   (`E42_concept_tree_05b`, branch `claude/tree-05b-8ec331`), so this experiment is **E43** (renumbered 2026-12-19
@@ -347,4 +356,23 @@ looked; our 4M lever, 29 → 48 later digits); a shared choice across key/value 
 stage-2 checkpoint against their 100B-token stage 3.
 
 ## Result
-Filled in after, by experiment-track.
+- **Runs:** graft `e43-graft` (spot g7e.24xlarge, 4 × RTX PRO 6000, trained 2026-12-19 20:44 → 2026-12-20 20:55 UTC,
+  1,144 steps of 4 rows × 131,072 = 600M tokens) and matched dense control `e43-control` (g7e.4xlarge, same rows,
+  steps and seed, 16.0 h), both from Ai2's Olmicro-810M; the base itself untouched. Finals in
+  s3://mrcogito-train-093337158062/runs/e43/{graft,control}/final/; W&B offline on the nodes (not synced), events
+  and held-out losses beside them. Results: `docs/2_Experiments_Registry/results/evaluations/E43_memory_graft/`.
+  Report: [E43 run report](../../2_Experiments_Registry/run_reports/e43_memory_graft_20261221.md). Spend ≈ $580 of
+  the $2,000 cap.
+- **Criteria:** (1) far read: above Qwen3.5-0.8B's 31 / 15 / 6 at 512k / 1M / 2M in both settings (plain 35 / 39 / 42,
+  scaled 52 / 45 / 32); above the control far without the test-time scale (control 19 / 5 / 0), but with it the
+  control reads 51 / 42 / 37, and each model at its best leads the control by 1 / 3 / 5 digits, less than one
+  number: **a narrow edge, not a clear pass**. (2) 128k documents: graft 0.4660, control 0.4639, base 0.7580 bits per
+  byte: far better than the base, 0.002 behind the control: **not met**. (3) no harm: core 64.25 vs 64.50 %, 64k
+  documents 0.4732 vs 0.4835: **met**. Reported: RULER 4k–32k means 0.693 / 0.689 / 0.692 (graft / control / base):
+  a tie; 4M far read 10 / 12 of 56 (control 13, base 6): a tie with the control, both reading only the nearest
+  number. Kill criteria never tripped.
+- **Verdict: mixed** (lifecycle done_failed: the decisive criterion 2 failed and criterion 1 is not a clear pass).
+  The tree read transfers to another lab's pretrained hybrid with no new weights, costs nothing inside the window and
+  gives a far read that grows with length without any test-time setting; but the same 600M-token long-row stage with
+  the base's own dense attention, plus a one-line test-time scale, reaches about the same far read at 512k–4M and the
+  same documents at 128k. On this base the gain over the base comes from the long-row stage, not from the memory.

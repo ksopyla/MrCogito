@@ -1,0 +1,465 @@
+{
+ "model": "/opt/dlami/nvme/e43/graft/long/graft_olmicro-810m-base_tree_20261219_204430/final",
+ "read": "tree",
+ "log_scale_ref": 0,
+ "last": 0,
+ "window": 65536,
+ "lengths": {
+  "524288": {
+   "whole_numbers": 1,
+   "first_token": 5,
+   "digits_right": 35,
+   "digits_of": 56,
+   "rows": 8,
+   "mean_tokens": 495779.125,
+   "said_first_instead": {
+    ":": 3
+   },
+   "seconds_per_row": 215.97531950473785,
+   "per_row": [
+    {
+     "depth": 0,
+     "target": [
+      " ",
+      "101",
+      "901",
+      "1"
+     ],
+     "said": [
+      ":",
+      "101",
+      "901",
+      "1"
+     ],
+     "digits_right": 7,
+     "tokens": 497020
+    },
+    {
+     "depth": 1,
+     "target": [
+      " ",
+      "000",
+      "597",
+      "9"
+     ],
+     "said": [
+      ":",
+      "000",
+      "597",
+      "9"
+     ],
+     "digits_right": 7,
+     "tokens": 494195
+    },
+    {
+     "depth": 2,
+     "target": [
+      " ",
+      "121",
+      "087",
+      "3"
+     ],
+     "said": [
+      ":",
+      "121",
+      "087",
+      "3"
+     ],
+     "digits_right": 7,
+     "tokens": 499981
+    },
+    {
+     "depth": 3,
+     "target": [
+      " ",
+      "191",
+      "890",
+      "4"
+     ],
+     "said": [
+      " ",
+      "1",
+      "8",
+      "4"
+     ],
+     "digits_right": 3,
+     "tokens": 490494
+    },
+    {
+     "depth": 4,
+     "target": [
+      " ",
+      "475",
+      "433",
+      "7"
+     ],
+     "said": [
+      " ",
+      "2",
+      ".",
+      "."
+     ],
+     "digits_right": 0,
+     "tokens": 492417
+    },
+    {
+     "depth": 5,
+     "target": [
+      " ",
+      "810",
+      "527",
+      "6"
+     ],
+     "said": [
+      " ",
+      "10",
+      "0",
+      "."
+     ],
+     "digits_right": 0,
+     "tokens": 497923
+    },
+    {
+     "depth": 6,
+     "target": [
+      " ",
+      "197",
+      "218",
+      "3"
+     ],
+     "said": [
+      " ",
+      "197",
+      ".",
+      "3"
+     ],
+     "digits_right": 4,
+     "tokens": 498246
+    },
+    {
+     "depth": 7,
+     "target": [
+      " ",
+      "518",
+      "247",
+      "0"
+     ],
+     "said": [
+      " ",
+      "518",
+      "247",
+      "0"
+     ],
+     "digits_right": 7,
+     "tokens": 495957
+    }
+   ]
+  },
+  "1048576": {
+   "whole_numbers": 3,
+   "first_token": 7,
+   "digits_right": 39,
+   "digits_of": 56,
+   "rows": 8,
+   "mean_tokens": 998336.5,
+   "said_first_instead": {
+    ":": 1
+   },
+   "seconds_per_row": 544.0225372314453,
+   "per_row": [
+    {
+     "depth": 0,
+     "target": [
+      " ",
+      "024",
+      "242",
+      "7"
+     ],
+     "said": [
+      ":",
+      "024",
+      "242",
+      "7"
+     ],
+     "digits_right": 7,
+     "tokens": 999518
+    },
+    {
+     "depth": 1,
+     "target": [
+      " ",
+      "575",
+      "977",
+      "0"
+     ],
+     "said": [
+      " ",
+      "3",
+      "977",
+      "0"
+     ],
+     "digits_right": 4,
+     "tokens": 1002639
+    },
+    {
+     "depth": 2,
+     "target": [
+      " ",
+      "787",
+      "441",
+      "2"
+     ],
+     "said": [
+      " ",
+      "787",
+      ".",
+      "."
+     ],
+     "digits_right": 3,
+     "tokens": 999942
+    },
+    {
+     "depth": 3,
+     "target": [
+      " ",
+      "181",
+      "764",
+      "3"
+     ],
+     "said": [
+      " ",
+      "181",
+      "764",
+      "3"
+     ],
+     "digits_right": 7,
+     "tokens": 996197
+    },
+    {
+     "depth": 4,
+     "target": [
+      " ",
+      "294",
+      "257",
+      "1"
+     ],
+     "said": [
+      " ",
+      "294",
+      ",",
+      "1"
+     ],
+     "digits_right": 4,
+     "tokens": 997945
+    },
+    {
+     "depth": 5,
+     "target": [
+      " ",
+      "304",
+      "038",
+      "1"
+     ],
+     "said": [
+      " ",
+      "304",
+      "038",
+      "1"
+     ],
+     "digits_right": 7,
+     "tokens": 992085
+    },
+    {
+     "depth": 6,
+     "target": [
+      " ",
+      "719",
+      "416",
+      "3"
+     ],
+     "said": [
+      " ",
+      "719",
+      "416",
+      "3"
+     ],
+     "digits_right": 7,
+     "tokens": 997978
+    },
+    {
+     "depth": 7,
+     "target": [
+      " ",
+      "378",
+      "353",
+      "8"
+     ],
+     "said": [
+      " ",
+      "13",
+      ".",
+      "."
+     ],
+     "digits_right": 0,
+     "tokens": 1000388
+    }
+   ]
+  },
+  "2097152": {
+   "whole_numbers": 1,
+   "first_token": 6,
+   "digits_right": 42,
+   "digits_of": 56,
+   "rows": 8,
+   "mean_tokens": 2003574.875,
+   "said_first_instead": {
+    ":": 1,
+    " \"": 1
+   },
+   "seconds_per_row": 1439.1603817641735,
+   "per_row": [
+    {
+     "depth": 0,
+     "target": [
+      " ",
+      "934",
+      "058",
+      "2"
+     ],
+     "said": [
+      ":",
+      "934",
+      "058",
+      "2"
+     ],
+     "digits_right": 7,
+     "tokens": 2003556
+    },
+    {
+     "depth": 1,
+     "target": [
+      " ",
+      "522",
+      "092",
+      "2"
+     ],
+     "said": [
+      " ",
+      "522",
+      "092",
+      "."
+     ],
+     "digits_right": 6,
+     "tokens": 2003584
+    },
+    {
+     "depth": 2,
+     "target": [
+      " ",
+      "200",
+      "123",
+      "0"
+     ],
+     "said": [
+      " ",
+      "1",
+      "123",
+      "."
+     ],
+     "digits_right": 3,
+     "tokens": 2003590
+    },
+    {
+     "depth": 3,
+     "target": [
+      " ",
+      "536",
+      "484",
+      "6"
+     ],
+     "said": [
+      " \"",
+      "536",
+      "484",
+      "6"
+     ],
+     "digits_right": 7,
+     "tokens": 2003567
+    },
+    {
+     "depth": 4,
+     "target": [
+      " ",
+      "814",
+      "466",
+      "9"
+     ],
+     "said": [
+      " ",
+      "19",
+      "466",
+      "9"
+     ],
+     "digits_right": 4,
+     "tokens": 2003570
+    },
+    {
+     "depth": 5,
+     "target": [
+      " ",
+      "643",
+      "496",
+      "0"
+     ],
+     "said": [
+      " ",
+      "643",
+      "496",
+      "0"
+     ],
+     "digits_right": 7,
+     "tokens": 2003589
+    },
+    {
+     "depth": 6,
+     "target": [
+      " ",
+      "372",
+      "640",
+      "1"
+     ],
+     "said": [
+      " ",
+      "372",
+      ",",
+      "1"
+     ],
+     "digits_right": 4,
+     "tokens": 2003574
+    },
+    {
+     "depth": 7,
+     "target": [
+      " ",
+      "467",
+      "267",
+      "2"
+     ],
+     "said": [
+      " ",
+      "28",
+      "267",
+      "2"
+     ],
+     "digits_right": 4,
+     "tokens": 2003569
+    }
+   ]
+  }
+ },
+ "depths": 8,
+ "seed": 1234,
+ "mix": "/opt/dlami/nvme/e43/filler",
+ "sources": "books,arxiv,doab,usgpo,hansard",
+ "peak_gpu_gb": 90.97861814498901
+}

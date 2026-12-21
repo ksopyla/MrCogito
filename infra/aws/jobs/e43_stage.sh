@@ -1,5 +1,5 @@
 #!/bin/bash
-# E43 paid stage (docs/experiments_specs/ahead/E43_memory_graft.md): ONE arm on one multi-GPU node, then its tests.
+# E43 paid stage (docs/experiments_specs/done_failed/E43_memory_graft.md): ONE arm on one multi-GPU node, then its tests.
 #   graft    Olmicro-810M (Ai2's final weights) with E41's tree read in its three attention layers, every weight trained
 #   control  the same model, rows, steps and optimizer with its own dense attention (the matched dense control)
 # Data: m21mix_xl1_natrep (our 256k stage's mix) re-tokenized for the base; the first job to run converts it from

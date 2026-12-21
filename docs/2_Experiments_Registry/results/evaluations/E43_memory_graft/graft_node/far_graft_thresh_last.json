@@ -1,0 +1,67 @@
+{
+ "model": "/opt/dlami/nvme/e43/graft/final_s3",
+ "read": "tree",
+ "log_scale_ref": 0,
+ "last": 2050000,
+ "window": 65536,
+ "lengths": {
+  "2359296": {
+   "whole_numbers": 0,
+   "first_token": 1,
+   "digits_right": 4,
+   "digits_of": 14,
+   "rows": 2,
+   "mean_tokens": 2050000.0,
+   "said_first_instead": {
+    " \"": 1
+   },
+   "seconds_per_row": 1468.4889051914215,
+   "per_row": [
+    {
+     "depth": 1,
+     "target": [
+      " ",
+      "000",
+      "597",
+      "9"
+     ],
+     "said": [
+      " \"",
+      "1",
+      "000",
+      "9"
+     ],
+     "digits_right": 1,
+     "tokens": 2050000
+    },
+    {
+     "depth": 5,
+     "target": [
+      " ",
+      "052",
+      "762",
+      "0"
+     ],
+     "said": [
+      " ",
+      "4",
+      "762",
+      "."
+     ],
+     "digits_right": 3,
+     "tokens": 2050000
+    }
+   ]
+  }
+ },
+ "depths": 8,
+ "seed": 1234,
+ "mix": "/opt/dlami/nvme/e43/filler",
+ "sources": "books,arxiv,doab,usgpo,hansard",
+ "compute": [
+  2359296
+ ],
+ "part": "1/4",
+ "slice_blocks": 256,
+ "peak_gpu_gb": 56.28128099441528
+}

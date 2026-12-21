@@ -1,0 +1,101 @@
+{
+ "model": "/opt/dlami/nvme/e43/graft/final_s3",
+ "read": "tree",
+ "log_scale_ref": 0,
+ "last": 0,
+ "window": 65536,
+ "lengths": {
+  "4194304": {
+   "whole_numbers": 0,
+   "first_token": 3,
+   "digits_right": 2,
+   "digits_of": 28,
+   "rows": 4,
+   "mean_tokens": 3990861.5,
+   "said_first_instead": {
+    " $": 1
+   },
+   "seconds_per_row": 4212.510304152966,
+   "per_row": [
+    {
+     "depth": 0,
+     "target": [
+      " ",
+      "726",
+      "724",
+      "9"
+     ],
+     "said": [
+      " ",
+      "1",
+      ".",
+      "."
+     ],
+     "digits_right": 0,
+     "tokens": 3990873
+    },
+    {
+     "depth": 2,
+     "target": [
+      " ",
+      "057",
+      "129",
+      "5"
+     ],
+     "said": [
+      " ",
+      "5",
+      "7",
+      "."
+     ],
+     "digits_right": 0,
+     "tokens": 3990863
+    },
+    {
+     "depth": 4,
+     "target": [
+      " ",
+      "893",
+      "585",
+      "5"
+     ],
+     "said": [
+      " ",
+      "6",
+      ".",
+      "5"
+     ],
+     "digits_right": 1,
+     "tokens": 3990870
+    },
+    {
+     "depth": 6,
+     "target": [
+      " ",
+      "206",
+      "003",
+      "2"
+     ],
+     "said": [
+      " $",
+      "2",
+      ".",
+      "."
+     ],
+     "digits_right": 1,
+     "tokens": 3990840
+    }
+   ]
+  }
+ },
+ "depths": 8,
+ "seed": 1234,
+ "mix": "/opt/dlami/nvme/e43/filler",
+ "sources": "books,arxiv,doab,usgpo,hansard",
+ "compute": [
+  4194304
+ ],
+ "part": "0/2",
+ "slice_blocks": 256,
+ "peak_gpu_gb": 93.30241060256958
+}
