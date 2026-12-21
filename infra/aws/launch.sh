@@ -46,10 +46,10 @@ if [ "$NODES" -gt 1 ]; then
   SGIDS="$SG $SG2"; PAIR="${NAME}-$(date -u +%Y%m%dT%H%M%S)"
 fi
 # MC_EFA=1 (2026-12-21, E42; p5.48xlarge, with MC_NODES > 1): attach the instance type's EFA devices at launch, as
-# AWS's "use case 1" for P5 (docs: efa-acc-inst-types): the primary ENA interface on network card 0 (its public IP
-# auto-assigned, both groups), then an EFA-only interface at card 0 device 1 and at device 0 of every other card
-# (32 on a p5.48xlarge, 3,200 Gbps), in the cluster group only. EFA-only interfaces take no IP address, so the node
-# keeps one private and one public IP. node_run.sh then points NCCL at the OFI plugin (libfabric's efa provider).
+# AWS's "use case 1" for P5 (docs: efa-acc-inst-types): the primary ENA interface on network card 0 (both groups),
+# then an EFA-only interface at card 0 device 1 and at device 0 of every other card (32 on a p5.48xlarge,
+# 3,200 Gbps), in the cluster group only. EFA-only interfaces take no IP address, so the node keeps one private IP;
+# its public IP is an Elastic IP attached after launch (below). node_run.sh points NCCL at the OFI plugin.
 # Over TCP two nodes were slower than one (2026-12-20: 4.26 s a step against 2.63 s).
 EFA="${MC_EFA:-0}"
 if [ "$EFA" = 1 ]; then
@@ -59,17 +59,15 @@ if [ "$EFA" = 1 ]; then
   case "$CARDS" in ''|None|0) echo "MC_EFA=1: $TYPE has no EFA"; exit 3 ;; esac
 fi
 # netargs SUBNET: the network part of run-instances (EFA interfaces, or the plain subnet and groups)
+# (JSON built with printf: macOS bash 3.2 mangled a python dict inside "$(...)", 2026-12-21)
+efa_if() { printf '{"NetworkCardIndex":%s,"DeviceIndex":%s,"InterfaceType":"efa-only","SubnetId":"%s","Groups":["%s"],"DeleteOnTermination":true}' "$1" "$2" "$3" "$SG2"; }
 netargs() {
   if [ "$EFA" = 1 ]; then
-    NETARGS=(--network-interfaces "$(python3 -c "
-import json, sys
-subnet, sg, sg2, cards = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
-efa = lambda card, dev: {'NetworkCardIndex': card, 'DeviceIndex': dev, 'InterfaceType': 'efa-only',
-                         'SubnetId': subnet, 'Groups': [sg2], 'DeleteOnTermination': True}
-nis = [{'NetworkCardIndex': 0, 'DeviceIndex': 0, 'InterfaceType': 'interface', 'SubnetId': subnet,
-        'Groups': [sg, sg2], 'AssociatePublicIpAddress': True, 'DeleteOnTermination': True}, efa(0, 1)]
-nis += [efa(c, 0) for c in range(1, cards)]
-print(json.dumps(nis))" "$1" "$SG" "$SG2" "$CARDS")")
+    local j c
+    j=$(printf '[{"NetworkCardIndex":0,"DeviceIndex":0,"InterfaceType":"interface","SubnetId":"%s","Groups":["%s","%s"],"DeleteOnTermination":true}' "$1" "$SG" "$SG2")
+    j="$j,$(efa_if 0 1 "$1")"
+    for c in $(seq 1 $((CARDS - 1))); do j="$j,$(efa_if "$c" 0 "$1")"; done
+    NETARGS=(--network-interfaces "$j]")
   else
     NETARGS=(--subnet-id "$1" --security-group-ids $SGIDS)
   fi
@@ -100,6 +98,8 @@ echo "MC_DISK=\$DISK" >> /etc/mrcogito.env
 echo "MC_PRICE_PER_HOUR=@ZONE_PRICE@" >> /etc/mrcogito.env
 echo "MC_NODES=${NODES}" >> /etc/mrcogito.env
 echo "MC_PAIR_ID=${PAIR}" >> /etc/mrcogito.env
+# an EFA node (MC_EFA=1) gets its public address a minute after boot (an Elastic IP): wait for the internet, 15 min max
+for _ in \$(seq 90); do curl -s -m 5 -o /dev/null https://github.com && break; sleep 10; done
 sudo -u ubuntu bash -lc '
   set -e
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -155,6 +155,25 @@ rm -f "$USERDATA" "$ERR" "$UD"
 [ -z "$ID" ] && { echo "no capacity in any zone; try again later"; exit 2; }
 echo "launched $NAME = $ID ($TYPE in $AZ at \$${ZP:-$PRICE}/h, max ${MAX_HOURS} h ≈ \$$(python3 -c "print(f'{$MAX_HOURS*${ZP:-$PRICE}:.0f}')"))"
 aws ec2 wait instance-running --instance-ids $ID
+# MC_EFA=1: AWS refuses an auto-assigned public IP with several network interfaces ("associatePublicIPAddress ...
+# cannot be specified when launching with multiple network interfaces", dry run 2026-12-21), so each node gets an
+# Elastic IP on its primary interface now (the user data waits for the internet). The pool is the addresses tagged
+# Purpose=mc-efa: a free one is reused, a new one allocated only when none is free (2 nodes → at most 2 exist; a
+# free address costs $0.005/h; release them when the multi-node work ends: infra/aws/efa_ips.sh release).
+if [ "$EFA" = 1 ]; then
+  for I in $ID; do
+    ENI=$(aws ec2 describe-instances --instance-ids "$I" --query \
+      'Reservations[0].Instances[0].NetworkInterfaces[?Attachment.DeviceIndex==`0` && Attachment.NetworkCardIndex==`0`].NetworkInterfaceId' --output text)
+    ALLOC=$(aws ec2 describe-addresses --filters Name=tag:Purpose,Values=mc-efa \
+      --query 'Addresses[?AssociationId==null].AllocationId | [0]' --output text)
+    if [ -z "$ALLOC" ] || [ "$ALLOC" = None ]; then
+      ALLOC=$(aws ec2 allocate-address --domain vpc --query AllocationId --output text \
+        --tag-specifications "ResourceType=elastic-ip,Tags=[{Key=Purpose,Value=mc-efa},{Key=Project,Value=${MC_PROJECT_TAG}}]")
+    fi
+    aws ec2 associate-address --allocation-id "$ALLOC" --network-interface-id "$ENI" --query AssociationId --output text \
+      >/dev/null && echo "Elastic IP $ALLOC on $I ($ENI)"
+  done
+fi
 IP=$(aws ec2 describe-instances --instance-ids $ID --query 'Reservations[].Instances[].PublicIpAddress' --output text)
 echo "running at $IP — ssh -i $MC_KEY_FILE ubuntu@$IP ; tmux attach -t job"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) launch $NAME $ID $TYPE${MARKET[*]+${MARKET[*]:+ spot}} max ${MAX_HOURS}h job ${JOB} branch ${BRANCH}" >> "$(dirname "$0")/runs.log"
