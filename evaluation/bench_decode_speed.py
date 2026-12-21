@@ -183,12 +183,19 @@ def main() -> None:
                         torch.cuda.reset_peak_memory_stats()
                         t0 = time.perf_counter()
                         with torch.no_grad():
-                            out = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
-                                                 min_new_tokens=n, do_sample=False)
+                            gen = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
+                                                 min_new_tokens=n, do_sample=False, return_dict_in_generate=True)
                         torch.cuda.synchronize()
                         times[n] = time.perf_counter() - t0
+                        out = gen.sequences
                         assert out.shape[1] == L + n
                     outs[g] = out[0, L:].tolist()
+                    dec = getattr(getattr(gen, "past_key_values", None), "dec", None)
+                    if dec is not None and getattr(dec, "graphs", False):  # what the graph step did
+                        res["graph_captures" + sfx] = getattr(dec, "_g_caps", 0)
+                        res["graph_replays" + sfx] = getattr(dec, "_g_steps", 0)
+                        if getattr(dec, "_graph_off", None):
+                            res["graph_off" + sfx] = dec._graph_off
                     res.update({"prefill_s" + sfx: round(times[1], 3),
                                 "decode_tok_per_s" + sfx: round(a.new / max(times[1 + a.new] - times[1], 1e-9), 1),
                                 "peak_gb" + sfx: round(torch.cuda.max_memory_allocated() / 2**30, 2)})
