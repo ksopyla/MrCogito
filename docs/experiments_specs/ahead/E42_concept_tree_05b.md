@@ -539,3 +539,32 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   i.e. 256 rows (1,048,576 tokens) a step: expected ≈ 2.3 s a step, ≈ 455k tokens/s (1.9× one node) for ≈ 5 % more
   per token — a change of batch mid-run, asked of the author. Until then the trunk returns to one node after
   checkpoint 21942 (`Cache/ops/e42_back_to_one.sh`). Elastic IPs: 2 in the tagged pool (`infra/aws/efa_ips.sh`).
+- **2026-12-21 15:40 UTC, correction: the two-node steps were 1M tokens; two EFA nodes run 461k tokens/s (1.93x).**
+  The entry above is wrong about the cause. HF's resume takes the per-device batch from the checkpoint's
+  trainer_state.json (`state.train_batch_size`) over the launch's own, so every two-node stretch ran 16 rows a card,
+  256 rows (1,048,576 tokens) a step: W&B shows 65,536 real tokens per micro-batch and an 18.0 GB peak for both EFA
+  pairs (config: 8 a card). So two EFA nodes ran **461k tokens/s against 239k on one** (1.93x, 96 % scaling; ≈ $31
+  per billion against $30), and the TCP pair of 2026-12-20 246k against one node's 199k then. The "multi-node
+  tokens/s logging bug" was not a bug. The same override wrecked the accounting: the logged tokens (step x 128 rows)
+  fell short, and each resume skipped `global_step` batches at that stretch's batch size. History by checkpoint
+  (rows of 4,096): steps 0 – 1908 one node (128 a step), 1908 – 3816 TCP pair (256), 3816 – 20034 one node (128),
+  20034 – 21942 EFA pairs (256), 21942 on one node (128). **Tokens trained by step 21942: 13.50B (logged 11.50B)**;
+  unique 11.50B; **2.0B tokens read twice** (the TCP pair's rows 488,448 – 976,896 re-read by stretches 3 – 4) and
+  2.0B skipped (rows 244,224 – 488,448 and 2,564,352 – 2,808,576). Re-labelled milestones: K1's checkpoint 9540 =
+  6.0B trained (4.0B unique); the "10B" checkpoint 19080 = 11.0B trained (9.0B unique). The 10B report
+  (W&B, corrected in place 15:36 UTC) and its conclusions stand with these token counts. One repeat pass over a random
+  2B slice is within what data-constrained scaling (Muennighoff et al. 2023) finds harmless.
+  **Fix** (`training/rows_progress.py`, tests/test_rows_progress.py): the run's own per-device batch is kept; each
+  checkpoint carries `mc_progress.json` (rows trained, data cursor); a resume with another history skips to the
+  cursor, logs tokens from rows trained (`tokens_B`, plus `perf/step_seconds`) and moves max_steps to the phase's
+  rows budget. Old checkpoints: `MC_PROGRESS_LEGACY=21942:3297024:128:5617152` (the next row to read, 5,617,152,
+  is past every row read so far). **Author 2026-12-21: "Please optimize the batch size and maximize the number of
+  tokens processed in time unit".** Batch: 1M tokens a step from checkpoint 24804 on two EFA nodes (16 rows a card,
+  a checkpoint every 477 steps = 0.5B tokens); DeepSeek LLM's fit (B_opt = 0.292 C^0.327) puts the best batch for
+  this model at 0.8M tokens at 15B and 1.35M at 80B, so 1M sits inside the flat optimum for the whole trunk; 2M
+  (32 rows a card, +9 % a card in the sprint) is 2.6x too large now and is left for a later look. Speed per card:
+  at 16 rows the trunk peaks at 18 GB of 80 with every layer recomputed; `MC_CKPT_SKIP_LAYERS` (nn/perceiver_ar_lm.py)
+  keeps the activations of named single-pass layers (0 – 3, 6 – 29, 38 – 39; never the memory loop's 4 – 5 or the
+  thinking loop's 30 – 37). No single H100 was free on AWS (p5.4xlarge, every zone), so each trunk launch now times
+  the deepest step (T = 3) on three cards first — all recomputed, 20 and 24 layers kept — and takes the most layers
+  under a 64 GB profile peak that is faster (`e42_trunk.sh`); expected ≈ +10 % tokens/s.
