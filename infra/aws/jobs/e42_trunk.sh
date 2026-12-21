@@ -23,8 +23,11 @@ export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16
 # 2026-12-20 speed sprint (one H100, 16 rows): the feed-forward and norms compiled in place 27.9k tokens/s against
 # 25.6k as built, the same first loss; whole compiled layers ran out of memory (flex attention's backward fell back
 # to its dense form inside the compiled layer). W&B: per-part norms, loss by thinking passes, tokens seen, memory.
+# 2026-12-21, real trainer on one 8-H100 node, 120 steps each: 196k tokens/s as built with the feed-forward and norms
+# compiled; whole local layers compiled (the flex call kept out) + Liger's fused cross-entropy 216k (+10 %, the same
+# 18 GB peak); without recomputation (8 rows, two passes) out of memory. Muon's iteration on TF32 (nn/muon.py).
 export MC_DETAIL_LOG=1
 # --grad_ckpt: layer recomputation, as the P2 timing ran (e33n_run.sh gives it only to the long phase; without it the
 # 0.5B runs out of memory at 8 rows on 80 GB, and at 16 the first three launches died in the first step, 2026-12-20)
-export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile regional"
+export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger"
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_full.sh" 42 "$ARM"
