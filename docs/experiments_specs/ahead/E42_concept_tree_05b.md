@@ -581,3 +581,30 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   16:48 UTC, 310 steps in: median 2.05 s a step, **≈ 510k tokens/s** (+11 % over the earlier pairs, 2.1x one node),
   ≈ $28 per billion. The resume did what it should (trunk.log 16:34 UTC): skipped 21,942 batches a process to data
   cursor 5,617,152, 3,663,360 rows trained by step 24804 (15.0B tokens), max_steps 143,051 -> 153,545.
+- **2026-12-21 20:30 UTC, 20B tokens: the thinking loop now helps reasoning clearly; held-out text 0.724 bits per
+  byte, ahead of the published 140M on the mean.** Checkpoint 29574 (20.0B tokens trained, 18.0B unique; on S3
+  19:33 UTC) scored on Odra card 1 (19:44 – 20:14 UTC) with the 10B scripts and held-out texts (`Cache/e42/p20b/`,
+  Odra and laptop). Bits per byte, 64 rows of 4,096 per source:
+
+  | model | tokens | web / code / maths | traces |
+  |---|---|---|---|
+  | the 0.5B, T = 2 / T = 1 | 11.0B | 0.7671 / 0.7679 | 0.6683 / 0.6686 |
+  | **the 0.5B, T = 2 / T = 1** | **20.0B** | **0.7236** / 0.7251 | **0.6248** / 0.6261 |
+  | concept-tree-140m-66.1bt (published) | 66.1B | 0.7682 | 0.7946 |
+
+  Every source fell 0.03 – 0.06 from 11B. Against the published 140M: ahead on 5 of 7 (rqa −0.152, math_textbooks
+  −0.118, wiki_rewrite −0.034, nemotron_cc_math −0.029, nemotron_cc_hq −0.003), behind on dclm_edu (+0.015) and
+  code_files (+0.008). The loop on text: T = 2 vs T = 1 0.0015 (0.0008 at 11B). Reasoning probes
+  (`evaluation/think_probe.py`, paired vs T = 1, nats over the answer; 11B in brackets): sums/all T2 −0.0088,
+  **4.5 SE better** (2.8), T3 −0.0106 (4.3 SE); gsm_steps/computed T2 +0.0023, 0.6 SE, neutral (5.5 SE worse), T3
+  +0.0063 (1.3 SE); gsm_steps/final T2 −0.154, 37 SE better (24), T3 −0.191; gsm_direct/final T2 −0.058, **20 SE
+  better** (3.5 SE worse), T3 −0.061; sums/chain T2 −0.023, 3.7 SE better (1.6 SE worse); sums/sub2 T2 −0.016
+  (3.5 SE); add2 / add3 / mul21 within 1.6 SE. T = 4 ≈ T = 3 everywhere. Levels at T = 1: sums exact 64.6 % → 71.9 %
+  (nats per item 1.449 → 1.143), GSM8K computed numbers 2.68 → 2.04 nats per item. **K0b (decided at 40B) already
+  passes at 20B** on sums/all for T = 2 and T = 3, and the 11B harm on the computed numbers is gone.
+  W&B health of the pair stretch (612 logs, steps 24820 – 30900): median 2.13 s a step, **494k tokens/s** (p10 2.00 s,
+  p90 2.27 s); gradient median 0.40, no jump above 3x the previous 50 logs; train loss 2.233 → 2.210 (first vs last
+  quarter); eval loss 1.716 → 1.713 (steps 28000 – 30500; 1.82 at 11.5B); peak 67.8 GB a card. Spend ≈ $967 at
+  19:45 UTC; 40B (K0b, K2) ≈ 06:50 UTC 2026-12-22 at ≈ $1,510. The keeper logged an expired AWS login at 18:35 UTC;
+  the nodes trained on and the login was renewed before 19:42; the trunk watcher now fires on that line too. The 7
+  core tasks (K2 trend; not run at 10B) on Odra card 1 from 20:25 UTC.
