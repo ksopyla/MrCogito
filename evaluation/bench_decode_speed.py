@@ -64,8 +64,14 @@ def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
 
     for n in reads:
         wrap(n)
+    stream = model._stream_for(L, dec, mod.PerceiverARCache()) if hasattr(model, "_stream_for") else None
     with torch.no_grad():
-        h = dec.prefill(buf, doc, L)
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
+        t0 = time.perf_counter()
+        h = dec.prefill(buf, doc, L, stream=stream)  # as generate prefills (window by window from stream_prefill_from)
+        torch.cuda.synchronize()
+        prefill_s = time.perf_counter() - t0
         tok = F.linear(h, W).argmax(-1)
         firsts = []
         for _ in range(warm):  # the first step captures the graphs (graph step on)
@@ -119,7 +125,8 @@ def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
     top = {}
     for e in kern:
         top[e.name[:60]] = top.get(e.name[:60], 0.0) + (e.time_range.end - e.time_range.start)
-    return {"first_steps_ms": firsts, "graph": getattr(dec, "_graph_off", None) or getattr(dec, "_g_caps", None),
+    return {"prefill_s": round(prefill_s, 2), "streamed": stream is not None,
+            "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "first_steps_ms": firsts, "graph": getattr(dec, "_graph_off", None) or getattr(dec, "_g_caps", None),
             "step_ms": round(1e3 * wall, 2), "step_ms_reads_synced": round(1e3 * wall_sync, 2),
             "read_ms_synced": round(1e3 * acc["s"] / steps, 2),
             "kernels_per_step": round(len(kern) / steps, 1),

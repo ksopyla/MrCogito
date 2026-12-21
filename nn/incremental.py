@@ -250,6 +250,7 @@ class _Static:
         self.t = torch.zeros(1, dtype=torch.long, device=dev)
         self.n, self.inline = int(n), bool(inline)
         self.memo: dict = {}
+        self.kv: dict = {}  # loop pass → the reading layer's keys and values ‖ summaries in fp32 (`_read_buffers`)
 
     def _get(self, key, make):
         got = self.memo.get(key)
@@ -1007,6 +1008,10 @@ class IncrementalDecoder:
         slot = st.slot(K.shape[1])
         K.index_copy_(1, slot, k.to(K.dtype))
         V.index_copy_(1, slot, v.to(V.dtype))
+        kv = st.kv.get(r) if att.pattern == "full" else None
+        if kv is not None:  # the read's fp32 copies: position t's key and value (the numbers just cached)
+            kv[0].index_copy_(1, st.t, k.to(K.dtype)[:, :, 0].float())
+            kv[1].index_copy_(1, st.t, v.to(V.dtype)[:, :, 0].float())
         if (i, r) in self.X:
             X = self.X[(i, r)]
             X.index_copy_(1, st.t, (h if h_kv is None else h_kv[0]).to(X.dtype))
@@ -1333,11 +1338,15 @@ class IncrementalDecoder:
         if self.graphs == "uncaptured":  # the graph step's body run eagerly (tests on the CPU, debugging)
             st = _Static(self.buf.device, n, inline)
             st.t.fill_(t)
+            if inline:
+                st.kv = self._read_buffers(n, self.m.layers[self.gi].attn)
             return self._drive(self._body(t, st), t)
         think = self.m._think_rounds() if getattr(self.m, "think_span", None) is not None else 1
         key = (self.B, self.S, think, inline, n, self._epoch if inline else -1, self._graph_ptrs(inline))
         gs = getattr(self, "_gs", None)
-        if gs is None or gs.key != key:
+        # the read's fp32 copies follow the cache only through the graph's own steps: a position stepped another way
+        # since (graphs switched off and on) means a new capture
+        if gs is None or gs.key != key or (gs.st.kv and t != gs.next_t):
             h = self._graph_capture(t, key, inline, n)
             if h is not None or self._gs is None:
                 return h
@@ -1353,6 +1362,7 @@ class IncrementalDecoder:
             if j < len(gs.reads):
                 gs.a.copy_(self._read_out(*gs.reads[j], t=t))
         self._g_steps = getattr(self, "_g_steps", 0) + 1
+        gs.next_t = t + 1
         return gs.h.clone()
 
     def _graph_capture(self, t: int, key: tuple, inline: bool, n: int) -> Optional[torch.Tensor]:
@@ -1375,6 +1385,8 @@ class IncrementalDecoder:
                     self._static_consts(r, att)  # the read budget's checks, before the capture (they sync)
         st = _Static(dev, n, inline)
         st.t.fill_(t)
+        if inline:
+            st.kv = self._read_buffers(n, att)
         cur = torch.cuda.current_stream(dev)
         slot = dev.index if dev.index is not None else torch.cuda.current_device()
         side, warm = _GRAPH_SIDE.get(slot, (None, False))
@@ -1414,9 +1426,29 @@ class IncrementalDecoder:
         self._carry = {}
         if graphs is None:
             return h if h is not None else self._drive(self._body(t, None), t)
-        self._gs = SimpleNamespace(key=key, st=st, graphs=graphs, reads=reads, a=a, h=out)
+        self._gs = SimpleNamespace(key=key, st=st, graphs=graphs, reads=reads, a=a, h=out, next_t=t + 1)
         _GRAPH_SIDE[slot] = (side, True)
         return h
+
+    def _read_buffers(self, n: int, att) -> dict:
+        """Per loop pass, the keys and values the read multiplies by, kept for a graph's block (`_concept_read_static`):
+        the reading layer's keys and values 0 … n − 1 in fp32, then the summaries' (as `_concept_read` concatenates
+        them per token: at 256k–1M tokens that conversion and copy were most of a step's memory traffic). Each step
+        writes position t's (`_attn_static`). Not for the reasoner's token updates (values that change per block)."""
+        out = {}
+        for r in range(self.passes):
+            built = self.cc[r]
+            if built is not None and built[2] is not None:
+                continue
+            K, V = self.K[(self.gi, r)], self.V[(self.gi, r)]
+            kk, vv = K[:, :n, 0].float(), V[:, :n, 0].float()
+            if built is not None and att.concept["summaries"]:
+                pre = self.tp[r]
+                kk, vv = torch.cat([kk, pre["ks"]], 1), torch.cat([vv, pre["vs"]], 1)
+            else:
+                kk, vv = kk.clone(), vv.clone()
+            out[r] = (kk, vv)
+        return out
 
     def _sum_scale_at(self, st: _Static, c: dict, blk: int) -> Optional[torch.Tensor]:
         """`summary_log_scale` of the query t alone (the same elementwise numbers): [B] fp32, or None when off."""
@@ -1622,11 +1654,16 @@ class IncrementalDecoder:
                 sbias = sb.masked_fill(~vis[:, None, :], float("-inf"))
                 ks, vs, wide_h = pre["ks"], pre["vs"], pre["wide"]
         mask = keep & ps["mask"]                                                            # [B, n]
-        kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                                  # one key head
+        kv = st.kv.get(r)
+        if kv is not None:  # kept for the block, position t written this step: the same numbers as below
+            kk, vv = kv
+        else:
+            kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                              # one key head
+            if sbias is not None:
+                kk = torch.cat([kk, ks], 1)
+                vv = torch.cat([vv, vs], 1)
         bias = torch.zeros(B, n, device=q.device).masked_fill(~mask, float("-inf"))[:, None].expand(B, h, n)
         if sbias is not None:
-            kk = torch.cat([kk, ks], 1)
-            vv = torch.cat([vv, vs], 1)
             bias = torch.cat([bias, sbias], -1)
         lg = torch.einsum("bhd,bkd->bhk", q[:, 0].float(), kk) / math.sqrt(d) + bias
         w = torch.softmax(lg, -1)
