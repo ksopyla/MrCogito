@@ -455,5 +455,12 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   and the trunk returns to one node at the same 524,288 tokens a step with the compiled feed-forward and norms and
   the detailed W&B numbers (per-part gradient and weight norms, loss by thinking passes, tokens seen, peak memory).
 
+- **2026-12-21 01:00 UTC, P4 (the trained carry on the interim model), the carry arm done.** 300 rows of 131,072 of
+  the home replay mix from C2rep50 (11:02 – ≈ 15:00 UTC 2026-12-20), then the planted-number read with the carry at
+  64: later digits right at 512k / 1M / 2M **56 / 54 / 54 of 56** (1.000 / 0.964 / 0.964) and at **4M 45 of 56**
+  (0.804). The control (the same rows without the trained carry): 55 / 54 / 54 at 512k – 2M; its 4M read still
+  running on card 2. Mark: 4M ≥ 48 (the test-time carry's) — **missed by 3**; 512k – 2M within 3 of 56 / 50 / 50 —
+  met. Reading waits for the control's 4M.
+
 ## Result
 <Filled in after, by experiment-track.>
