@@ -606,5 +606,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   p90 2.27 s); gradient median 0.40, no jump above 3x the previous 50 logs; train loss 2.233 → 2.210 (first vs last
   quarter); eval loss 1.716 → 1.713 (steps 28000 – 30500; 1.82 at 11.5B); peak 67.8 GB a card. Spend ≈ $967 at
   19:45 UTC; 40B (K0b, K2) ≈ 06:50 UTC 2026-12-22 at ≈ $1,510. The keeper logged an expired AWS login at 18:35 UTC;
-  the nodes trained on and the login was renewed before 19:42; the trunk watcher now fires on that line too. The 7
-  core tasks (K2 trend; not run at 10B) on Odra card 1 from 20:25 UTC.
+  the nodes trained on and the login was renewed before 19:42; the trunk watcher now fires on that line too.
+  **7 core tasks at 20B (T = 2; Odra card 1, 20:16 – 20:22 UTC; not run at 10B): 51.13 %** — ARC-C 30.0, ARC-E 54.0,
+  HellaSwag 40.2, LAMBADA 30.8, PIQA 65.3, SciQ 83.9, Winogrande 53.8 (WikiText word perplexity 29.7). Already above
+  K2's 40B bar (49.2, the 141.5M's best raw trunk, 49.18 at 40B) and the published 140M (48.13 after cool-down and
+  the long stage); SmolLM2-135M 53.5 (2T tokens), S1 asks ≥ 55.0 at the end.
