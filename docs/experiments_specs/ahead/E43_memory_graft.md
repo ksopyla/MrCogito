@@ -98,6 +98,18 @@
   quarter of the 16 rows each (`far4m - plain:0/2` … `scaled:1/2`, events in graft/events_far4m_*.log), each row's
   result uploaded as it lands. 8M is out of reach on one 96 GB card for any model here without moving the kept
   keys off the card (3 attention layers × 8 heads × 128 × 2 × 2 bytes ≈ 12 KB a token: ≈ 96 GB at 8M).
+  **4M rows so far (spot g7e.4xlarge × 4, 16:32 UTC):** 4,200–4,250 s a row, peak 92.7–93.7 GB of the 96 GB card
+  (the sliced build fits, barely); after 8 of 16 rows (19:40 UTC) **1 later digit of 56**, plain 0 / 28, scaled
+  1 / 28, no whole number: the graft answers with generic tokens (" $", "1", ".", ".") even for a number planted
+  near the start, where at 2M it read 42 (plain) and 32 (scaled) of 56.
+  **Diagnosis, a size bug ruled out (21 Dec 18:00–19:47 UTC, spot g7e.4xlarge, ≈ $6.5):** the 4M row's kept keys hold
+  8 × 4.0M × 128 = 4.1e9 numbers, past 2^31; the 2M row's 2.04e9, just under; so a kernel indexing with 32-bit
+  offsets would read 2M and fail at 4M. Job step `thresh`: two rows of 2.25M (depths 1 and 5 of 8) read whole (past
+  2^31) and only their last 2.05M tokens (under it, the needle inside): **5 / 14 and 4 / 14 later digits with the
+  same answers** (" \"", "1", "000", "9" both times at depth 1; "4", "762" at depth 5). Crossing 2^31 changes
+  nothing: the 4M collapse is the model's read, not the code. (A per-row read written for the case, the same states
+  in its exactness test, was dropped unused.) 2.25M already reads worse than the 2M battery (9 of 28 on these four
+  reads against 42 of 56): the graft's far read falls off between 2M and 4M.
   **P0 passed 2026-12-19 15:2x UTC** (450M, CPU fp32, 1,024 tokens: loss equal to Ai2's code to 1e-6, top-1
   agreement 100 %, largest logit difference 6e-5; tokenizer ids identical). P1–P3 queued on Odra cards 0 / 2 behind
   the main session's jobs (≈ 17:15 UTC).
