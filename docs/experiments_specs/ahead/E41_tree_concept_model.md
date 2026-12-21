@@ -4246,6 +4246,36 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   at 512k / 1M / 2M (texts 0 – 3, the start 28 / 27 / 27 of 28) within 2 later digits; **kill** if the share gains
   under 3 points over the control. Either arm's 128k stage after the 256k stage is itself the polish risk (part 4,
   Stage 4): the control measures it.
+- **2026-12-21 14:21 UTC, N7 result: worked solutions raise the summaries' share by 5 points (63 → 68 %), a real
+  and consistent shift but short of the pass mark (75 % and 8 points); above the kill (3 points). The far read holds;
+  two no-harm marks are missed by a hair, the size of the 20 % of rows the solutions took from the documents.**
+  Odra, free: the control on card 0 (training 01:00 – 07:10 UTC, tests to 11:10), the solutions arm on card 2 (02:39
+  – 10:09, tests to 14:21); `Cache/e41/traces/out/trace_use_N7{ctrl,trace}.json`, release tests pulled to
+  `Cache/e41/release_pull/cpt_N7{ctrl,trace}/`. The 32 held-out solutions, nats per token, lower is better (columns
+  as in the pre-flight table):
+
+  | model | part | normal | memory off | summaries only | past swapped | far gain | summaries' share | own content |
+  |---|---|---|---|---|---|---|---|---|
+  | control | last 2,048 | 0.900 | 1.146 | 0.992 | 1.053 | 0.245 | 63 % | 0.153 |
+  | control | answer | 0.553 | 0.748 | 0.626 | 0.676 | 0.196 | 63 % | 0.124 |
+  | solutions 20 % | last 2,048 | 0.714 | 0.931 | 0.782 | 0.862 | 0.217 | 69 % | 0.149 |
+  | solutions 20 % | answer | 0.403 | 0.611 | 0.469 | 0.536 | 0.208 | 68 % | 0.133 |
+
+  Share difference on the answer +5.3 points (paired bootstrap over the 32 solutions, 95 % [3.5, 7.3]; higher on 29
+  of 32), on the last 2,048 tokens +5.8 [4.5, 7.3] (28 of 32); the solutions arm's answer share 95 % [65, 72], so 75 %
+  is out of reach at this dose. In absolute terms the summaries alone now give the answer 0.142 nats a token against
+  the control's 0.123 (+15 %), the whole far read 0.208 against 0.196. No harm against the control: far read with the
+  carry at 512k / 1M / 2M 28 / 26 / 27 of 28 against 28 / 26 / 26 (holds); 64k documents, normal read 2.2416 against
+  2.2393 (+0.0022, paired 95 % [0.0008, 0.0036], worse on 40 of 55: misses 0.002 by 0.0002), summaries-only +0.0013
+  [−0.0008, 0.0038] (holds); 128k 2.3288 against 2.3242 (15 documents); core 7 47.28 against 47.86 (−0.58: misses
+  0.5; ARC-Easy 46.5 against 49.6, SciQ 70.1 / 71.1, PIQA 63.7 / 64.8, the other four level). The control against
+  its start (the interim model): share 62.7 against 62.0 %, 64k +0.0015, core −0.27, far read 28 / 26 / 26 against
+  28 / 27 / 27, so the 128k polish after the 256k stage costs little. **Verdict: between the marks; N7 neither passes
+  nor is killed.** Worked solutions (15.7M tokens) teach the summaries to carry more of a reasoning chain, but a
+  third of the chain's far value still comes from the opened spans, and the short-skill cost matches the documents
+  they displaced. Consequence for the protocol: solutions go into the next long stage at 10 % (N7's original form),
+  not a stage of their own; the 0.5B run already has 15 % traces in its trunk. Not tested: solutions longer than
+  32k, solution rows read summaries-only every time, trace sets other than competition maths.
 
 ## Result
 <Filled in after, by experiment-track.>
