@@ -5,11 +5,11 @@ On a CUDA card each step is replayed from CUDA graphs: the step body with every 
 syncs decided once per build (`_choose_static`); reads without such a form run eagerly between the graphs. What must
 hold:
   * the device-indexed body run eagerly (graphs="uncaptured", any device) gives the eager step's state at every token,
-    to float rounding, for every read the decoder covers, across block ends, and takes the fixed-shape read where it
-    should (the tree read densely, without a plan);
+    bit for bit, for every read the decoder covers, across block ends, and takes the fixed-shape read where it should
+    (the tree read densely, without a plan);
   * `_choose_static` returns choose_chunk's ids, places and followed nodes exactly;
-  * on CUDA: the captured graphs replay the eager decoder's greedy tokens, across block ends (new captures) and a
-    snapshot's questions.
+  * on CUDA: the captured graphs replay the eager step's states bit for bit and its greedy tokens, across block ends
+    (new captures) and a snapshot's questions.
 """
 from __future__ import annotations
 
@@ -46,9 +46,9 @@ def _arm_row(m, L0, S):
     return buf, doc
 
 
-def _pair_steps(m, buf, doc, L0, toks, *, a_kw=None, b_kw=None, atol=1e-5):
-    """Two decoders over the same row and tokens, one stepping eagerly, one through the device-indexed body: equal
-    states at every token."""
+def _pair_steps(m, buf, doc, L0, toks, *, a_kw=None, b_kw=None):
+    """Two decoders over the same row and tokens, one stepping eagerly, one through the device-indexed body: the same
+    state at every token, bit for bit (the same operations on the same numbers)."""
     a, b = IncrementalDecoder(m), IncrementalDecoder(m)
     b.graphs = "uncaptured"
     for d, kw in ((a, a_kw), (b, b_kw)):
@@ -59,7 +59,7 @@ def _pair_steps(m, buf, doc, L0, toks, *, a_kw=None, b_kw=None, atol=1e-5):
         b.prefill(buf.clone(), doc.clone(), L0)
         for j in range(toks.shape[1]):
             ha, hb = a.step(toks[:, j]), b.step(toks[:, j])
-            torch.testing.assert_close(hb, ha, atol=atol, rtol=atol, msg=f"t={L0 + j}")
+            assert torch.equal(hb, ha), (L0 + j, float((hb - ha).abs().max()))
     return a, b
 
 
@@ -169,7 +169,7 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graphs nee
 def test_graphs_replay_the_body(case):
     """On CUDA (fp32): the captured graphs replay the device-indexed body's kernels, so greedy decoding writes its
     tokens exactly, across three block ends (a new capture after each; with the plan the read runs eagerly between
-    graphs); and the states of teacher-forced steps are the eager step's to rounding."""
+    graphs); and the states of teacher-forced steps are the eager step's bit for bit."""
     m = _tree(case).cuda()
     L0, S = 200, 248
     ids, buf, doc = _row(L0, S)
@@ -184,7 +184,7 @@ def test_graphs_replay_the_body(case):
     g = decs[True]
     caps = 1 if case == "reasoner" else 4  # a read in the graph: captured again at each of the 3 block ends
     assert g._graph_off is None and g._g_caps == caps and g._g_steps > 0, (g._graph_off, g._g_caps)
-    _pair_steps(m, buf.cuda(), doc.cuda(), L0, ids[:, L0:S].cuda(), b_kw={"graphs": True}, atol=1e-4)
+    _pair_steps(m, buf.cuda(), doc.cuda(), L0, ids[:, L0:S].cuda(), b_kw={"graphs": True})
 
 
 @cuda
@@ -203,3 +203,30 @@ def test_graph_questions_after_a_snapshot():
             out[mode] = [dec.ask(snap, q, 20, eos=-1) for _ in range(2)]
     assert all(torch.equal(a, b) for a, b in zip(out[True], out["uncaptured"]))
     assert torch.equal(out[True][0], out[True][1])
+
+
+def test_generate_takes_the_switch(monkeypatch):
+    """🤗 generate: `decode_graphs` per call (or on the model) reaches the decoder; the device-indexed body writes the
+    eager step's tokens and the uncached path's."""
+    from nn.perceiver_ar_hub import PerceiverARForCausalLM
+    from tests.test_hub_export import _prompt, _tiny
+
+    model = _tiny("tree_think", cls=PerceiverARForCausalLM)
+    ids = _prompt(200, B=2)
+    kw = dict(max_new_tokens=24, min_new_tokens=24, do_sample=False)
+    calls = []
+    real = inc.IncrementalDecoder._graph_step
+
+    def spy(self, t):
+        calls.append(t)
+        return real(self, t)
+
+    monkeypatch.setattr(inc.IncrementalDecoder, "_graph_step", spy)
+    eager = model.generate(input_ids=ids, decode_graphs=False, **kw)
+    assert not calls
+    body = model.generate(input_ids=ids, decode_graphs="uncaptured", **kw)
+    assert len(calls) == 23
+    assert torch.equal(body, eager) and torch.equal(eager, model.generate(input_ids=ids, use_cache=False, **kw))
+    calls.clear()
+    model.decode_graphs = "uncaptured"
+    assert torch.equal(model.generate(input_ids=ids, **kw), eager) and len(calls) == 23

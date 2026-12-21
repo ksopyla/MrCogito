@@ -237,6 +237,9 @@ class _Catalogue:
     ev: Optional[torch.Tensor]
 
 
+_GRAPH_SIDE: dict = {}  # CUDA device index → (the side stream graphs are captured on, warmed up on it yet)
+
+
 class _Static:
     """The device input of a graph step (`IncrementalDecoder._graph_step`): the position t [1] long, written before
     each replay. What the step derives from it (cache slots, window positions and masks, t's document) is made once per
@@ -1103,7 +1106,9 @@ class IncrementalDecoder:
         v + the update, its own block the raw v (attend_concepts' two copies; their masks do not overlap). fp32.
 
         Masks over every earlier position: the per-token cost grows with the row. A tree read top-down goes to
-        `_tree_read` instead (bounded); this path stays for E37's read, the tree's other reads and a probe's trace."""
+        `_tree_read` instead (bounded); this path stays for E37's read, the tree's other reads and a probe's trace.
+        The keys run to the end of t's block, those after t masked (2026-12-21): the length the graph step's read
+        (`_concept_read_static`) has for every position of the block, so the two make the same numbers."""
         from nn.concept_memory import summary_log_scale, summary_logit
 
         c = att.concept
@@ -1114,7 +1119,7 @@ class IncrementalDecoder:
             _refuse("a probe's trace with tree_span (the spans are the top-down read's own)")
         blk, cap = int(c["block"]), int(c["top_k"])
         B, _, h, d = q.shape
-        n = t + 1
+        n = min(self.S, (t // blk + 1) * blk)  # to the end of t's block (the graph step's fixed length)
         jpos = self._ar[:n]
         doc, doc_t, ds = self.doc[:, :n], self.doc[:, t], self._ds
         own_lo = (t // blk) * blk
@@ -1189,9 +1194,9 @@ class IncrementalDecoder:
                     sb = sb + lr[:, t][:, None, None]
                 sbias = sb.masked_fill(~vis[:, None, :], float("-inf"))
                 ks, vs = pre["ks"], pre["vs"]
-        mask = keep & (doc == doc_t[:, None]) & (doc_t >= 0)[:, None]                      # [B, n]
+        mask = keep & (doc == doc_t[:, None]) & (doc_t >= 0)[:, None] & (jpos <= t)[None]   # [B, n]
         if self.trace is not None:
-            self.trace(r, t, mask, None if sbias is None else torch.isfinite(sbias).any(1))
+            self.trace(r, t, mask[:, :t + 1], None if sbias is None else torch.isfinite(sbias).any(1))
         kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                                  # one key head
         bias = torch.zeros(B, n, device=q.device).masked_fill(~mask, float("-inf"))[:, None].expand(B, h, n)
         if sbias is not None:  # ks / vs: the summaries' keys and values in the cache's precision, as fp32
@@ -1333,7 +1338,15 @@ class IncrementalDecoder:
         key = (self.B, self.S, think, inline, n, self._epoch if inline else -1, self._graph_ptrs(inline))
         gs = getattr(self, "_gs", None)
         if gs is None or gs.key != key:
-            return self._graph_capture(t, key, inline, n)
+            h = self._graph_capture(t, key, inline, n)
+            if h is not None or self._gs is None:
+                return h
+        return self._replay(t)
+
+    def _replay(self, t: int) -> torch.Tensor:
+        """Position t from the captured graphs (`_gs`): t written to the graphs' input, each graph replayed in turn,
+        the eager reads between them."""
+        gs = self._gs
         gs.st.t.fill_(t)
         for j, g in enumerate(gs.graphs):
             g.replay()
@@ -1342,11 +1355,12 @@ class IncrementalDecoder:
         self._g_steps = getattr(self, "_g_steps", 0) + 1
         return gs.h.clone()
 
-    def _graph_capture(self, t: int, key: tuple, inline: bool, n: int) -> torch.Tensor:
-        """Position t through the device-indexed body, run eagerly on a side stream (the warm-up a capture needs: lazy
-        initialisations happen outside it; its state is position t's), then the same body captured: one CUDA graph
-        per stretch between two eager reads, all in one memory pool. A capture that fails turns graphs off for this
-        decoder (`_graph_off` says why); position t's state stands."""
+    def _graph_capture(self, t: int, key: tuple, inline: bool, n: int) -> Optional[torch.Tensor]:
+        """Capture the device-indexed body: one CUDA graph per stretch between two eager reads, all in one memory pool,
+        on the device's side stream. The first capture on a device is preceded by the body run eagerly there (the
+        warm-up a capture needs: lazy initialisations happen outside it), whose state is position t's; later captures
+        skip it and position t is replayed (returns None). A capture that fails turns graphs off for this decoder
+        (`_graph_off` says why) and position t runs eagerly."""
         self._gs = None
         caps = getattr(self, "_g_caps", 0) + 1
         self._g_caps = caps
@@ -1362,13 +1376,15 @@ class IncrementalDecoder:
         st = _Static(dev, n, inline)
         st.t.fill_(t)
         cur = torch.cuda.current_stream(dev)
-        side = getattr(self, "_side", None)
+        slot = dev.index if dev.index is not None else torch.cuda.current_device()
+        side, warm = _GRAPH_SIDE.get(slot, (None, False))
         if side is None:
-            side = self._side = torch.cuda.Stream(device=dev)
+            side = torch.cuda.Stream(device=dev)
+            _GRAPH_SIDE[slot] = (side, False)
         side.wait_stream(cur)
         with torch.cuda.stream(side):
-            h = self._drive(self._body(t, st), t)  # position t itself
-            a = torch.empty(self.B, 1, self.cfg.hidden_size, dtype=h.dtype, device=dev)
+            h = None if warm else self._drive(self._body(t, st), t)  # the warm-up: position t itself
+            a = torch.empty(self.B, 1, self.cfg.hidden_size, dtype=att.wo.weight.dtype, device=dev)  # a read's output
             graphs, reads, out = [], [], None
             pool = torch.cuda.graph_pool_handle()
             body = self._body(t, st)
@@ -1396,8 +1412,10 @@ class IncrementalDecoder:
                 graphs = None
         cur.wait_stream(side)
         self._carry = {}
-        if graphs is not None:
-            self._gs = SimpleNamespace(key=key, st=st, graphs=graphs, reads=reads, a=a, h=out)
+        if graphs is None:
+            return h if h is not None else self._drive(self._body(t, None), t)
+        self._gs = SimpleNamespace(key=key, st=st, graphs=graphs, reads=reads, a=a, h=out)
+        _GRAPH_SIDE[slot] = (side, True)
         return h
 
     def _sum_scale_at(self, st: _Static, c: dict, blk: int) -> Optional[torch.Tensor]:
@@ -1411,9 +1429,11 @@ class IncrementalDecoder:
         return torch.where(n > n_train, math.log(n_train) - n.float().log(), torch.zeros_like(n, dtype=torch.float32))
 
     def _static_consts(self, r: int, att) -> dict:
-        """What `choose_chunk` decides from the row's read budget (`RowReads`) with host syncs, decided once per build
-        for `_choose_static`: which rows choose by a node's own estimate, each level's follow-all flag and top count,
-        whether some row's token budget is below top_k. Also builds the re-rank's member table (kept on the index).
+        """What the graph step's read takes from a build and not from the query, made once per build (a new capture
+        follows every build): `choose_chunk`'s checks of the row's read budget (`RowReads`, host syncs) - which rows
+        choose by a node's own estimate, each level's follow-all flag and top count, whether some row's token budget is
+        below top_k - and, per tree level, the parts of `node_logit` and of the choice that do not depend on the query
+        (the same tensors choose_chunk computes per call). Builds the re-rank's member table too (kept on the index).
         Kept on the build's plan of the pass (`tp[r]`)."""
         pre = self.tp[r]
         got = pre.get("static")
@@ -1422,17 +1442,35 @@ class IncrementalDecoder:
         from nn.concept_tree import ALL, member_table
 
         tree, reads, tc, c = self.tt[r][0], pre["reads"], att.tree, att.concept
+        C1, B = tree.n_concepts, self.B
         own = reads.descent
         if own is None:
-            own = torch.full((self.B,), str(tc["route"]) != "lookahead", dtype=torch.bool, device=tree.key.device)
-        levels = {}
+            own = torch.full((B,), str(tc["route"]) != "lookahead", dtype=torch.bool, device=tree.key.device)
+
+        def logit_parts(lo, hi):  # node_logit's parts that do not depend on the query, for entries lo … hi − 1
+            n = tree.n[:, lo:hi]
+            return {"key": tree.key[:, lo:hi].float(), "var": tree.var[:, lo:hi],
+                    "nb": torch.where(n > 0, n.clamp_min(1.0).log(), torch.full_like(n, -math.inf))}
+
+        levels = {1: logit_parts(0, C1)}
         for lv in range(2, tree.levels + 1):
             lo, hi = tree.span(lv)
             kf = reads.follow[:, lv]
             every = bool((kf == ALL).all())
-            levels[lv] = (every, 0 if every else int(min(max(int(kf.max()), 1), hi - lo)))
+            kmax = 0 if every else int(min(max(int(kf.max()), 1), hi - lo))
+            lvc = logit_parts(lo, hi)
+            lvc.update(every=every, kmax=kmax, frm=tree.frm[:, None, lo:hi], doc=tree.doc[:, None, lo:hi],
+                       pfrm=tree.pfrm[:, None, lo:hi], pe=(tree.par[:, lo:hi] - C1).clamp_min(0)[:, None])
+            if not every:
+                lvc.update(pick=(kf.clamp(1, kmax) - 1)[:, None, None],
+                           pos=None if bool((kf > 0).all()) else (kf > 0)[:, None, None],
+                           all_=(kf == ALL)[:, None, None] if bool((kf == ALL).any()) else None)
+            levels[lv] = lvc
         got = {"own": own, "look": bool((~own).any()), "desc": bool(own.any()), "levels": levels,
-               "budget": bool((reads.cap < int(c["top_k"])).any())}
+               "budget": bool((reads.cap < int(c["top_k"])).any()),
+               "pe1": (tree.par[:, :C1] - C1).clamp_min(0)[:, None], "pfrm1": tree.pfrm[:, None, :C1],
+               "close": tree.cidx.groups.g_close[:, None, :],
+               "cap_ok": None if bool((reads.cap > 0).all()) else (reads.cap > 0)[:, None, None]}
         if bool(tc.get("scan")) and int(tc.get("rerank", 0) or 0) > 0:
             member_table(tree.cidx.groups)
         pre["static"] = got
@@ -1442,18 +1480,32 @@ class IncrementalDecoder:
     @torch.no_grad()
     def _choose_static(qc, qd, qp, tree, reads, k: dict, *, top_k: int, width: int, variance: bool,
                        open_tokens: bool, need_x: bool, scan: bool, rerank: int, kt: torch.Tensor):
-        """`nn.concept_tree.choose_chunk` without host syncs: its checks of `reads` come from `k` (`_static_consts`),
-        every other operation is choose_chunk's, in its order (tests/test_incremental_graphs.py holds the two to equal
-        outputs). Returns (ids, off, Xc) as choose_chunk."""
-        from nn.concept_tree import ALL, _lse_to_parents, member_best, member_table, node_logit
+        """`nn.concept_tree.choose_chunk` without host syncs and with fewer kernels: its checks of `reads` and the
+        parts of its scores that do not depend on the query come from `k` (`_static_consts`, once per build), the
+        query's own terms are made once per call instead of once per level, and operations that change nothing for
+        this build (a mask that is all true, a switch no row takes) are left out. Every score is the same operations on
+        the same numbers as choose_chunk's, so the choice is the same (tests/test_incremental_graphs.py holds the two
+        to equal outputs). Returns (ids, off, Xc) as choose_chunk."""
+        from nn.concept_tree import _lse_to_parents, member_best, member_table
 
         neg = float("-inf")
         B, ch = qd.shape
         cidx = tree.cidx
         gi = cidx.groups
         C1, L = tree.n_concepts, tree.levels
-        own, look, desc = k["own"], k["look"], k["desc"]
-        sc1 = node_logit(qc, tree, 0, C1, variance=variance).amax(2)                        # [B, ch, C1]
+        own, look, desc, lvs = k["own"], k["look"], k["desc"], k["levels"]
+        d = qc.shape[-1]
+        qf = qc.float()
+        qn = ((qf ** 2).sum(-1, keepdim=True) / (2 * d)) if variance else None
+
+        def logit(p):  # node_logit(qc, tree, lo, hi, variance=variance) from its query-free parts
+            lg = torch.einsum("bshd,bcd->bshc", qf, p["key"]) / math.sqrt(d)
+            lg = lg + p["nb"][:, None, None]
+            if variance:
+                lg = lg + qn * p["var"][:, None, None]
+            return lg
+
+        sc1 = logit(lvs[1]).amax(2)                                                          # [B, ch, C1]
         par_ok, Xc = None, None
         if need_x:
             up, prev = {}, sc1
@@ -1464,39 +1516,39 @@ class IncrementalDecoder:
                     prev = _lse_to_parents(prev, tree.par[:, plo_:phi_], tree.pfrm[:, plo_:phi_], lo, hi - lo)
                     up[lv] = prev
                 if desc:
-                    mine = node_logit(qc, tree, lo, hi, variance=variance).amax(2)
+                    mine = logit(lvs[lv]).amax(2)
                     up[lv] = torch.where(own[:, None, None], mine, up[lv]) if look else mine
             Xc = torch.zeros(B, ch, tree.n_entries - C1, dtype=torch.bool, device=qc.device)
+            qd_ok = qd[..., None] >= 0
             for lv in range(L, 1, -1):
                 lo, hi = tree.span(lv)
-                avail = ((tree.frm[:, None, lo:hi] <= qp[None, :, None]) & (tree.doc[:, None, lo:hi] == qd[..., None])
-                         & (qd[..., None] >= 0))
-                root = tree.pfrm[:, None, lo:hi] > qp[None, :, None]
+                p = lvs[lv]
+                avail = (p["frm"] <= qp[None, :, None]) & (p["doc"] == qd[..., None]) & qd_ok
                 if lv < L:
-                    pe = (tree.par[:, lo:hi] - C1).clamp_min(0)[:, None].expand(B, ch, hi - lo)
-                    cand = avail & (root | Xc.gather(2, pe))
+                    root = p["pfrm"] > qp[None, :, None]
+                    cand = avail & (root | Xc.gather(2, p["pe"].expand(B, ch, hi - lo)))
                 else:
                     cand = avail
-                kf = reads.follow[:, lv]
-                every, kmax = k["levels"][lv]
-                if every:
+                if p["every"]:
                     sel = cand
                 else:
                     sc = torch.where(cand & torch.isfinite(up[lv]), up[lv], torch.full_like(up[lv], -math.inf))
-                    top = sc.topk(kmax, dim=-1).values                                   # [B, ch, kmax]
-                    pick = (kf.clamp(1, kmax) - 1)[:, None, None].expand(B, ch, 1)
-                    thr = top.gather(2, pick)
-                    sel = cand & (sc >= thr) & torch.isfinite(sc) & (kf > 0)[:, None, None]
-                    sel = torch.where((kf == ALL)[:, None, None], cand, sel)
+                    top = sc.topk(p["kmax"], dim=-1).values                              # [B, ch, kmax]
+                    thr = top.gather(2, p["pick"].expand(B, ch, 1))
+                    sel = cand & (sc >= thr) & torch.isfinite(sc)
+                    if p["pos"] is not None:
+                        sel = sel & p["pos"]
+                    if p["all_"] is not None:
+                        sel = torch.where(p["all_"], cand, sel)
                 Xc[:, :, lo - C1:hi - C1] = sel
-            pe1 = (tree.par[:, :C1] - C1).clamp_min(0)[:, None].expand(B, ch, C1)
-            par_ok = (tree.pfrm[:, None, :C1] > qp[None, :, None]) | Xc.gather(2, pe1)
+            par_ok = (k["pfrm1"] > qp[None, :, None]) | Xc.gather(2, k["pe1"].expand(B, ch, C1))
         if not open_tokens:
             return None, None, Xc
-        visible = (gi.g_close[:, None, :] <= qp[None, :, None]) & torch.isfinite(sc1)
+        visible = (k["close"] <= qp[None, :, None]) & torch.isfinite(sc1)
         if par_ok is not None and not scan:
             visible = visible & par_ok
-        visible = visible & (reads.cap > 0)[:, None, None]
+        if k["cap_ok"] is not None:
+            visible = visible & k["cap_ok"]
         score = torch.nan_to_num(sc1, neginf=-1e30)
         if rerank > 0 and scan:
             top = score.masked_fill(~visible, neg).topk(min(max(int(width), int(rerank)), C1), dim=-1)
@@ -1510,20 +1562,31 @@ class IncrementalDecoder:
         return ids, off, Xc
 
     def _concept_read_static(self, q, K, V, r, att, st: _Static):
-        """`_concept_read` (the dense per-token read with the tree's top-down choice) at the fixed length st.n: keys
-        0 … n − 1 with those after t masked, every index from st.t, and the choice's checks of the read budget made
-        once per build (`_choose_static`), so the read is a fixed sequence of kernels. The same read as `_concept_read`
-        up to float rounding (its softmax and products run over n keys instead of t + 1)."""
+        """`_concept_read` (the dense per-token read with the tree's top-down choice) with every index from st.t and
+        the choice's checks of the read budget made once per build (`_choose_static`), so the read is a fixed sequence
+        of kernels: the same operations on the same numbers as `_concept_read` (keys to the end of t's block, st.n,
+        those after t masked), so the same result. What depends only on the position (its masks over the keys, the
+        summaries' length scale) is made once for all loop passes."""
         c = att.concept
         blk, cap = int(c["block"]), int(c["top_k"])
         B, _, h, d = q.shape
         n, t1 = st.n, st.t
-        jpos = self._ar[:n]
         doc = self.doc[:, :n]
         doc_t = st.doc_t(self.doc)[:, 0]                                                    # [B]
-        own_lo = (t1 // blk) * blk                                                          # [1]
-        keep = (jpos >= own_lo - blk)[None] | self._sink[:, :n]
-        vt = V[:, :n]
+
+        def position():  # the same for every loop pass of this position
+            jpos = self._ar[:n]
+            own_lo = (t1 // blk) * blk                                                      # [1]
+            return {"jpos": jpos, "own_lo": own_lo,
+                    "keep": (jpos >= own_lo - blk)[None] | self._sink[:, :n],
+                    "old": (jpos <= t1 - blk)[None],
+                    "same": doc == doc_t[:, None],
+                    "mask": (doc == doc_t[:, None]) & (doc_t >= 0)[:, None] & (jpos <= t1)[None],
+                    "tdoc": (doc_t >= 0)[:, None],
+                    "lr": self._sum_scale_at(st, c, blk)}
+
+        ps = st._get(("concept_read", n), position)
+        jpos, keep, vt = ps["jpos"], ps["keep"], V[:, :n]
         sbias = ks = vs = wide_h = None
         built = self.cc[r]
         if built is not None:  # the tree's read (`_static_read`)
@@ -1539,14 +1602,14 @@ class IncrementalDecoder:
             if ids is not None:
                 row.scatter_(1, ids[:, 0], off[:, 0].to(torch.int32))
                 rank = row.gather(1, pre["g"][:, :n]) + pre["ord"][:, :n]                  # place in t's opened list
-                hit = pre["member"][:, :n] & (rank < cap) & (jpos <= t1 - blk)[None]
+                hit = pre["member"][:, :n] & (rank < cap) & ps["old"]
                 if self.ts[r] is not None:  # the carry is the top-down read's (as `_concept_read`)
-                    hit = self._carried(r, att, hit, rank, doc == doc_t[:, None])
+                    hit = self._carried(r, att, hit, rank, ps["same"])
                 keep = keep | hit
             if dv_tok is not None:
-                vt = torch.where((jpos < own_lo)[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
+                vt = torch.where((jpos < ps["own_lo"])[None, :, None, None], vt + dv_tok[:, :n].to(vt.dtype), vt)
             if c["summaries"]:
-                vis = (t1 >= pre["frm"]) & (pre["doc"] == doc_t[:, None]) & (doc_t >= 0)[:, None]
+                vis = (t1 >= pre["frm"]) & (pre["doc"] == doc_t[:, None]) & ps["tdoc"]
                 gone = row[:, :C1] < cap                                                   # opened
                 if Xc is not None:
                     gone = torch.cat([gone, Xc[:, 0]], 1)                                  # followed
@@ -1554,12 +1617,11 @@ class IncrementalDecoder:
                 vis = vis & ~gone
                 qn2 = (q.float() ** 2).sum(-1)[:, 0] / d                                    # [B, h]
                 sb = pre["n_bias"][:, None, :] + qn2[..., None] * pre["vhalf"][:, None, :]  # [B, h, hi]
-                lr = self._sum_scale_at(st, c, blk)
-                if lr is not None:
-                    sb = sb + lr[:, None, None]
+                if ps["lr"] is not None:
+                    sb = sb + ps["lr"][:, None, None]
                 sbias = sb.masked_fill(~vis[:, None, :], float("-inf"))
                 ks, vs, wide_h = pre["ks"], pre["vs"], pre["wide"]
-        mask = keep & (doc == doc_t[:, None]) & (doc_t >= 0)[:, None] & (jpos <= t1)[None]  # [B, n]
+        mask = keep & ps["mask"]                                                            # [B, n]
         kk, vv = K[:, :n, 0].float(), vt[:, :, 0].float()                                  # one key head
         bias = torch.zeros(B, n, device=q.device).masked_fill(~mask, float("-inf"))[:, None].expand(B, h, n)
         if sbias is not None:
