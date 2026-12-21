@@ -9,14 +9,117 @@ at that context. Prints one JSON line per length: prefill seconds, generated tok
 
 The prompt is the tokenizer's encoding of repeated plain sentences (any text: speed does not depend on content).
 `--think T` sets the thinking loop's passes for the run (E42 models; default: the model's own evaluation T).
+
+`--profile N` (2026-12-21) also profiles N decode steps of the cached decoder at each length (torch.profiler, after
+warm-up steps, no block end inside): per step the wall time, the CPU operators and GPU kernels launched, the GPU busy
+time, and the reading layer's share (its per-token read, timed with synchronisation and counted in the profile).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 
 import torch
+import torch.nn.functional as F
+
+
+def _profile(model, ids: torch.Tensor, steps: int, warm: int = 6) -> dict:
+    """N greedy steps of the export's own `IncrementalDecoder` after a prefill of `ids` [1, L] (warm steps first):
+    what one step costs and where."""
+    from torch.autograd import DeviceType
+    from torch.profiler import ProfilerActivity, profile, record_function
+
+    mod = sys.modules[type(model).__module__]
+    dec = mod.IncrementalDecoder(model)
+    dec.sparse_from = int(getattr(model, "decode_sparse_from", dec.sparse_from))
+    if hasattr(dec, "graphs"):
+        dec.graphs = bool(getattr(model, "decode_graphs", dec.graphs))
+    L = ids.shape[1]
+    S = -(-(L + warm + 2 * steps + 2) // 256) * 256
+    buf, doc = model._row(ids, None, S)
+    W = model.lm_head.weight
+    reads = [n for n in ("_concept_read", "_lsa_read", "_living_read", "_notes_read", "_catalogue_read")
+             if hasattr(dec, n)]
+    acc = {"s": 0.0, "mode": "sync"}
+
+    def wrap(name):
+        orig = getattr(dec, name)
+
+        def run(*a, **k):
+            if acc["mode"] == "sync":
+                torch.cuda.synchronize()
+                t0 = time.perf_counter()
+                out = orig(*a, **k)
+                torch.cuda.synchronize()
+                acc["s"] += time.perf_counter() - t0
+                return out
+            with record_function("reading_layer_read"):
+                return orig(*a, **k)
+        setattr(dec, name, run)
+
+    for n in reads:
+        wrap(n)
+    with torch.no_grad():
+        h = dec.prefill(buf, doc, L)
+        tok = F.linear(h, W).argmax(-1)
+        for _ in range(warm):
+            h = dec.step(tok)
+            tok = F.linear(h, W).argmax(-1)
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
+        for _ in range(steps):  # wall time with the reads synchronised (their share)
+            h = dec.step(tok)
+            tok = F.linear(h, W).argmax(-1)
+        torch.cuda.synchronize()
+        wall_sync = (time.perf_counter() - t0) / steps
+        acc["mode"] = "plain"
+        t0 = time.perf_counter()
+        for _ in range(steps):  # plain wall time
+            h = dec.step(tok)
+            tok = F.linear(h, W).argmax(-1)
+        torch.cuda.synchronize()
+        wall = (time.perf_counter() - t0) / steps
+        acc["mode"] = "prof"
+        with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+            for _ in range(steps):
+                h = dec.step(tok)
+                tok = F.linear(h, W).argmax(-1)
+            torch.cuda.synchronize()
+    ev = prof.events()
+    kern = [e for e in ev if e.device_type == DeviceType.CUDA]
+    ops = [e for e in ev if e.device_type == DeviceType.CPU and e.name.startswith("aten::")
+           and (e.cpu_parent is None or not e.cpu_parent.name.startswith("aten::"))]
+
+    def below(e):
+        out, todo = [], list(e.cpu_children)
+        while todo:
+            c = todo.pop()
+            out.append(c)
+            todo.extend(c.cpu_children)
+        return out
+
+    rk = rt = ro = 0
+    for e in ev:
+        if e.name == "reading_layer_read" and e.device_type == DeviceType.CPU:
+            sub = below(e)
+            rk += sum(len(c.kernels) for c in sub)
+            rt += sum(k.duration for c in sub for k in c.kernels)
+            ro += sum(1 for c in sub if c.name.startswith("aten::")
+                      and (c.cpu_parent is None or not c.cpu_parent.name.startswith("aten::")))
+    top = {}
+    for e in kern:
+        top[e.name[:60]] = top.get(e.name[:60], 0.0) + (e.time_range.end - e.time_range.start)
+    return {"step_ms": round(1e3 * wall, 2), "step_ms_reads_synced": round(1e3 * wall_sync, 2),
+            "read_ms_synced": round(1e3 * acc["s"] / steps, 2),
+            "kernels_per_step": round(len(kern) / steps, 1),
+            "gpu_busy_ms": round(sum(e.time_range.end - e.time_range.start for e in kern) / 1e3 / steps, 2),
+            "top_level_ops_per_step": round(len(ops) / steps, 1),
+            "read_kernels_per_step": round(rk / steps, 1), "read_gpu_ms": round(rt / 1e3 / steps, 2),
+            "read_ops_per_step": round(ro / steps, 1),
+            "top_kernels_ms": {k: round(v / 1e3 / steps, 3)
+                               for k, v in sorted(top.items(), key=lambda kv: -kv[1])[:8]}}
 
 
 def main() -> None:
@@ -30,6 +133,8 @@ def main() -> None:
     ap.add_argument("--sparse_from", type=int, default=-1,
                     help="the decoder's per-token read: dense below this context, top-down from it (0: always "
                          "top-down; -1: the model's default)")
+    ap.add_argument("--profile", type=int, default=0, help="also profile this many decode steps per length")
+    ap.add_argument("--no_time", action="store_true", help="skip the generate timing (with --profile)")
     a = ap.parse_args()
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -49,23 +154,26 @@ def main() -> None:
         res = {"length": L, "params_M": round(n_params / 1e6, 1), "think": a.think or None,
                "sparse_from": getattr(model, "decode_sparse_from", None)}
         try:
-            with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
-                model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2, min_new_tokens=2,
-                               do_sample=False)
-            times = {}
-            for n in (1, 1 + a.new):
-                torch.cuda.synchronize()
-                torch.cuda.reset_peak_memory_stats()
-                t0 = time.perf_counter()
-                with torch.no_grad():
-                    out = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
-                                         min_new_tokens=n, do_sample=False)
-                torch.cuda.synchronize()
-                times[n] = time.perf_counter() - t0
-                assert out.shape[1] == L + n
-            res.update({"prefill_s": round(times[1], 3),
-                        "decode_tok_per_s": round(a.new / max(times[1 + a.new] - times[1], 1e-9), 1),
-                        "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)})
+            if not a.no_time:
+                with torch.no_grad():  # untimed: the first call at a length compiles its attention kernels
+                    model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=2, min_new_tokens=2,
+                                   do_sample=False)
+                times = {}
+                for n in (1, 1 + a.new):
+                    torch.cuda.synchronize()
+                    torch.cuda.reset_peak_memory_stats()
+                    t0 = time.perf_counter()
+                    with torch.no_grad():
+                        out = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=n,
+                                             min_new_tokens=n, do_sample=False)
+                    torch.cuda.synchronize()
+                    times[n] = time.perf_counter() - t0
+                    assert out.shape[1] == L + n
+                res.update({"prefill_s": round(times[1], 3),
+                            "decode_tok_per_s": round(a.new / max(times[1 + a.new] - times[1], 1e-9), 1),
+                            "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)})
+            if a.profile:
+                res["profile"] = _profile(model, ids, a.profile)
         except torch.OutOfMemoryError:
             res["error"] = "out of memory"
             torch.cuda.empty_cache()
