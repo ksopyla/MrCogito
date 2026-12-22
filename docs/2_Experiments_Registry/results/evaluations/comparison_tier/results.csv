@@ -76,3 +76,16 @@ smollm2-135m,longbench2_512k_1m,0,,"0-shot, likelihood of A-D, the last 8,192 to
 smollm2-135m,longbench2_1m_2m,0,,"0-shot, likelihood of A-D, the last 8,192 tokens of the prompt read, texts of ~1M–2M tokens (characters / 4.2)","acc,none",20,10.328,15,25,lm-eval 0.4.11,bfloat16,2026-12-22,0.1,15 of 15 texts cut
 smollm2-135m,longbench2_over_2m,0,,"0-shot, likelihood of A-D, the last 8,192 tokens of the prompt read, texts of ~past 2M tokens (characters / 4.2)","acc,none",42.857,18.704,7,25,lm-eval 0.4.11,bfloat16,2026-12-22,0,7 of 7 texts cut
 smollm2-135m,longbench2,0,,"0-shot, likelihood of A-D, the last 8,192 tokens of the prompt read, texts of ~any length (characters / 4.2)","acc,none",25.249,1.937,503,25,lm-eval 0.4.11,bfloat16,2026-12-22,,503 of 503 texts cut
+gemma-3-270m,arc_challenge,0,,"0-shot, likelihood, max length 4096","acc,none",25.341,1.271,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,0.2,
+gemma-3-270m,arc_challenge (length-normalised),0,,"0-shot, likelihood, max length 4096","acc_norm,none",28.072,1.313,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,hellaswag,0,,"0-shot, likelihood, max length 4096","acc,none",34.276,0.474,10042,25,lm-eval 0.4.11,bfloat16,2026-12-22,1.6,
+gemma-3-270m,hellaswag (length-normalised),0,,"0-shot, likelihood, max length 4096","acc_norm,none",41.376,0.492,10042,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,winogrande,0,,"0-shot, likelihood, max length 2048","acc,none",53.197,1.402,1267,50,lm-eval 0.4.11,bfloat16,2026-12-22,0.1,
+smollm2-135m,arc_challenge,0,,"0-shot, likelihood, max length 4096","acc,none",28.413,1.318,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,0.2,
+smollm2-135m,arc_challenge (length-normalised),0,,"0-shot, likelihood, max length 4096","acc_norm,none",29.437,1.332,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+smollm2-135m,arc_easy,0,,"0-shot, likelihood, max length 2048","acc,none",64.436,0.982,2376,25,lm-eval 0.4.11,bfloat16,2026-12-22,0.3,
+smollm2-135m,arc_easy (length-normalised),0,,"0-shot, likelihood, max length 2048","acc_norm,none",58.628,1.011,2376,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+smollm2-135m,boolq,0,,"0-shot, likelihood, max length 2048","acc,none",60.398,0.855,3270,50,lm-eval 0.4.11,bfloat16,2026-12-22,0.3,
+gemma-3-270m,longbench2_under_32k,0,,"0-shot, likelihood of A-D, the last 32,768 tokens of the prompt read, texts of ~under 32k tokens (characters / 4.2)","acc,none",20.968,3.656,124,25,lm-eval 0.4.11,bfloat16,2026-12-22,3.6,14 of 124 texts cut
+gemma-3-270m,longbench2_32k_128k,0,,"0-shot, likelihood of A-D, the last 32,768 tokens of the prompt read, texts of ~32k–128k tokens (characters / 4.2)","acc,none",22.46,3.052,187,25,lm-eval 0.4.11,bfloat16,2026-12-22,9.3,187 of 187 texts cut
+gemma-3-270m,longbench2_128k_512k,0,121,"0-shot, likelihood of A-D, the last 32,768 tokens of the prompt read, texts of ~128k–512k tokens (characters / 4.2)","acc,none",18.182,3.506,121,25,lm-eval 0.4.11,bfloat16,2026-12-22,6,121 of 121 texts cut; 121 of 148 questions scored
