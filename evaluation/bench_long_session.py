@@ -377,25 +377,36 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
 
         # follow-up questions: each from the document's snapshot
         if snap is not None:
-            qs = []
             torch.cuda.reset_peak_memory_stats()
-            for j in range(a.questions):
-                q = torch.from_numpy(qtext[j * a.questions_len:(j + 1) * a.questions_len]).to(dev)[None]
-                try:
-                    _sync()
-                    t0 = time.perf_counter()
-                    ans = dec.ask(snap, q, a.answer, eos=-1, **({"window": a.feed_window} if a.feed_window else {}))
-                    _sync()
-                    qs.append({"seconds": round(time.perf_counter() - t0, 2), "answer": ans[0].tolist()})
-                except torch.OutOfMemoryError:
-                    qs.append({"error": "out of memory"})
-                    torch.cuda.empty_cache()
-                    break
+
+            def ask_all(**kw):
+                qs = []
+                for j in range(a.questions):
+                    q = torch.from_numpy(qtext[j * a.questions_len:(j + 1) * a.questions_len]).to(dev)[None]
+                    try:
+                        _sync()
+                        t0 = time.perf_counter()
+                        ans = dec.ask(snap, q, a.answer, eos=-1, **kw)
+                        _sync()
+                        qs.append({"seconds": round(time.perf_counter() - t0, 2), "answer": ans[0].tolist()})
+                    except torch.OutOfMemoryError:
+                        qs.append({"error": "out of memory"})
+                        torch.cuda.empty_cache()
+                        break
+                return qs
+
+            qs = ask_all()  # the question's tokens one step each
             res.update(question_tokens=a.questions_len, answer_tokens=a.answer, ask=a.ask, feed_window=a.feed_window,
-                       question_s=[x.get("seconds") for x in qs], question_answers=[x.get("answer") for x in qs],
-                       questions_peak_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2))
-            print(json.dumps({k: res[k] for k in ("length", "snapshot_s", "snapshot_gb", "question_s",
-                                                   "questions_peak_gb")}), flush=True)
+                       question_s=[x.get("seconds") for x in qs], question_answers=[x.get("answer") for x in qs])
+            if a.feed_window:  # the same questions again, each written in one forward
+                qw = ask_all(window=a.feed_window)
+                res.update(question_window_s=[x.get("seconds") for x in qw],
+                           question_window_answers=[x.get("answer") for x in qw],
+                           question_window_same=[x.get("answer") == y.get("answer") for x, y in zip(qw, qs)])
+            res["questions_peak_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+            print(json.dumps({k: res.get(k) for k in ("length", "snapshot_s", "snapshot_gb", "question_s",
+                                                       "question_window_s", "question_window_same",
+                                                       "questions_peak_gb")}), flush=True)
         del snap
 
         # the session on disk
