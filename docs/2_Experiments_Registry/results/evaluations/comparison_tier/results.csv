@@ -1,0 +1,5 @@
+model,task,shots,limit,protocol,metric,value,stderr,n,guess,harness,precision,date,minutes,note
+concept-tree-140m-66.1bt,gsm8k,8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,strict-match",0.986,0.272,1319,0,lm-eval 0.4.11,bfloat16,2026-12-22,8.5,
+concept-tree-140m-66.1bt,gsm8k (last number),8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,flexible-extract",1.744,0.361,1319,0,lm-eval 0.4.11,bfloat16,2026-12-22,,
+concept-tree-140m-66.1bt,mmlu,5,,"5-shot, likelihood, max length 4096","acc,none",25.758,0.368,14042,25,lm-eval 0.4.11,bfloat16,2026-12-22,13.6,
+qwen3-0.6b-base,mmlu,5,,"5-shot, likelihood, max length 4096","acc,none",52.464,0.407,14042,25,lm-eval 0.4.11,bfloat16,2026-12-22,13.5,
