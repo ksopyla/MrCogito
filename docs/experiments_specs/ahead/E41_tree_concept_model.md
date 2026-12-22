@@ -4452,7 +4452,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   1M / 2M within 2 later digits of 28 / 26 / 26. Watched without a mark: RULER 16k summaries-only (control 7.7),
   the held-out solutions' share (62.7 %), seconds a document and peak memory at 1M (the price of twice the leaf
   entries).
-  **Added 10:25 UTC, before the probe starts, three more test-time rows on the same weights and documents.**
+  **Added 10:05 UTC, before the probe starts, three more test-time rows on the same weights and documents.**
   Finer summaries with the read held at the trained 512 leaf entries a query: 4 tokens a summary with 16 nodes a
   block instead of 8 (64 nodes followed, each half as wide), and with 32 nodes followed instead of 64. The 4-token
   row of the room probe read 1,024 entries for its 74.3 %; if either row keeps ≥ 70 %, the finer summary costs
@@ -4462,7 +4462,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   earns a training arm, under +2 dropped). First slot: no balance at 64, balanced and uneven 32, the two 4-token
   rows, the outliers (about 75 minutes), then N10; half balance, 10 centre updates and the 2-token rows at 512
   entries wait for the next free slot.
-  **Added 10:45 UTC, an end-task row before N10 trains: RULER 16k through the summaries alone at 4 and at 1 token
+  **Added 10:07 UTC, an end-task row before N10 trains: RULER 16k through the summaries alone at 4 and at 1 token
   a summary** (the test-time switch on N7's control weights; `Cache/ops/ruler_sum_sizes.sh`, about 80 minutes,
   between the probe and N10). As trained the summaries alone score 7.7 against the normal read's 48.8: retrieval
   runs through the opened tokens. The share on documents says how much next-word gain the summaries carry; this
