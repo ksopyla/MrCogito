@@ -690,3 +690,9 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   (29.2). Without LAMBADA the other six move 54.61 → 54.87 (+0.26): most of the gain is one task, which swings at a
   constant peak rate. Spend $1,875 at 13:35 UTC (status heartbeats); the pair powers off at 16:28 UTC, the keeper
   relaunches it.
+- **2026-12-22 17:45 UTC, relaunched to 80B.** The pair powered off at its 24 h limit (16:28 UTC); the keeper's first
+  three tries (16:37 – 16:49) found no p5.48xlarge (spot quota still held by the shutting-down pair, no capacity in the
+  other zones); the fourth launched both nodes at 16:56 UTC (15 h limit, 07:56 UTC). Resumed from checkpoint 63918
+  (13,676,544 rows = 56.0B tokens; ≈ 1B since that save was lost at the power-off): `max_steps 143051 -> 86788:
+  19531250 rows budget (MC_ROWS_STOP)`; first steps 470 – 530k tokens/s, loss 2.17 – 2.20, peak 67.8 GB. 80B ≈ 06:50 UTC
+  2026-12-23 (≈ 1 h before the node limit) at ≈ $2,750. Spend $2,026 at the relaunch.
