@@ -696,3 +696,22 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   (13,676,544 rows = 56.0B tokens; ≈ 1B since that save was lost at the power-off): `max_steps 143051 -> 86788:
   19531250 rows budget (MC_ROWS_STOP)`; first steps 470 – 530k tokens/s, loss 2.17 – 2.20, peak 67.8 GB. 80B ≈ 06:50 UTC
   2026-12-23 (≈ 1 h before the node limit) at ≈ $2,750. Spend $2,026 at the relaunch.
+- **2026-12-22 20:20 UTC, 60B tokens: core-7 53.37 % (+0.6); held-out flat; one pass now matches or beats the loop on
+  every reasoning probe.** Checkpoint 67734 (60.02B tokens trained, 58.0B unique; the relaunch's first 60B save, new run
+  folder `..._20261222_170204_e42_m490d_trunk`; on S3 19:30 UTC) on Odra card 1 (19:39 – 20:13 UTC), the 50B scripts
+  (`Cache/e42/p60b/`). Held-out bits per byte: web / code / maths **0.7145** at T = 2 (50B 0.7145: flat), **0.7159** at
+  T = 1 (0.7153); traces 0.6177 / 0.6191. Per source within ±0.005 (math_textbooks +0.0049, trace_ot3_science +0.0027;
+  dclm_edu −0.0022, code_files −0.0023): the 64-row read is at its noise floor at a constant peak rate. Training logs
+  (output.log, 2B bins): train loss 2.194 (40 – 42B) → 2.188 (50 – 56B) → 2.185 (58 – 60B); in-run eval loss ≈ 1.696
+  (50B) → ≈ 1.692 (60B); gradient median 0.42, max 0.63; 480 – 490k tokens/s; the relaunch left no step in loss or
+  gradient. The loop on text: T = 2 vs T = 1 **0.0014** (0.0008 at 50B).
+  **Probes:** sums/all T2 **+0.0038, 2.6 SE worse** (1.4 SE better at 50B), T3 2.8 SE worse; gsm_steps/computed T2
+  +0.0096 (2.3 SE worse); gsm_steps/final T2 **+0.040, 9.0 SE worse** (18 – 26 SE better at 30 – 50B); gsm_direct/final
+  T2 +0.012 (3.8 SE worse). Absolute levels: the loop did not get worse; the one-pass path caught up. Sums nats per
+  item T1 0.995 → 0.860, T2 0.993 → 0.864; sums exact 75.3 % → 77.8 % (T = 2 77.7 %); GSM8K final after steps T1
+  4.561 → 4.270, T2 4.479 → 4.310. The loop's gain on sums over the trunk: 4.5 → 2.4 → 2.5 → 1.4 → −2.6 SE (20 – 60B).
+  K0b was decided at 40B (the loop stays for the trunk); T for the released model is read from the final checkpoint's
+  probes, not from here.
+  **7 core tasks 53.37 %** (T = 2; 20:08 – 20:13 UTC; 52.75 at 50B): ARC-C 30.7 (+0.8), ARC-E 55.9, HellaSwag 41.9,
+  LAMBADA 39.4 (−0.6), PIQA 65.7, **SciQ 86.2 (+4.3)**, Winogrande 53.8 (−0.3); WikiText 28.5 (28.7). Without LAMBADA
+  54.60 → 54.88 → 55.70 at 40 / 50 / 60B. Spend $2,198 at 20:15 UTC.
