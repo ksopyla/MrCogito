@@ -69,7 +69,9 @@ def main() -> None:
     room0, scan_elems0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS
     with torch.no_grad():
         # the attention kernels of a full window and of the last one, before any timing
-        model.hidden_states_streamed(ids[:, :a.window + 4096], window=a.window, overlap=a.overlap, keep_last=8)
+        # (two full windows: a window of another size is another kernel to compile)
+        model.hidden_states_streamed(ids[:, :2 * a.window - a.overlap], window=a.window, overlap=a.overlap,
+                                     keep_last=8)
         for name in a.settings.split(","):
             s = SETTINGS[name]
             ct.set_stream_reuse(model, s["reuse"])
