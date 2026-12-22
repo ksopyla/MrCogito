@@ -4573,6 +4573,52 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   tokens with 256 opened within 0.002 of 2.2393; 1,024 opened better than 512 by ≥ 0.003); the 64 and 32 rows are
   watched without a mark: they stand for lengths where 512 opened tokens are a thin sample, which the held-out
   documents cannot show directly (none reaches 1M tokens, one reaches 512k, four 256k).
+- **2026-12-22 22:14 UTC, RULER 16k through the summaries alone at 4 and at 1 token a summary: +4.9 points at 4
+  tokens, between the two marks and three quarters of it one task; the lookups come back only when a summary is a
+  single token (43.8 against the normal read's 48.8).** N7's control weights, the config switched at test time, the
+  summaries-only read, 13 tasks of 100 items (`ruler_sum_sizes.sh`; card 0, 19:58 – 22:08 UTC, 40 – 50 minutes a
+  setting; `Cache/e41/rsum/ruler16k_sumonly_N7<size>.json` with every reply; table `Cache/ops/ruler_sizes.py`).
+  Every item's expected answer is the same in all five files (1,300 of 1,300), so the differences are paired by
+  item, 95 % bootstrap within tasks:
+
+  | task | normal read (8 tokens a summary, 512 tokens opened) | summaries alone, 8 tokens (as trained) | 4 tokens, 16 nodes a block (N10's setting) | 4 tokens, 8 nodes a block | 1 token |
+  |---|---|---|---|---|---|
+  | one number, haystack of one repeated sentence (`niah_single_1`) | 100.0 | 16.0 | 63.0 | 64.0 | 99.0 |
+  | one number, essay haystack (`niah_single_2`) | 100.0 | 9.0 | 17.0 | 18.0 | 97.0 |
+  | one UUID, essay haystack (`niah_single_3`) | 28.0 | 4.0 | 3.0 | 4.0 | 23.0 |
+  | several keys (`niah_multikey_1` / `_2` / `_3`) | 81.0 / 81.0 / 9.0 | 7.0 / 4.0 / 0.0 | 12.0 / 4.0 / 0.0 | 13.0 / 5.0 / 0.0 | 75.0 / 67.0 / 6.0 |
+  | several queries / several values | 63.8 / 66.0 | 4.8 / 4.0 | 7.2 / 5.5 | 8.0 / 5.5 | 61.5 / 67.5 |
+  | common words / frequent words | 33.0 / 38.0 | 0.3 / 25.0 | 0.1 / 26.3 | 0.1 / 25.3 | 2.2 / 37.0 |
+  | questions on passages (HotpotQA / SQuAD) | 14.0 / 18.1 | 13.0 / 12.4 | 14.0 / 9.4 | 11.0 / 11.4 | 14.0 / 17.4 |
+  | variable tracking | 2.2 | 0.2 | 1.2 | 1.8 | 2.4 |
+  | **mean of the 13 tasks** | **48.8** | **7.7** | **12.5** | **12.9** | **43.8** |
+  | against the summaries alone at 8 tokens | — | — | +4.9 [+3.7, +6.1] | +5.2 [+4.0, +6.3] | +36.1 [+34.3, +37.9] |
+  | against the normal read | — | −41.1 | −36.2 [−38.0, −34.3] | −35.9 [−37.7, −34.0] | −5.0 [−6.4, −3.5] |
+
+  **Against the mark of 10:07 UTC.** +4.9 at 4 tokens is over the +3 of "gist only" and under the +10 of
+  "retrievable facts": **neither mark as written.** 3.6 of the 4.9 points are one task, the single number in a
+  haystack of one repeated sentence (16 → 63: there the filler's tokens are near-identical, so the number's tokens
+  are grouped with each other and their mean still is the number); the other twelve tasks go 7.0 → 8.3 (+1.3), and
+  the same single number in an essay 9 → 17. So the reading is the gist side: **4-token summaries do not hold a
+  fact a question can get back, exact lookups stay the opened tokens' job, and N10 is judged on the documents and
+  the far read**, this row watched (as its design already says). The two 4-token settings agree (12.5 and 12.9): 16
+  nodes a block route as well here as on the documents.
+  **1 token a summary** (a store of single tokens reached by the tree's route, 4,096 leaf entries a query where the
+  normal read opens 512): 43.8, nine tenths of the normal read's lookups with no opening step; what is missing is
+  the common-words count (33.0 → 2.2), the UUID (28 → 23) and the harder several-key tasks (81 → 67). It is a
+  ceiling for the summary path, not a setting: one entry a token is no compression.
+  **Added, marks first: the 2-token point** (`slot2.sh` now ends with `SIZES=pb256 ruler_sum_sizes.sh`, behind N10,
+  the concept-memory probe and the open-budget rows; about 45 minutes). On documents 2 tokens a summary carry 85 %.
+  ≥ 30 points (over halfway from 12.5 to 43.8) means a lookup survives a pair's mean and a 2-token store could
+  stand in for part of the opening; under 20 means a lookup needs the single token and the summary's job is gist
+  and routing only.
+- **2026-12-22 22:14 UTC, N10 started (22:08:54 UTC, card 0).** `retro/pb128p16`; its command differs from N7's
+  control's in the two settings only (`--concept_per_block 128`, `--tree_probes 16`; compared word by word, the
+  rest is paths), 600 steps of 131,072 tokens (78.6M), 19.5 GB of the card (the control ≈ 19 GB), card at 68 °C. Training
+  about 6 h 10 (to about 04:20 UTC on 23 December), then the release tests, RULER through the summaries, the
+  held-out solutions and the far read, and the same tests for the switched reference. Card 2: the inference-speed
+  session got it at 15:22 UTC, when the comparison session's slot ended (its far-context run is on it now, 77 °C);
+  the comparison session freed card 0 at 19:57 UTC, three minutes before the agreed time.
 
 ## Result
 <Filled in after, by experiment-track.>
