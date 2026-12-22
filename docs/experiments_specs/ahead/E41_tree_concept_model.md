@@ -4429,6 +4429,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   With the every-node read of the entry above (+0.0007 on 18 documents) this closes the read's width as a lever: the
   share is set by how many tokens one summary averages. Card 0 is free until 13:00 UTC for the inference-speed
   session; the 4-tokens-a-summary training run starts then (or earlier on that session's signal).
+- **2026-12-22 10:00 UTC, marks for the next two runs, written before either starts.**
+  **(a) The uneven-split probe** (`Cache/ops/uneven_probe.sh`, `uneven_run.py`; card 0 once the inference-speed
+  session frees it, 13:00 UTC at the latest; about 65 minutes; put ahead of the training run because its result says
+  what a second training arm should be). The leaf grouping is a Sinkhorn-balanced k-means: every summary averages 8
+  tokens whatever they are. Here the equal-share step is scaled at test time, for the leaf level only (the upper
+  levels stay balanced), on N7's control weights, the summaries-only read and the same 55 documents: 64 entries a
+  block with half the balance and with none (plain soft k-means, groups at their natural sizes; also with 10 centre
+  updates instead of 3), and 32 entries a block balanced and uneven. Checked first: the switch off returns the
+  trained grouping label for label, and on a held-out document the uneven groups run from 1 to 41 tokens (median 7;
+  a token's own group holds 12 tokens on average against 8). Marks: the uneven 64 earns a training arm if the share
+  rises ≥ 5 points over 56.7 % with the normal read within +0.002; under +2 points the equal size is not what costs
+  and the grouping stays; an uneven 32 at ≥ 56.7 % would give today's share at half the entries (the long read's
+  scan). Published prior: a ratio that follows the text's density beats a uniform one at the same average, most at
+  4 – 16× (REFRAG; arXiv 2603.25926).
+  **(b) N10, the 4-tokens-a-summary training run** (`queue_pb128.sh`, straight after the probe): N7's control run
+  again with `concept_per_block=128`, judged against the same weights switched at test time (74.3 % of the far
+  gain, 2.3084 nats summaries-only at 64k). Pass: summaries-only at 64k ≥ 0.010 better than the switch (twice what
+  doubling the rows bought at 8 tokens) or a share ≥ 79 %. Kill: under 0.002 (the size of a second seed): training
+  at the finer size then adds nothing, and the size is a test-time dial. No harm against N7's control: the normal
+  read at 64k within +0.002 of 2.2393, core within 0.5, RULER 16k within 1.5 points of 48.8, the far read at 512k /
+  1M / 2M within 2 later digits of 28 / 26 / 26. Watched without a mark: RULER 16k summaries-only (control 7.7),
+  the held-out solutions' share (62.7 %), seconds a document and peak memory at 1M (the price of twice the leaf
+  entries).
 
 ## Result
 <Filled in after, by experiment-track.>
