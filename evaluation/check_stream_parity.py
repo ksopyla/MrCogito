@@ -9,7 +9,8 @@ greedy token, the largest and the mean absolute logit difference, and the second
         --settings first,new,pre4 --out parity.jsonl
 
 Settings: `first` (every window groups the whole row; the scan as first written), `reuse` (kept grouping only),
-`scan` (fast scan only), `small` (both, the scan sliced with its chunk), `new` (the defaults), `pre4` (new + SCAN_PRE 4), `noscan` (tree_scan off: the walk down chooses; a different read, for its size
+`scan` (fast scan only), `small` (both, chunks of queries as first sized), `new` (the defaults: both, larger
+chunks), `pre4` (new + SCAN_PRE 4), `noscan` (tree_scan off: the walk down chooses; a different read, for its size
 of effect).
 """
 from __future__ import annotations
@@ -29,10 +30,10 @@ import nn.concept_tree as ct  # noqa: E402
 from evaluation.bench_long_session import held_out_text, load  # noqa: E402
 
 SETTINGS = {
-    "first": dict(reuse=False, fast=False, pre=0, scan_elems=0),
-    "reuse": dict(reuse=True, fast=False, pre=0, scan_elems=0),
-    "scan": dict(reuse=False, fast=True, pre=0, scan_elems=0),
-    "small": dict(reuse=True, fast=True, pre=0, scan_elems=0),   # both, the scan sliced with its chunk
+    "first": dict(reuse=False, fast=False, pre=0, room=0.0, scan_elems=0),
+    "reuse": dict(reuse=True, fast=False, pre=0, room=0.0, scan_elems=0),
+    "scan": dict(reuse=False, fast=True, pre=0, room=0.0, scan_elems=0),
+    "small": dict(reuse=True, fast=True, pre=0, room=0.0, scan_elems=0),   # both, with the chunks as first sized
     "new": dict(reuse=True, fast=True, pre=0),
     "pre4": dict(reuse=True, fast=True, pre=4),
     "pre2": dict(reuse=True, fast=True, pre=2),
@@ -65,7 +66,7 @@ def main() -> None:
     trees = [m.tree for m in model.modules() if isinstance(getattr(m, "tree", None), dict)]
     scan0 = [t.get("scan") for t in trees]
     ref = None
-    scan_elems0 = ct.SCAN_ELEMS
+    room0, scan_elems0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS
     with torch.no_grad():
         # the attention kernels of a full window and of the last one, before any timing
         # (two full windows: a window of another size is another kernel to compile)
@@ -75,7 +76,7 @@ def main() -> None:
             s = SETTINGS[name]
             ct.set_stream_reuse(model, s["reuse"])
             ct.SCAN_FAST, ct.SCAN_PRE = s["fast"], s["pre"]
-            ct.SCAN_ELEMS = s.get("scan_elems", scan_elems0)
+            ct.CHUNK_ROOM, ct.SCAN_ELEMS = s.get("room", room0), s.get("scan_elems", scan_elems0)
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)

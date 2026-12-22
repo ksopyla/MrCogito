@@ -953,13 +953,29 @@ SCAN_PRE_DTYPE = torch.float16
 SCAN_STATS = {"queries": 0, "again": 0}
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
 # a chunk's working memory stays near `CHUNK_ELEMS` elements (`per` a query: the candidates' logits, keys and
-# values). The fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product; 0: sliced with
-# the chunk, as first written), so a query's row over every concept (2 × the concepts: most of `per` past 1M) does
-# not count in the chunk's size and a 10M read keeps chunks of about a block instead of a seventh of one. The size
-# of the chunks does not change what is computed (a query's read does not depend on its chunk) and, measured on a
-# 3090 at 524k tokens, not the time either: half a block to seven blocks a chunk all read in 74.1–74.4 s.
+# values). A chunk costs about the same host time whatever its size (the walk down, the gathers and the masks are a
+# few thousand small kernels), so a long read's time is its number of chunks: at 2^28 a 141.5M model's chunk is one
+# 512-token block up to 262k tokens, half a block from there (a fifth level in the tree), a seventh of a block at
+# 10M. Two things make the chunks larger without changing what is computed (a query's read does not depend on its
+# chunk; the results differ by float rounding, as with any other chunk size):
+#   * the fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product), so a query's row
+#     over every concept (2 × the concepts: most of `per` past 1M) no longer counts in the chunk's size;
+#   * `CHUNK_ROOM` > 0: without a graph on a CUDA card, a chunk may take that share of the memory the card has free
+#     when the read starts (at `CHUNK_BYTES` bytes an element), never less than `CHUNK_ELEMS` and never more than
+#     `CHUNK_MAX`. 0: `CHUNK_ELEMS` whatever is free (the read as first written).
 CHUNK_ELEMS = 1 << 28
+CHUNK_ROOM = 0.4
+CHUNK_MAX = 1 << 32
+CHUNK_BYTES = 8
 SCAN_ELEMS = 1 << 28
+
+
+def chunk_elems(dev: torch.device, grad: bool) -> int:
+    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`)."""
+    if grad or CHUNK_ROOM <= 0 or dev.type != "cuda":
+        return CHUNK_ELEMS
+    free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
+    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES)))
 
 
 class _Top(NamedTuple):
@@ -1700,6 +1716,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     run = _ChunkRun(one, accumulate, wd)
     anchor = _SparseAnchor.apply(acc, *orig) if grad else None
     budget = max(8, CHUNK_ELEMS // max(B * per, 1))                                      # queries per chunk
+    if not chunk and Q > budget:
+        budget = max(8, chunk_elems(dev, grad) // max(B * per, 1))
     while s0 < q0 + Q:
         tau = s0 // blk
         cs = chunk or budget

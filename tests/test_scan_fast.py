@@ -15,7 +15,7 @@ from tests.test_concept_tree import _inputs, _reads, _sink, _tree
 @pytest.fixture
 def knobs():
     names = ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP", "SCAN_PRE", "SCAN_PRE_FROM", "SCAN_PRE_GAMMA", "CHUNK_ELEMS",
-             "SCAN_ELEMS")
+             "CHUNK_ROOM", "SCAN_ELEMS")
     saved = [getattr(ctm, n) for n in names]
     yield
     for n, v in zip(names, saved):
@@ -175,3 +175,15 @@ def test_the_size_of_the_chunks_and_of_the_scans_products_leaves_the_read(knobs,
             ctm.CHUNK_ELEMS, ctm.SCAN_ELEMS = chunk, scan
             torch.testing.assert_close(tree_read_sparse(q, k, v, **kw), ref, atol=2e-5, rtol=1e-4,
                                        msg=f"chunk {chunk} scan {scan}")
+
+
+def test_a_chunk_takes_the_cards_free_memory_only_without_a_graph(knobs):
+    ctm.CHUNK_ROOM = 0.5
+    assert ctm.chunk_elems(torch.device("cpu"), False) == ctm.CHUNK_ELEMS
+    assert ctm.chunk_elems(torch.device("cpu"), True) == ctm.CHUNK_ELEMS
+    if torch.cuda.is_available():
+        dev = torch.device("cuda")
+        assert ctm.chunk_elems(dev, True) == ctm.CHUNK_ELEMS
+        assert ctm.CHUNK_ELEMS <= ctm.chunk_elems(dev, False) <= ctm.CHUNK_MAX
+        ctm.CHUNK_ROOM = 0
+        assert ctm.chunk_elems(dev, False) == ctm.CHUNK_ELEMS

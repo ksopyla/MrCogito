@@ -199,6 +199,7 @@ def main() -> None:
     if a.first_code:
         tree_mod.set_stream_reuse(model, False)
         tree_mod.SCAN_FAST = False
+        tree_mod.CHUNK_ROOM, tree_mod.SCAN_ELEMS = 0.0, 0
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
