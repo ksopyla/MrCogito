@@ -11,7 +11,15 @@ greedy token, the largest and the mean absolute logit difference, and the second
 Settings: `first` (every window groups the whole row; the scan as first written), `reuse` (kept grouping only),
 `scan` (fast scan only), `small` (both, chunks of queries as first sized), `new` (the defaults: both, larger
 chunks), `pre4` (new + SCAN_PRE 4), `noscan` (tree_scan off: the walk down chooses; a different read, for its size
-of effect).
+of effect), `first27` (the first code with chunks of half the size: nothing else changes, so its distance from
+`first` is what the order of the float operations alone moves).
+
+How to read the result. The model runs in bf16, where one step of rounding is 0.4-0.8 % of a value: two runs whose
+float operations come in another order (other chunks, another product shape) differ by that much after a few
+layers, and a next-token choice between two nearly equal logits flips. `--dtype fp32` runs the same comparison in
+full precision, where the same reordering moves a value by 1e-7 of itself: there the settings that compute the
+same thing agree closely, and a setting that computes something else still differs. Each setting is also compared
+with the one listed before it (`prev_*`).
 """
 from __future__ import annotations
 
@@ -38,7 +46,29 @@ SETTINGS = {
     "pre4": dict(reuse=True, fast=True, pre=4),
     "pre2": dict(reuse=True, fast=True, pre=2),
     "noscan": dict(reuse=True, fast=True, pre=0, scan=False),
+    "first27": dict(reuse=False, fast=False, pre=0, room=0.0, scan_elems=0, chunk=1 << 27),
 }
+
+
+def against(logits: torch.Tensor, top: torch.Tensor, other: tuple) -> dict:
+    """This run's logits [1, n, V] and greedy tokens [1, n] against another run's (kept on the host, compared a
+    slice at a time): the share of the same tokens, the logit differences, and how close the two best logits were
+    at the positions whose token differs (a choice between near-equal logits, or a real change)."""
+    o_logits, o_top = other
+    mx, sm, over, n = 0.0, 0.0, 0, 0
+    for i in range(0, logits.shape[1], 1024):
+        d = (logits[:, i:i + 1024] - o_logits[:, i:i + 1024].to(logits.device)).abs()
+        mx, sm, n = max(mx, float(d.max())), sm + float(d.sum()), n + d.numel()
+        over += int((d.amax(-1) > 0.01).sum())
+    flip = top != o_top.to(top.device)
+    differ = int(flip.sum())
+    out = {"same_token": round(1 - differ / top.numel(), 6), "differ": differ, "max_logit_diff": round(mx, 5),
+           "mean_logit_diff": round(sm / n, 7), "positions_over_0p01": over}
+    if differ:
+        two = logits.topk(2, -1).values
+        gap = (two[..., 0] - two[..., 1])[flip].float()
+        out.update(flipped_gap_median=round(float(gap.median()), 4), flipped_gap_max=round(float(gap.max()), 4))
+    return out
 
 
 def main() -> None:
@@ -54,10 +84,12 @@ def main() -> None:
     ap.add_argument("--attn", default="flex")
     ap.add_argument("--think", type=int, default=0)
     ap.add_argument("--carry", type=int, default=-1)
+    ap.add_argument("--dtype", default="bf16", choices=["bf16", "fp32"],
+                    help="the model's precision (fp32: the comparison without bf16's rounding)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    model, _ = load(a.checkpoint, False, a.attn, a.think)
+    model, _ = load(a.checkpoint, False, a.attn, a.think, torch.bfloat16 if a.dtype == "bf16" else torch.float32)
     if a.carry >= 0:
         ct.set_tree_carry(model, a.carry)
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
@@ -65,8 +97,8 @@ def main() -> None:
     W = model.lm_head.weight
     trees = [m.tree for m in model.modules() if isinstance(getattr(m, "tree", None), dict)]
     scan0 = [t.get("scan") for t in trees]
-    ref = None
-    room0, scan_elems0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS
+    ref = prev = None
+    room0, scan_elems0, chunk0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS, ct.CHUNK_ELEMS
     with torch.no_grad():
         # the attention kernels of a full window and of the last one, before any timing
         # (two full windows: a window of another size is another kernel to compile)
@@ -77,6 +109,7 @@ def main() -> None:
             ct.set_stream_reuse(model, s["reuse"])
             ct.SCAN_FAST, ct.SCAN_PRE = s["fast"], s["pre"]
             ct.CHUNK_ROOM, ct.SCAN_ELEMS = s.get("room", room0), s.get("scan_elems", scan_elems0)
+            ct.CHUNK_ELEMS = s.get("chunk", chunk0)
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)
@@ -92,19 +125,23 @@ def main() -> None:
                 logits = cap * torch.tanh(logits / cap)
             top = logits.argmax(-1)
             res = {"setting": name, "length": a.length, "kept": int(h.shape[1]), "seconds": round(sec, 1),
-                   "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+                   "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "dtype": a.dtype,
                    "scan_stats": dict(ct.SCAN_STATS), "checkpoint": a.checkpoint,
                    "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            gap = logits.topk(2, -1).values
+            gap = (gap[..., 0] - gap[..., 1]).float().flatten()
+            res.update(top2_gap_median=round(float(gap.median()), 4),
+                       top2_gap_under_0p1=round(float((gap < 0.1).float().mean()), 5),
+                       top2_gap_under_0p25=round(float((gap < 0.25).float().mean()), 5))
+            if ref is not None:
+                res.update(vs=a.settings.split(",")[0], **against(logits, top, ref))
+                res.update(max_state_diff=round(float((h.float().cpu() - ref_h).abs().max()), 5))
+                if prev is not None and prev[2] != a.settings.split(",")[0]:
+                    res.update(prev=prev[2], **{"prev_" + k: v for k, v in against(logits, top, prev[:2]).items()})
+            here = (logits.cpu(), top.cpu(), name)
             if ref is None:
-                ref = (logits, top, h.float())
-            else:
-                d = (logits - ref[0]).abs()
-                res.update(vs=a.settings.split(",")[0], same_token=round(float((top == ref[1]).float().mean()), 6),
-                           differ=int((top != ref[1]).sum()), max_logit_diff=round(float(d.max()), 5),
-                           mean_logit_diff=round(float(d.mean()), 7),
-                           max_state_diff=round(float((h.float() - ref[2]).abs().max()), 5),
-                           positions_over_0p01=int((d.amax(-1) > 0.01).sum()))
-                del d
+                ref, ref_h = here[:2], h.float().cpu()
+            prev = here
             print(json.dumps(res), flush=True)
             with open(a.out, "a") as f:
                 f.write(json.dumps(res) + "\n")

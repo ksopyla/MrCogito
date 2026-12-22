@@ -189,7 +189,7 @@ def install_layer_profile(prof: Prof, model) -> None:
             b.mlp.forward = prof.wrap(b.mlp.forward, "layers: MLP")
 
 
-def load(path: str, hub: bool, attn: str, think: int):
+def load(path: str, hub: bool, attn: str, think: int, dtype=torch.bfloat16):
     from transformers import AutoTokenizer
 
     if hub:
@@ -199,7 +199,7 @@ def load(path: str, hub: bool, attn: str, think: int):
         local = os.path.isdir(path)
         tok = AutoTokenizer.from_pretrained(path, trust_remote_code=True, token=False, local_files_only=local)
         model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=True, token=False,
-                                                     local_files_only=local, dtype=torch.bfloat16, **kw)
+                                                     local_files_only=local, dtype=dtype, **kw)
     else:
         from nn.perceiver_ar_hub import PerceiverARForCausalLM
         from nn.perceiver_ar_lm import PerceiverARConfig
@@ -210,7 +210,7 @@ def load(path: str, hub: bool, attn: str, think: int):
             cfg.attn_backend = attn
         cfg.attn_pad_multiple = 1
         cfg.use_liger = False
-        model = PerceiverARForCausalLM.from_pretrained(path, config=cfg).to(torch.bfloat16)
+        model = PerceiverARForCausalLM.from_pretrained(path, config=cfg).to(dtype)
     model = model.cuda().eval()
     if think:
         model._think_rounds_override = think
