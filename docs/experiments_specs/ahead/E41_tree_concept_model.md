@@ -4331,7 +4331,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   | core 7 (control 47.86) | 47.34 (−0.52) | 47.79 (−0.07) | within 0.5 |
   | RULER 16k (control 48.8) | **51.2, +2.5 [+1.2, +3.8]** | **46.8, −2.0 [−3.2, −0.8]** | — |
   | held-out solutions, summaries' share of the answer's far gain (control 62.7 %) | 62.6 % | 61.3 % | — |
-  | far read with the carry, later digits of 28 at 512k / 1M / 2M (control 28 / 26 / 26) | running | 28 / 26 / 26 | within 2 |
+  | far read with the carry, later digits of 28 at 512k / 1M / 2M (control 28 / 26 / 26) | 28 / 26 / 24 (04:50 UTC) | 28 / 26 / 26 | within 2 |
 
   Between the two arms RULER differs by 4.5 points [3.2, 5.8] (needle tasks alone 4.7), ordered most > random >
   least, while the summaries-only read does not move at all (most minus least −0.0001 [−0.0038, +0.0032]). One
@@ -4348,6 +4348,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `queue_rsum.sh`), to see whether the retrieval gain passes through the summaries at all. Consequence for the
   protocol: dependency selection goes into the next long stage as a retrieval lever (no harm to the summaries; core
   −0.5 to watch), not as the summaries' recipe.
+- **2026-12-22 05:20 UTC, retrieval goes through the opened tokens only: read summaries-only, RULER 16k falls from
+  49 to 8 for every model, and N9's gain vanishes.** The control and both N9 arms, RULER 16k with nothing opened
+  (every old concept read as its summary; `Cache/ops/ruler_sumonly.py` patches the evaluation model's concept reads,
+  which the cached decoder honours; card 0, 03:12 – 05:09 UTC; results `Cache/e41/rsum/`, table
+  `Cache/ops/ruler_items.py`). Same 1,300 items as the normal read, mean of 13 tasks:
+
+  | model | normal read | summaries-only | between |
+  |---|---|---|---|
+  | N7's control | 48.8 | 7.7 | +41.1 [+39.3, +42.8] |
+  | most-dependent 40 % | 51.2 | 7.6 | +43.6 [+41.9, +45.2] |
+  | least-dependent 40 % | 46.8 | 6.7 | +40.1 [+38.3, +41.8] |
+
+  Arm minus control, summaries-only: most-dependent **−0.0 [−0.8, +0.7]**, least-dependent −1.0 [−1.7, −0.3] (normal
+  read +2.5 and −2.0). What survives with summaries only is the gist-shaped part: frequent-word counting 25 of 38,
+  the two QA tasks 13 of 14 and 12 of 18, single needles 9 – 16 of 100; multi-key needles, variable tracking and
+  common words fall to 0 – 7. **Reading:** exact retrieval is entirely the opened read's job, as designed (a summary
+  of about 8 tokens is one mean key and one mean value: it can say "a number was here", not which digits); N9's
+  retrieval gain is a gain in opening and copying, not in what the summaries say. The summaries still decide *what
+  gets opened* (the scan ranks concepts by their summary logit before re-ranking 512 by their members), so they
+  carry two jobs: the gist (62 – 63 % of the far gain on documents) and the address. Data selection trained the
+  second; nothing at this size has moved the first. Also the far read of the most-dependent arm (04:50 UTC): later
+  digits 28 / 26 / **24** of 28 at 512k / 1M / 2M against the control's 28 / 26 / 26 — at the mark's edge (within
+  2), one draw of 28 texts. Running: the room probe (card 0 from 05:09 UTC, `Cache/ops/room_probe.sh`): N7's
+  control read summaries-only on the release test's 64k documents with finer concepts (4, 2, 1 tokens a summary) and
+  every node followed, to see whether the summaries' third is lost to leaf room or to the upper levels.
 
 ## Result
 <Filled in after, by experiment-track.>

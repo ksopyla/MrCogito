@@ -499,8 +499,9 @@ in order of expected gain:
     ([2510.25804](https://arxiv.org/abs/2510.25804)): 1.5B filtered tokens match 3 – 4B unfiltered. **Measured here
     (N9, 2026-12-22, 141M, 600 rows of 128k):** the most-dependent 40 % per source +2.5 RULER-16k points over random
     rows, the least-dependent 40 % −2.0, while the summaries-only read did not move in either arm: a retrieval
-    lever, not a summaries one. At our scale the score picks repetition too (DOAB, USGPO), so a duplicate filter
-    belongs before it.
+    lever, not a summaries one. Read summaries-only, RULER falls to 7 – 8 for every model and the +2.5 is gone
+    (−0.0 [−0.8, +0.7]): the gain is in opening and copying the right tokens. At our scale the score picks
+    repetition too (DOAB, USGPO), so a duplicate filter belongs before it.
 
 ---
 
