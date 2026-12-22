@@ -628,7 +628,8 @@ class IncrementalDecoder:
                     have = known[0][r][:, :n_keep] if n_keep > 0 else None
                 cidx = build_concepts_sliced(self.K[(self.gi, r)], self.V[(self.gi, r)], doc, sink,
                                              block=int(c["block"]), per_block=int(c["per_block"]),
-                                             iters=int(c["iters"]), tau=float(c["tau"]), known=have)
+                                             iters=int(c["iters"]), tau=float(c["tau"]), known=have,
+                                             centroid=False)
             else:
                 cidx = build_concepts(self.K[(self.gi, r)], self.V[(self.gi, r)], x, doc, sink,
                                       block=int(c["block"]), per_block=int(c["per_block"]), iters=int(c["iters"]),

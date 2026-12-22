@@ -3634,7 +3634,8 @@ class Attention(nn.Module):
                 n_keep = min(int(kept[i].shape[1]), int(st["len"]) // int(c["block"]))
                 known = kept[i][:, :n_keep] if n_keep > 0 else None
             cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
-                                         iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known)
+                                         iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known,
+                                         centroid=False)
             if reuse and cidx is not None:
                 kept[i] = cidx.labels.to(torch.int8 if int(c["per_block"]) < 128 else torch.int16)
         elif not self.concept_off:

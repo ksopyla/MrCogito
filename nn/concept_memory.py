@@ -210,7 +210,7 @@ def build_concepts(k: torch.Tensor, v: torch.Tensor, x: Optional[torch.Tensor], 
 @torch.no_grad()
 def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, *, block: int,
                           per_block: int, iters: int = 3, tau: float = 0.05, chunk: int = 256,
-                          known: Optional[torch.Tensor] = None) -> Optional[ConceptIndex]:
+                          known: Optional[torch.Tensor] = None, centroid: bool = True) -> Optional[ConceptIndex]:
     """`build_concepts` (no x, no given labels) computed `chunk` blocks at a time (2026-12-19, evaluation only).
 
     `known` [B, n, block] (any integer type; 2026-12-22, long sessions): the grouping of the row's first n blocks,
@@ -218,6 +218,8 @@ def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, s
     decoder's last block end). A block's grouping depends only on its own keys and on which of them are valid, and
     neither changes when tokens are appended, so those blocks are not grouped again (the grouping is most of a
     build's time); their statistics and member links are computed from the kept labels as for every other block.
+    `centroid` False: the unit mean keys are left out (an empty tensor): no read uses them (4 bytes a token and
+    dimension, per pass, in a session that keeps every pass's index).
 
     Each block's grouping (farthest-point start, Sinkhorn rounds) and statistics depend only on that block's keys,
     and `groups_from_spans_sliced` gives the same member links, so the result is the whole-row build's, field for
@@ -285,7 +287,8 @@ def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, s
                                   g_close=g_close, g_doc=torch.zeros_like(g_close), any_doc=True, sink=sink,
                                   chunk=chunk)
     mu_k = mu_k.reshape(B, nb * per_block, d)
-    return ConceptIndex(groups=gi, centroid=F.normalize(mu_k, dim=-1), n=n_flat, mu_k=mu_k,
+    return ConceptIndex(groups=gi, centroid=F.normalize(mu_k, dim=-1) if centroid else mu_k.new_zeros((B, 0, d)),
+                        n=n_flat, mu_k=mu_k,
                         var=var.reshape(B, nb * per_block), mu_v=mu_v.reshape(B, nb * per_block, d), z=None,
                         block_of=block_of, c_doc=c_doc, labels=labels, block=block, per_block=per_block)
 
