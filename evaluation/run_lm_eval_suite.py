@@ -18,21 +18,23 @@ report, so our numbers are directly comparable at equal harness version:
            | mmlu      | mmlu                |     5 | likelihood | one letter    | acc                       |  25 % |
            | gpqa      | gpqa_main_n_shot    |     5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
            | gpqa_diamond | gpqa_diamond_n_shot |  5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
-           | bbh       | bbh_fewshot         |     3 | generation | 256 tokens    | exact_match               | ≈17 % |
-           | bbh_cot   | bbh_cot_fewshot     |     3 | generation | 1,024 tokens  | exact_match, "the answer is X" | ≈17 % |
+           | bbh       | bbh_fewshot         |     3 | generation | 256 tokens    | exact_match               | 26.1 % |
+           | bbh_cot   | bbh_cot_fewshot     |     3 | generation | 1,024 tokens  | exact_match, "the answer is X" | 26.1 % |
            | triviaqa  | triviaqa            |     5 | generation | 256 tokens    | exact_match (any alias)   |   0 % |
            | gsm8k     | gsm8k_cot           |     8 | generation | 256 tokens    | exact_match, "The answer is N." | 0 % |
            | math      | minerva_math        |     4 | generation | 256 tokens    | exact_match (sympy-equal) |   0 % |
            | humaneval | humaneval           |     0 | generation | 1,024 tokens  | pass@1 (its tests run)    |   0 % |
            | mbpp      | mbpp                |     3 | generation | 256 tokens    | pass@1 (its tests run)    |   0 % |
-           | mmlu_pro  | mmlu_pro            |     5 | generation | 2,048 tokens  | exact_match, "answer is (X)" | ≈11 % |
+           | mmlu_pro  | mmlu_pro            |     5 | generation | 2,048 tokens  | exact_match, "answer is (X)" | 11.1 % |
 
            Greedy decoding; the answer length is the task's own (256 is the harness's default where a task names
            none), never a hand-set cap. Each task gets the input length its longest prompt needs (the adapter's
            default of 2,048 cuts few-shot prompts), a model with a smaller window reads the end of the prompt, and
            the number of cut prompts is written beside the result. HumanEval and MBPP execute generated code: only
-           as the harness does (`HF_ALLOW_CODE_EVAL=1` for that task alone), in a throwaway working directory, with
-           the harness's 3 s timeout, never as root. GPQA is skipped with a message while its dataset is gated and
+           with `--allow_code_exec` (skipped with a message without it), only as the harness does
+           (`HF_ALLOW_CODE_EVAL=1` for that task alone), in a throwaway folder that is also HOME, with credentials
+           taken out of the environment, the harness's 3 s timeout, never as root. That is not real isolation: run
+           it on a machine without secrets worth taking. GPQA is skipped with a message while its dataset is gated and
            the run has no token. `--tasks gsm8k@4,hellaswag@10` runs a task with another number of examples (the
            protocols some cards use). The protocol of every task, with its reasons, is in
            `evaluation/compare_tier.py`; results go to the results store (`evaluation/results_store.py`), one row
@@ -161,7 +163,8 @@ def run_fewshot_tier(args) -> int:
     rows = compare_tier.run_tier(
         lm, info, compare_tier.tier_tasks(args.tasks), out_dir=Path(args.out_dir) / tag,
         store=args.store or results_store.DEFAULT_STORE, limit=args.limit, seed=args.seed,
-        batch_size=args.batch_size, gen_batch=args.gen_batch, use_hf_token=args.use_hf_token, redo=args.redo)
+        batch_size=args.batch_size, gen_batch=args.gen_batch, use_hf_token=args.use_hf_token,
+        allow_code_exec=args.allow_code_exec, redo=args.redo)
     print(f"{tag}: {len(rows)} rows written; table: python evaluation/compare_table.py")
     return 0
 
@@ -208,6 +211,10 @@ def main(argv=None):
     p.add_argument("--gen_batch", type=int, default=None,
                    help="fewshot tier: batch for the generation tasks (default: the harness probes at the task's length)")
     p.add_argument("--redo", action="store_true", help="fewshot tier: run tasks again that have a result file")
+    p.add_argument("--allow_code_exec", action="store_true",
+                   help="fewshot tier: run HumanEval and MBPP, whose scoring executes the programs the model writes "
+                        "(in a throwaway folder, without credentials in the environment, never as root). Without "
+                        "this flag both are skipped with a message")
     p.add_argument("--use_hf_token", action="store_true",
                    help="send this machine's Hugging Face token (gated datasets and models). Default: anonymous, "
                         "because a stored token that has expired makes even public downloads fail")

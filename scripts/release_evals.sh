@@ -14,6 +14,16 @@
 # LONGCTX=<dir> reuses an existing retokenised-document cache + spans (default Cache/e38_board/longctx).
 # HF_EXPORT=<dir> (a scripts/export_hub_model.py folder) adds the board tier through lm-eval's stock `hf` model on the
 # from_pretrained export: the same tests the way a reader (and every reference model) runs them.
+#
+# Long-context additions (2026-12-22), not in the default queue because they cost hours of one card:
+#   EXTENDED=1 adds RULER at 64k (5 jobs) and LongBench v2 for texts under 128k tokens (2 jobs) to the queue;
+#   ONLY="ruler_128k_niah_single_1 ..." runs RULER at 128k (one job per task) and ONLY="longbench2_128k_512k ..."
+#   the longer LongBench v2 buckets (512k_1m, 1m_2m, over_2m). RULER 64k / 128k use the same script and settings as
+#   4k–32k, one text at a time: about 15 min per task at 64k and 30 min at 128k for a 150M model on one RTX 3090
+#   (13 tasks: ≈3.3 h and ≈6.5 h). LongBench v2 (evaluation/run_longbench2.py) reads the whole text, stops starting
+#   work after LB_BUDGET_MIN minutes (default 45) and continues where it stopped when the job is run again; MODEL_KEY
+#   names the row (default: the tag).
+# WAIT_GPU=0: do not wait for an idle card (the caller already holds the card, e.g. under a lock file).
 set -euo pipefail
 CK=$1; OUT=$2; DATA=$3; GPUS=${4:-0,1,2}; MODES=${5:-off}; TAG=${6:-model}
 IFS=, read -r G0 G1 G2 <<< "$GPUS"
@@ -24,11 +34,12 @@ RULER=(uv run --no-sync --with wonderwords python evaluation/run_lsa_suite.py --
 LONGCTX=${LONGCTX:-Cache/e38_board/longctx}  # retokenised documents + the 55 spans (document text: never published)
 SPANS=$LONGCTX/spans_64k.json.gz
 SOURCES=gutenberg,arxiv,doab,usgpo,hansard
-mkdir -p "$OUT"/{eval_results,long_context,ruler,samples,logs} "$LONGCTX"
+mkdir -p "$OUT"/{eval_results,long_context,ruler,samples,logs,longbench2} "$LONGCTX"
 EV="$OUT/logs/events.log"
 
 stamp() { echo "[$(date -u +%FT%TZ)] $*" >> "$EV"; }
 wait_gpu() {  # until GPU $1 runs no compute process
+  [[ ${WAIT_GPU:-1} == 0 ]] && return 0
   local said=0
   while [[ -n $(nvidia-smi -i "$1" --query-compute-apps=pid --format=csv,noheader 2>/dev/null) ]]; do
     (( said )) || { stamp "GPU $1: busy with another job, waiting"; said=1; }
@@ -47,8 +58,14 @@ job() {  # job <gpu> <name> <stdout file or -> <command...>
 }
 
 stamp "start: $TAG, checkpoint $CK, GPUs $GPUS, memory modes $MODES"
-# Spans first (CPU; it builds the retokenised cache once, so the workers never race on writing it).
-if [[ ! -f $SPANS ]]; then
+# Spans first (CPU; it builds the retokenised cache once, so the workers never race on writing it). Not needed when
+# ONLY names no real-document job.
+NEED_SPANS=1
+if [[ -n ${ONLY:-} ]]; then
+  NEED_SPANS=0
+  for n in $ONLY; do [[ $n == real_docs_* || $n == compare ]] && NEED_SPANS=1; done
+fi
+if (( NEED_SPANS )) && [[ ! -f $SPANS ]]; then
   stamp "spans_prepare start"
   CUDA_VISIBLE_DEVICES= "${PY[@]}" evaluation/long_context_compare.py prepare --tokenizer "$CK" --data "$DATA" \
       --cache "$LONGCTX" --sources "$SOURCES" --out "$SPANS" > "$OUT/logs/spans_prepare.out" 2> "$OUT/logs/spans_prepare.log" \
@@ -77,6 +94,27 @@ run_ruler_32k_b() { job "$1" ruler_32k_b - "${RULER[@]}" --lengths 32768 --batch
 run_ruler_32k_c() { job "$1" ruler_32k_c - "${RULER[@]}" --lengths 32768 --batch 2 \
                         --tasks ruler_cwe,ruler_fwe,ruler_qa_hotpot,ruler_qa_squad \
                         --answers_out "$OUT/ruler/ruler_32k_c_answers.jsonl" --out "$OUT/ruler/ruler_32k_c.json"; }
+# RULER at 64k and 128k: batch 1, the 13 tasks split so that no job runs much longer than half an hour to an hour.
+ruler_long() {  # ruler_long <gpu> <job name> <length> <tasks>
+  job "$1" "$2" - "${RULER[@]}" --lengths "$3" --batch 1 --tasks "$4" \
+      --answers_out "$OUT/ruler/$2_answers.jsonl" --out "$OUT/ruler/$2.json"
+}
+RULER_64K=(a:niah_single_1,niah_single_2,niah_single_3 b:niah_multikey_1,niah_multikey_2,niah_multikey_3
+           c:niah_multiquery,niah_multivalue,ruler_vt d:ruler_cwe,ruler_fwe e:ruler_qa_hotpot,ruler_qa_squad)
+for grp in "${RULER_64K[@]}"; do
+  eval "run_ruler_64k_${grp%%:*}() { ruler_long \"\$1\" ruler_64k_${grp%%:*} 65536 ${grp#*:}; }"
+done
+RULER_TASKS=(niah_single_1 niah_single_2 niah_single_3 niah_multikey_1 niah_multikey_2 niah_multikey_3 niah_multiquery
+             niah_multivalue ruler_vt ruler_cwe ruler_fwe ruler_qa_hotpot ruler_qa_squad)
+for t in "${RULER_TASKS[@]}"; do
+  eval "run_ruler_128k_$t() { ruler_long \"\$1\" ruler_128k_$t 131072 $t; }"
+done
+# LongBench v2 by length bucket (the whole text read; resumable, see evaluation/run_longbench2.py)
+LB=("${PY[@]}" evaluation/run_longbench2.py --model "${MODEL_KEY:-$TAG}" --checkpoint "$CK" --out_dir "$OUT/longbench2"
+    --store "$OUT/longbench2/results.csv" --budget_min "${LB_BUDGET_MIN:-45}")
+for b in under_32k 32k_128k 128k_512k 512k_1m 1m_2m over_2m; do
+  eval "run_longbench2_$b() { job \"\$1\" longbench2_$b - \"\${LB[@]}\" --buckets $b; }"
+done
 run_compare() { job "$1" compare "$OUT/long_context/compare_ours.json" "${PY[@]}" evaluation/long_context_compare.py \
                     score --spans "$SPANS" --swap --model "$CK"; }
 run_core7() { job "$1" core7 - "${PY[@]}" evaluation/run_lm_eval_suite.py --checkpoint "$CK" --tag "${TAG}_core7" \
@@ -94,6 +132,8 @@ run_samples() { job "$1" samples - "${PY[@]}" evaluation/sample_text.py --model 
 QUEUE=(real_docs_64k ruler_16k ruler_32k_a ruler_4k_8k ruler_32k_b ruler_32k_c real_docs_128k compare real_docs_16k
        core7 board samples)
 [[ -n ${HF_EXPORT:-} ]] && QUEUE+=(board_hf)
+[[ -n ${EXTENDED:-} ]] && QUEUE+=(ruler_64k_a ruler_64k_b ruler_64k_c ruler_64k_d ruler_64k_e
+                                  longbench2_under_32k longbench2_32k_128k)
 [[ -n ${ONLY:-} ]] && read -r -a QUEUE <<< "$ONLY"
 rm -f "$OUT/logs/.next"
 next_job() {  # the next queued job's name (empty when the queue is done), under a lock shared by the workers

@@ -15,6 +15,32 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-22] - Evaluation: the comparison tier (few-shot checks, reference-model list, results store, table)
+
+**Why:**
+- The release protocol covered our own models; a card of a 2026 small model reports MMLU, MMLU-Pro, GPQA, BBH,
+  GSM8K, MATH, TriviaQA, HumanEval and MBPP few-shot, and we had no command that scores one of ours or a public
+  model on them under one protocol, and no table that puts measured and published numbers side by side.
+
+**What changed:**
+- [added] `evaluation/compare_tier.py` - the few-shot tier: one harness call per task with the task's own shots,
+  answer length and scoring, the input length each task needs (measured), cut prompts counted, every reply saved,
+  gated datasets and code tasks skipped with a message, rows written to the results store.
+- [changed] `evaluation/run_lm_eval_suite.py` - `--tier fewshot`, `--model <key of the list>`, `--allow_code_exec`,
+  `--gen_batch`, `--redo`, `--use_hf_token`, `--store`; the old tiers are unchanged.
+- [added] `evaluation/reference_models.yaml` + `reference_models.py` - one list of reference models (Hub id, base or
+  chat, precision, context, start of text, environment, licence, training tokens, published numbers with source and
+  date); the runner builds every model from it.
+- [added] `evaluation/results_store.py`, `evaluation/compare_table.py` - a CSV of rows (model, task, protocol,
+  harness, precision, date, value, standard error) under `docs/2_Experiments_Registry/results/evaluations/
+  comparison_tier/`, and the comparison / reproduced-against-published / cost tables.
+- [added] `evaluation/lm_eval_tail.py`, `evaluation/run_longbench2.py` - LongBench v2 by length bucket: only the
+  last positions' scores are built, our models read the whole text (streamed past 262,144 tokens), an outside
+  model reads the end of the prompt that fits its window.
+- [changed] `scripts/release_evals.sh` - RULER at 64k and 128k and LongBench v2 jobs (`EXTENDED=1`, `ONLY=`),
+  `WAIT_GPU=0`; [added] `scripts/compare_tier.sh` - the tier for one model in its own environment.
+- [added] `tests/test_compare_tier.py` - CPU tests (a tiny model, fake tasks through the real harness).
+
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
 

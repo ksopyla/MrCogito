@@ -4,6 +4,7 @@
     python evaluation/compare_table.py                       # the three tables, markdown, to stdout
     python evaluation/compare_table.py --out comparison.md
     python evaluation/compare_table.py --ingest RUN_DIR ...  # first copy the rows of finished task files into the store
+    python evaluation/compare_table.py --ingest_ruler MODEL ruler_64k_*.json   # RULER files -> one row per length
     python evaluation/compare_table.py --with_published_only # add columns for models we did not run (brackets only)
 
 1. **Comparison**: measures as rows, models as columns, ours first; each cell is our measurement ± its standard
@@ -46,9 +47,52 @@ def ingest(store: Path, folders: list[str]) -> int:
     return len(rows)
 
 
+RULER_TASKS = 13
+
+
+def ruler_rows(model: str, precision: str, files: list, *, harness: str) -> list[dict]:
+    """One row per length from RULER result files (`evaluation/run_lsa_suite.py --suite ruler`; a length may be split
+    over several files, one group of tasks each): the mean of the 13 tasks' scores, as the RULER paper reports it.
+    Scores are fractions of the hidden items found, so the standard error given, sqrt(p (1 - p) / n), is an upper
+    bound. A length with fewer than 13 tasks is written as a subsample."""
+    from datetime import datetime, timezone
+
+    per: dict = {}
+    for f in files:
+        d = json.loads(Path(f).read_text())
+        if d.get("suite") != "ruler":
+            continue
+        lengths = list((d.get("results") or {}).keys())
+        for L in lengths:
+            slot = per.setdefault(int(L), {"scores": {}, "seconds": 0.0, "limit": d.get("limit") or 0})
+            slot["seconds"] += float(d.get("seconds") or 0.0) / max(len(lengths), 1)
+            for task, r in d["results"][L].items():
+                v = r.get(f"{L},none") if isinstance(r, dict) else None
+                if isinstance(v, (int, float)) and v >= 0:
+                    slot["scores"][task] = float(v)
+    rows = []
+    for L, slot in sorted(per.items()):
+        k = len(slot["scores"])
+        if not k:
+            continue
+        mean, n = sum(slot["scores"].values()) / k, k * int(slot["limit"] or 0)
+        se = (mean * (1 - mean) / n) ** 0.5 if n else None
+        rows.append({
+            "model": model, "task": f"ruler_{L // 1024}k", "shots": 0, "limit": "" if k == RULER_TASKS else n,
+            "protocol": f"RULER at {L:,} tokens, {slot['limit']} texts per task, each task's own answer length, "
+                        f"mean of the tasks; SE an upper bound",
+            "metric": "mean of tasks", "value": round(100 * mean, 3),
+            "stderr": round(100 * se, 3) if se is not None else "", "n": n, "guess": 0.0, "harness": harness,
+            "precision": precision, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "minutes": round(slot["seconds"] / 60, 1),
+            "note": "" if k == RULER_TASKS else f"{k} of {RULER_TASKS} tasks: " + ", ".join(sorted(slot["scores"])),
+        })
+    return rows
+
+
 def _label(key: str) -> str:
     t = compare_tier.TIER.get(key) or compare_tier.EXTRA.get(key)
-    return t.label if t else key
+    return t.label if t else compare_tier.LONG_ROWS.get(key, key)
 
 
 def _default_shots(key: str):
@@ -90,7 +134,8 @@ def _measure_rows(measured: dict, published: dict, shown: list[str]) -> list[tup
     rows = [(t.key, t.shots) for t in compare_tier.FEWSHOT_TIER]
     extra = {(k[1], k[2]) for k in measured if k[0] in shown and " (" not in k[1]}
     extra |= {(k[1], k[2]) for k in published if k[0] in shown}
-    order = [t.key for t in compare_tier.FEWSHOT_TIER] + [t.key for t in compare_tier.EXTRA_TASKS]
+    order = [t.key for t in compare_tier.FEWSHOT_TIER] + [t.key for t in compare_tier.EXTRA_TASKS] \
+        + list(compare_tier.LONG_ROWS)
     rank = lambda ks: (order.index(ks[0]) if ks[0] in order else len(order), ks[0], ks[1])  # noqa: E731
     return rows + sorted(extra - set(rows), key=rank)
 
@@ -212,6 +257,8 @@ def main(argv=None) -> int:
     ap.add_argument("--store", default=str(results_store.DEFAULT_STORE))
     ap.add_argument("--models_file", default=str(reference_models.DEFAULT_LIST))
     ap.add_argument("--ingest", nargs="*", default=[], help="folders with the tier's task files: add their rows first")
+    ap.add_argument("--ingest_ruler", nargs="+", default=[], metavar=("MODEL", "FILE"),
+                    help="a model name of the list, then its RULER result files: add one row per length first")
     ap.add_argument("--models", default="", help="comma list: only these columns")
     ap.add_argument("--include_limited", action="store_true", help="show subsample runs where no whole-set run exists")
     ap.add_argument("--with_published_only", action="store_true", help="columns for models with published numbers only")
@@ -219,8 +266,16 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.ingest:
         print(f"ingested {ingest(Path(a.store), a.ingest)} rows into {a.store}", file=sys.stderr)
-    rows = results_store.load(Path(a.store))
     models = reference_models.load_models(Path(a.models_file))
+    if a.ingest_ruler:
+        import lm_eval
+
+        name, files = a.ingest_ruler[0], a.ingest_ruler[1:]
+        new = ruler_rows(name, models[name]["precision"], files, harness=f"lm-eval {lm_eval.__version__}")
+        if new:
+            results_store.upsert(Path(a.store), new)
+        print(f"ingested {len(new)} RULER rows of {name} into {a.store}", file=sys.stderr)
+    rows = results_store.load(Path(a.store))
     only = [m for m in a.models.split(",") if m] or None
     text = ("## Comparison\n\n"
             + comparison_table(rows, models, include_limited=a.include_limited,

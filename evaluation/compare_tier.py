@@ -12,14 +12,14 @@ The tier (`FEWSHOT_TIER`), in the order it runs. "Items" = test questions; "gues
 | mmlu      | mmlu                  |     5 | likelihood  | one letter    | acc                         |  25 % | 14,042 |
 | gpqa      | gpqa_main_n_shot      |     5 | likelihood  | one letter    | acc                         |  25 % |    448 |
 | gpqa_diamond | gpqa_diamond_n_shot |    5 | likelihood  | one letter    | acc                         |  25 % |    198 |
-| bbh       | bbh_fewshot           |     3 | generation  | 256 tokens    | exact_match                 | ≈17 % |  6,511 |
-| bbh_cot   | bbh_cot_fewshot       |     3 | generation  | 1,024 tokens  | exact_match of "the answer is X" | ≈17 % | 6,511 |
+| bbh       | bbh_fewshot           |     3 | generation  | 256 tokens    | exact_match                 | 26.1 % |  6,511 |
+| bbh_cot   | bbh_cot_fewshot       |     3 | generation  | 1,024 tokens  | exact_match of "the answer is X" | 26.1 % | 6,511 |
 | triviaqa  | triviaqa              |     5 | generation  | 256 tokens    | exact_match (any alias)     |   0 % | 17,944 |
 | gsm8k     | gsm8k_cot             |     8 | generation  | 256 tokens    | exact_match, "The answer is"|   0 % |  1,319 |
 | math      | minerva_math          |     4 | generation  | 256 tokens    | exact_match (sympy-equal)   |   0 % |  5,000 |
 | humaneval | humaneval             |     0 | generation  | 1,024 tokens  | pass@1 (its tests run)      |   0 % |    164 |
 | mbpp      | mbpp                  |     3 | generation  | 256 tokens    | pass@1 (its tests run)      |   0 % |    500 |
-| mmlu_pro  | mmlu_pro              |     5 | generation  | 2,048 tokens  | exact_match of "answer is (X)" | ≈11 % | 12,032 |
+| mmlu_pro  | mmlu_pro              |     5 | generation  | 2,048 tokens  | exact_match of "answer is (X)" | 11.1 % | 12,032 |
 
 Notes on each protocol (all greedy; the harness's defaults, never a hand-set cap):
 - mmlu: 57 subjects, the 5 dev questions of the subject as examples, the four letters scored by likelihood after
@@ -29,7 +29,7 @@ Notes on each protocol (all greedy; the harness's defaults, never a hand-set cap
   gated on the Hub: without a token the tier skips it and says so.
 - bbh: 27 BIG-Bench Hard sub-tasks, the harness's 3 fixed examples each, answer only (no reasoning text); a reply
   ends at a blank line or at the next "Q". Guessing: 1 / (number of different answers) per sub-task, 0 for the
-  free-form ones, weighted by size (`bbh_guess_rate`).
+  free-form ones, weighted by size (`bbh_guess_rate`): 26.1 %.
 - bbh_cot: the same questions with the 3 worked examples that reason step by step (the protocol the Qwen3 report
   uses for base models); the answer is read after "the answer is", so a reply without that phrase scores 0.
 - triviaqa: closed book (rc.nocontext, validation), 5 examples drawn from the training split with the run's seed;
@@ -41,19 +41,22 @@ Notes on each protocol (all greedy; the harness's defaults, never a hand-set cap
   Needs `sympy`, `math_verify` and `antlr4-python3-runtime==4.11` (`uv run --with ...`, see `scripts/compare_tier.sh`).
 - humaneval / mbpp: the model completes a Python function (HumanEval: from the signature and docstring, 0-shot; MBPP:
   from a one-line task and three asserts, the harness's 3 fixed examples) and the task's tests are executed.
-  Generated code runs only the way the harness runs it (the `code_eval` metric: one child process per program,
-  3 s timeout, its guard against destructive calls), with `HF_ALLOW_CODE_EVAL=1` set for that task alone, in a
-  throwaway working directory, and never as root (`code_sandbox`).
+  Generated code runs only when the run asks for it (`--allow_code_exec`; without it both tasks are skipped with a
+  message) and only the way the harness runs it (the `code_eval` metric: one child process per program, 3 s
+  timeout, its guard against destructive calls), with `HF_ALLOW_CODE_EVAL=1` set for that task alone, in a
+  throwaway working directory that is also HOME and TMPDIR, with credentials removed from the environment, and
+  never as root (`code_sandbox`).
 - mmlu_pro: 14 subjects, 5 worked examples with reasoning from the validation split, up to 10 options; the model
   writes its reasoning and the letter is read from "answer is (X)". A reply without that phrase scores 0, so a model
-  can score below guessing. The task allows 2,048 answer tokens, which makes it the slow one: when card time is short
+  can score below guessing (guessing: the mean of 1 / options, 11.1 %). The task allows 2,048 answer tokens, which makes it the slow one: when card time is short
   it runs on the first N questions of each subject (`--limit N`, written into the row), never with a shorter answer.
 
 Input length. The adapter's default of 2,048 tokens cuts few-shot prompts from the left (the first examples and the
-instruction go first). Each task therefore carries `max_length`: the longest prompt measured over all its items in
-the SmolLM2 tokenizer (`--measure_prompts`, 2026-12-22), rounded up, plus the answer length. A model with a smaller
-window reads what fits (the harness keeps the END of the prompt), and the number of cut prompts is written into the
-row's note, so a cut is never silent.
+instruction go first). Each task therefore carries `max_length`: its longest prompt plus its answer length, with a
+margin for other tokenizers. Longest prompts over all items, in SmolLM2 tokens (`--measure_prompts`, 2026-12-22):
+mmlu 3,147; bbh 1,287; bbh_cot 2,560; triviaqa 456; gsm8k 921; math 2,212; humaneval 395; mbpp 4,352; mmlu_pro
+2,964; gpqa not measured (gated), 8,192 allowed. A model with a smaller window reads what fits (the harness keeps
+the END of the prompt), and the number of cut prompts is written into the row's note, so a cut is never silent.
 
 `task@N` in `--tasks` runs a task with N examples instead (e.g. `gsm8k@4`, `hellaswag@10`, `arc_challenge@25`): the
 protocols some cards use; any harness task name works that way, with the metric `acc` unless the tier knows it.
@@ -108,23 +111,23 @@ FEWSHOT_TIER: list[TierTask] = [
              max_length=8192, n_items=448, gated="Idavidrein/gpqa"),
     TierTask("gpqa_diamond", "Graduate science questions (GPQA Diamond)", "gpqa_diamond_n_shot", 5, "likelihood",
              "acc,none", 25.0, max_length=8192, n_items=198, gated="Idavidrein/gpqa"),
-    TierTask("bbh", "Reasoning puzzles (BIG-Bench Hard)", "bbh_fewshot", 3, "generation", "exact_match,none", 17.0,
-             max_length=4096, n_items=6511, answer_len=256),
+    TierTask("bbh", "Reasoning puzzles (BIG-Bench Hard)", "bbh_fewshot", 3, "generation", "exact_match,none", 26.1,
+             max_length=2048, n_items=6511, answer_len=256),
     TierTask("bbh_cot", "Reasoning puzzles, step by step (BIG-Bench Hard)", "bbh_cot_fewshot", 3, "generation",
-             "exact_match,get-answer", 17.0, max_length=8192, n_items=6511, answer_len=1024),
+             "exact_match,get-answer", 26.1, max_length=5120, n_items=6511, answer_len=1024),
     TierTask("triviaqa", "Trivia without a text (TriviaQA)", "triviaqa", 5, "generation",
              "exact_match,remove_whitespace", 0.0, max_length=1024, n_items=17944, answer_len=256),
     TierTask("gsm8k", "Grade-school maths (GSM8K)", "gsm8k_cot", 8, "generation", "exact_match,strict-match", 0.0,
              max_length=2048, n_items=1319, answer_len=256, also=(("exact_match,flexible-extract", "last number"),)),
     TierTask("math", "Competition maths (MATH)", "minerva_math", 4, "generation", "exact_match,none", 0.0,
-             max_length=4096, n_items=5000, answer_len=256, also=(("math_verify,none", "math_verify"),),
+             max_length=3072, n_items=5000, answer_len=256, also=(("math_verify,none", "math_verify"),),
              needs=MATH_MODULES),
     TierTask("humaneval", "Python functions (HumanEval)", "humaneval", 0, "generation", "pass@1,create_test", 0.0,
-             max_length=4096, n_items=164, answer_len=1024, unsafe_code=True),
+             max_length=2048, n_items=164, answer_len=1024, unsafe_code=True),
     TierTask("mbpp", "Short Python tasks (MBPP)", "mbpp", 3, "generation", "pass_at_1,none", 0.0,
-             max_length=4096, n_items=500, answer_len=256, unsafe_code=True),
+             max_length=6144, n_items=500, answer_len=256, unsafe_code=True),
     TierTask("mmlu_pro", "Harder subject questions (MMLU-Pro)", "mmlu_pro", 5, "generation",
-             "exact_match,custom-extract", 11.0, max_length=8192, n_items=12032, answer_len=2048),
+             "exact_match,custom-extract", 11.1, max_length=6144, n_items=12032, answer_len=2048),
 ]
 TIER = {t.key: t for t in FEWSHOT_TIER}
 
@@ -155,6 +158,25 @@ EXTRA_TASKS: list[TierTask] = [
              gated="Idavidrein/gpqa"),
 ]
 EXTRA = {t.key: t for t in EXTRA_TASKS}
+
+
+# Long-context rows other runners write into the same store (`evaluation/run_longbench2.py`, RULER through
+# `scripts/release_evals.sh` + `compare_table.py --ingest_ruler`): key -> the table's label, in the table's order.
+LONG_ROWS = {
+    "ruler_4k": "Find and track in a 4k-token text (RULER, 13 tasks)",
+    "ruler_8k": "Find and track in an 8k-token text (RULER, 13 tasks)",
+    "ruler_16k": "Find and track in a 16k-token text (RULER, 13 tasks)",
+    "ruler_32k": "Find and track in a 32k-token text (RULER, 13 tasks)",
+    "ruler_64k": "Find and track in a 64k-token text (RULER, 13 tasks)",
+    "ruler_128k": "Find and track in a 128k-token text (RULER, 13 tasks)",
+    "longbench2_under_32k": "Questions on long texts under 32k tokens (LongBench v2)",
+    "longbench2_32k_128k": "Questions on long texts of 32k-128k tokens (LongBench v2)",
+    "longbench2_128k_512k": "Questions on long texts of 128k-512k tokens (LongBench v2)",
+    "longbench2_512k_1m": "Questions on long texts of 512k-1M tokens (LongBench v2)",
+    "longbench2_1m_2m": "Questions on long texts of 1M-2M tokens (LongBench v2)",
+    "longbench2_over_2m": "Questions on long texts past 2M tokens (LongBench v2)",
+    "longbench2": "Questions on long texts, all 503 (LongBench v2)",
+}
 
 
 def parse_task_spec(spec: str) -> TierTask:
@@ -194,8 +216,13 @@ def missing_modules(names: Iterable[str]) -> list[str]:
     return [n for n in names if importlib.util.find_spec(n) is None]
 
 
-def check_runnable(t: TierTask, *, use_hf_token: bool) -> None:
+def check_runnable(t: TierTask, *, use_hf_token: bool, allow_code_exec: bool = False) -> None:
     """Raise TaskSkipped (with a message for the log) when the task cannot run on this machine."""
+    if t.unsafe_code and not allow_code_exec:
+        raise TaskSkipped(
+            f"{t.key}: skipped. Its scoring executes the programs the model writes; that runs only when asked for "
+            f"with --allow_code_exec (as an ordinary user, on a machine without secrets worth taking; see "
+            f"`code_sandbox`).")
     if t.gated and not use_hf_token:
         raise TaskSkipped(
             f"{t.key}: skipped. Its dataset ({t.gated}) is gated on the Hugging Face Hub and this run has no token "
@@ -214,25 +241,61 @@ def is_gated_error(e: BaseException) -> bool:
                                    "authentication", "datasetnotfound"))
 
 
+SECRET_WORDS = {"TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "CREDENTIALS", "KEY", "APIKEY", "COOKIE"}
+SECRET_PREFIXES = ("AWS_", "WANDB_", "GH_", "GITHUB_", "OPENAI_", "ANTHROPIC_", "AZURE_", "GOOGLE_", "GCP_")
+SECRET_NAMES = {"SSH_AUTH_SOCK", "SSH_AGENT_PID", "NETRC", "KUBECONFIG"}
+NOT_SECRET = {"HF_HUB_DISABLE_IMPLICIT_TOKEN"}
+
+
+def secret_env_names(env) -> list[str]:
+    """Names in `env` that look like credentials: a TOKEN / KEY / SECRET / PASSWORD word, a cloud or tracker prefix,
+    the ssh agent. The scoring processes of a code task must not inherit them."""
+    out = []
+    for k in env:
+        u = k.upper()
+        if u in NOT_SECRET:
+            continue
+        if u in SECRET_NAMES or u.startswith(SECRET_PREFIXES) or SECRET_WORDS & set(u.split("_")):
+            out.append(k)
+    return sorted(out)
+
+
 @contextlib.contextmanager
 def code_sandbox():
-    """Run a code-executing task the way the harness does, and nowhere else: `HF_ALLOW_CODE_EVAL=1` for this block
-    only, the working directory moved to a fresh temporary folder (removed afterwards), refused as root. The harness's
-    `code_eval` metric itself runs each program in its own process with a 3 s timeout and its guard."""
+    """Run a code-executing task the way the harness does, and nowhere else. For this block only:
+    `HF_ALLOW_CODE_EVAL=1`; the working directory, `HOME` and `TMPDIR` are a fresh temporary folder (removed
+    afterwards); every environment variable that looks like a credential is taken out (`secret_env_names`); the
+    Hugging Face caches stay where they already are. Refused as root. Everything is put back on exit.
+
+    The harness's `code_eval` metric itself runs each program in its own child process with a 3 s timeout and its
+    guard against destructive calls. That is not real isolation: a program still runs as this user and can read what
+    this user can read. The programs here are greedy completions of HumanEval / MBPP by a small language model, run on
+    a research machine; for anything less tame, run the tier inside a container without network."""
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         raise TaskSkipped("code execution refused: this process runs as root; run the tier as an ordinary user")
-    old_cwd, old_env = os.getcwd(), os.environ.get("HF_ALLOW_CODE_EVAL")
+    pins = {}
+    try:                                    # caches are resolved from HOME: pin them before HOME moves
+        from huggingface_hub import constants as hub
+
+        pins = {"HF_HOME": hub.HF_HOME, "HF_HUB_CACHE": hub.HF_HUB_CACHE}
+    except Exception:
+        pass
+    old_cwd, saved = os.getcwd(), dict(os.environ)
     with tempfile.TemporaryDirectory(prefix="mrc_code_eval_") as d:
-        os.environ["HF_ALLOW_CODE_EVAL"] = "1"
+        for k in secret_env_names(os.environ):
+            del os.environ[k]
+        for k, v in pins.items():
+            os.environ.setdefault(k, str(v))
+        os.environ.update(HF_ALLOW_CODE_EVAL="1", HOME=d, TMPDIR=d)
+        old_tmp, tempfile.tempdir = tempfile.tempdir, None      # tempfile caches TMPDIR on first use
         os.chdir(d)
         try:
             yield d
         finally:
             os.chdir(old_cwd)
-            if old_env is None:
-                os.environ.pop("HF_ALLOW_CODE_EVAL", None)
-            else:
-                os.environ["HF_ALLOW_CODE_EVAL"] = old_env
+            tempfile.tempdir = old_tmp
+            os.environ.clear()
+            os.environ.update(saved)
 
 
 # ----------------------------------------------------------------------------------------------- cut prompts
@@ -248,10 +311,11 @@ class PromptStats:
         lm.tok_batch_encode = self._tok_batch_encode
 
     def reset(self) -> None:
-        self.prompts = self.cut = self.longest = 0
+        self.prompts = self.cut = self.longest = self.room = 0      # room: tokens a prompt may take
 
     def _loglikelihood_tokens(self, requests, *args, **kwargs):
         limit = int(self.lm.max_length) + 1          # the harness keeps the last max_length + 1 tokens
+        self.room = limit
         for _, ctx, cont in requests:
             n = len(ctx) + len(cont)
             self.prompts += 1
@@ -264,7 +328,8 @@ class PromptStats:
         lens = mask.sum(1).tolist()
         self.prompts += len(lens)
         self.longest = max([self.longest] + [int(x) for x in lens])
-        if left_truncate_len:
+        if left_truncate_len:                        # generation: the window less the task's answer length
+            self.room = int(left_truncate_len)
             self.cut += sum(int(x) > left_truncate_len for x in lens)
             ids, mask = ids[:, -left_truncate_len:], mask[:, -left_truncate_len:]
         return ids, mask
@@ -351,11 +416,13 @@ class ModelInfo:
 
 def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, store: Optional[Path],
              limit: Optional[int] = None, seed: int = 1234, batch_size="auto", gen_batch: Optional[int] = None,
-             use_hf_token: bool = False, redo: bool = False, evaluate: Optional[Callable] = None,
-             task_manager=None, log: Callable[[str], None] = print) -> list[dict]:
+             use_hf_token: bool = False, allow_code_exec: bool = False, redo: bool = False,
+             evaluate: Optional[Callable] = None, task_manager=None,
+             log: Callable[[str], None] = print) -> list[dict]:
     """Run `tasks` on `lm`, one harness call per task. Per task: `<out_dir>/<key>[@shots][_limN].json` (the harness
     results, the protocol, minutes, cut prompts), `..._replies.jsonl` (every item), and rows in the results store.
-    A task with a result file is skipped unless `redo`. Returns the rows written. `evaluate` replaces
+    A task with a result file is skipped unless `redo`. A task that executes generated code (HumanEval, MBPP) runs
+    only with `allow_code_exec`, inside `code_sandbox`. Returns the rows written. `evaluate` replaces
     `lm_eval.simple_evaluate` in tests."""
     import lm_eval
     from lm_eval.tasks import TaskManager
@@ -381,7 +448,7 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
                 log(f"{stem}: result file exists, skipped (--redo runs it again)")
                 continue
             try:
-                check_runnable(t, use_hf_token=use_hf_token)
+                check_runnable(t, use_hf_token=use_hf_token, allow_code_exec=allow_code_exec)
             except TaskSkipped as e:
                 log(str(e))
                 (out_dir / f"{stem}.skipped").write_text(str(e) + "\n")
@@ -424,8 +491,8 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
             n_rep = save_replies(res, out_dir / f"{stem}_replies.jsonl", t.scoring)
             note = []
             if stats.cut:
-                note.append(f"{stats.cut} of {stats.prompts} prompts cut to {max_length} tokens (longest "
-                            f"{stats.longest})")
+                note.append(f"{stats.cut} of {stats.prompts} prompts cut to {stats.room} tokens, the start dropped "
+                            f"(longest {stats.longest})")
             proto = protocol_text(t, max_length, limit)
             rows = []
             for i, (metric, suffix) in enumerate(((t.metric, ""),) + tuple(t.also)):
@@ -445,6 +512,7 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
                 "model": model.name, "task": t.key, "harness_task": t.harness, "protocol": proto, "shots": t.shots,
                 "limit": limit, "max_length": max_length, "batch": str(bs), "seed": seed, "minutes": minutes,
                 "prompts": stats.prompts, "prompts_cut": stats.cut, "longest_prompt": stats.longest,
+                "prompt_room": stats.room,
                 "replies_saved": n_rep, "rows": rows, "results": res.get("results"), "versions": res.get("versions"),
                 "n_samples": res.get("n-samples"), "harness": harness,
                 "finished_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -481,7 +549,7 @@ def measure_prompts(tokenizer_name: str, tasks: list[TierTask], limit: Optional[
 
     for t in tasks:
         try:
-            check_runnable(t, use_hf_token=False)
+            check_runnable(t, use_hf_token=False, allow_code_exec=True)   # no model code runs here
             box = code_sandbox() if t.unsafe_code else contextlib.nullcontext()
             with box:
                 longest = n = 0

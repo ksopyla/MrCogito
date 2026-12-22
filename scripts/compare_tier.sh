@@ -7,7 +7,8 @@
 #   <model>       a key of evaluation/reference_models.yaml: its precision, context, start of input and Python
 #                 environment come from that file
 #   [checkpoint]  for one of ours: the local checkpoint folder
-#   more          e.g. --limit 20 (smoke), --tasks mmlu,gsm8k@4, --out_dir DIR, --store FILE, --device cpu
+#   more          e.g. --limit 20 (smoke), --tasks mmlu,gsm8k@4, --out_dir DIR, --store FILE, --device cpu,
+#                 --allow_code_exec (HumanEval and MBPP run the programs the model writes: skipped without it)
 #
 #   scripts/compare_tier.sh smollm2-135m --limit 20
 #   scripts/compare_tier.sh concept-tree-140m-66.1bt Cache/release/checkpoint
