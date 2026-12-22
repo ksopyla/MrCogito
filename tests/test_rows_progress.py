@@ -92,3 +92,19 @@ def test_legacy_spec():
     assert legacy_progress(24804, "21942:3297024:128:5617152") == (3297024 + 2862 * 128, 5617152)
     with pytest.raises(ValueError):
         legacy_progress(20000, "21942:3297024:128")
+
+
+def test_rows_stop_ends_the_phase_early(tmp_path, order, monkeypatch):
+    _run(tmp_path, 4, 6)
+    # twice the rows a step and a 160-row budget, stopped at 64 rows: 24 trained by step 6, 8 a step: 6 + 5 = 11
+    monkeypatch.setenv("MC_ROWS_STOP", "64")
+    t, seen = _run(tmp_path, 8, 20, resume=str(tmp_path / "checkpoint-6"))
+    assert seen[0] == order[24:32] and t.state.global_step == 11 and t.rows_trained(11) == 64
+
+
+def test_rows_stop_on_an_unchanged_history(tmp_path, order, monkeypatch):
+    _run(tmp_path, 4, 6)
+    os.remove(tmp_path / "checkpoint-6" / PROGRESS_NAME)
+    monkeypatch.setenv("MC_ROWS_STOP", "36")
+    t, seen = _run(tmp_path, 4, 20, resume=str(tmp_path / "checkpoint-6"))
+    assert seen[0] == order[24:28] and t.state.global_step == 9

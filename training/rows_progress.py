@@ -107,16 +107,25 @@ class RowsProgressMixin:
 
             hf.skip_first_batches = skip
             if self.args.max_steps > 0:   # the launcher's steps = the phase's rows / today's rows a step
-                budget = self.args.max_steps * per
-                steps = s0 + max(0, -(-(budget - r0) // per))
-                logger.warning(f"max_steps {self.args.max_steps} -> {steps}: {budget} rows budget, {r0} trained "
-                               f"by step {s0}, {per} rows a step from here")
-                self.args.max_steps = steps
+                self._set_rows_budget(self.args.max_steps * per, s0, r0, per)
+        elif self.args.max_steps > 0 and os.environ.get("MC_ROWS_STOP"):
+            self._set_rows_budget(self.args.max_steps * per, s0, r0, per)
         try:
             return super().train(resume_from_checkpoint=ck, trial=trial, ignore_keys_for_eval=ignore_keys_for_eval,
                                  **kwargs)
         finally:
             hf.skip_first_batches = orig_skip
+
+    def _set_rows_budget(self, budget: int, s0: int, r0: int, per: int) -> None:
+        """max_steps -> the step at which ``budget`` rows are trained (MC_ROWS_STOP lowers the budget: the phase ends
+        early without changing its run name or schedule, e.g. E42's trunk at 80B tokens of a 150B launch)."""
+        stop = os.environ.get("MC_ROWS_STOP")
+        if stop:
+            budget = min(budget, int(stop))
+        steps = s0 + max(0, -(-(budget - r0) // per))
+        logger.warning(f"max_steps {self.args.max_steps} -> {steps}: {budget} rows budget"
+                       f"{' (MC_ROWS_STOP)' if stop else ''}, {r0} trained by step {s0}, {per} rows a step from here")
+        self.args.max_steps = steps
 
     def _inner_training_loop(self, batch_size=None, *args, **kwargs):
         # HF replaces the run's per-device batch with the checkpoint's (trainer.py: state.train_batch_size)

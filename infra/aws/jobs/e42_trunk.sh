@@ -33,6 +33,10 @@ export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E4
 NODES="${MC_NODES:-1}"
 export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16 E38_SAVE_EVERY=$((954 / NODES))
 export MC_PROGRESS_LEGACY="21942:3297024:128:5617152"
+# Author 2026-12-22: "Relaunch the trunk to reach 80B tokens". The trunk ends at 80B tokens trained (19,531,250 rows of
+# 4,096; training/rows_progress.py MC_ROWS_STOP): same run folder and constant rate, final weights and trunk_done.json
+# at the stop. E42_TRUNK_STOP_ROWS=0 runs to the launch's own budget (1.5e11).
+[ "${E42_TRUNK_STOP_ROWS:-19531250}" = 0 ] || export MC_ROWS_STOP="${E42_TRUNK_STOP_ROWS:-19531250}"
 ROWS_SET=""; [ "$NODES" -gt 1 ] && ROWS_SET="--rows $((128 * NODES))"
 # On a multi-node launch: time the all-reduce between all cards first (its NCCL_BENCH line in the job log)
 if [ "$NODES" -gt 1 ]; then
