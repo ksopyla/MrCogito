@@ -12,7 +12,7 @@ The tier (`FEWSHOT_TIER`), in the order it runs. "Items" = test questions; "gues
 | mmlu      | mmlu                  |     5 | likelihood  | one letter    | acc                         |  25 % | 14,042 |
 | gpqa      | gpqa_main_n_shot      |     5 | likelihood  | one letter    | acc                         |  25 % |    448 |
 | gpqa_diamond | gpqa_diamond_n_shot |    5 | likelihood  | one letter    | acc                         |  25 % |    198 |
-| bbh       | bbh_fewshot           |     3 | generation  | 256 tokens    | exact_match                 | 26.1 % |  6,511 |
+| bbh       | bbh_fewshot           |     3 | generation  | 256 tokens    | exact_match, reply stripped | 26.1 % |  6,511 |
 | bbh_cot   | bbh_cot_fewshot       |     3 | generation  | 1,024 tokens  | exact_match of "the answer is X" | 26.1 % | 6,511 |
 | triviaqa  | triviaqa              |     5 | generation  | 256 tokens    | exact_match (any alias)     |   0 % | 17,944 |
 | gsm8k     | gsm8k_cot             |     8 | generation  | 256 tokens    | exact_match, "The answer is"|   0 % |  1,319 |
@@ -29,7 +29,11 @@ Notes on each protocol (all greedy; the harness's defaults, never a hand-set cap
   gated on the Hub: without a token the tier skips it and says so.
 - bbh: 27 BIG-Bench Hard sub-tasks, the harness's 3 fixed examples each, answer only (no reasoning text); a reply
   ends at a blank line or at the next "Q". Guessing: 1 / (number of different answers) per sub-task, 0 for the
-  free-form ones, weighted by size (`bbh_guess_rate`): 26.1 %.
+  free-form ones, weighted by size (`bbh_guess_rate`): 26.1 %. The harness's task compares the raw reply with the
+  answer, and a reply after "A:" starts with a space (" True" against "True"): as shipped it scores a right answer
+  wrong (seen 2026-12-22: 0 of 81 with the right answers in the replies). The row here is the exact match after
+  stripping the white space around the reply, computed from the saved replies (`stripped_match`); the harness's own
+  number is kept as a second row, "bbh (harness, space kept)".
 - bbh_cot: the same questions with the 3 worked examples that reason step by step (the protocol the Qwen3 report
   uses for base models); the answer is read after "the answer is", so a reply without that phrase scores 0.
 - triviaqa: closed book (rc.nocontext, validation), 5 examples drawn from the training split with the run's seed;
@@ -101,6 +105,7 @@ class TierTask:
     n_items: int = 0
     answer_len: Optional[int] = None   # generation: the task's own limit in tokens
     also: tuple = ()               # further metrics stored as extra rows: (metric key, row suffix)
+    strip: bool = False            # main row: exact match after stripping white space around the reply (see bbh)
     unsafe_code: bool = False      # executes generated code
     gated: str = ""                # Hub dataset that needs an accepted licence + token
     needs: tuple = ()              # importable modules the task's scoring needs
@@ -120,7 +125,7 @@ FEWSHOT_TIER: list[TierTask] = [
     TierTask("gpqa_diamond", "Graduate science questions (GPQA Diamond)", "gpqa_diamond_n_shot", 5, "likelihood",
              "acc,none", 25.0, max_length=8192, n_items=198, gated="Idavidrein/gpqa"),
     TierTask("bbh", "Reasoning puzzles (BIG-Bench Hard)", "bbh_fewshot", 3, "generation", "exact_match,none", 26.1,
-             max_length=2048, n_items=6511, answer_len=256, batch=32),
+             max_length=2048, n_items=6511, answer_len=256, batch=32, strip=True),
     TierTask("bbh_cot", "Reasoning puzzles, step by step (BIG-Bench Hard)", "bbh_cot_fewshot", 3, "generation",
              "exact_match,get-answer", 26.1, max_length=5120, n_items=6511, answer_len=1024, batch=16),
     TierTask("triviaqa", "Trivia without a text (TriviaQA)", "triviaqa", 5, "generation",
@@ -439,6 +444,25 @@ def _first(x):
     return x
 
 
+def stripped_match(res: dict) -> tuple[Optional[float], Optional[float], int]:
+    """(share of replies equal to the answer once the white space around both is stripped, its standard error,
+    items), over every sample of a harness result: for a task whose own exact match keeps the reply's leading
+    space. One record per item is counted (the first filter's)."""
+    hits = n = 0
+    for rows in (res.get("samples") or {}).values():
+        seen = set()
+        for r in rows:
+            if r.get("doc_id") in seen:
+                continue
+            seen.add(r.get("doc_id"))
+            hits += str(_first(r.get("filtered_resps"))).strip() == str(r.get("target")).strip()
+            n += 1
+    if not n:
+        return None, None, 0
+    p = hits / n
+    return p, math.sqrt(p * (1 - p) / n), n
+
+
 def save_replies(res: dict, path: Path, scoring: str) -> int:
     """Every item's outcome as one JSON line: the reply and what was read from it for generation tasks, the score
     for all. The prompt itself is not stored (it is the harness's, rebuilt from the task and the item id)."""
@@ -559,8 +583,12 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
                             f"(longest {stats.longest})")
             proto = protocol_text(t, max_length, limit)
             rows = []
-            for i, (metric, suffix) in enumerate(((t.metric, ""),) + tuple(t.also)):
-                val, se, n = metric_value(res, t.harness, metric)
+            metrics = ((t.metric, ""),) + tuple(t.also)
+            if t.strip:                 # the stripped match first (the table's row), the harness's own after it
+                metrics = (("exact_match,stripped", ""), (t.metric, "harness, space kept")) + tuple(t.also)
+            for i, (metric, suffix) in enumerate(metrics):
+                val, se, n = stripped_match(res) if metric == "exact_match,stripped" else \
+                    metric_value(res, t.harness, metric)
                 if val is None:
                     log(f"{stem}: metric {metric} missing from the harness results")
                     continue

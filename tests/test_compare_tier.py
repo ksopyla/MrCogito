@@ -153,6 +153,40 @@ def test_a_generation_batch_that_does_not_fit_is_halved(tmp_path):
     assert sum("out of GPU memory" in x for x in log) == 2
 
 
+def test_a_reply_with_a_leading_space_counts_when_the_task_asks_for_the_stripped_match(tmp_path):
+    """The harness's answer-only BBH task compares " True" with "True"; the tier's row is the stripped match and the
+    harness's own number stays as a second row."""
+    import dataclasses
+
+    from evaluation import compare_tier
+
+    class FakeLM:
+        max_length, batch_size_per_gpu, batch_sizes = 64, 1, {}
+
+        def _loglikelihood_tokens(self, *a, **k):
+            return []
+
+        def tok_batch_encode(self, *a, **k):
+            return None
+
+    def sample(i, target, reply):
+        return {"doc_id": i, "target": target, "resps": [[reply]], "filtered_resps": [reply]}
+
+    def evaluate(**kw):
+        return {"results": {"fake_gen": {"exact_match,none": 0.0, "exact_match_stderr,none": 0.0}},
+                "n-samples": {"fake_gen": {"effective": 4}},
+                "samples": {"fake_gen": [sample(0, "True", " True"), sample(1, "(B)", " (B)"), sample(2, "(A)", " (C)"),
+                                         sample(3, "] ]", " ] ] >")]}}
+
+    task = dataclasses.replace(_tasks()[1], strip=True)
+    rows = compare_tier.run_tier(FakeLM(), compare_tier.ModelInfo("m", "bfloat16", None), [task], out_dir=tmp_path,
+                                 store=None, evaluate=evaluate, task_manager=object(), log=lambda *_: None)
+    assert [(r["task"], r["metric"], r["value"], r["n"]) for r in rows] == [
+        ("fake_gen", "exact_match,stripped", 50.0, 4), ("fake_gen (harness, space kept)", "exact_match,none", 0.0, 4)]
+    assert rows[0]["stderr"] == 25.0 and rows[0]["minutes"] != "" and rows[1]["minutes"] == ""
+    assert compare_tier.TIER["bbh"].strip and not compare_tier.TIER["bbh_cot"].strip
+
+
 def test_task_specs_and_the_tier_table():
     from evaluation import compare_tier as ct
 

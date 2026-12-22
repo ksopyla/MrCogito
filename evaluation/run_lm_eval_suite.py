@@ -18,7 +18,7 @@ report, so our numbers are directly comparable at equal harness version:
            | mmlu      | mmlu                |     5 | likelihood | one letter    | acc                       |  25 % |
            | gpqa      | gpqa_main_n_shot    |     5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
            | gpqa_diamond | gpqa_diamond_n_shot |  5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
-           | bbh       | bbh_fewshot         |     3 | generation | 256 tokens    | exact_match               | 26.1 % |
+           | bbh       | bbh_fewshot         |     3 | generation | 256 tokens    | exact_match, reply stripped | 26.1 % |
            | bbh_cot   | bbh_cot_fewshot     |     3 | generation | 1,024 tokens  | exact_match, "the answer is X" | 26.1 % |
            | triviaqa  | triviaqa            |     5 | generation | 256 tokens    | exact_match (any alias)   |   0 % |
            | gsm8k     | gsm8k_cot           |     8 | generation | 256 tokens    | exact_match, "The answer is N." | 0 % |
