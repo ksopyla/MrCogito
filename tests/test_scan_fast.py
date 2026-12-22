@@ -117,3 +117,37 @@ def test_the_half_precision_pre_scan_chooses_as_the_fp32_scan(knobs, docs, reran
             # tiny rows: few candidates and narrow margins, so the check sends many queries to the fp32 scan; with
             # a bound nothing passes, every query that has more concepts than candidates goes there
             assert again > 0 if all_again else again <= n
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_scan_passes_is_the_same_option_in_the_forward_and_both_decoder_reads(n):
+    """`set_scan_passes` (off by default): only the first passes scan. It changes the read, and the forward, the
+    decoder's top-down step and its dense step read alike under it; 0 and a count past the loop are the default."""
+    from nn.concept_tree import set_scan_passes
+    from nn.incremental import IncrementalDecoder
+    from tests.test_incremental_tree_read import _model, _row
+
+    m = _model(tree_scan=True, tree_rerank=16)
+    L0, S = 200, 232
+    ids, buf, doc = _row(L0, S)
+    full = buf.clone()
+    full[:, L0:] = ids[:, L0:]
+    docf = torch.zeros_like(doc)
+    with torch.no_grad():
+        ref = m.hidden_states(full, doc_ids=docf)
+        assert set_scan_passes(m, 9) == 1
+        torch.testing.assert_close(m.hidden_states(full, doc_ids=docf), ref)
+        set_scan_passes(m, n)
+        opt = m.hidden_states(full, doc_ids=docf)
+        assert float((opt - ref).abs().max()) > 1e-4, "the option changed nothing"
+        top, dense = IncrementalDecoder(m), IncrementalDecoder(m)
+        top.sparse_from = 0
+        dense.trace = lambda *a: None
+        top.prefill(buf.clone(), doc.clone(), L0)
+        dense.prefill(buf.clone(), doc.clone(), L0)
+        for t in range(L0, S):
+            a, b = top.step(ids[:, t]), dense.step(ids[:, t])
+            torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5, msg=f"t={t}")
+            assert float((a - opt[:, t]).abs().max()) < 2e-4, t
+        set_scan_passes(m, 0)
+        torch.testing.assert_close(m.hidden_states(full, doc_ids=docf), ref)

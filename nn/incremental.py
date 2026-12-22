@@ -1183,7 +1183,7 @@ class IncrementalDecoder:
         if self._tq is None:
             self._tq = torch.tensor([t], device=q.device)
         if built is not None and tree_built is not None:  # E41: the top-down read of the query t
-            from nn.concept_tree import choose_chunk
+            from nn.concept_tree import choose_chunk, scan_on
 
             cidx, _, dv_tok = built
             tree = tree_built[0]
@@ -1192,7 +1192,7 @@ class IncrementalDecoder:
             ids, off, Xc = choose_chunk(q, doc_t[:, None], self._tq, tree, pre["reads"], top_k=cap,
                                         width=int(c["width"]), variance=bool(c["variance"]),
                                         route=str(tc["route"]), open_tokens=bool(c.get("open", True)),
-                                        need_x=not pre["flat"], scan=bool(tc.get("scan")),
+                                        need_x=not pre["flat"], scan=scan_on(tc, r),
                                         rerank=int(tc.get("rerank", 0) or 0), kt=K[:, :n, 0])
             row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
             if ids is not None:
@@ -1268,7 +1268,7 @@ class IncrementalDecoder:
         those keys and values are gathered, so a token's cost does not grow with the row: the children of the nodes
         it follows, the roots of its block's documents, `top_k` opened tokens, 2 blocks of window. (With `tree_scan`
         the choice scores every closed concept, one product per concept: the read itself stays bounded.)"""
-        from nn.concept_tree import tree_read_sparse
+        from nn.concept_tree import scan_on, tree_read_sparse
 
         from nn.concept_tree import sparse_index
 
@@ -1288,7 +1288,7 @@ class IncrementalDecoder:
                                 key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
                                 summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
                                 dv_tok=self.cc[r][2], sum_len=c.get("sum_len", 0), q_offset=t, index=index,
-                                scan=bool(tc.get("scan")), span=int(tc.get("span", 0)),
+                                scan=scan_on(tc, r), span=int(tc.get("span", 0)),
                                 rerank=int(tc.get("rerank", 0) or 0), carry=carry)
 
     def _carried(self, r, att, hit, rank, same):
@@ -1668,13 +1668,15 @@ class IncrementalDecoder:
         sbias = ks = vs = wide_h = None
         built = self.cc[r]
         if built is not None:  # the tree's read (`_static_read`)
+            from nn.concept_tree import scan_on
+
             cidx, _, dv_tok = built
             pre, tree, tc = self._plan(r), self.tt[r][0], att.tree
             G, C1 = cidx.groups.n_groups, tree.n_concepts
             ids, off, Xc = self._choose_static(
                 q, doc_t[:, None], t1, tree, pre["reads"], self._static_consts(r, att), top_k=cap,
                 width=int(c["width"]), variance=bool(c["variance"]), open_tokens=bool(c.get("open", True)),
-                need_x=not pre["flat"], scan=bool(tc.get("scan")), rerank=int(tc.get("rerank", 0) or 0),
+                need_x=not pre["flat"], scan=scan_on(tc, r), rerank=int(tc.get("rerank", 0) or 0),
                 kt=K[:, :n, 0])
             row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
             if ids is not None:

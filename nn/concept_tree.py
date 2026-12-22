@@ -984,6 +984,26 @@ def _top_grouped(score: torch.Tensor, m: int) -> tuple:
     return top.values, ids.gather(2, top.indices)
 
 
+def scan_on(t: dict, i: int) -> bool:
+    """Whether pass `i` of a looped reading layer scans every closed concept: the tree's `scan`, and with
+    `scan_passes` n > 0 (off by default, `set_scan_passes`) only on its first n passes."""
+    n = int(t.get("scan_passes", 0) or 0)
+    return bool(t.get("scan")) and (n <= 0 or int(i) < n)
+
+
+def set_scan_passes(model, n: int) -> int:
+    """Test time (2026-12-22), an option that changes the read: only the first `n` passes of a looped reading layer
+    scan every closed concept; the later passes choose by the walk down the tree alone (what a model trained without
+    the scan does on every pass). The scan is the part of a long read whose time grows with the number of concepts
+    per query. 0: every pass scans (the default). Returns the tree reads changed."""
+    k = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["scan_passes"] = max(0, int(n))
+            k += 1
+    return k
+
+
 def set_stream_reuse(model, on: bool = True) -> int:
     """Long sessions (2026-12-22): the streamed read keeps each block's grouping from one window to the next
     (`Attention._tree_read_window`, `build_concepts_sliced`'s `known`) instead of grouping every block of the row

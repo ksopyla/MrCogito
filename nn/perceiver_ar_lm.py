@@ -3430,8 +3430,8 @@ class Attention(nn.Module):
         members ‖ the readable summaries of every level (nn/concept_tree.py)."""
         from nn.concept_memory import attend_concepts, build_concepts
         from nn.concept_tree import (attend_tree, build_tree, fixed_reads, plan_tokens, reads_top_down, route_loss,
-                                     row_reads, scheduled_mix, token_update, tree_choice, tree_read_sparse,
-                                     tree_read_stream)
+                                     row_reads, scan_on, scheduled_mix, token_update, tree_choice,
+                                     tree_read_sparse, tree_read_stream)
         from nn.exact_read import _FLEX_MAX_NUMEL
 
         B, S = q.shape[:2]
@@ -3541,7 +3541,7 @@ class Attention(nn.Module):
                                    key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                    variance=c["variance"], summaries=c["summaries"],
                                    open_tokens=open_tok, dv_tok=dv_tok,
-                                   sum_len=c.get("sum_len", 0), reuse=done, scan=bool(t.get("scan")),
+                                   sum_len=c.get("sum_len", 0), reuse=done, scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)),
                                    span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
                                    carry=None if closed else self._tree_carry())
             if key is not None and done is None:
@@ -3559,7 +3559,7 @@ class Attention(nn.Module):
                                          key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                          variance=c["variance"], summaries=c["summaries"], open_tokens=False,
                                          dv_tok=dv_tok, sum_len=c.get("sum_len", 0), reuse=done_s,
-                                         scan=bool(t.get("scan")),
+                                         scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)),
                                          span=int(t.get("span", 0)) if closed_sumonly else 0,
                                          rerank=int(t.get("rerank", 0) or 0) if closed_sumonly else 0)
                 if ks is not None and done_s is None:
@@ -3579,9 +3579,9 @@ class Attention(nn.Module):
                                     key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                     variance=c["variance"], route=t["route"], summaries=c["summaries"],
                                     open_tokens=open_tok, dv_tok=dv_tok,
-                                    sum_len=c.get("sum_len", 0), scan=bool(t.get("scan")))
+                                    sum_len=c.get("sum_len", 0), scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)))
         opened, X = tree_choice(q, tree, doc, reads, top_k=c["top_k"], width=c["width"], variance=c["variance"],
-                                route=t["route"], open_tokens=open_tok, scan=bool(t.get("scan")))
+                                route=t["route"], open_tokens=open_tok, scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)))
         if self.tree_stats is not None:
             from nn.concept_tree import read_stats
 
@@ -3598,7 +3598,7 @@ class Attention(nn.Module):
         are used). The read is the top-down read of the whole row for this call's queries; the memory then holds
         the row up to this call's end."""
         from nn.concept_memory import attend_concepts, build_concepts
-        from nn.concept_tree import build_tree, fixed_reads, reads_top_down, tree_read_sparse
+        from nn.concept_tree import build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
         from nn.exact_read import doc_starts
 
         st, c, t = self.stream, self.concept, self.tree
@@ -3656,7 +3656,7 @@ class Attention(nn.Module):
         return tree_read_sparse(q, k_all, v_all, tree=tree, reads=reads, doc=doc_all, ds=ds, n_sinks=c["sinks"],
                                 key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
                                 summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
-                                sum_len=c.get("sum_len", 0), q_offset=S_all - q.shape[1], scan=bool(t.get("scan")),
+                                sum_len=c.get("sum_len", 0), q_offset=S_all - q.shape[1], scan=scan_on(t, i),
                                 span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
                                 carry=self._tree_carry())
 

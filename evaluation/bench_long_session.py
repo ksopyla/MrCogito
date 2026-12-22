@@ -409,8 +409,17 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
             res.update(session_bytes=size, session_bytes_per_token=round(size / int(dec.t), 1),
                        session_save_s=round(save_s, 2), session_load_s=round(load_s, 2))
             os.remove(path)
+            # the restored session writes what the kept one writes: 16 greedy tokens from the same token
+            same, worst, ta, tb = True, 0.0, tok, tok
+            for _ in range(16):
+                la, lb = F.linear(dec.step(ta), W).float(), F.linear(d2.step(tb), W).float()
+                worst = max(worst, float((la - lb).abs().max()))
+                ta, tb = la.argmax(-1), lb.argmax(-1)
+                same = same and bool(torch.equal(ta, tb))
+            res.update(session_same_tokens=same, session_max_logit_diff=round(worst, 5))
             print(json.dumps({k: res[k] for k in ("length", "session_bytes_per_token", "session_save_s",
-                                                   "session_load_s")}), flush=True)
+                                                   "session_load_s", "session_same_tokens",
+                                                   "session_max_logit_diff")}), flush=True)
             del d2
     del dec
     torch.cuda.empty_cache()
@@ -443,6 +452,9 @@ def main() -> None:
                     "SCAN_FAST on / off (default: the module's)")
     ap.add_argument("--scan_heads", type=int, default=-1)
     ap.add_argument("--scan_group", type=int, default=-1)
+    ap.add_argument("--scan_passes", type=int, default=-1, help="only the first N passes scan (0: all; changes "
+                    "the read)")
+    ap.add_argument("--tree_scan", type=int, default=-1, help="0: no scan at all, 1: scan (changes the read)")
     ap.add_argument("--scan_pre", type=int, default=-1, help="SCAN_PRE: half-precision products choose n x the "
                     "candidates, fp32 scores decide (0 off)")
     ap.add_argument("--ask", default="snapshot", choices=["snapshot", "mark"], help="questions start from a full "
@@ -469,6 +481,12 @@ def main() -> None:
         ct.SCAN_GROUP = a.scan_group
     if a.scan_pre >= 0:
         ct.SCAN_PRE = a.scan_pre
+    if a.scan_passes >= 0:
+        ct.set_scan_passes(model, a.scan_passes)
+    if a.tree_scan >= 0:  # 0: no pass scans (the walk down alone chooses); 1: every reading pass scans
+        for mod in model.modules():
+            if isinstance(getattr(mod, "tree", None), dict):
+                mod.tree["scan"] = bool(a.tree_scan)
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = held_out_text(a.mix, a.sources.split(","), max(lengths), eot)
@@ -490,7 +508,8 @@ def main() -> None:
         res.update(checkpoint=a.checkpoint, tag=a.tag, hub=a.hub, carry=a.carry, think=a.think or None,
                    reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
                                                                          "SCAN_PRE")],
-                   scan_stats=dict(getattr(ct, "SCAN_STATS", {})),
+                   scan_stats=dict(getattr(ct, "SCAN_STATS", {})), scan_passes=a.scan_passes,
+                   tree_scan=a.tree_scan,
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
                    utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
         with open(a.out, "a") as f:
