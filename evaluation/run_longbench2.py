@@ -53,6 +53,11 @@ BUCKETS = [("under_32k", 0, 32_000), ("32k_128k", 32_000, 128_000), ("128k_512k"
 BUCKET_LABELS = {"under_32k": "under 32k tokens", "32k_128k": "32k–128k tokens", "128k_512k": "128k–512k tokens",
                  "512k_1m": "512k–1M tokens", "1m_2m": "1M–2M tokens", "over_2m": "past 2M tokens"}
 HARNESS_GROUP = "longbench2"
+# Our models compile their attention once per text length (static shapes) and keep at most MC_DYNAMO_CACHE_LIMIT
+# compiled versions (128 by default, set in nn/perceiver_ar_lm.py). Past that the compiler stops and the attention
+# falls back to a dense path that asks for hundreds of GiB: on 2026-12-22 the 129th text of one process failed that
+# way, and the 57 after it. Every LongBench text has its own length, so the runner asks for room for all of them.
+COMPILED_LENGTHS = 4096
 NO_LIMIT = 1 << 30          # ours: a window no text reaches
 
 
@@ -289,6 +294,9 @@ def main(argv=None) -> int:
     ap.add_argument("--use_hf_token", action="store_true")
     ap.add_argument("--count", action="store_true", help="CPU: print the buckets' sizes and stop")
     a = ap.parse_args(argv)
+    import os
+
+    os.environ.setdefault("MC_DYNAMO_CACHE_LIMIT", str(COMPILED_LENGTHS))     # read when the model first attends
 
     from evaluation import reference_models, results_store
 

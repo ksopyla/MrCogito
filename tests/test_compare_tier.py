@@ -608,6 +608,21 @@ def _fake_longbench(tmp_path):
     return d, docs
 
 
+def test_longbench_runner_asks_for_room_for_every_text_length(monkeypatch, capsys):
+    """Our models keep one compiled attention per text length, 128 at most by default; the runner raises that before
+    the model is built (the 129th length of a process otherwise falls back to a path that cannot fit)."""
+    from evaluation import run_longbench2 as lb
+
+    monkeypatch.delenv("MC_DYNAMO_CACHE_LIMIT", raising=False)
+    monkeypatch.setattr(lb, "leaf_tasks", lambda *a, **k: {})
+    assert lb.main(["--model", "smollm2-135m", "--count"]) == 0
+    import os
+
+    assert int(os.environ["MC_DYNAMO_CACHE_LIMIT"]) == lb.COMPILED_LENGTHS >= 503
+    monkeypatch.setenv("MC_DYNAMO_CACHE_LIMIT", "9000")                     # a value set by the caller stays
+    assert lb.main(["--model", "smollm2-135m", "--count"]) == 0 and os.environ["MC_DYNAMO_CACHE_LIMIT"] == "9000"
+
+
 def test_longbench_runner_buckets_resumes_and_writes_rows(tmp_path, monkeypatch):
     from lm_eval.tasks import TaskManager
 
