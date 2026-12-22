@@ -611,3 +611,33 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   HellaSwag 40.2, LAMBADA 30.8, PIQA 65.3, SciQ 83.9, Winogrande 53.8 (WikiText word perplexity 29.7). Already above
   K2's 40B bar (49.2, the 141.5M's best raw trunk, 49.18 at 40B) and the published 140M (48.13 after cool-down and
   the long stage); SmolLM2-135M 53.5 (2T tokens), S1 asks ≥ 55.0 at the end.
+- **2026-12-22 02:10 UTC, 30B tokens: held-out text 0.720 bits per byte, but the gain per 10B has slowed about
+  tenfold; the loop's reasoning gain shrank and is still above K0b's bar on sums; core-7 51.51 %.** Checkpoint 39114
+  (30.0B tokens trained, 28.0B unique; on S3 01:19 UTC) scored on Odra card 1 (01:30 – 02:06 UTC) with the 20B
+  scripts and held-out texts, core-7 in the same lock hold (`Cache/e42/p30b/`, Odra and laptop):
+
+  | model | tokens | web / code / maths | traces |
+  |---|---|---|---|
+  | the 0.5B, T = 2 / T = 1 | 20.0B | 0.7236 / 0.7251 | 0.6248 / 0.6261 |
+  | **the 0.5B, T = 2 / T = 1** | **30.0B** | **0.7195** / 0.7206 | **0.6216** / 0.6223 |
+  | concept-tree-140m-66.1bt (published) | 66.1B | 0.7682 | 0.7946 |
+
+  Every source fell again, but only 0.001 – 0.008 (0.03 – 0.06 from 11B to 20B; that stretch included the move to
+  1M-token steps at 15B, which acts like a learning-rate drop). At a constant peak rate the loss falls slowly, as in
+  the stable phase of warmup-stable-decay runs; the next large drop is expected from the cool-down. Against the published 140M: ahead on 5 of 7 (rqa −0.154,
+  math_textbooks −0.126, wiki_rewrite −0.040, nemotron_cc_math −0.030, nemotron_cc_hq −0.007), still behind on
+  dclm_edu (+0.009, from +0.015) and code_files (+0.007, from +0.008). The loop on text: T = 2 vs T = 1 0.0011.
+  Reasoning probes (paired vs T = 1, nats over the answer; 20B in brackets): sums/all T2 −0.0046, **2.4 SE better**
+  (4.5), T3 −0.0048 (2.0 SE), T4 −0.0055 (2.2 SE); gsm_steps/computed T2 +0.0009, 0.3 SE, neutral (0.6 SE), T3 +0.0046
+  (1.1 SE); gsm_steps/final T2 −0.100, 23 SE better (37), T3 −0.124; gsm_direct/final T2 −0.007, 2.6 SE better (20),
+  T3 −0.0001, neutral; sums/sub2 T2 −0.008 (3.1 SE), sums/chain T2 −0.012 (2.3 SE); add2 / add3 / mul21 within 1.8 SE.
+  Exact-match on sums is the same at every pass count (74.0 % at T = 1, 73.9 % at T = 2). Levels at T = 1: sums exact
+  71.9 % → 74.0 % (nats per item 1.143 → 1.134), GSM8K computed numbers 2.04 → 1.98 nats per item. **K0b passes again
+  on sums/all (T2 2.4 SE, T4 2.2 SE) but with half the 20B margin**; the 40B reading decides.
+  **7 core tasks at 30B (T = 2; 02:00 – 02:06 UTC): 51.51 %** (51.13 at 20B) — ARC-C 29.8, ARC-E 55.7, HellaSwag 41.3,
+  LAMBADA 32.2, PIQA 66.2, SciQ 81.4 (83.9; −2.5, about 2 SE), Winogrande 54.1 (WikiText word perplexity 29.5). Above
+  K2's 40B bar (49.2); SmolLM2-135M 53.5, S1 asks ≥ 55.0 at the end.
+  W&B health of the pair stretch (1,487 logs, steps 24820 – 39630): median 2.14 s a step, **490k tokens/s** (p10
+  2.01 s, p90 2.29 s); gradient median 0.40, no jump above 3x the previous 50 logs; train loss 2.223 → 2.202 (first vs
+  last quarter); eval loss 1.713 (20B) → 1.704 (step 39500); peak 67.8 GB a card. Spend ≈ $1,285 at 02:08 UTC; 40B
+  (K0b, K2) ≈ 06:50 UTC at ≈ $1,530.
