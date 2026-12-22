@@ -4475,6 +4475,13 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   final model, the queue trains the same 4-token summaries with 16 nodes a block instead of 8, so a query reads 512
   leaf entries as the control does; it is then judged against the control switched the same way at test time (the
   probe's row for that setting), with the same marks.
+- **2026-12-22 10:46 UTC, the cards' schedule changed** (three sessions share Odra's cards 0 and 2; the comparison
+  session's queue took card 0 at 10:42 UTC inside the inference-speed session's window). Card 0: the speed session
+  until 14:00 UTC or its signal (one hour more than planned), then the probe's six rows (about 75 minutes), then
+  the comparison session until 20:00 UTC, then RULER through the summaries at 4 and 1 token a summary and N10
+  (training about 7 hours, tests after: results on the morning of 23 December, not in the night). Card 2: N9's
+  second-seed selected arm until about 16:00 UTC, then the speed session, then the comparison session; N9's
+  second-seed control waits behind it (its signal, or 12:00 UTC on 23 December).
 
 ## Result
 <Filled in after, by experiment-track.>
