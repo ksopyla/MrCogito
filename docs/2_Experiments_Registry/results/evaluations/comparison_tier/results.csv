@@ -17,3 +17,5 @@ qwen3-0.6b-base,gsm8k,8,,"8-shot, generation, answers up to 256 tokens, max leng
 qwen3-0.6b-base,gsm8k (last number),8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,flexible-extract",59.742,1.351,1319,0,lm-eval 0.4.11,bfloat16,2026-12-22,,
 concept-tree-140m-66.1bt,humaneval,0,,"0-shot, generation, answers up to 1024 tokens, max length 2048","pass@1,create_test",0,0,164,0,lm-eval 0.4.11,bfloat16,2026-12-22,5.4,
 concept-tree-140m-66.1bt,mbpp,3,,"3-shot, generation, answers up to 256 tokens, max length 6144","pass_at_1,none",1.2,0.487,500,0,lm-eval 0.4.11,bfloat16,2026-12-22,5.6,
+qwen3-0.6b-base,humaneval,0,,"0-shot, generation, answers up to 1024 tokens, max length 2048","pass@1,create_test",28.659,3.542,164,0,lm-eval 0.4.11,bfloat16,2026-12-22,8,
+qwen3-0.6b-base,mbpp,3,,"3-shot, generation, answers up to 256 tokens, max length 6144","pass_at_1,none",39.4,2.187,500,0,lm-eval 0.4.11,bfloat16,2026-12-22,5.5,
