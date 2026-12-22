@@ -139,6 +139,9 @@ def main() -> None:
                          "closed concept (nn.concept_tree.set_scan_passes); 0: every pass")
     ap.add_argument("--no_scan", action="store_true",
                     help="2026-12-22, changes the read: no pass scans (the walk down the tree alone chooses)")
+    ap.add_argument("--loop_rounds", type=int, default=0,
+                    help="2026-12-22, changes the model's output: run only the first N passes of the reading loop "
+                         "(the model's `_loop_rounds_override`: what a pass costs and what it buys); 0: all")
     ap.add_argument("--scan_pre", type=int, default=0,
                     help="2026-12-22: nn.concept_tree.SCAN_PRE (half-precision products choose N x the candidates, "
                          "fp32 scores decide, an unsafe margin is scanned in fp32); 0: off")
@@ -188,6 +191,8 @@ def main() -> None:
         from nn.concept_tree import set_stream_slice
         set_stream_slice(model, a.slice_blocks)
     import nn.concept_tree as tree_mod
+    if a.loop_rounds:
+        model._loop_rounds_override = int(a.loop_rounds)
     if a.scan_passes:
         tree_mod.set_scan_passes(model, a.scan_passes)
     if a.no_scan:
@@ -218,7 +223,7 @@ def main() -> None:
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
            "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto,
            "slice_blocks": a.slice_blocks, "scan_passes": a.scan_passes, "no_scan": a.no_scan,
-           "scan_pre": a.scan_pre, "first_code": a.first_code}
+           "scan_pre": a.scan_pre, "first_code": a.first_code, "loop_rounds": a.loop_rounds}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

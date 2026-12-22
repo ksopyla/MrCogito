@@ -109,6 +109,33 @@ def test_the_streamed_read_with_kept_labels_is_the_whole_row_builds(window, over
     assert att.stream is None
 
 
+def test_the_streamed_read_runs_the_passes_the_override_asks_for():
+    """`_loop_rounds_override` (fewer passes of the reading loop: an option that changes the output) holds in the
+    streamed read as in a plain forward: with the model's own count it changes nothing, with fewer it is the
+    streamed read of that many passes, with or without the kept grouping."""
+    m = _model(warm=True, **{**TREE, **SPARSE, "tree_scan": True})
+    rounds = int(m.loop_rounds)
+    assert rounds >= 2
+    ids = _ids(S=592, B=2)
+    with torch.no_grad():
+        full = m.hidden_states_streamed(ids, window=128, overlap=64)
+        try:
+            m._loop_rounds_override = rounds
+            torch.testing.assert_close(m.hidden_states_streamed(ids, window=128, overlap=64), full)
+            m._loop_rounds_override = rounds - 1
+            set_stream_reuse(m, False)
+            ref = m.hidden_states_streamed(ids, window=128, overlap=64)
+            set_stream_reuse(m, True)
+            got = m.hidden_states_streamed(ids, window=128, overlap=64)
+            short = m.hidden_states(ids[:, :128])                      # one window: the plain forward's passes
+            first = m.hidden_states_streamed(ids[:, :128], window=128, overlap=64)
+        finally:
+            m._loop_rounds_override = None
+    torch.testing.assert_close(got, ref, atol=1e-6, rtol=1e-6)
+    torch.testing.assert_close(first, short, atol=1e-5, rtol=1e-5)
+    assert float((got - full).abs().max()) > 1e-4, "a pass fewer is another output"
+
+
 def test_a_kept_prefix_read_with_two_tails_keeps_only_its_own_blocks():
     """`StreamedPrefix.states` shares the kept memory between calls: the labels a tail's read adds must not be used
     by the next tail's read (only blocks wholly inside the kept memory are)."""

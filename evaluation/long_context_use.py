@@ -262,6 +262,8 @@ def main() -> None:
                     help="2026-12-22, changes the read: only the first N passes of the reading loop scan every "
                          "closed concept (nn.concept_tree.set_scan_passes); 0: every pass")
     ap.add_argument("--no_scan", action="store_true", help="2026-12-22, changes the read: no pass scans")
+    ap.add_argument("--loop_rounds", type=int, default=0,
+                    help="2026-12-22, changes the model's output: only the first N passes of the reading loop; 0: all")
     ap.add_argument("--scan_pre", type=int, default=0, help="2026-12-22: nn.concept_tree.SCAN_PRE; 0: off")
     a = ap.parse_args()
 
@@ -274,6 +276,8 @@ def main() -> None:
     model = load_perceiver_ar_for_eval(a.checkpoint, device=a.device, attn_backend="flex")
     eot = int(model.config.eos_token_id)
     import nn.concept_tree as tree_mod
+    if a.loop_rounds:
+        model._loop_rounds_override = int(a.loop_rounds)
     if a.scan_passes:
         tree_mod.set_scan_passes(model, a.scan_passes)
     if a.no_scan:
