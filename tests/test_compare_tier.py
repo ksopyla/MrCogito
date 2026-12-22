@@ -444,6 +444,16 @@ def test_ingest_adds_a_second_reading_from_the_stored_harness_results(tmp_path):
     text = tb.reproduction_table(rs.load(store), __import__("evaluation.reference_models", fromlist=["x"]).load_models())
     line = next(x for x in text.splitlines() if "HellaSwag" in x and "| 10 |" in x)
     assert "gap; within 2 SE read as: length-normalised (41.8 ± 0.5)" in line
+    # a second reading that is nearer but still outside two standard errors is named with its distance
+    (folder / "hellaswag@10.json").write_text(json.dumps({
+        "task": "hellaswag", "harness_task": "hellaswag", "rows": [row], "n_samples": {"hellaswag": {"effective": 10042}},
+        "results": {"hellaswag": {"acc,none": 0.3444, "acc_stderr,none": 0.0047, "acc_norm,none": 0.4250,
+                                  "acc_norm_stderr,none": 0.0049}}}))
+    store2 = tmp_path / "s2.csv"
+    tb.ingest(store2, [str(tmp_path / "runs")])
+    text = tb.reproduction_table(rs.load(store2), __import__("evaluation.reference_models", fromlist=["x"]).load_models())
+    line = next(x for x in text.splitlines() if "HellaSwag" in x and "| 10 |" in x)
+    assert "gap; nearer read as: length-normalised (42.5 ± 0.5, +3.3 SE)" in line
 
 
 def test_ruler_files_become_one_row_per_length(tmp_path):

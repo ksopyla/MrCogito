@@ -282,9 +282,14 @@ def reproduction_table(rows: list[dict], models: dict, *, include_limited: bool 
             if verdict == "gap":        # the same replies under their second reading: said, never swapped in
                 for (m2, t2, s2), r2 in measured.items():
                     v2, se2 = number(r2["value"]), number(r2.get("stderr"))
-                    if (m2, s2) == (name, shots) and _base(t2)[0] == task and _base(t2)[1] \
-                            and _base(t2)[1] not in HIDDEN_READINGS and se2 and abs(v2 - float(p["value"])) <= 2 * se2:
+                    if (m2, s2) != (name, shots) or _base(t2)[0] != task or not _base(t2)[1] \
+                            or _base(t2)[1] in HIDDEN_READINGS or not se2:
+                        continue
+                    d2 = v2 - float(p["value"])
+                    if abs(d2) <= 2 * se2:
                         verdict += f"; within 2 SE read as: {_base(t2)[1]} ({_fmt(v2)} ± {_fmt(se2)})"
+                    elif abs(d2) < abs(d):      # nearer, still outside: the distance is given, the gap stays a gap
+                        verdict += f"; nearer read as: {_base(t2)[1]} ({_fmt(v2)} ± {_fmt(se2)}, {d2 / se2:+.1f} SE)"
             lines.append(f"| {name} | {_label(task)} | {shots} | {_fmt(v)}" + (f" ± {_fmt(se)}" if se else "")
                          + (" ᴸ" if r.get("limit") else "")
                          + f" | {p['value']:g} | {d:+.1f} | " + (f"{z:+.1f}" if z is not None else "—")
