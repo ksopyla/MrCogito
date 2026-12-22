@@ -52,11 +52,12 @@ def ingest(store: Path, folders: list[str]) -> int:
 RULER_TASKS = 13
 
 
-def ruler_rows(model: str, precision: str, files: list, *, harness: str) -> list[dict]:
+def ruler_rows(model: str, precision: str, files: list, *, harness: str, date: str = "") -> list[dict]:
     """One row per length from RULER result files (`evaluation/run_lsa_suite.py --suite ruler`; a length may be split
     over several files, one group of tasks each): the mean of the 13 tasks' scores, as the RULER paper reports it.
     Scores are fractions of the hidden items found, so the standard error given, sqrt(p (1 - p) / n), is an upper
-    bound. A length with fewer than 13 tasks is written as a subsample."""
+    bound. A length with fewer than 13 tasks is written as a subsample. The row's date is `date`, or the day the
+    newest of the length's files was written (UTC), so results of an earlier run keep their own date."""
     from datetime import datetime, timezone
 
     per: dict = {}
@@ -66,7 +67,8 @@ def ruler_rows(model: str, precision: str, files: list, *, harness: str) -> list
             continue
         lengths = list((d.get("results") or {}).keys())
         for L in lengths:
-            slot = per.setdefault(int(L), {"scores": {}, "seconds": 0.0, "limit": d.get("limit") or 0})
+            slot = per.setdefault(int(L), {"scores": {}, "seconds": 0.0, "limit": d.get("limit") or 0, "mtime": 0.0})
+            slot["mtime"] = max(slot["mtime"], Path(f).stat().st_mtime)
             slot["seconds"] += float(d.get("seconds") or 0.0) / max(len(lengths), 1)
             for task, r in d["results"][L].items():
                 v = r.get(f"{L},none") if isinstance(r, dict) else None
@@ -85,7 +87,7 @@ def ruler_rows(model: str, precision: str, files: list, *, harness: str) -> list
                         f"mean of the tasks; SE an upper bound",
             "metric": "mean of tasks", "value": round(100 * mean, 3),
             "stderr": round(100 * se, 3) if se is not None else "", "n": n, "guess": 0.0, "harness": harness,
-            "precision": precision, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "precision": precision, "date": date or datetime.fromtimestamp(slot["mtime"], timezone.utc).strftime("%Y-%m-%d"),
             "minutes": round(slot["seconds"] / 60, 1),
             "note": "" if k == RULER_TASKS else f"{k} of {RULER_TASKS} tasks: " + ", ".join(sorted(slot["scores"])),
         })
@@ -266,6 +268,7 @@ def main(argv=None) -> int:
     ap.add_argument("--ingest", nargs="*", default=[], help="folders with the tier's task files: add their rows first")
     ap.add_argument("--ingest_ruler", nargs="+", default=[], metavar=("MODEL", "FILE"),
                     help="a model name of the list, then its RULER result files: add one row per length first")
+    ap.add_argument("--date", default="", help="with --ingest_ruler: the rows' date (default: when the files were written)")
     ap.add_argument("--models", default="", help="comma list: only these columns")
     ap.add_argument("--include_limited", action="store_true", help="show subsample runs where no whole-set run exists")
     ap.add_argument("--with_published_only", action="store_true", help="columns for models with published numbers only")
@@ -278,7 +281,8 @@ def main(argv=None) -> int:
         import lm_eval
 
         name, files = a.ingest_ruler[0], a.ingest_ruler[1:]
-        new = ruler_rows(name, models[name]["precision"], files, harness=f"lm-eval {lm_eval.__version__}")
+        new = ruler_rows(name, models[name]["precision"], files, harness=f"lm-eval {lm_eval.__version__}",
+                         date=a.date)
         if new:
             results_store.upsert(Path(a.store), new, supersede=True)
         print(f"ingested {len(new)} RULER rows of {name} into {a.store}", file=sys.stderr)
