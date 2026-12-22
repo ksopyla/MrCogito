@@ -521,15 +521,49 @@ def test_tail_scoring_equals_the_stock_class_on_a_hub_model_and_records_the_cut(
     assert (rec["tokens"], rec["read"], rec["cut"]) == (18, 9, 9)
 
 
-def test_a_head_that_does_more_than_its_output_layer_is_refused(tmp_path):
+def test_tail_scoring_keeps_what_the_model_does_after_its_output_layer(tmp_path):
+    """A model that caps its scores after the output layer (as Gemma does) is scored through its own forward: only
+    the layer's input is cut, the cap stays the model's code."""
     from evaluation.lm_eval_tail import HFTailLM
 
     lm = HFTailLM(pretrained=str(_tiny_hub_model(tmp_path)), device="cpu", batch_size=1, max_length=64,
                   dtype="float32")
-    other = torch.nn.Linear(16, 97)                            # the tail path's output layer is not the forward's
-    lm.model.get_output_embeddings = lambda: other
+    inner = lm.model.forward
+
+    def capped(*a, **k):
+        out = inner(*a, **k)
+        out.logits = torch.tanh(out.logits / 2.0) * 2.0
+        return out
+
+    lm.model.forward = capped
+    assert lm.check_tail() < 1e-4
+    ids = torch.randint(5, 90, (1, 40), generator=torch.Generator().manual_seed(1))
+    got = lm._tail_logits(ids)
+    assert got.shape == (1, lm.tail, 97) and float(got.abs().max()) <= 2.0
+    assert torch.allclose(got, capped(input_ids=ids).logits[:, -lm.tail:], atol=1e-5)
+    assert not lm.model.get_output_embeddings()._forward_pre_hooks          # the hook is gone after each call
+
+
+def test_a_model_whose_scores_change_with_the_cut_is_refused(tmp_path):
+    from evaluation.lm_eval_tail import HFTailLM
+
+    lm = HFTailLM(pretrained=str(_tiny_hub_model(tmp_path)), device="cpu", batch_size=1, max_length=64,
+                  dtype="float32")
+    inner = lm.model.forward
+
+    def mixing(*a, **k):                       # the scores depend on how many positions the output layer saw
+        out = inner(*a, **k)
+        out.logits = out.logits + out.logits.shape[1] * torch.arange(97.0) / 97
+        return out
+
+    lm.model.forward = mixing
     with pytest.raises(NotImplementedError, match="differs from this model's own forward"):
         lm.check_tail()
+    tied = HFTailLM(pretrained=str(_tiny_hub_model(tmp_path)), device="cpu", batch_size=1, max_length=64,
+                    dtype="float32")
+    tied.model.get_output_embeddings = tied.model.get_input_embeddings     # no output layer of its own
+    with pytest.raises(NotImplementedError, match="module of its own"):
+        tied.check_tail()
 
 
 def test_our_long_read_streams_past_one_forward_and_puts_the_model_back():

@@ -10,9 +10,14 @@ positions only, one text at a time, so the cost of a long text is the model's ow
   window by window (`hidden_states_streamed`: 65,536-token windows, 8,192 overlap) with the two test-time switches
   the model card documents for texts past 256k: the length scale (the reading layer's queries × log n / log 262,144)
   and the carry (64). Both are undone after the text.
-- `HFTailLM` (any Hub causal LM): the model's own body, then its output layer on the last positions; checked once
-  against the model's own full forward on a short text (`check_tail`), so a model whose head does more than that
-  layer fails loudly instead of scoring wrongly.
+- `HFTailLM` (any Hub causal LM): the model's own forward, with the INPUT of its output layer cut to the last
+  positions (a hook on that layer), so whatever the model does around the layer (a final norm, a cap on the scores)
+  stays the model's own code. Run without the key-value cache (`use_cache=False`: nothing is generated, and the
+  cache of a 32k-token text is memory for nothing). Checked once on a short text against the same forward with the
+  layer on every position (`check_tail`), so a model for which the cut changes the scores fails loudly instead of
+  scoring wrongly. In bfloat16 the cached and the uncached forward of one model differ by rounding (measured
+  2026-12-22 on a GPU: 0.03-0.05 nats on average over the vocabulary, up to 0.4 on single tokens, for
+  Qwen3-0.6B-Base and SmolLM2-135M); the check therefore compares uncached with uncached.
 
 How a text longer than the model's window is cut (`keep_end`), for every model alike: the END is kept, i.e. the last
 part of the document, then the question, the four choices and "Answer:"; the instruction line and the start of the
@@ -122,31 +127,41 @@ class HFTailLM(LongTextScoring, HFLM):
     """A Hub causal LM that returns the scores of the last positions only (see the module docstring)."""
 
     def check_tail(self, n: int = 48) -> float:
-        """Largest difference between the tail scores and the model's own full forward on a short text."""
+        """Largest difference, on a short text, between the scores with the output layer cut to the last positions
+        and the same forward with the layer on every position."""
         g = torch.Generator().manual_seed(0)
         ids = torch.randint(5, min(int(self.model.config.vocab_size), 20000), (1, n), generator=g).to(self.device)
-        with torch.no_grad():
-            full = HFLM._model_call(self, ids)[:, -min(self.tail, n):].float()
-            mine = self._tail_logits(ids).float()
-        diff = float((F.log_softmax(full, -1) - F.log_softmax(mine, -1)).abs().max())
+        k = min(self.tail, n)
+        full = self._forward(ids, None)[:, -k:].float()
+        mine = self._tail_logits(ids).float()
+        diff = float("inf") if full.shape != mine.shape else \
+            float((F.log_softmax(full, -1) - F.log_softmax(mine, -1)).abs().max())
         if not diff < 0.05:
             raise NotImplementedError(
-                f"tail scoring differs from this model's own forward by {diff:.3f} nats: its head does more than "
-                f"its output layer; score it with the harness's stock class on short texts only")
+                f"tail scoring differs from this model's own forward by {diff:.3f} nats: cutting the input of its "
+                f"output layer changes the scores; score it with the harness's stock class on short texts only")
         self._tail_checked = True
         return diff
 
-    def _tail_logits(self, inps: torch.Tensor) -> torch.Tensor:
-        k = min(self.tail, inps.shape[1])
+    def _forward(self, inps: torch.Tensor, k: Optional[int]) -> torch.Tensor:
+        """The model's own forward without its key-value cache; with `k`, its output layer sees the last k positions
+        only."""
+        head = self.model.get_output_embeddings()
+        if head is None or head is self.model.get_input_embeddings():
+            raise NotImplementedError("tail scoring needs an output layer that is a module of its own")
+        hook = None
+        if k is not None:
+            hook = head.register_forward_pre_hook(lambda _m, args: (args[0][:, -k:],) + tuple(args[1:]))
         amp = getattr(self, "mixed_precision_dtype", None)
-        with torch.no_grad(), torch.autocast(device_type=self.device.type, dtype=amp, enabled=amp is not None):
-            body = self.model.base_model
-            h = body(input_ids=inps, use_cache=False)[0][:, -k:]
-            logits = self.model.get_output_embeddings()(h)
-            cap = getattr(self.model.config, "final_logit_softcapping", None)
-            if cap:
-                logits = torch.tanh(logits / cap) * cap
-        return logits
+        try:
+            with torch.no_grad(), torch.autocast(device_type=self.device.type, dtype=amp, enabled=amp is not None):
+                return self.model(input_ids=inps, use_cache=False).logits
+        finally:
+            if hook is not None:
+                hook.remove()
+
+    def _tail_logits(self, inps: torch.Tensor) -> torch.Tensor:
+        return self._forward(inps, min(self.tail, inps.shape[1]))
 
     def _model_call(self, inps: torch.Tensor, attn_mask=None, labels=None) -> torch.Tensor:
         if attn_mask is not None or labels is not None or inps.shape[0] != 1:
