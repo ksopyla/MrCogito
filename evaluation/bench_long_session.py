@@ -475,9 +475,7 @@ def main() -> None:
     ap.add_argument("--scan_passes", type=int, default=-1, help="only the first N passes scan (0: all; changes "
                     "the read)")
     ap.add_argument("--tree_scan", type=int, default=-1, help="0: no scan at all, 1: scan (changes the read)")
-    ap.add_argument("--chunk_room", type=float, default=-1, help="CHUNK_ROOM: the share of the card's free memory a "
-                    "chunk of queries may take (0: the fixed size, as first written)")
-    ap.add_argument("--chunk_elems", type=int, default=-1, help="CHUNK_ELEMS (log2): the fixed size")
+    ap.add_argument("--chunk_elems", type=int, default=-1, help="CHUNK_ELEMS (log2): a chunk's working memory")
     ap.add_argument("--scan_elems", type=int, default=-1, help="SCAN_ELEMS (log2; 0: the scan sliced with its chunk)")
     ap.add_argument("--scan_pre", type=int, default=-1, help="SCAN_PRE: half-precision products choose n x the "
                     "candidates, fp32 scores decide (0 off)")
@@ -507,8 +505,6 @@ def main() -> None:
         ct.SCAN_GROUP = a.scan_group
     if a.scan_pre >= 0:
         ct.SCAN_PRE = a.scan_pre
-    if a.chunk_room >= 0:
-        ct.CHUNK_ROOM = a.chunk_room
     if a.chunk_elems >= 0:
         ct.CHUNK_ELEMS = 1 << a.chunk_elems
     if a.scan_elems >= 0:
@@ -542,7 +538,7 @@ def main() -> None:
                    reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
                                                                          "SCAN_PRE")],
                    scan_stats=dict(getattr(ct, "SCAN_STATS", {})), scan_passes=a.scan_passes,
-                   chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "CHUNK_ROOM", "SCAN_ELEMS")],
+                   chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "SCAN_ELEMS")],
                    tree_scan=a.tree_scan,
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
                    utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
