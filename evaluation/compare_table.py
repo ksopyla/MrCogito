@@ -100,6 +100,10 @@ def ruler_rows(model: str, precision: str, files: list, *, harness: str, date: s
 HIDDEN_READINGS = {"harness, space kept"}
 
 
+# Published under a protocol the harness does not ship: shown with the published number only.
+OTHER_LABELS = {"mmlu_cloze": "School and university subjects, cloze form (MMLU; not in the harness)"}
+
+
 def _base(key: str) -> tuple[str, str]:
     """("gsm8k", "last number") for "gsm8k (last number)"; ("gsm8k", "") for "gsm8k"."""
     base, _, reading = key.partition(" (")
@@ -109,7 +113,7 @@ def _base(key: str) -> tuple[str, str]:
 def _label(key: str) -> str:
     base, reading = _base(key)
     t = compare_tier.TIER.get(base) or compare_tier.EXTRA.get(base)
-    label = t.label if t else compare_tier.LONG_ROWS.get(base, base)
+    label = t.label if t else compare_tier.LONG_ROWS.get(base, OTHER_LABELS.get(base, base))
     return f"{label}, read as: {reading}" if reading else label
 
 
