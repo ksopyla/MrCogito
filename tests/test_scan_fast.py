@@ -15,7 +15,7 @@ from tests.test_concept_tree import _inputs, _reads, _sink, _tree
 @pytest.fixture
 def knobs():
     names = ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP", "SCAN_PRE", "SCAN_PRE_FROM", "SCAN_PRE_GAMMA", "CHUNK_ELEMS",
-             "CHUNK_ROOM", "SCAN_ELEMS")
+             "CHUNK_ROOM", "SCAN_ELEMS", "CHUNK_MAX", "CHUNK_BYTES")
     saved = [getattr(ctm, n) for n in names]
     yield
     for n, v in zip(names, saved):
@@ -187,3 +187,17 @@ def test_a_chunk_takes_the_cards_free_memory_only_without_a_graph(knobs):
         assert ctm.CHUNK_ELEMS <= ctm.chunk_elems(dev, False) <= ctm.CHUNK_MAX
         ctm.CHUNK_ROOM = 0
         assert ctm.chunk_elems(dev, False) == ctm.CHUNK_ELEMS
+
+
+def test_a_chunk_has_one_size_wherever_memory_allows(knobs):
+    """Two runs of one document cut their queries alike on any card with room: the size is `CHUNK_MAX` from the
+    free memory that holds it on, shrinks with the free memory below that, and never falls under the first size."""
+    cpu = torch.device("cpu")
+    ctm.CHUNK_ELEMS, ctm.CHUNK_MAX, ctm.CHUNK_ROOM, ctm.CHUNK_BYTES = 1 << 28, 1 << 30, 0.4, 4
+    gb = 1 << 30
+    assert ctm.chunk_elems(cpu, False, free=11 * gb) == ctm.chunk_elems(cpu, False, free=48 * gb) == 1 << 30
+    assert ctm.chunk_elems(cpu, False, free=5 * gb) == int(0.4 * 5 * gb / 4)
+    assert ctm.chunk_elems(cpu, False, free=1 * gb) == 1 << 28
+    assert ctm.chunk_elems(cpu, True, free=48 * gb) == 1 << 28          # under a gradient: as first written
+    ctm.CHUNK_ROOM = 0
+    assert ctm.chunk_elems(cpu, False, free=48 * gb) == 1 << 28

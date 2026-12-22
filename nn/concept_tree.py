@@ -952,29 +952,36 @@ SCAN_PRE_GAMMA = 0.01
 SCAN_PRE_DTYPE = torch.float16
 SCAN_STATS = {"queries": 0, "again": 0}
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
-# a chunk's working memory stays near `CHUNK_ELEMS` elements (`per` a query: the candidates' logits, keys and
-# values). A chunk costs about the same host time whatever its size (the walk down, the gathers and the masks are a
-# few thousand small kernels), so a long read's time is its number of chunks: at 2^28 a 141.5M model's chunk is one
-# 512-token block up to 262k tokens, half a block from there (a fifth level in the tree), a seventh of a block at
-# 10M. Two things make the chunks larger without changing what is computed (a query's read does not depend on its
+# a chunk's working memory stays near a number of elements (`per` a query: the candidates' logits, keys and values).
+# Every chunk carries a fixed cost of 15-25 ms on the host (the walk down, the gathers and the masks are a few
+# thousand small kernels), so small chunks leave the card idle: at the first size, 2^28, a 141.5M model's chunk is
+# one 512-token block up to 262k tokens, half a block from there (a fifth level in the tree: every block then
+# takes two chunks, +12 s per 65k-token window on a 3090, card utilisation 41-49 %), a seventh of a block at 10M.
+# Two things make the chunks larger without changing what is computed (a query's read does not depend on its
 # chunk; the results differ by float rounding, as with any other chunk size):
 #   * the fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product), so a query's row
 #     over every concept (2 × the concepts: most of `per` past 1M) no longer counts in the chunk's size;
-#   * `CHUNK_ROOM` > 0: without a graph on a CUDA card, a chunk may take that share of the memory the card has free
-#     when the read starts (at `CHUNK_BYTES` bytes an element), never less than `CHUNK_ELEMS` and never more than
-#     `CHUNK_MAX`. 0: `CHUNK_ELEMS` whatever is free (the read as first written).
+#   * without a graph on a CUDA card a chunk is `CHUNK_MAX` elements (2^30: three to four blocks of a 141.5M
+#     model's queries, about 3 GB of working memory), as long as that is within the share `CHUNK_ROOM` of the
+#     memory the card has free when the read starts (at `CHUNK_BYTES` bytes an element: with 0.4 and 4, from
+#     10.7 GB free). With less free it shrinks with the free memory, never below `CHUNK_ELEMS`. A fixed size
+#     wherever memory allows, so that two runs of one document cut their queries alike (the float rounding of a
+#     read depends on its chunks). `CHUNK_ROOM` 0: `CHUNK_ELEMS` whatever is free (the read as first written).
 CHUNK_ELEMS = 1 << 28
 CHUNK_ROOM = 0.4
-CHUNK_MAX = 1 << 32
-CHUNK_BYTES = 8
+CHUNK_MAX = 1 << 30
+CHUNK_BYTES = 4
 SCAN_ELEMS = 1 << 28
 
 
-def chunk_elems(dev: torch.device, grad: bool) -> int:
-    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`)."""
-    if grad or CHUNK_ROOM <= 0 or dev.type != "cuda":
+def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None) -> int:
+    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`): `CHUNK_MAX`
+    when the card's free memory allows it, less when it does not, `CHUNK_ELEMS` under a gradient, off a CUDA card
+    and at least. `free`: the free bytes, for the tests (else read from the card)."""
+    if grad or CHUNK_ROOM <= 0 or (dev.type != "cuda" and free is None):
         return CHUNK_ELEMS
-    free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
+    if free is None:
+        free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
     return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES)))
 
 
