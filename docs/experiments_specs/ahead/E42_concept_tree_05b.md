@@ -641,3 +641,34 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   2.01 s, p90 2.29 s); gradient median 0.40, no jump above 3x the previous 50 logs; train loss 2.223 → 2.202 (first vs
   last quarter); eval loss 1.713 (20B) → 1.704 (step 39500); peak 67.8 GB a card. Spend ≈ $1,285 at 02:08 UTC; 40B
   (K0b, K2) ≈ 06:50 UTC at ≈ $1,530.
+- **2026-12-22 09:30 UTC, 40B tokens: K0b passes narrowly (the loop stays), K2 passes (core 51.63 %); core-7 is
+  nearly flat from 30B; the trunk now ends at 80B.** Checkpoint 48654 (40.0B tokens trained, 38.0B unique; on S3 07:04
+  UTC; the trunk watcher had died with the earlier session, so it was scored late) on Odra card 1 (08:49 – 09:24
+  UTC), the 30B scripts (`Cache/e42/p40b/`, Odra and laptop). Held-out bits per byte, 64 rows of 4,096 per source:
+  web / code / maths **0.7169** at T = 2, 0.7175 at T = 1 (30B 0.7195 / 0.7206; published 140M 0.7682); traces 0.6197 /
+  0.6200. Every source but trace_stem fell again, by 0.000 – 0.006. Against the published 140M: ahead on 5 of 7 (rqa
+  −0.156, math_textbooks −0.129, wiki_rewrite −0.040, nemotron_cc_math −0.035, nemotron_cc_hq −0.009), behind on
+  dclm_edu (+0.008) and code_files (+0.002, from +0.007). The loop on text: T = 2 vs T = 1 0.0006.
+  **K0b (decided here):** sums/all T2 −0.0037, **2.5 SE better**, T3 −0.0042 (2.3 SE), T4 2.4 SE → above the two-SE
+  bar, **the loop stays** (T ∈ {1, 2, 3} for the rest of the trunk). gsm_steps/computed T2 −0.0004 (0.1 SE, neutral);
+  gsm_steps/final T2 −0.124 (26 SE better); gsm_direct/final T2 **+0.013, 6.4 SE worse** (20 SE better at 20B, 2.6 at
+  30B), T4 8.5 SE worse; add3 2.2 SE better, sub2 / chain / mul21 within 1.6 SE. Sums exact at T = 1 74.7 % (75.1 %
+  at T = 2, 75.2 % at T = 3). The loop's gain has shrunk at every 10B (sums 4.5 → 2.4 → 2.5 SE, text 0.0015 → 0.0011 →
+  0.0006) and it now hurts answers given without steps.
+  **K2:** **7 core tasks 51.63 %** (T = 2; 09:18 – 09:24 UTC; 51.13 at 20B, 51.51 at 30B) ≥ 49.2 → the trunk goes on.
+  ARC-C 29.8, ARC-E 54.6, HellaSwag 41.0, LAMBADA 33.8, PIQA 65.8, SciQ 83.3, Winogrande 53.2 (WikiText word
+  perplexity 29.2). +0.12 from 30B, inside the noise of the 7-task mean (≈ 0.5): the core trend has flattened while
+  held-out loss still falls, the 141.5M's pattern from 40B. At this pace the 80B trunk ends near 52 at its peak rate;
+  S1 (≥ 55.0) then rests on the cool-down.
+  W&B health (2,573 logs, steps 24820 – 51860, 15 – 43B): median 2.14 – 2.17 s a step (488k tokens/s, 2 % slower than at
+  15B), gradient median 0.40 – 0.41, no jump above 1.6x the previous 50 logs; train loss in 3B bins 2.225 (15B) →
+  2.198 (33B) → 2.193 (42B); eval loss 1.743 (15B) → 1.704 (30B) → 1.696 (42.5B); word table norm 318 → 331 (+4 %,
+  slowing); thinking pass embeddings shrinking (pass 2 1.71 → 1.45); peak 67.8 GB a card. Spend $1,660 at 09:25 UTC.
+  **The trunk ends at 80B (author 2026-12-22, after the status check: "Relaunch the trunk to reach 80B tokens").**
+  The pair launched 2026-12-21 16:28 UTC powers off at its 24 h limit (16:28 UTC today, ≈ 57B); the old keeper's
+  relaunch check (spent ≈ $2,030 + $39.48/h × 24 h × 2 nodes ≤ $3,300) would have failed. `training/rows_progress.py`
+  `MC_ROWS_STOP` lowers a phase's rows budget on resume (same run folder, constant rate, final weights and
+  trunk_done.json at the stop); `e42_trunk.sh` sets 19,531,250 rows (80B tokens). New keeper (PID 47207,
+  `Cache/ops/e42_to_80b.sh`, 09:12 UTC): 15 h a launch, guard $3,500 (a relaunch after a spot reclaim passes while
+  spent ≤ ≈ $2,316); real spend is set by tokens, ≈ $2,750 at 80B ≈ 06:00 – 07:00 UTC 2026-12-23, leaving ≈ $1,250 of
+  the cap for the decay, the long stage and the reads.
