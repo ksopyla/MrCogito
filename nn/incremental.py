@@ -595,6 +595,7 @@ class IncrementalDecoder:
         att = self.m.layers[self.gi].attn
         c = att.concept
         doc = self.doc
+        self._labels_ok = int(self.t) // int(c["block"])  # blocks wholly written: their grouping does not change
         ds = doc_starts(doc)
         pos = torch.arange(self.S, device=doc.device)[None]
         sink = (pos - ds < int(c["sinks"])) & (doc >= 0)
@@ -1894,21 +1895,225 @@ class IncrementalDecoder:
 
     @torch.no_grad()
     def ask(self, snap: dict, question: torch.Tensor, new: int, *, eos: int,
-            check: Optional[Callable[[torch.Tensor, int, torch.Tensor], torch.Tensor]] = None) -> torch.Tensor:
-        """One question from a document's cache: restore `snap` (taken after `prefill`), write the question, decode
-        up to `new` tokens. Returns the answer tokens [B, ≤ new]. The prefilled row needs free slots for both:
-        L0 + len(question) + new ≤ its length."""
+            check: Optional[Callable[[torch.Tensor, int, torch.Tensor], torch.Tensor]] = None,
+            window: Optional[int] = None) -> torch.Tensor:
+        """One question from a document's cache: restore `snap` (taken after `prefill`; a `mark` is rolled back to
+        instead), write the question, decode up to `new` tokens. Returns the answer tokens [B, ≤ new]. The prefilled
+        row needs free slots for both: L0 + len(question) + new ≤ its length. `window` (an overlap in tokens): the
+        question is written in one forward (`feed_window`) instead of one step per token."""
         n = int(question.shape[-1])
         limit = self.max_new_tokens()
         if limit is not None and n + int(new) > limit:
             _refuse(f"question + answer longer than {limit} tokens for this read")
-        self.restore(snap)
+        self.rollback(snap) if snap.get("_light") else self.restore(snap)
         if self.t + n + int(new) > self.S:
             raise ValueError(f"the row has {self.S - self.t} free slots; the question and answer need {n + int(new)}")
-        h = self.feed(question)
+        h = self.feed(question) if window is None else self.feed_window(question, overlap=int(window))
         t0 = int(self.t)
         t = self._decode(h, new, eos, check)
         return self.buf[:, t0:t].clone()
+
+    # ------------------------------------------------------------------ long sessions (2026-12-22)
+    def _rings(self) -> dict:
+        """Local layers' ring sizes by layer (0: a cache of every position, as the reading layer's)."""
+        return {b.attn.layer_idx: self._ring_size(b.attn) for b in self.m.layers}
+
+    def mark(self) -> dict:
+        """A snapshot that does not copy the document: what `rollback` needs to return to this position after
+        questions and answers were written behind it. The steps only append to the reading layer's keys and values
+        (a position is written before it is read, and the positions after the current one are never read), and a
+        block end replaces the indexes instead of changing them; so the mark keeps the local layers' rings (small:
+        their windows), the free slots of the row and references to the indexes. `snapshot` doubles the memory of a
+        read document (20 GB at 10M tokens); a mark of the same document is a few megabytes. The concept read only,
+        without a reasoner; one row state at a time (the mark belongs to this decoder's current row)."""
+        if self.kind != "concept" or self.X:
+            _refuse("a mark is the concept read's, without a reasoner (use snapshot)")
+        rings = self._rings()
+        t = int(self.t)
+        return {"_light": True, "row": self.K[(self.gi, 0)], "t": t, "L0": int(self.L0),
+                "tail": (self.buf[:, t:].clone(), self.doc[:, t:].clone()),
+                "rings": {k: (self.K[k].clone(), self.V[k].clone()) for k in self.K if rings.get(k[0], 0)},
+                "ds0": self._ds0, "ds_cols": dict(self._ds_cols), "labels_ok": int(self._labels_ok),
+                "lists": {n: list(getattr(self, n)) for n in ("cc", "tt", "ts", "tp", "_tp_src")}}
+
+    def rollback(self, mark: dict) -> None:
+        """Back to a `mark` of this row (any number of times)."""
+        if not mark.get("_light") or mark["row"] is not self.K.get((self.gi, 0)):
+            raise ValueError("rollback needs a mark of this decoder's current row")
+        t = int(mark["t"])
+        self.t, self.L0 = t, int(mark["L0"])
+        self.buf[:, t:], self.doc[:, t:] = mark["tail"][0], mark["tail"][1]
+        for k, (kk, vv) in mark["rings"].items():
+            self.K[k].copy_(kk)
+            self.V[k].copy_(vv)
+        self._ds0, self._ds_cols = mark["ds0"], dict(mark["ds_cols"])
+        for n, v in mark["lists"].items():
+            setattr(self, n, list(v))
+        self._labels_ok = int(mark["labels_ok"])
+        self._row_of = (None, None)  # `_row_state`: the document starts and sinks of the row as it is again
+        self._epoch += 1
+        self._gs = None
+
+    @torch.no_grad()
+    def feed_window(self, tokens: torch.Tensor, *, overlap: int = 8192) -> torch.Tensor:
+        """Write `tokens` [B, n] (or [n]) at the next positions in one forward, and return the final-norm hidden
+        state of the last one [B, d]: the streamed read's next window (`_prefill_streamed`), started at the current
+        position. The local layers see the `overlap` tokens before it as left context, the reading layer reads the
+        whole row so far through its kept keys and values, and the new positions' keys join them; afterwards the
+        row is as a streamed prefill whose last window began here would leave it (the same numbers when the
+        current position is a window start of that read; tests/test_long_session.py), so a 2,000-token question
+        after a long document costs one forward instead of 2,000 steps. Against `feed` (a step per token, each
+        with every earlier position's exact cache) the states differ as the streamed read differs from a single
+        forward: the local layers' reach beyond the overlap. Models the streamed read takes (`stream_refusal`)."""
+        why = self.stream_refusal()
+        if why is not None:
+            _refuse(why)
+        if tokens.dim() == 1:
+            tokens = tokens[None].expand(self.B, -1)
+        n = int(tokens.shape[1])
+        if n == 0:
+            raise ValueError("feed_window needs at least one token")
+        m, cfg, gi = self.m, self.cfg, self.gi
+        att = m.layers[gi].attn
+        blk = int(att.concept["block"])
+        t0, t1 = int(self.t), int(self.t) + n
+        if t1 > self.S:
+            raise RuntimeError(f"the row has {self.S - t0} free slots, the window needs {n}")
+        if self.X:
+            _refuse("feed_window with a reasoner's states")
+        lo = max(0, t0 - max(0, int(overlap)))
+        rings = self._rings()
+        if any(r and max(0, t1 - r) < lo for r in rings.values()):
+            _refuse(f"a local window ({max(rings.values())}) longer than the {t1 - lo} tokens read (raise the overlap)")
+        self.buf[:, t0:t1] = tokens.to(self.buf.device)
+        self.doc[:, t0:t1] = 0  # as the steps: every written slot after the prompt is document 0
+        ds0 = doc_starts(self.doc)
+        calls: list = []
+
+        def hook(mod, args, kwargs):  # each local layer's keys and values of its last window (as `_prefill_streamed`)
+            ring = rings[mod.layer_idx]
+            if not ring:
+                return
+            j0 = max(0, t1 - ring)
+            sl = slice(j0 - lo, t1 - lo)
+            x, xkv, ids = args[0], kwargs.get("x_kv"), kwargs.get("ids")
+            k_raw, v = mod.kv_raw((x if xkv is None else xkv[0])[:, sl], None if ids is None else ids[:, sl],
+                                  xv=None if xkv is None else xkv[1][:, sl])
+            k = mod.k_norm(k_raw)
+            if mod.use_rope:
+                pos = torch.arange(j0, t1, device=k.device)[None] - ds0[:, j0:t1]
+                cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, kwargs["cos"].dtype)
+                k = apply_rope(k, cos, sin)
+            calls.append((mod.layer_idx, k, v, j0))
+
+        no_carry = not att.tree.get("sparse") and getattr(att, "tree_carry_store", None) is not None
+        carry_store = att.tree_carry_store if no_carry else None
+        if no_carry:
+            att.tree_carry_store = None
+        ok = min(int(self._labels_ok), t0 // blk)
+        labels = {}
+        if att.tree.get("stream_reuse", True) and ok > 0:
+            labels = {r: self.cc[r][0].labels[:, :ok].to(torch.int8 if int(att.concept["per_block"]) < 128
+                                                         else torch.int16)
+                      for r in range(self.passes) if self.cc[r] is not None and self.cc[r][0].labels.shape[1] >= ok}
+        att.stream = {"overlap": t0 - lo, "pass": 0, "doc": self.doc[:, :t0], "len": t0, "doc_new": None,
+                      "mem": [(self.K[(gi, r)][:, :t0], self.V[(gi, r)][:, :t0]) for r in range(self.passes)],
+                      "labels": labels}
+        if t0 == 0:
+            att.stream.update(mem=[], doc=None)
+        handles = [b_.attn.register_forward_pre_hook(hook, with_kwargs=True) for b_ in m.layers]
+        try:
+            h = m.hidden_states(self.buf[:, lo:t1], doc_ids=self.doc[:, lo:t1])
+            st = att.stream
+        finally:
+            for hd in handles:
+                hd.remove()
+            att.stream = None
+            if no_carry:
+                att.tree_carry_store = carry_store
+        if len(st["mem"]) != self.passes:
+            raise RuntimeError("feed_window: the reading layer ran a different number of passes than the prefill")
+        for r, (km, vm) in enumerate(st["mem"]):
+            self.K[(gi, r)][:, t0:t1] = km[:, t0:t1]
+            self.V[(gi, r)][:, t0:t1] = vm[:, t0:t1]
+        seen: dict = {}
+        for li, k, v, j0 in calls:
+            r = seen.get(li, 0)
+            seen[li] = r + 1
+            slot = torch.arange(j0, t1, device=k.device) % rings[li]
+            self.K[(li, r)].index_copy_(1, slot, k.to(self.K[(li, r)].dtype))
+            self.V[(li, r)].index_copy_(1, slot, v.to(self.V[(li, r)].dtype))
+        known = (dict(st.get("labels") or {}), t1)
+        self.L0 = self.t = t1  # the row is a prompt up to here: its document starts are the row's own
+        self._ds0, self._ds_cols = ds0, {}
+        self._dsf = ds0.clone()
+        self._row_of = (None, None)
+        self._gs = None
+        self._build_concepts(known=known)
+        return h[:, t1 - 1 - lo]
+
+    def save_session(self, path: str) -> None:
+        """The read row on disk: tensors, numbers and strings only (`torch.load(..., weights_only=True)` reads it).
+        Kept: the tokens, the reading layer's keys and values of the written positions (one pair per loop pass:
+        most of the file), the local layers' rings, and each pass's grouping of the closed blocks (one int8 a
+        token), so `load_session` rebuilds the indexes without grouping the document again. The concept read
+        without a reasoner."""
+        if self.kind != "concept" or self.X:
+            _refuse("a session file is the concept read's, without a reasoner")
+        rings, t, gi = self._rings(), int(self.t), self.gi
+        ok = int(self._labels_ok)
+        state = {"format": 1, "kind": self.kind, "t": t, "S": int(self.S), "B": int(self.B),
+                 "passes": int(self.passes), "labels_ok": ok,
+                 "hidden": int(self.cfg.hidden_size), "layers": len(self.m.layers),
+                 "buf": self.buf[:, :t].cpu(), "doc": self.doc[:, :t].cpu(),
+                 "K": {f"{li}.{r}": (x if rings.get(li, 0) else x[:, :t]).cpu() for (li, r), x in self.K.items()},
+                 "V": {f"{li}.{r}": (x if rings.get(li, 0) else x[:, :t]).cpu() for (li, r), x in self.V.items()},
+                 "labels": {str(r): self.cc[r][0].labels[:, :ok].to(torch.int8).cpu()
+                            for r in range(self.passes) if self.cc[r] is not None and ok > 0
+                            and int(self.cc[r][0].per_block) < 128}}
+        torch.save(state, path)
+
+    @torch.no_grad()
+    def load_session(self, path: str, room: int = 4096, device=None) -> None:
+        """A row saved by `save_session`, with `room` free slots after it: the state `prefill` over the same tokens
+        leaves (the keys and values are the saved ones; the indexes are rebuilt from them and the saved grouping,
+        seconds for millions of tokens). The decoder must be of the same model."""
+        st = torch.load(path, map_location="cpu", weights_only=True)
+        cfg = self.cfg
+        if st.get("format") != 1 or st["kind"] != self.kind or st["hidden"] != int(cfg.hidden_size) \
+                or st["layers"] != len(self.m.layers):
+            raise ValueError("the session file is of another model or format")
+        dev = device if device is not None else next(self.m.parameters()).device
+        t, B = int(st["t"]), int(st["B"])
+        mult = max(1, int(cfg.attn_pad_multiple))
+        S = -(-(t + int(room)) // mult) * mult
+        self._epoch += 1
+        self._gs = None
+        self.B, self.S, self.L0, self.t = B, S, t, t
+        self.buf = torch.full((B, S), int(cfg.pad_token_id), dtype=st["buf"].dtype, device=dev)
+        self.doc = torch.full((B, S), -1, dtype=torch.long, device=dev)
+        self.buf[:, :t], self.doc[:, :t] = st["buf"].to(dev), st["doc"].to(dev)
+        rings = self._rings()
+        self.K, self.V, self.X = {}, {}, {}
+        for name, store in (("K", self.K), ("V", self.V)):
+            for key, x in st[name].items():
+                li, r = (int(z) for z in key.split("."))
+                if rings.get(li, 0):
+                    if x.shape[1] != rings[li]:
+                        raise ValueError("the session's local windows do not fit this row (raise `room`)")
+                    store[(li, r)] = x.to(dev)
+                else:
+                    full = torch.zeros((B, S) + tuple(x.shape[2:]), dtype=x.dtype, device=dev)
+                    full[:, :t] = x.to(dev)
+                    store[(li, r)] = full
+        self.passes = int(st["passes"])
+        self._ds0 = doc_starts(self.doc)
+        self._ds_cols = {}
+        self._dsf = self._ds0.clone()
+        self._row_of = (None, None)
+        known = ({int(r): x.to(dev) for r, x in st["labels"].items()}, int(st["labels_ok"]) * int(
+            self.m.layers[self.gi].attn.concept["block"]))
+        self._build_concepts(known=known)
 
 
 __all__ = ["IncrementalDecoder", "decode_kind"]

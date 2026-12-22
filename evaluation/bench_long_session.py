@@ -308,7 +308,7 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
                 torch.cuda.reset_peak_memory_stats()
                 _sync()
                 t0 = time.perf_counter()
-                snap = dec.snapshot()
+                snap = dec.mark() if a.ask == "mark" else dec.snapshot()
                 _sync()
                 res.update(snapshot_s=round(time.perf_counter() - t0, 3),
                            snapshot_gb=round(torch.cuda.memory_allocated() / 2**30 - base_gb - res["cache_gb"], 2))
@@ -364,14 +364,14 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
                 try:
                     _sync()
                     t0 = time.perf_counter()
-                    ans = dec.ask(snap, q, a.answer, eos=-1)
+                    ans = dec.ask(snap, q, a.answer, eos=-1, **({"window": a.feed_window} if a.feed_window else {}))
                     _sync()
                     qs.append({"seconds": round(time.perf_counter() - t0, 2), "answer": ans[0].tolist()})
                 except torch.OutOfMemoryError:
                     qs.append({"error": "out of memory"})
                     torch.cuda.empty_cache()
                     break
-            res.update(question_tokens=a.questions_len, answer_tokens=a.answer,
+            res.update(question_tokens=a.questions_len, answer_tokens=a.answer, ask=a.ask, feed_window=a.feed_window,
                        question_s=[x.get("seconds") for x in qs], question_answers=[x.get("answer") for x in qs],
                        questions_peak_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2))
             print(json.dumps({k: res[k] for k in ("length", "snapshot_s", "snapshot_gb", "question_s",
@@ -430,6 +430,10 @@ def main() -> None:
                     "SCAN_FAST on / off (default: the module's)")
     ap.add_argument("--scan_heads", type=int, default=-1)
     ap.add_argument("--scan_group", type=int, default=-1)
+    ap.add_argument("--ask", default="snapshot", choices=["snapshot", "mark"], help="questions start from a full "
+                    "copy of the read document (snapshot) or from a mark (no copy)")
+    ap.add_argument("--feed_window", type=int, default=0, help="the question is written in one forward with this "
+                    "overlap (0: one step per token)")
     ap.add_argument("--session_dir", default="")
     ap.add_argument("--tag", default="")
     ap.add_argument("--out", required=True)
