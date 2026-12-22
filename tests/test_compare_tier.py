@@ -355,6 +355,10 @@ def test_a_resumed_run_replaces_its_smaller_subsample(tmp_path):
     best = tb._measured(rows, include_limited=True)[("m", "mmlu", 5)]
     assert best["limit"] == "200"
     assert "| m | 15 |" in tb.cost_table(rows)               # 5 (bucket) + 5 + 5 (two mmlu runs); the total row not
+    rs.upsert(store, [{**row, "task": "ruler_16k", "date": "2026-11-29", "minutes": 40}])     # an earlier campaign
+    rows = rs.load(store)
+    assert "| m | 55 |" in tb.cost_table(rows) and "| m | 40 |" in tb.cost_table(rows, since="2026-11-01")
+    assert tb.cost_table(rows, since="2026-12-01").startswith("No timings")        # the undated rows count as old
 
 
 def _rows():

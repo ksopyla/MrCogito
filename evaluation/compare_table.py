@@ -243,11 +243,15 @@ def reproduction_table(rows: list[dict], models: dict, *, include_limited: bool 
     return out
 
 
-def cost_table(rows: list[dict]) -> str:
+def cost_table(rows: list[dict], since: str = "") -> str:
+    """Card-minutes per model, by task. `since` (YYYY-MM-DD) leaves out rows of earlier runs, so the table gives what
+    one campaign cost when the store also holds results of older ones."""
     per: dict = {}
     for r in rows:
         m = number(r.get("minutes"))
         if m is None or r["task"] == "longbench2":      # the whole-set row repeats its buckets' minutes
+            continue
+        if since and str(r.get("date") or "") < since:
             continue
         key = r["task"] + (f"@{r['shots']}" if str(r.get("shots")) != str(_default_shots(r["task"])) else "") \
             + (f" (first {r['limit']})" if r.get("limit") else "")
@@ -269,6 +273,7 @@ def main(argv=None) -> int:
     ap.add_argument("--ingest_ruler", nargs="+", default=[], metavar=("MODEL", "FILE"),
                     help="a model name of the list, then its RULER result files: add one row per length first")
     ap.add_argument("--date", default="", help="with --ingest_ruler: the rows' date (default: when the files were written)")
+    ap.add_argument("--cost_since", default="", metavar="YYYY-MM-DD", help="cost table: only runs from this day on")
     ap.add_argument("--models", default="", help="comma list: only these columns")
     ap.add_argument("--include_limited", action="store_true", help="show subsample runs where no whole-set run exists")
     ap.add_argument("--with_published_only", action="store_true", help="columns for models with published numbers only")
@@ -293,7 +298,8 @@ def main(argv=None) -> int:
                                with_published_only=a.with_published_only, only=only)
             + "\n## Reproduced against published\n\n"
             + reproduction_table(rows, models, include_limited=a.include_limited)
-            + "\n## Cost\n\n" + cost_table(rows))
+            + "\n## Cost" + (f" (runs from {a.cost_since} on)" if a.cost_since else "") + "\n\n"
+            + cost_table(rows, a.cost_since))
     if a.out:
         Path(a.out).write_text(text)
     else:
