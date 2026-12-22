@@ -4462,6 +4462,14 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   earns a training arm, under +2 dropped). First slot: no balance at 64, balanced and uneven 32, the two 4-token
   rows, the outliers (about 75 minutes), then N10; half balance, 10 centre updates and the 2-token rows at 512
   entries wait for the next free slot.
+  **Added 10:45 UTC, an end-task row before N10 trains: RULER 16k through the summaries alone at 4 and at 1 token
+  a summary** (the test-time switch on N7's control weights; `Cache/ops/ruler_sum_sizes.sh`, about 80 minutes,
+  between the probe and N10). As trained the summaries alone score 7.7 against the normal read's 48.8: retrieval
+  runs through the opened tokens. The share on documents says how much next-word gain the summaries carry; this
+  says whether a question gets a fact back from them. Marks: ≥ +10 points at 4 tokens means the finer summaries
+  hold retrievable facts and N10 is judged on this row too; under +3 at 4 tokens with a clear rise only at 1 token
+  means the summaries carry gist, exact lookups stay the opened tokens' job, and finer summaries are judged on the
+  documents and the far read alone.
 
 ## Result
 <Filled in after, by experiment-track.>
