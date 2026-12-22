@@ -45,6 +45,11 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 - Review fixes the same day: each code-scoring folder gets its own process-socket folder (two code tasks in one
   run), a long text that fails is recorded and the run goes on, the store is written under a lock, the table
   prefers a whole-set run and then the largest subsample.
+- [fixed] answer-only BBH is scored on the reply with the white space around it stripped: the harness's
+  `bbh_fewshot` compares " True" with "True" and scores every right answer wrong (0 of 81 on two real models with
+  the right answers in the replies). The harness's own number stays in the store as a second row.
+- [added] `compare_table.py --cost_since DAY` (one campaign's card-minutes) and `--date` for ingested RULER rows,
+  which otherwise keep the day their files were written; the store's first rows (MMLU, GSM8K, earlier RULER runs).
 
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
