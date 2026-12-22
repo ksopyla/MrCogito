@@ -4470,6 +4470,11 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   hold retrievable facts and N10 is judged on this row too; under +3 at 4 tokens with a clear rise only at 1 token
   means the summaries carry gist, exact lookups stay the opened tokens' job, and finer summaries are judged on the
   documents and the far read alone.
+  **Added 10:17 UTC, N10's second attempt.** N10's test-read rows read 1,024 leaf entries a query where the
+  control's read 512 (the control's training peaked near 19 GB of the card's 24). If the run as designed leaves no
+  final model, the queue trains the same 4-token summaries with 16 nodes a block instead of 8, so a query reads 512
+  leaf entries as the control does; it is then judged against the control switched the same way at test time (the
+  probe's row for that setting), with the same marks.
 
 ## Result
 <Filled in after, by experiment-track.>
