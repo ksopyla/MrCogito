@@ -672,3 +672,21 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   `Cache/ops/e42_to_80b.sh`, 09:12 UTC): 15 h a launch, guard $3,500 (a relaunch after a spot reclaim passes while
   spent ≤ ≈ $2,316); real spend is set by tokens, ≈ $2,750 at 80B ≈ 06:00 – 07:00 UTC 2026-12-23, leaving ≈ $1,250 of
   the cap for the decay, the long stage and the reads.
+- **2026-12-22 13:35 UTC, 50B tokens: core-7 52.75 % (+1.1, mostly LAMBADA); held-out 0.7145; the loop's gain on sums
+  is now under two SE and it costs 2 SE on computed numbers.** Checkpoint 58194 (50.02B tokens trained, 48.0B unique;
+  on S3 12:50 UTC) on Odra card 1 (12:58 – 13:34 UTC), the 40B scripts (`Cache/e42/p50b/`, Odra and laptop).
+  Held-out bits per byte, 64 rows of 4,096 per source: web / code / maths **0.7145** at T = 2, 0.7153 at T = 1 (40B
+  0.7169 / 0.7175; −0.0024 per 10B, as 30 → 40B); traces 0.6178 / 0.6184. 11 of 14 sources fell (rqa −0.0055,
+  wiki_rewrite −0.0045, dclm_edu −0.0026); code_files, nemotron_cc_math, trace_ot3_code rose ≤ 0.0018. dclm_edu 0.9768
+  is now 0.0052 behind the published 140M (0.0078 at 40B). The loop on text: T = 2 vs T = 1 0.0008.
+  **Probes (no mark; K0b was decided at 40B):** sums/all T2 −0.0022 (**1.4 SE**, 2.5 at 40B), T3 1.3, T4 1.2 SE; sub2
+  2.0 SE and mul21 2.1 SE better; add2 / add3 / chain within 0.8 SE. gsm_steps/computed T2 **+0.0063, 2.0 SE worse**
+  (T4 2.2 SE worse); gsm_steps/final T2 −0.082 (18 SE better, 26 at 40B); gsm_direct/final T2 +0.003 (1.5 SE worse,
+  6.4 at 40B), T4 4.0 SE worse. T = 1 levels keep improving: sums exact 75.3 % (74.7), nats per item 0.995 (1.043);
+  GSM8K computed numbers 1.918 nats per item (1.992). The loop's gain on sums: 4.5 → 2.4 → 2.5 → 1.4 SE at 20 / 30 /
+  40 / 50B.
+  **7 core tasks 52.75 %** (T = 2; 13:28 – 13:34 UTC; 51.63 at 40B): ARC-C 29.9, ARC-E 55.9 (+1.3), HellaSwag 41.8
+  (+0.8), **LAMBADA 40.0 (+6.2)**, PIQA 65.7, SciQ 81.9 (−1.4), Winogrande 54.1 (+0.9); WikiText word perplexity 28.7
+  (29.2). Without LAMBADA the other six move 54.61 → 54.87 (+0.26): most of the gain is one task, which swings at a
+  constant peak rate. Spend $1,875 at 13:35 UTC (status heartbeats); the pair powers off at 16:28 UTC, the keeper
+  relaunches it.
