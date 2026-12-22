@@ -31,7 +31,9 @@ envs:
     about: >-
       a second environment for models whose code is only in transformers 5 (Qwen3.5 needs >= 5.2). Create it once:
       `uv venv <dir> --python 3.12`, then `uv pip install --python <dir> torch==2.11.0 "transformers>=5.2"
-      "lm-eval[hf,math]==0.4.11" datasets==4.8.4 evaluate pyyaml wonderwords accelerate`; start the run with that
+      "lm-eval[hf,math]==0.4.11" datasets==4.8.4 evaluate pyyaml wonderwords accelerate
+      "flash-linear-attention==0.6.0" "fla-core[cuda]==0.6.0"` (the last two are Qwen3.5's fast kernels; without
+      them transformers falls back to a correct but much slower implementation); start the run with that
       interpreter (`PY_TRANSFORMERS5=<dir>/bin/python scripts/compare_tier.sh ...`).
     transformers: ">=5.2"
 

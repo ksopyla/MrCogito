@@ -497,7 +497,7 @@ def test_longbench_runner_buckets_resumes_and_writes_rows(tmp_path, monkeypatch)
         assert r["cut"] == 0 and r["tokens"] == r["read"] > 0 and r["seconds"] is not None
     first = {r["task"]: r for r in rows}
     partial = [r for r in rows if r["limit"] != ""]
-    assert partial and all("the shortest texts first" in r["note"] for r in partial)
+    assert partial and all("questions scored" in r["note"] for r in partial)
     assert all("the whole text read" in r["protocol"] and r["guess"] == 25.0 and r["shots"] == 0 for r in rows)
 
     rows = lb.run(lm, "tiny", "float32", buckets=[b for b, _, _ in lb.BUCKETS], **kw)        # the rest, nothing twice

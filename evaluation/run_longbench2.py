@@ -29,8 +29,9 @@ were read and how many were cut.
     python evaluation/run_longbench2.py --model ... --count                          # CPU: the buckets' sizes
 
 Resumable: every scored item is appended to `<out_dir>/<model>/longbench2_items.jsonl`; a rerun scores only what is
-missing (shortest texts first, `--chunk` items per harness call). Rows go to the results store per bucket: a bucket
-that is not complete is written with the number of items scored in `limit`, so the table marks it as a subsample.
+missing (shortest texts first, `--chunk` items per harness call; `--longest_first` to measure a bucket's cost on its
+longest texts before queueing it). Rows go to the results store per bucket: a bucket that is not complete is
+written with the number of items scored in `limit`, so the table marks it as a subsample.
 """
 from __future__ import annotations
 
@@ -161,7 +162,7 @@ def bucket_rows(model: str, precision: str, harness: str, items: list[dict], don
         secs = [r["seconds"] for r in recs if r.get("seconds") is not None]
         note = [f"{cut} of {n} texts cut"] if cut else []
         if n < len(its):
-            note.append(f"{n} of {len(its)} questions, the shortest texts first")
+            note.append(f"{n} of {len(its)} questions scored")
         rows.append({
             "model": model, "task": "longbench2" if b == "all" else task_key(b), "shots": 0,
             "limit": "" if n == len(its) else n,
@@ -177,8 +178,8 @@ def bucket_rows(model: str, precision: str, harness: str, items: list[dict], don
 
 def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path], buckets: list[str],
         window: Optional[int], budget_min: Optional[float] = None, chunk: int = 16, limit: Optional[int] = None,
-        max_est_tokens: Optional[int] = None, evaluate=None, task_manager=None, group: str = HARNESS_GROUP,
-        log=print) -> list[dict]:
+        max_est_tokens: Optional[int] = None, longest_first: bool = False, evaluate=None, task_manager=None,
+        group: str = HARNESS_GROUP, log=print) -> list[dict]:
     import lm_eval
     from lm_eval.tasks import TaskManager
 
@@ -197,7 +198,7 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
         todo = [it for it in todo if it["chars"] / CHARS_PER_TOKEN <= max_est_tokens]
         if skipped:
             log(f"{len(skipped)} texts past ~{max_est_tokens:,} tokens left out (--max_est_tokens)")
-    todo.sort(key=lambda it: (it["chars"], it["task"], it["index"]))
+    todo.sort(key=lambda it: (it["chars"], it["task"], it["index"]), reverse=longest_first)
     if limit:
         todo = todo[:limit]
     log(f"{model}: {len(todo)} questions to score in {buckets} ({len(done)} done before)")
@@ -243,6 +244,8 @@ def main(argv=None) -> int:
     ap.add_argument("--budget_min", type=float, default=0, help="start no new chunk after this many minutes")
     ap.add_argument("--chunk", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0, help="smoke tests: only this many questions (shortest first)")
+    ap.add_argument("--longest_first", action="store_true",
+                    help="score the longest texts first (to measure memory and time before queueing a bucket)")
     ap.add_argument("--out_dir", default="Cache/compare_tier")
     ap.add_argument("--store", default="")
     ap.add_argument("--models_file", default="")
@@ -285,7 +288,8 @@ def main(argv=None) -> int:
     run(lm, a.model, entry["precision"], out_dir=Path(a.out_dir) / a.model,
         store=Path(a.store) if a.store else results_store.DEFAULT_STORE,
         buckets=[b for b in a.buckets.split(",") if b], window=window, budget_min=a.budget_min or None,
-        chunk=a.chunk, limit=a.limit or None, max_est_tokens=a.max_est_tokens or None)
+        chunk=a.chunk, limit=a.limit or None, max_est_tokens=a.max_est_tokens or None,
+        longest_first=a.longest_first)
     return 0
 
 
