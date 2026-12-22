@@ -258,6 +258,11 @@ def main() -> None:
                     help="memory switches on the full span: off, nosum, sumonly (concept read: nothing opened)")
     ap.add_argument("--cache", default="Cache/e38_board/longctx")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--scan_passes", type=int, default=0,
+                    help="2026-12-22, changes the read: only the first N passes of the reading loop scan every "
+                         "closed concept (nn.concept_tree.set_scan_passes); 0: every pass")
+    ap.add_argument("--no_scan", action="store_true", help="2026-12-22, changes the read: no pass scans")
+    ap.add_argument("--scan_pre", type=int, default=0, help="2026-12-22: nn.concept_tree.SCAN_PRE; 0: off")
     a = ap.parse_args()
 
     sys.path.insert(0, str(Path.cwd()))
@@ -268,6 +273,15 @@ def main() -> None:
     tok = AutoTokenizer.from_pretrained(a.checkpoint)
     model = load_perceiver_ar_for_eval(a.checkpoint, device=a.device, attn_backend="flex")
     eot = int(model.config.eos_token_id)
+    import nn.concept_tree as tree_mod
+    if a.scan_passes:
+        tree_mod.set_scan_passes(model, a.scan_passes)
+    if a.no_scan:
+        for mod in model.modules():
+            if isinstance(getattr(mod, "tree", None), dict):
+                mod.tree["scan"] = False
+    if a.scan_pre:
+        tree_mod.SCAN_PRE = a.scan_pre
     res = {"checkpoint": a.checkpoint, "span": a.span, "target": a.target, "args": vars(a), "sources": {}}
     for src in (s for s in a.sources.split(",") if s):
         all_docs = load_docs(Path(a.data), src, tok, eot, 0, Path(a.cache))
