@@ -4563,6 +4563,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   queued, not confirmed read), and the comparison session was asked to hold that worker after its current slot
   (ends by about 15:42 UTC) until the speed session's signal. Card 0 went as agreed: the speed session freed it at
   12:46 UTC, the probe ran 13:31 – 14:47 UTC, the comparison session has it until 20:00 UTC.
+- **2026-12-22 14:54 UTC, the later probe rows changed on the first slot's result (`slot2.sh`, still behind N10 and
+  the concept-memory probe).** Dropped: half the balance and 10 centre updates (no balance at all gave +1.9
+  points), 2 tokens a summary with 16 nodes followed (the fewer-coarser-nodes form lost 4 points at 4 tokens). The
+  open-budget rows at 4 tokens a summary now use N10's setting (16 nodes a block) and both sizes go to the curve's
+  tail: 8 tokens a summary with 1,024 / 256 / 128 / 64 / 32 tokens opened a query, 4 tokens with 256 / 128 / 64 /
+  32; the normal read is the row compared, and the summaries-only rows already measured are the curve's zero. Kept:
+  2 tokens a summary with 32 nodes a block (does 85 % hold at 512 entries read). Marks as written at 10:51 UTC (4
+  tokens with 256 opened within 0.002 of 2.2393; 1,024 opened better than 512 by ≥ 0.003); the 64 and 32 rows are
+  watched without a mark: they stand for lengths where 512 opened tokens are a thin sample, which the held-out
+  documents cannot show directly (none reaches 1M tokens, one reaches 512k, four 256k).
 
 ## Result
 <Filled in after, by experiment-track.>
