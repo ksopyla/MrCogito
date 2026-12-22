@@ -332,7 +332,9 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
 
         # generated tokens, one step each
         blk = 512
-        tok = F.linear(h, W).argmax(-1)
+        lg = F.linear(h, W)
+        tok = lg.argmax(-1)
+        kept = [lg[0].float().cpu()] if a.dump else None  # the logits of the read's end and of every step
         times, ends = [], []
         said = [int(tok[0])]
         if prof is not None:
@@ -343,15 +345,20 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
             _sync()
             t0 = time.perf_counter()
             h = dec.step(tok)
-            tok = F.linear(h, W).argmax(-1)
+            lg = F.linear(h, W)
+            tok = lg.argmax(-1)
             _sync()
             times.append(1e3 * (time.perf_counter() - t0))
             said.append(int(tok[0]))
+            if kept is not None:
+                kept.append(lg[0].float().cpu())
             if t_pos % blk == 0 and t_pos > L:
                 ends.append(i)
         if prof is not None:
             prof.on = False
             res["profile_steps"] = prof.take()
+        if kept is not None:
+            torch.save(torch.stack(kept), f"{a.dump}_{L}.pt")
         skip = {0, 1, 2}
         for e in ends:
             skip |= {e, e + 1, e + 2}
@@ -462,6 +469,8 @@ def main() -> None:
     ap.add_argument("--feed_window", type=int, default=0, help="the question is written in one forward with this "
                     "overlap (0: one step per token)")
     ap.add_argument("--session_dir", default="")
+    ap.add_argument("--dump", default="", help="save the logits of the read's end and of every step to "
+                    "<this>_<length>.pt (to compare two versions of the code)")
     ap.add_argument("--tag", default="")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
