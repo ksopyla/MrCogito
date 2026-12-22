@@ -201,6 +201,10 @@ the concept memory at 256k reads 202 of 224 later digits (156 without) and 17 of
 gains nothing (217 → 222 later, whole numbers 25 → 21), its exact bucket read already holding 97 % at 4× its training
 length. So every model with a summary-scored read gets the fixed scale at test time past its training length (the
 sharpness screen found nothing to gain from training it; part F, R2).
+**The summary's size (queued 2026-12-22).** The tree model's summaries carry more of the far gain the smaller they
+are, at test time (part I). The released concept memory has the same mean summaries without the tree, so the same
+switch is queued on it (64 / 128 / 256 concepts a block, the 55 documents of 64k): if its share rises as the
+tree's does, the size lever is a property of mean summaries and carries to every model that reads them.
 
 **G. What 8–9 December changed (measured; E41 log of those dates).**
 1. **Read with the carry past the training length (test time, no training).** Every message-loop pass after the first
@@ -359,6 +363,26 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    N1 and N2a are done; the N2 card and N2b–N6 wait for the author's decision (cap $9,000; ≈ $8,000 spent at
    00:30 UTC 2026-12-19, so ≈ $1,000 left: N2b–N4 together ≈ $610, with N5's two runs ≈ $850; N6's first stage
    ≈ $120).
+
+**I. What 19–22 December changed (measured on home cards; E41 log of those dates).** Three screens from the interim
+model (600 rows of 128k each) and the test-time probes on the control's weights:
+
+1. **Data changes what is retrieved, not what the summaries hold.** Worked solutions as a fifth of the rows lift the
+   summaries' share on held-out solutions 63 → 68 % (N7; kept as 10 % of the next long stage). Rows chosen by how
+   much their far past matters move RULER 16k +2.5 points for the most dependent and −2.0 for the least, the
+   summaries unmoved (N9; into the next long stage as a retrieval lever, second seed queued). Read through the
+   summaries alone RULER 16k is 8 against 49 with the normal read: lookups run through the opened tokens.
+2. **The summary's size sets its share.** 8 → 4 → 2 → 1 tokens a summary carry 57 → 74 → 85 → 91 % of the far gain
+   on the 64k documents with nothing trained; reading two or four times as many 8-token summaries adds one point
+   and following every node adds nothing. Not the upper levels, the routing or the read's width (section 3).
+3. **At 64k the normal read does not move with the size** (+0.001 nats at 4, 2 and 1 tokens a summary): the 512
+   tokens a query opens already hold the detail finer summaries add. So what a finer summary can buy is fewer
+   opened tokens a query (speed) and content at lengths where 512 opened tokens are a thin sample (1M – 10M). Both
+   are queued; neither is measured yet, and the size is judged there, not on the 64k normal read.
+4. **Queued, marks in the E41 log (2026-12-22):** uneven sizes and outliers stored alone at the same count; 4 tokens
+   a summary at the control's read size (512 leaf entries a query); RULER 16k through the summaries at 4 and 1
+   token; N10 (training at 4 tokens against the test-time switch); the open budget against the summary's size on
+   the normal read; the size switch on the released concept memory (part D).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
