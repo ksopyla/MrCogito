@@ -27,9 +27,10 @@ stamp() { echo "[$(date -u +%FT%TZ)] $*" >> "$LOG"; }
 export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=${HF_HUB_DISABLE_IMPLICIT_TOKEN:-1}
 
+command -v flock > /dev/null || { stamp "no flock on this machine: not started"; exit 76; }
 stamp "pid $$: waiting for the lock of GPU $GPU: $*"
-exec 9> "$LOCK"
-flock 9
+exec 9> "$LOCK" || { stamp "cannot open $LOCK: not started"; exit 76; }
+flock 9 || { stamp "cannot lock $LOCK: not started"; exit 76; }
 stamp "lock taken"
 
 temp() { nvidia-smi -i "$GPU" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | tr -d ' '; }

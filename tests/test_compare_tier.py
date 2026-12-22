@@ -174,6 +174,8 @@ def test_code_sandbox_is_a_throwaway_folder_without_credentials(monkeypatch):
         for name in ("HF_TOKEN", "AWS_SECRET_ACCESS_KEY", "WANDB_API_KEY", "MY_SERVICE_PASSWORD"):
             assert name not in os.environ
         assert os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] == "1" and os.environ["TOKENIZERS_PARALLELISM"] == "false"
+        assert os.environ["HF_HOME"].startswith(d) and os.environ["HF_TOKEN_PATH"].startswith(d)   # no token file
+        assert not os.environ["HF_HUB_CACHE"].startswith(d)                                        # caches stay
     assert os.getcwd() == cwd and os.environ.get("HOME") == home and not os.path.exists(d)
     assert "HF_ALLOW_CODE_EVAL" not in os.environ and os.environ["HF_TOKEN"] == "x"
     monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)

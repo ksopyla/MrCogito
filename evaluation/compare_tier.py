@@ -265,7 +265,8 @@ def code_sandbox():
     """Run a code-executing task the way the harness does, and nowhere else. For this block only:
     `HF_ALLOW_CODE_EVAL=1`; the working directory, `HOME` and `TMPDIR` are a fresh temporary folder (removed
     afterwards); every environment variable that looks like a credential is taken out (`secret_env_names`); the
-    Hugging Face caches stay where they already are. Refused as root. Everything is put back on exit.
+    Hugging Face cache folders stay where they are, while the Hugging Face home (where a login's token file lives)
+    points into the temporary folder. Refused as root. Everything is put back on exit.
 
     The harness's `code_eval` metric itself runs each program in its own child process with a 3 s timeout and its
     guard against destructive calls. That is not real isolation: a program still runs as this user and can read what
@@ -273,11 +274,15 @@ def code_sandbox():
     a research machine; for anything less tame, run the tier inside a container without network."""
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         raise TaskSkipped("code execution refused: this process runs as root; run the tier as an ordinary user")
-    pins = {}
-    try:                                    # caches are resolved from HOME: pin them before HOME moves
-        from huggingface_hub import constants as hub
+    pins = {}                               # the cache folders only (they hold no credentials), resolved before
+    try:                                    # HOME moves; the Hugging Face home itself, with its token file, is not
+        from huggingface_hub import constants as hub      # passed on: HF_HOME points into the throwaway folder
 
-        pins = {"HF_HOME": hub.HF_HOME, "HF_HUB_CACHE": hub.HF_HUB_CACHE}
+        pins["HF_HUB_CACHE"] = hub.HF_HUB_CACHE
+        import datasets.config as dcfg
+
+        pins["HF_DATASETS_CACHE"] = dcfg.HF_DATASETS_CACHE
+        pins["HF_MODULES_CACHE"] = dcfg.HF_MODULES_CACHE
     except Exception:
         pass
     old_cwd, saved = os.getcwd(), dict(os.environ)
@@ -286,7 +291,8 @@ def code_sandbox():
             del os.environ[k]
         for k, v in pins.items():
             os.environ.setdefault(k, str(v))
-        os.environ.update(HF_ALLOW_CODE_EVAL="1", HOME=d, TMPDIR=d)
+        os.environ.update(HF_ALLOW_CODE_EVAL="1", HOME=d, TMPDIR=d, HF_HOME=os.path.join(d, "hf_home"),
+                          HF_TOKEN_PATH=os.path.join(d, "no_token"), HF_HUB_DISABLE_IMPLICIT_TOKEN="1")
         old_tmp, tempfile.tempdir = tempfile.tempdir, None      # tempfile caches TMPDIR on first use
         os.chdir(d)
         try:
