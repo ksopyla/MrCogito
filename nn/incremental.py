@@ -623,7 +623,8 @@ class IncrementalDecoder:
             if x is None:
                 have = labels
                 if have is None and known is not None and known[0].get(r) is not None:
-                    n_keep = min(int(known[0][r].shape[1]), int(known[1]) // int(c["block"]), self.L0 // int(c["block"]))
+                    n_keep = min(int(known[0][r].shape[1]), int(known[1]) // int(c["block"]),
+                                 int(self.t) // int(c["block"]))
                     have = known[0][r][:, :n_keep] if n_keep > 0 else None
                 cidx = build_concepts_sliced(self.K[(self.gi, r)], self.V[(self.gi, r)], doc, sink,
                                              block=int(c["block"]), per_block=int(c["per_block"]),
@@ -1953,6 +1954,49 @@ class IncrementalDecoder:
         self._row_of = (None, None)  # `_row_state`: the document starts and sinks of the row as it is again
         self._epoch += 1
         self._gs = None
+
+    @torch.no_grad()
+    def grow(self, room: int) -> bool:
+        """At least `room` free slots after the current position: the row and the reading layer's keys and values
+        are copied to longer buffers (one tensor at a time, so the peak is one buffer above the state) and the
+        indexes rebuilt from the kept grouping, instead of reading the document again when a session outgrows the
+        slots its prefill left. Marks of the shorter row no longer apply. Returns whether the row changed."""
+        if self.kind != "concept" or self.X:
+            _refuse("growing a row is the concept read's, without a reasoner")
+        need = int(self.t) + int(room)
+        if need <= self.S:
+            return False
+        mult = max(256, int(self.cfg.attn_pad_multiple))
+        S, old = -(-need // mult) * mult, int(self.S)
+        rings_old = self._rings()
+        blk = int(self.m.layers[self.gi].attn.concept["block"])
+        ok = min(int(self._labels_ok), int(self.t) // blk)
+        known = ({r: self.cc[r][0].labels[:, :ok].to(torch.int8 if int(self.cc[r][0].per_block) < 128
+                                                     else torch.int16)
+                  for r in range(self.passes) if self.cc[r] is not None}, ok * blk)
+        self.cc = self.tt = self.ts = self.tp = None  # the old indexes go before the longer buffers come
+        self.buf = F.pad(self.buf, (0, S - old), value=int(self.buf[0, -1]) if old > self.t else 0)
+        self.doc = F.pad(self.doc, (0, S - old), value=-1)
+        self.S = S
+        rings = self._rings()
+        for store in (self.K, self.V):
+            for key in list(store):
+                x = store[key]
+                size = rings.get(key[0], 0) or S
+                if rings_old.get(key[0], 0) and size == x.shape[1]:
+                    continue  # a local layer's ring of its whole window: unchanged
+                # the reading layer's cache, or the ring of a row shorter than a local window (slot j = j there)
+                y = x.new_zeros((x.shape[0], size) + tuple(x.shape[2:]))
+                y[:, :x.shape[1]] = x
+                store[key] = y
+                del x, y
+        self._ds0 = doc_starts(self.doc)  # the written slots are document 0: the starts the steps wrote
+        self._ds_cols = {}
+        self._dsf = self._ds0.clone()
+        self._row_of = (None, None)
+        self._gs = None
+        self._build_concepts(known=known)
+        return True
 
     @torch.no_grad()
     def feed_window(self, tokens: torch.Tensor, *, overlap: int = 8192) -> torch.Tensor:

@@ -133,3 +133,73 @@ def test_a_saved_session_loads_and_steps_as_the_one_saved(arm, tmp_path):
         torch.save(state, path)
         with pytest.raises(ValueError):
             IncrementalDecoder(m).load_session(path)
+
+
+# ------------------------------------------------------------------ the 🤗 generate path
+@pytest.mark.parametrize("arm", ARMS)
+def test_generate_with_a_cache_reads_the_document_once(arm, monkeypatch):
+    """A cache returned by `generate` and handed to later calls over the same document: other questions (not a
+    continuation of what the cache last wrote), a question longer than the slots the first call left (the row grows),
+    and a plain continuation write the tokens of a fresh call, and the document is prefilled once."""
+    import nn.incremental as inc
+    from nn.perceiver_ar_hub import PerceiverARForCausalLM
+    from tests.test_hub_export import _prompt
+
+    model = _tiny("tree_think", cls=PerceiverARForCausalLM, **TRUNK) if arm == "trunk" else _tiny(
+        arm, cls=PerceiverARForCausalLM)
+    model.stream_prefill_from, model.stream_prefill_window, model.stream_prefill_overlap = 256, W, OV
+    ids = _prompt(700, B=1)
+    doc_ids, q1, q2, q3 = ids[:, :331], ids[:, 400:431], ids[:, 500:519], ids[:, 331:700]
+    kw = dict(max_new_tokens=24, min_new_tokens=24, do_sample=False)
+    fresh = {name: model.generate(input_ids=torch.cat([doc_ids, q], 1), **kw)
+             for name, q in (("q1", q1), ("q2", q2), ("q3", q3))}
+    prefills = []
+    real = inc.IncrementalDecoder.prefill
+
+    def spy(self, *a, **k):
+        prefills.append(1)
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(inc.IncrementalDecoder, "prefill", spy)
+    out = model.generate(input_ids=doc_ids, return_dict_in_generate=True, **kw)
+    cache = out.past_key_values
+    assert len(prefills) == 1 and cache.mark is not None
+    for name, q in (("q1", q1), ("q2", q2), ("q3", q3), ("q1", q1)):   # q3 does not fit the first row: it grows
+        got = model.generate(input_ids=torch.cat([doc_ids, q], 1), past_key_values=cache, **kw)
+        assert torch.equal(got, fresh[name]), name
+    # a continuation of the last answer (prompt + question + answer + more) steps on from the cache
+    more = torch.cat([fresh["q1"], q2], 1)
+    got = model.generate(input_ids=more, past_key_values=cache, **kw)
+    assert len(prefills) == 1, "the document was read again"
+    monkeypatch.undo()
+    assert torch.equal(got, model.generate(input_ids=more, **kw))
+    # a row that does not begin with the cached prompt is read from its start
+    other = torch.cat([doc_ids.flip(1), q1], 1)
+    assert torch.equal(model.generate(input_ids=other, past_key_values=cache, **kw), model.generate(input_ids=other, **kw))
+
+
+def test_generate_writes_a_long_question_in_one_forward_when_asked(monkeypatch):
+    import nn.incremental as inc
+    from nn.perceiver_ar_hub import PerceiverARForCausalLM
+    from tests.test_hub_export import _prompt
+
+    model = _tiny("tree", cls=PerceiverARForCausalLM)
+    model.stream_prefill_from, model.stream_prefill_window, model.stream_prefill_overlap = 256, W, OV
+    ids = _prompt(500, B=1)
+    doc_ids, q = ids[:, :331], ids[:, 400:453]
+    kw = dict(max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    cache = model.generate(input_ids=doc_ids, return_dict_in_generate=True, **kw).past_key_values
+    fed = []
+    real = inc.IncrementalDecoder.feed_window
+
+    def spy(self, tokens, **k):
+        fed.append(int(tokens.shape[1]))
+        return real(self, tokens, **k)
+
+    monkeypatch.setattr(inc.IncrementalDecoder, "feed_window", spy)
+    row = torch.cat([doc_ids, q], 1)
+    stepped = model.generate(input_ids=row, past_key_values=cache, **kw)
+    assert not fed
+    windowed = model.generate(input_ids=row, past_key_values=cache, feed_window_from=8, **kw)
+    assert fed == [q.shape[1]]
+    assert windowed.shape == stepped.shape and torch.equal(windowed[:, :row.shape[1]], row)

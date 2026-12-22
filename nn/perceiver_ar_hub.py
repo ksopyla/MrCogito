@@ -97,6 +97,10 @@ class PerceiverARCache:
         self.row_len = 0  # uncached rows: the fixed row length (grown when the answer passes it)
         self.since = 0
         self.W: Optional[torch.Tensor] = None
+        # long sessions (2026-12-22): the decoder's mark at the end of the prefilled prompt (`IncrementalDecoder.mark`;
+        # None when the read has none). A later call whose ids begin with that prompt goes back to it instead of
+        # reading the prompt again, whatever was written after it.
+        self.mark: Optional[dict] = None
 
     def get_seq_length(self, layer_idx: int = 0) -> int:
         return 0 if self.dec is None else int(self.dec.t)
@@ -127,8 +131,15 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
     decode_sparse_from: int = 1 << 20
     # on a CUDA card, each step replayed from CUDA graphs (`IncrementalDecoder.graphs`); False: the eager step
     decode_graphs = True
+    # long sessions (2026-12-22). A call with a cache whose row begins with the cached prompt writes only the new
+    # tokens: one step each, or, from `feed_window_from` new tokens on, in one forward (the streamed read's next
+    # window, `IncrementalDecoder.feed_window`; 0 = never: the states of a window differ from the steps' by the
+    # streamed read's tolerance, so it is a switch). `session` False: a cached row that does not continue the cache
+    # is read again from its start, as before.
+    feed_window_from: int = 0
+    session = True
     _GEN_KW = ("stream_prefill_from", "stream_prefill_window", "stream_prefill_overlap", "decode_sparse_from",
-               "decode_graphs")
+               "decode_graphs", "feed_window_from")
 
     @classmethod
     def _supports_default_dynamic_cache(cls) -> bool:
@@ -146,11 +157,13 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
                           for k in self._GEN_KW if kwargs.get(k) is not None}
         for k in self._GEN_KW:
             kwargs.pop(k, None)
+        self._gen_first = True  # the call's first forward checks a cache it was handed against the row
         try:
             return GenerationMixin.generate(self, *args, **kwargs)
         finally:
             self._gen_headroom = None
             self._gen_opts = None
+            self._gen_first = False
 
     def prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, use_cache=True,
                                       logits_to_keep=None, inputs_embeds=None, **kwargs):
@@ -160,6 +173,8 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             if past_key_values is not None and int(getattr(past_key_values, "get_seq_length", lambda: 0)() or 0):
                 raise ValueError(f"past_key_values must be a PerceiverARCache, got {type(past_key_values).__name__}")
             past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD, self._gen_opts)
+        elif use_cache and self._gen_opts:  # a cache from an earlier call: this call's options apply from here on
+            past_key_values.opts.update(self._gen_opts)
         return {"input_ids": input_ids, "attention_mask": attention_mask, "past_key_values": past_key_values,
                 "use_cache": use_cache, "logits_to_keep": logits_to_keep}
 
@@ -245,6 +260,25 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         if cache.uncached:
             return self._uncached_hidden(input_ids, attention_mask, cache)
         dec = cache.dec
+        first, self._gen_first = bool(getattr(self, "_gen_first", False)), False
+        if dec is not None and dec.B == B and self.session and (first or L - int(dec.t) != 1):
+            # A cache handed to this call (a later `generate` over the same document, or a forward that adds many
+            # tokens): how far the row agrees with what the cache holds. Short of the cache's end, the decoder goes
+            # back to the end of its prompt when the row still begins with it (the document is not read again);
+            # when the row needs more slots than the prefill left, the row grows.
+            t, room = int(dec.t), (self._gen_headroom or 1) if first else 1
+            same = (input_ids[:, :min(L, t)] == dec.buf[:, :min(L, t)]).all(0)
+            agree = min(L, t) if bool(same.all()) else int(same.long().argmin())
+            mark = cache.mark
+            plain = attention_mask is None or bool(attention_mask.bool().all())
+            if mark is not None and plain and (agree < t or L + room > dec.S) and agree >= int(mark["t"]) \
+                    and L > int(mark["t"]):
+                dec.rollback(mark)
+                cache.since = 0
+                if dec.grow(L - int(dec.t) + max(room, cache.headroom)):
+                    cache.mark = dec.mark()
+            elif agree < min(L, t) or L <= agree:
+                dec = None  # another row (or nothing new): read it from its start
         n_new = L - (int(dec.t) if dec is not None else 0)
         limit = dec.max_new_tokens() if dec is not None else None
         if (dec is None or n_new <= 0 or L > dec.S or dec.B != B
@@ -266,9 +300,20 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
                     raise
                 h = dec.prefill(buf, doc, L, all_positions=all_positions)
             cache.dec, cache.since = dec, 0
+            cache.mark = None
+            if self.session and dec.kind == "concept" and not dec.X and (attention_mask is None
+                                                                         or bool(attention_mask.bool().all())):
+                cache.mark = dec.mark()
             return h if all_positions else h[:, None]
-        hs = [dec.step(input_ids[:, j]) for j in range(int(dec.t), L)]
         cache.since += n_new
+        frm = self._opt(cache, "feed_window_from")
+        if frm > 0 and n_new >= frm and isinstance(keep, int) and keep == 1 and dec.stream_refusal() is None:
+            try:  # the new tokens in one forward (the last position's state is all this call returns)
+                return dec.feed_window(input_ids[:, int(dec.t):L],
+                                       overlap=self._opt(cache, "stream_prefill_overlap"))[:, None]
+            except NotImplementedError:  # the overlap does not hold a local window: a step per token
+                pass
+        hs = [dec.step(input_ids[:, j]) for j in range(int(dec.t), L)]
         return torch.stack(hs, 1)
 
     def _opt(self, cache: PerceiverARCache, name: str) -> int:
