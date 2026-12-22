@@ -214,6 +214,42 @@ def test_code_sandbox_is_a_throwaway_folder_without_credentials(monkeypatch):
     assert "HF_ALLOW_CODE_EVAL" not in os.environ
 
 
+def test_two_code_tasks_in_a_row_each_get_working_process_sockets():
+    """The harness's code metric starts a multiprocessing manager; its socket folder is made under TMPDIR on first
+    use and remembered. Each sandbox must get its own, or the second code task finds the first one's deleted."""
+    import multiprocessing
+
+    from evaluation import compare_tier as ct
+
+    seen = []
+    for _ in range(2):
+        with ct.code_sandbox() as d:
+            with multiprocessing.Manager() as m:
+                box = m.list()
+                box.append(1)
+                assert list(box) == [1]
+            seen.append(multiprocessing.util.get_temp_dir())
+            assert os.path.realpath(seen[-1]).startswith(os.path.realpath(d))
+    assert seen[0] != seen[1]
+    with multiprocessing.Manager() as m:                      # and outside a sandbox it still works
+        assert list(m.list([2])) == [2]
+
+
+def test_batch_setting_follows_the_harness_constructor():
+    from evaluation.compare_tier import set_batch
+
+    class LM:
+        pass
+
+    lm = LM()
+    set_batch(lm, "auto:4")
+    assert (lm.batch_size_per_gpu, lm.batch_schedule, lm.batch_sizes) == ("auto", 4.0, {})
+    set_batch(lm, "auto")
+    assert (lm.batch_size_per_gpu, lm.batch_schedule) == ("auto", 1)
+    set_batch(lm, "16")
+    assert lm.batch_size_per_gpu == 16
+
+
 def test_metric_value_pools_a_group_by_size():
     from evaluation.compare_tier import metric_value
 
@@ -261,6 +297,30 @@ def test_results_store_replaces_a_row_with_the_same_key(tmp_path):
     by = {(r["task"], r["limit"]): r for r in got}
     assert rs.number(by[("mmlu", "")]["value"]) == 31.5 and by[("mmlu", "")]["note"] == "has, a comma"
     assert rs.number(by[("mmlu", "20")]["value"]) == 40.0 and rs.number("") is None
+
+
+def test_a_resumed_run_replaces_its_smaller_subsample(tmp_path):
+    from evaluation import compare_table as tb, results_store as rs
+
+    store = tmp_path / "results.csv"
+    row = {"model": "m", "task": "longbench2_under_32k", "shots": 0, "metric": "acc,none", "minutes": 5}
+    rs.upsert(store, [{**row, "limit": 40, "n": 40, "value": 30.0}], supersede=True)
+    rs.upsert(store, [{**row, "limit": 90, "n": 90, "value": 31.0}], supersede=True)
+    assert [r["limit"] for r in rs.load(store)] == ["90"]
+    rs.upsert(store, [{**row, "limit": "", "n": 124, "value": 32.0},
+                      {**row, "task": "longbench2", "limit": "", "n": 503, "value": 33.0, "minutes": ""}],
+              supersede=True)
+    got = rs.load(store)
+    assert [(r["task"], r["limit"], r["n"]) for r in got] == [("longbench2_under_32k", "", "124"),
+                                                              ("longbench2", "", "503")]
+    # without supersede (two tier runs at different limits) both stay, and the table shows the larger subsample
+    rs.upsert(store, [{**row, "task": "mmlu", "shots": 5, "limit": 20, "n": 1140, "value": 20.0, "stderr": 1.0},
+                      {**row, "task": "mmlu", "shots": 5, "limit": 200, "n": 9000, "value": 26.0, "stderr": 0.5}])
+    rows = rs.load(store)
+    assert len(rows) == 4
+    best = tb._measured(rows, include_limited=True)[("m", "mmlu", 5)]
+    assert best["limit"] == "200"
+    assert "| m | 15 |" in tb.cost_table(rows)               # 5 (bucket) + 5 + 5 (two mmlu runs); the total row not
 
 
 def _rows():
@@ -510,6 +570,22 @@ def test_longbench_runner_buckets_resumes_and_writes_rows(tmp_path, monkeypatch)
     assert {r["task"] for r in results_store.load(store)} >= set(by)
     payload = json.loads((out / "longbench2.json").read_text())
     assert payload["harness_task"] == "fake_lb" and payload["items_scored"] == 8
+    # a text that fails is recorded and the others are still scored
+    calls = {"n": 0}
+    import lm_eval
+
+    def flaky(**kw):
+        calls["n"] += 1
+        if calls["n"] in (1, 2):                              # the chunk of two, then its first text alone
+            raise RuntimeError("CUDA out of memory")
+        return lm_eval.simple_evaluate(**kw)
+
+    out3 = tmp_path / "out3"
+    rows3 = lb.run(lm, "tiny", "float32", buckets=["under_32k"], limit=2, evaluate=flaky,
+                   **{**kw, "out_dir": out3, "store": None})
+    assert len((out3 / "longbench2_items.jsonl").read_text().splitlines()) == 1
+    bad = [json.loads(x) for x in (out3 / "longbench2_failed.jsonl").read_text().splitlines()]
+    assert len(bad) == 1 and "out of memory" in bad[0]["error"] and rows3 and rows3[0]["n"] == 1
     # a time budget that is already used starts nothing
     lm2_out = tmp_path / "out2"
     lb.run(lm, "tiny", "float32", buckets=["under_32k"], budget_min=-1, **{**kw, "out_dir": lm2_out, "store": None})

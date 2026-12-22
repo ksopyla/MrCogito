@@ -311,6 +311,12 @@ def code_sandbox():
         pins["HF_MODULES_CACHE"] = dcfg.HF_MODULES_CACHE
     except Exception:
         pass
+    import multiprocessing.process as mp_process
+
+    # multiprocessing remembers the folder of its sockets (made under TMPDIR on first use): inside the block it must
+    # be a new one in the throwaway folder, and afterwards the one it had, or the next code task finds it deleted
+    mp_config = mp_process.current_process()._config
+    mp_had, mp_old = "tempdir" in mp_config, mp_config.pop("tempdir", None)
     old_cwd, saved = os.getcwd(), dict(os.environ)
     with tempfile.TemporaryDirectory(prefix="mrc_code_eval_") as d:
         for k in secret_env_names(os.environ):
@@ -326,6 +332,9 @@ def code_sandbox():
         finally:
             os.chdir(old_cwd)
             tempfile.tempdir = old_tmp
+            mp_config.pop("tempdir", None)
+            if mp_had:
+                mp_config["tempdir"] = mp_old
             os.environ.clear()
             os.environ.update(saved)
 
@@ -368,6 +377,18 @@ class PromptStats:
 
     def restore(self) -> None:
         self.lm._loglikelihood_tokens, self.lm.tok_batch_encode = self._ll, self._enc
+
+
+def set_batch(lm, batch) -> None:
+    """Give the harness model a batch size the way its constructor does: an int, "auto", or "auto:N" (probe again N
+    times over a task)."""
+    if str(batch).startswith("auto"):
+        parts = str(batch).split(":")
+        lm.batch_size_per_gpu = parts[0]
+        lm.batch_schedule = float(parts[1]) if len(parts) > 1 else 1
+    else:
+        lm.batch_size_per_gpu = int(batch)
+    lm.batch_sizes = {}
 
 
 def clear_generation_cap(lm, log: Callable[[str], None] = print) -> None:
@@ -494,8 +515,7 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
                 continue
             lm._max_length = int(max_length)
             bs = (gen_batch or t.batch or batch_size) if t.scoring == "generation" else batch_size
-            lm.batch_size_per_gpu = bs
-            lm.batch_sizes = {}
+            set_batch(lm, bs)
             stats.reset()
             log(f"{stem}: start ({protocol_text(t, max_length, limit)}; batch {bs})")
             t0 = time.time()
@@ -515,7 +535,7 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
                         del e
                         free_gpu_memory()
                         bs = bs // 2
-                        lm.batch_size_per_gpu = bs
+                        set_batch(lm, bs)
                         stats.reset()
                         log(f"{stem}: out of GPU memory, starting the task again with batch {bs}")
             except TaskSkipped as e:

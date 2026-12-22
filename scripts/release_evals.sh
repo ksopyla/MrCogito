@@ -25,7 +25,11 @@
 #   names the row (default: the tag).
 # WAIT_GPU=0: do not wait for an idle card (the caller already holds the card, e.g. under a lock file).
 set -euo pipefail
-CK=$1; OUT=$2; DATA=$3; GPUS=${4:-0,1,2}; MODES=${5:-off}; TAG=${6:-model}
+CK=$1; OUT=$2; DATA=$3; GPUS=${4:-}; MODES=${5:-off}; TAG=${6:-model}
+# no GPU list given: all three cards, or, when the caller holds one card (WAIT_GPU=0), that card only
+if [[ -z $GPUS ]]; then
+  if [[ ${WAIT_GPU:-1} == 0 && -n ${CUDA_VISIBLE_DEVICES:-} ]]; then GPUS=$CUDA_VISIBLE_DEVICES; else GPUS=0,1,2; fi
+fi
 IFS=, read -r G0 G1 G2 <<< "$GPUS"
 export PATH="$HOME/.local/bin:$PATH"
 PY=(.venv/bin/python)

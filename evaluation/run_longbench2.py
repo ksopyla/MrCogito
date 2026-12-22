@@ -28,6 +28,7 @@ were read and how many were cut.
     python evaluation/run_longbench2.py --model ... --budget_min 45                  # stop starting work after 45 min
     python evaluation/run_longbench2.py --model ... --count                          # CPU: the buckets' sizes
 
+A text that fails (out of memory) is recorded in `longbench2_failed.jsonl` and the run goes on with the next.
 Resumable: every scored item is appended to `<out_dir>/<model>/longbench2_items.jsonl`; a rerun scores only what is
 missing (shortest texts first, `--chunk` items per harness call; `--longest_first` to measure a bucket's cost on its
 longest texts before queueing it). Rows go to the results store per bucket: a bucket that is not complete is
@@ -111,6 +112,19 @@ def _first(x):
     return x
 
 
+def _free_gpu() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+
+
 def score_chunk(lm, chunk: list[dict], *, evaluate, task_manager, seed: int = 1234) -> list[dict]:
     """Score `chunk` (items of `list_items`) in one harness call; returns their records."""
     by_task: dict = {}
@@ -171,7 +185,7 @@ def bucket_rows(model: str, precision: str, harness: str, items: list[dict], don
             "metric": "acc,none", "value": round(100 * acc, 3),
             "stderr": round(100 * math.sqrt(acc * (1 - acc) / n), 3), "n": n, "guess": 25.0, "harness": harness,
             "precision": precision, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            "minutes": round(sum(secs) / 60, 1) if secs else "", "note": "; ".join(note),
+            "minutes": round(sum(secs) / 60, 1) if secs and b != "all" else "", "note": "; ".join(note),
         })
     return rows
 
@@ -202,14 +216,29 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
     if limit:
         todo = todo[:limit]
     log(f"{model}: {len(todo)} questions to score in {buckets} ({len(done)} done before)")
-    t0 = time.time()
+    t0, failed = time.time(), []
     for a in range(0, len(todo), chunk):
         if budget_min and (time.time() - t0) / 60 > budget_min:
             log(f"time budget of {budget_min:g} min used: {len(todo) - a} questions left for the next run")
             break
         part = todo[a:a + chunk]
         t1 = time.time()
-        recs = score_chunk(lm, part, evaluate=evaluate, task_manager=task_manager)
+        try:
+            recs = score_chunk(lm, part, evaluate=evaluate, task_manager=task_manager)
+        except Exception as e:          # one text that does not fit must not cost the others: one by one
+            log(f"chunk failed ({type(e).__name__}: {str(e)[:200]}); scoring its {len(part)} texts one by one")
+            recs = []
+            for it in part:
+                _free_gpu()
+                try:
+                    recs += score_chunk(lm, [it], evaluate=evaluate, task_manager=task_manager)
+                except Exception as e1:
+                    failed.append({**it, "error": f"{type(e1).__name__}: {str(e1)[:300]}"})
+                    log(f"{it['task']} #{it['index']} (~{it['chars'] / CHARS_PER_TOKEN:,.0f} tokens) FAILED: "
+                        f"{type(e1).__name__}: {str(e1)[:200]}")
+            _free_gpu()
+            if not recs:
+                continue
         with items_path.open("a") as f:
             for r in recs:
                 done[(r["task"], r["index"])] = r
@@ -219,14 +248,20 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
             f"{time.time() - t1:.0f} s, correct {sum(r['acc'] for r in recs):.0f}; longest prompt "
             f"{longest.get('tokens') or 0:,} tokens ({longest.get('read') or 0:,} read) in "
             f"{longest.get('seconds')} s, peak {longest.get('gpu_gb', '?')} GB")
+    if failed:
+        with (out_dir / "longbench2_failed.jsonl").open("a") as f:
+            for it in failed:
+                f.write(json.dumps(it, default=str) + "\n")
     harness = f"lm-eval {lm_eval.__version__}"
+    done = load_done(items_path)        # another job of the same model may have scored other buckets meanwhile
     rows = bucket_rows(model, precision, harness, items, done, window)
     (out_dir / "longbench2.json").write_text(json.dumps({
-        "model": model, "harness_task": group, "rows": rows, "window": window, "items_scored": len(done),
-        "items_total": len(items), "finished_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "model": model, "harness_task": group, "resumable": True, "rows": rows, "window": window,
+        "items_scored": len(done), "items_total": len(items), "failed_this_run": len(failed),
+        "finished_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }, indent=1))
     if store and rows:
-        results_store.upsert(Path(store), rows)
+        results_store.upsert(Path(store), rows, supersede=True)
     for r in rows:
         log(f"{r['task']}: {r['value']:.1f} ± {r['stderr']:.1f} % on {r['n']} questions (guess 25)"
             + (f"; {r['note']}" if r["note"] else ""))

@@ -33,7 +33,7 @@ from evaluation.results_store import number  # noqa: E402
 
 def ingest(store: Path, folders: list[str]) -> int:
     """Copy the rows of every finished task file (`<task>.json`, written by the tier) under `folders` into the store."""
-    rows = []
+    rows, resumable = [], []
     for folder in folders:
         for f in sorted(Path(folder).rglob("*.json")):
             try:
@@ -41,10 +41,12 @@ def ingest(store: Path, folders: list[str]) -> int:
             except (ValueError, OSError):
                 continue
             if isinstance(payload, dict) and isinstance(payload.get("rows"), list) and payload.get("harness_task"):
-                rows += payload["rows"]
+                (resumable if payload.get("resumable") else rows).extend(payload["rows"])
     if rows:
         results_store.upsert(store, rows)
-    return len(rows)
+    if resumable:                       # a resumable run's newest rows replace its earlier, smaller subsamples
+        results_store.upsert(store, resumable, supersede=True)
+    return len(rows) + len(resumable)
 
 
 RULER_TASKS = 13
@@ -114,9 +116,14 @@ def _measured(rows: list[dict], include_limited: bool) -> dict:
         if limited and not include_limited:
             continue
         k = (r["model"], r["task"], int(r["shots"]))
-        if k not in out or (out[k].get("limit") and not limited):
+        if k not in out or _rank(r) > _rank(out[k]):
             out[k] = r
     return out
+
+
+def _rank(r: dict) -> tuple:
+    """A whole-set run before any subsample, then the subsample with the most items."""
+    return (not r.get("limit"), number(r.get("n")) or 0)
 
 
 def _published(models: dict) -> dict:
@@ -238,7 +245,7 @@ def cost_table(rows: list[dict]) -> str:
     per: dict = {}
     for r in rows:
         m = number(r.get("minutes"))
-        if m is None:
+        if m is None or r["task"] == "longbench2":      # the whole-set row repeats its buckets' minutes
             continue
         key = r["task"] + (f"@{r['shots']}" if str(r.get("shots")) != str(_default_shots(r["task"])) else "") \
             + (f" (first {r['limit']})" if r.get("limit") else "")
@@ -273,7 +280,7 @@ def main(argv=None) -> int:
         name, files = a.ingest_ruler[0], a.ingest_ruler[1:]
         new = ruler_rows(name, models[name]["precision"], files, harness=f"lm-eval {lm_eval.__version__}")
         if new:
-            results_store.upsert(Path(a.store), new)
+            results_store.upsert(Path(a.store), new, supersede=True)
         print(f"ingested {len(new)} RULER rows of {name} into {a.store}", file=sys.stderr)
     rows = results_store.load(Path(a.store))
     only = [m for m in a.models.split(",") if m] or None

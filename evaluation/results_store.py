@@ -42,25 +42,38 @@ def load(path: Path = DEFAULT_STORE) -> list[dict]:
         return [dict(r) for r in csv.DictReader(f)]
 
 
-def upsert(path: Path, rows: list[dict]) -> list[dict]:
-    """Write `rows` into the store, replacing rows with the same key. Returns the whole store."""
+def upsert(path: Path, rows: list[dict], *, supersede: bool = False) -> list[dict]:
+    """Write `rows` into the store, replacing rows with the same key. Returns the whole store. `supersede`: a new
+    row also removes older rows of the same model, task, shots and metric at another `limit` (a resumable run
+    whose earlier, smaller subsample is no longer of interest). Safe for several writers: the read-change-write is
+    done under a lock file beside the store."""
+    import fcntl
+    import os
+
     path = Path(path)
-    have = load(path)
-    index = {_key(r): i for i, r in enumerate(have)}
-    for r in rows:
-        clean = {k: _cell(r.get(k)) for k in FIELDS}
-        if _key(clean) in index:
-            have[index[_key(clean)]] = clean
-        else:
-            index[_key(clean)] = len(have)
-            have.append(clean)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n", extrasaction="ignore")
-        w.writeheader()
-        w.writerows(have)
-    tmp.replace(path)
+    with open(path.with_suffix(path.suffix + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        have = load(path)
+        clean_rows = [{k: _cell(r.get(k)) for k in FIELDS} for r in rows]
+        if supersede:
+            same = {(c["model"], c["task"], c["shots"], c["metric"]) for c in clean_rows}
+            new_keys = {_key(c) for c in clean_rows}
+            have = [r for r in have if (r.get("model"), r.get("task"), r.get("shots"), r.get("metric")) not in same
+                    or _key(r) in new_keys]
+        index = {_key(r): i for i, r in enumerate(have)}
+        for clean in clean_rows:
+            if _key(clean) in index:
+                have[index[_key(clean)]] = clean
+            else:
+                index[_key(clean)] = len(have)
+                have.append(clean)
+        tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
+        with tmp.open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n", extrasaction="ignore")
+            w.writeheader()
+            w.writerows(have)
+        tmp.replace(path)
     return have
 
 
