@@ -496,10 +496,14 @@ def main() -> None:
     ap.add_argument("--dump", default="", help="save the logits of the read's end and of every step to "
                     "<this>_<length>.pt (to compare two versions of the code)")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--dtype", default="bf16", choices=["bf16", "fp32"],
+                    help="the model's precision (fp32: to compare two ways of computing the same thing without "
+                         "bf16's rounding; the speeds are not the model's)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    model, tok = load(a.checkpoint, a.hub, a.attn, a.think)
+    model, tok = load(a.checkpoint, a.hub, a.attn, a.think,
+                      torch.bfloat16 if a.dtype == "bf16" else torch.float32)
     mods = sys.modules[type(model).__module__]
     if a.hub:  # the export's single file holds everything
         ct = mods
@@ -548,7 +552,7 @@ def main() -> None:
             res.update(length=L, error="out of memory", where=str(e)[:200],
                        peak_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2))
             torch.cuda.empty_cache()
-        res.update(checkpoint=a.checkpoint, tag=a.tag, hub=a.hub, carry=a.carry, think=a.think or None,
+        res.update(checkpoint=a.checkpoint, tag=a.tag, dtype=a.dtype, hub=a.hub, carry=a.carry, think=a.think or None,
                    reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
                                                                          "SCAN_PRE")],
                    scan_stats=dict(getattr(ct, "SCAN_STATS", {})), scan_passes=a.scan_passes,
