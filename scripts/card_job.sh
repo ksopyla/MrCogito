@@ -2,6 +2,7 @@
 # Run ONE GPU job under a card's lock file, on a server whose cards are shared by several sessions.
 #
 #   scripts/card_job.sh <lock file> <gpu index> <log file> <command ...>
+#   scripts/card_job.sh <lock A>,<lock B> <gpu A>,<gpu B> <log file> <command ...>   # whichever card is free first
 #
 # - The lock is an flock on <lock file>, the file every session that uses this card locks. It is taken before
 #   anything touches the GPU and held until the command ends, so jobs on a card run one after another. The job
@@ -20,7 +21,7 @@
 #   setsid nohup bash scripts/card_job.sh LOCK 0 Cache/logs/smoke.log scripts/compare_tier.sh smollm2-135m --limit 20 \
 #       > /dev/null 2>&1 < /dev/null &
 set -uo pipefail
-[[ $# -ge 4 ]] || { sed -n '2,22p' "$0"; exit 2; }
+[[ $# -ge 4 ]] || { sed -n '2,23p' "$0"; exit 2; }
 LOCK=$1; GPU=$2; LOG=$3; shift 3
 mkdir -p "$(dirname "$LOG")"
 stamp() { echo "[$(date -u +%FT%TZ)] $*" >> "$LOG"; }
@@ -28,10 +29,25 @@ export PATH="$HOME/.local/bin:$PATH" TOKENIZERS_PARALLELISM=false
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=${HF_HUB_DISABLE_IMPLICIT_TOKEN:-1}
 
 command -v flock > /dev/null || { stamp "no flock on this machine: not started"; exit 76; }
-stamp "pid $$: waiting for the lock of GPU $GPU: $*"
-exec 9> "$LOCK" || { stamp "cannot open $LOCK: not started"; exit 76; }
-flock 9 || { stamp "cannot lock $LOCK: not started"; exit 76; }
-stamp "lock taken"
+if [[ $LOCK == *,* ]]; then      # several cards: the first whose lock is free, asked every 20 s
+  IFS=, read -r -a LOCKS <<< "$LOCK"; IFS=, read -r -a GPUS <<< "$GPU"
+  (( ${#LOCKS[@]} == ${#GPUS[@]} )) || { stamp "as many lock files as GPUs, please: not started"; exit 76; }
+  stamp "pid $$: waiting for the lock of GPU ${GPU//,/ or }: $*"
+  GPU=
+  while [[ -z $GPU ]]; do
+    for i in "${!LOCKS[@]}"; do
+      exec 9> "${LOCKS[$i]}" || { stamp "cannot open ${LOCKS[$i]}: not started"; exit 76; }
+      if flock -n 9; then GPU=${GPUS[$i]}; break; fi
+      exec 9>&-
+    done
+    [[ -z $GPU ]] && sleep 20
+  done
+else
+  stamp "pid $$: waiting for the lock of GPU $GPU: $*"
+  exec 9> "$LOCK" || { stamp "cannot open $LOCK: not started"; exit 76; }
+  flock 9 || { stamp "cannot lock $LOCK: not started"; exit 76; }
+fi
+stamp "lock taken (GPU $GPU)"
 
 temp() { nvidia-smi -i "$GPU" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | tr -d ' '; }
 waited=0

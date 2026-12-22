@@ -51,6 +51,12 @@ Notes on each protocol (all greedy; the harness's defaults, never a hand-set cap
   can score below guessing (guessing: the mean of 1 / options, 11.1 %). The task allows 2,048 answer tokens, which makes it the slow one: when card time is short
   it runs on the first N questions of each subject (`--limit N`, written into the row), never with a shorter answer.
 
+Batches. Likelihood tasks use the harness's own batch probe. Generation tasks start from a batch per task (64 for
+short prompts down to 16 for the long ones; `--gen_batch` overrides) and halve it when a batch does not fit the
+card: the harness's probe sizes generation by full score tables at the task's input length, which for a 150k-word
+vocabulary means batches of 2 where 16 fit. Left padding inside a batch moves our model's block edges slightly
+(the model card's caveat); every model is batched the same way.
+
 Input length. The adapter's default of 2,048 tokens cuts few-shot prompts from the left (the first examples and the
 instruction go first). Each task therefore carries `max_length`: its longest prompt plus its answer length, with a
 margin for other tokenizers. Longest prompts over all items, in SmolLM2 tokens (`--measure_prompts`, 2026-12-22):
@@ -98,7 +104,9 @@ class TierTask:
     unsafe_code: bool = False      # executes generated code
     gated: str = ""                # Hub dataset that needs an accepted licence + token
     needs: tuple = ()              # importable modules the task's scoring needs
-    batch: Optional[int] = None    # generation batch (None = the harness probes at max_length)
+    batch: Optional[int] = None    # generation batch to start with (halved when it does not fit); None = the
+                                   # harness's own probe, which builds full score tables at max_length and so
+                                   # picks far smaller batches than cached generation needs
 
     def with_shots(self, n: int) -> "TierTask":
         return dataclasses.replace(self, shots=int(n))
@@ -112,22 +120,23 @@ FEWSHOT_TIER: list[TierTask] = [
     TierTask("gpqa_diamond", "Graduate science questions (GPQA Diamond)", "gpqa_diamond_n_shot", 5, "likelihood",
              "acc,none", 25.0, max_length=8192, n_items=198, gated="Idavidrein/gpqa"),
     TierTask("bbh", "Reasoning puzzles (BIG-Bench Hard)", "bbh_fewshot", 3, "generation", "exact_match,none", 26.1,
-             max_length=2048, n_items=6511, answer_len=256),
+             max_length=2048, n_items=6511, answer_len=256, batch=32),
     TierTask("bbh_cot", "Reasoning puzzles, step by step (BIG-Bench Hard)", "bbh_cot_fewshot", 3, "generation",
-             "exact_match,get-answer", 26.1, max_length=5120, n_items=6511, answer_len=1024),
+             "exact_match,get-answer", 26.1, max_length=5120, n_items=6511, answer_len=1024, batch=16),
     TierTask("triviaqa", "Trivia without a text (TriviaQA)", "triviaqa", 5, "generation",
-             "exact_match,remove_whitespace", 0.0, max_length=1024, n_items=17944, answer_len=256),
+             "exact_match,remove_whitespace", 0.0, max_length=1024, n_items=17944, answer_len=256, batch=64),
     TierTask("gsm8k", "Grade-school maths (GSM8K)", "gsm8k_cot", 8, "generation", "exact_match,strict-match", 0.0,
-             max_length=2048, n_items=1319, answer_len=256, also=(("exact_match,flexible-extract", "last number"),)),
+             max_length=2048, n_items=1319, answer_len=256, also=(("exact_match,flexible-extract", "last number"),),
+             batch=32),
     TierTask("math", "Competition maths (MATH)", "minerva_math", 4, "generation", "exact_match,none", 0.0,
              max_length=3072, n_items=5000, answer_len=256, also=(("math_verify,none", "math_verify"),),
-             needs=MATH_MODULES),
+             needs=MATH_MODULES, batch=16),
     TierTask("humaneval", "Python functions (HumanEval)", "humaneval", 0, "generation", "pass@1,create_test", 0.0,
-             max_length=2048, n_items=164, answer_len=1024, unsafe_code=True),
+             max_length=2048, n_items=164, answer_len=1024, unsafe_code=True, batch=16),
     TierTask("mbpp", "Short Python tasks (MBPP)", "mbpp", 3, "generation", "pass_at_1,none", 0.0,
-             max_length=6144, n_items=500, answer_len=256, unsafe_code=True),
+             max_length=6144, n_items=500, answer_len=256, unsafe_code=True, batch=16),
     TierTask("mmlu_pro", "Harder subject questions (MMLU-Pro)", "mmlu_pro", 5, "generation",
-             "exact_match,custom-extract", 11.1, max_length=6144, n_items=12032, answer_len=2048),
+             "exact_match,custom-extract", 11.1, max_length=6144, n_items=12032, answer_len=2048, batch=16),
 ]
 TIER = {t.key: t for t in FEWSHOT_TIER}
 
@@ -233,6 +242,23 @@ def check_runnable(t: TierTask, *, use_hf_token: bool, allow_code_exec: bool = F
         raise TaskSkipped(
             f"{t.key}: skipped. Its scoring needs {', '.join(miss)}; start the run with "
             f"`uv run --no-sync --with sympy --with math-verify --with 'antlr4-python3-runtime==4.11.*' python ...`.")
+
+
+def is_out_of_memory(e: BaseException) -> bool:
+    return type(e).__name__ == "OutOfMemoryError" or "out of memory" in str(e).lower()
+
+
+def free_gpu_memory() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 
 def is_gated_error(e: BaseException) -> bool:
@@ -473,13 +499,25 @@ def run_tier(lm, model: ModelInfo, tasks: list[TierTask], *, out_dir: Path, stor
             stats.reset()
             log(f"{stem}: start ({protocol_text(t, max_length, limit)}; batch {bs})")
             t0 = time.time()
-            box = code_sandbox() if t.unsafe_code else contextlib.nullcontext()
             try:
-                with box:
-                    res = evaluate(
-                        model=lm, tasks=[t.harness], task_manager=task_manager, num_fewshot=t.shots, limit=limit,
-                        random_seed=seed, numpy_random_seed=seed, torch_random_seed=seed, fewshot_random_seed=seed,
-                        log_samples=True, confirm_run_unsafe_code=t.unsafe_code)
+                while True:
+                    box = code_sandbox() if t.unsafe_code else contextlib.nullcontext()
+                    try:
+                        with box:
+                            res = evaluate(
+                                model=lm, tasks=[t.harness], task_manager=task_manager, num_fewshot=t.shots,
+                                limit=limit, random_seed=seed, numpy_random_seed=seed, torch_random_seed=seed,
+                                fewshot_random_seed=seed, log_samples=True, confirm_run_unsafe_code=t.unsafe_code)
+                        break
+                    except Exception as e:      # a generation batch that does not fit: half the batch, from the start
+                        if not (is_out_of_memory(e) and isinstance(bs, int) and bs > 1):
+                            raise
+                        del e
+                        free_gpu_memory()
+                        bs = bs // 2
+                        lm.batch_size_per_gpu = bs
+                        stats.reset()
+                        log(f"{stem}: out of GPU memory, starting the task again with batch {bs}")
             except TaskSkipped as e:
                 log(str(e))
                 (out_dir / f"{stem}.skipped").write_text(str(e) + "\n")

@@ -124,6 +124,35 @@ def test_a_failing_task_does_not_stop_the_tier(tmp_path):
     assert calls[0]["log_samples"] is True
 
 
+def test_a_generation_batch_that_does_not_fit_is_halved(tmp_path):
+    from evaluation import compare_tier
+
+    class FakeLM:
+        max_length, batch_size_per_gpu, batch_sizes = 64, 1, {}
+
+        def _loglikelihood_tokens(self, *a, **k):
+            return []
+
+        def tok_batch_encode(self, *a, **k):
+            return None
+
+    lm, seen = FakeLM(), []
+
+    def evaluate(**kw):
+        seen.append(lm.batch_size_per_gpu)
+        if lm.batch_size_per_gpu > 2:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
+        return {"results": {"fake_gen": {"exact_match,none": 1.0, "exact_match_stderr,none": 0.0}},
+                "n-samples": {"fake_gen": {"effective": 6}}, "samples": {"fake_gen": []}}
+
+    log = []
+    rows = compare_tier.run_tier(lm, compare_tier.ModelInfo("m", "bfloat16", None), _tasks()[1:], out_dir=tmp_path,
+                                 store=None, gen_batch=8, evaluate=evaluate, task_manager=object(), log=log.append)
+    assert seen == [8, 4, 2] and rows[0]["value"] == 100.0
+    assert json.loads((tmp_path / "fake_gen@1.json").read_text())["batch"] == "2"
+    assert sum("out of GPU memory" in x for x in log) == 2
+
+
 def test_task_specs_and_the_tier_table():
     from evaluation import compare_tier as ct
 
