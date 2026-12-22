@@ -4482,6 +4482,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (training about 7 hours, tests after: results on the morning of 23 December, not in the night). Card 2: N9's
   second-seed selected arm until about 16:00 UTC, then the speed session, then the comparison session; N9's
   second-seed control waits behind it (its signal, or 12:00 UTC on 23 December).
+- **2026-12-22 10:51 UTC, two more test-time probes queued behind N10 on card 0, marks first.**
+  **(a) The summary-size switch on the concept memory** (`Cache/ops/room_probe_cm.sh`; the release checkpoint of
+  `Meridian21Lab/concept-memory-140m-11.5bt`, the model the tree was built from: every concept of the document is
+  read as its summary, no tree). Same 55 documents of 64k, summaries-only read, 64 / 128 / 256 concepts a block
+  (8 / 4 / 2 tokens a summary), nothing trained; checked on one short document on the CPU first (the checkpoint
+  loads in the tree checkout and the read runs at 128 a block). Marks: the share of the far gain at 4 tokens
+  ≥ 10 points above its own 8-token share means the size effect is a property of mean summaries, not of the tree,
+  and the protocol's size lever carries to our other models; under 5 points it is the tree read's.
+  **(b) The open budget against the summary's size, on the normal read** (`slot2.sh`; N7's control weights). At
+  64k finer summaries left the normal read where it was (+0.001), because the 512 opened tokens already hold the
+  detail. So the question for speed and for 10M is the exchange rate: 8 tokens a summary with 1,024 / 256 / 128
+  tokens opened a query, and 4 tokens a summary with 256 / 128 opened. Marks: 4-token summaries with 256 opened
+  within 0.002 nats of the trained read (2.2393) means finer summaries stand in for half the opening; 1,024
+  opened better than 512 by ≥ 0.003 means the normal read is not at its ceiling at 64k and more exact tokens pay.
+  Then the probe's remaining rows (half balance, 10 centre updates, 2 tokens a summary at 512 entries read).
 
 ## Result
 <Filled in after, by experiment-track.>
