@@ -107,11 +107,15 @@ class LongTextScoring:
         rec = getattr(self, "_by_input", {}).get(hash(tuple(inps[0].tolist())))
         if rec is not None:
             rec["seconds"] = round(seconds, 2)
+            if torch.cuda.is_available() and inps.is_cuda:      # the forward's peak GPU memory
+                rec["gpu_gb"] = round(torch.cuda.max_memory_allocated(inps.device) / 2 ** 30, 2)
 
 
-def _sync(device) -> None:
+def _sync(device, reset_peak: bool = False) -> None:
     if torch.cuda.is_available() and str(device).startswith("cuda"):
         torch.cuda.synchronize()
+        if reset_peak:
+            torch.cuda.reset_peak_memory_stats(device)
 
 
 class HFTailLM(LongTextScoring, HFLM):
@@ -151,7 +155,7 @@ class HFTailLM(LongTextScoring, HFLM):
             self.check_tail()
         import time
 
-        _sync(self.device)
+        _sync(self.device, reset_peak=True)
         t0 = time.time()
         out = self._tail_logits(inps)
         _sync(self.device)
@@ -194,7 +198,7 @@ def perceiver_tail_class():
                 raise ValueError("long-text scoring: one causal text at a time (batch_size=1)")
             import time
 
-            _sync(self.device)
+            _sync(self.device, reset_peak=True)
             t0 = time.time()
             k = min(self.tail, inps.shape[1])
             amp = self.device.type == "cuda" and next(self.model.parameters()).dtype == torch.bfloat16

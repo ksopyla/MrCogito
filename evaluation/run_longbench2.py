@@ -213,10 +213,11 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
             for r in recs:
                 done[(r["task"], r["index"])] = r
                 f.write(json.dumps(r, default=str) + "\n")
-        longest = max(r.get("tokens") or 0 for r in recs)
+        longest = max(recs, key=lambda r: r.get("tokens") or 0)
         log(f"[{datetime.now(timezone.utc):%H:%M:%SZ}] {a + len(part)}/{len(todo)}: {len(recs)} scored in "
-            f"{time.time() - t1:.0f} s, longest prompt {longest:,} tokens, "
-            f"correct {sum(r['acc'] for r in recs):.0f}")
+            f"{time.time() - t1:.0f} s, correct {sum(r['acc'] for r in recs):.0f}; longest prompt "
+            f"{longest.get('tokens') or 0:,} tokens ({longest.get('read') or 0:,} read) in "
+            f"{longest.get('seconds')} s, peak {longest.get('gpu_gb', '?')} GB")
     harness = f"lm-eval {lm_eval.__version__}"
     rows = bucket_rows(model, precision, harness, items, done, window)
     (out_dir / "longbench2.json").write_text(json.dumps({
