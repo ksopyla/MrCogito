@@ -341,7 +341,7 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    |---|---|---|---|---|
    | N7 | reasoning traces as summary data: long worked solutions (open, permissively licensed trace sets) packed into 64k – 256k rows, two fifths summaries-only, so the later steps and the answer read the earlier steps through the summaries; 10 % of the next long stage. **Pre-flight 2026-12-20 (E41 log, 09:28 UTC): on 32 held-out OpenMathReasoning solutions of 8k – 32k tokens the far past is worth 0.25 nats a token at the end (64k documents: 0.29), two thirds of it the problem's own steps; the interim model's summaries already carry 62 % of it (published 49 %), so the old mark was met untrained.** Screen on Odra (free): 600 rows of 128k from the interim model, 20 % solutions against the same pool alone. **Done 2026-12-21: between the marks** — the answer's summaries' share 68 % against the control's 63 % (+5.3 points, 95 % [3.5, 7.3], higher on 29 of 32 solutions), short of 75 % and +8, above the 3-point kill; far read 28 / 26 / 27 against 28 / 26 / 26; 64k +0.0022 and core −0.58 (ARC-Easy −3.1), each just over its mark, the cost of the documents the solutions displaced. **Kept as 10 % of the next long stage, not a stage of its own** | Odra, free (screen); inside N4 / N6's stage later | do summaries carry a reasoning state | (reset 2026-12-20, against the control arm) the answer's summaries' share ≥ 75 % and ≥ 8 points above the control; no harm: 64k documents within 0.002, core within 0.5, far read 512k – 2M with the carry within 2 later digits of 28; kill under 3 points |
    | N8 | RL on the read, not on the text: the choice of places to open and the carry across passes as the action, reward = the planted answer's probability at 2 – 4× the training length (TAMTRL's per-step form), the summaries kept on the exact gradient | Odra, free (slow) | can a trained choice reach 4M – 10M | 4M above the test-time carry's 48 later digits, 10M above 20 of 28 |
-   | N9 | long rows chosen by how much their far past matters, scored by the model itself ('on' against its local-only 'off' read; LongPPL key-token density on the front half, Jia et al. 2026, arXiv 2610.24469: +3.3 RULER / +4.5 HELMET over random long documents at 128k, three seeds; LongFilter, arXiv 2510.25804: filtered data worth about twice its tokens); the best 40 % of 1,500 candidates per source, the control's source shares kept, and a contrast arm with the worst 40 %. **Done 2026-12-22: killed on its mark, a retrieval win instead** — 64k summaries-only −0.0002 [−0.0026, +0.0018] against the control (the least-dependent arm −0.0001: no dose-response at all on the summaries); RULER 16k 51.2 against 48.8 (+2.5 [+1.2, +3.8]) and 46.8 for the least-dependent rows, a 4.5-point spread in order (one seed each); 64k normal +0.0015, core −0.52 (just over its mark), held-out solutions' share 62.6 % against 62.7 %. **Data choice moves retrieval, not the summaries** (every data change at this size leaves their share at 62 – 63 %); selection goes into the next long stage as a retrieval lever | Odra, free | does what a row teaches move the summaries, not just how many rows | 64k summaries-only ≥ 0.005 better than N7's control (= doubling the rows), normal within +0.002; core within 0.5, far read within 2 later digits; kill under 0.002 |
+   | N9 | long rows chosen by how much their far past matters, scored by the model itself ('on' against its local-only 'off' read; LongPPL key-token density on the front half, Jia et al. 2026, arXiv 2610.24469: +3.3 RULER / +4.5 HELMET over random long documents at 128k, three seeds; LongFilter, arXiv 2510.25804: filtered data worth about twice its tokens); the best 40 % of 1,500 candidates per source, the control's source shares kept, and a contrast arm with the worst 40 %. **Done 2026-12-22: killed on its mark, a retrieval win instead** — 64k summaries-only −0.0002 [−0.0026, +0.0018] against the control (the least-dependent arm −0.0001: no dose-response at all on the summaries); RULER 16k 51.2 against 48.8 (+2.5 [+1.2, +3.8]) and 46.8 for the least-dependent rows, a 4.5-point spread in order (one seed each); 64k normal +0.0015, core −0.52 (just over its mark), held-out solutions' share 62.6 % against 62.7 %. **Data choice moves retrieval, not the summaries** (every data change at this size leaves their share put: held-out solutions 62 – 63 %, 64k documents 55 – 59 %); selection goes into the next long stage as a retrieval lever | Odra, free | does what a row teaches move the summaries, not just how many rows | 64k summaries-only ≥ 0.005 better than N7's control (= doubling the rows), normal within +0.002; core within 0.5, far read within 2 later digits; kill under 0.002 |
    | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
    | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
 
@@ -574,6 +574,38 @@ tokens, as GCA / HSA), so routing learns from the LM loss; (c) a routing KL: for
 distribution over the candidate concepts matched to the exact attention mass of their member tokens (RecSA, DSA),
 the reader not frozen (writer-only training failed here). A log-length scale of the read's logits (SSMax) is a
 test-time check first. The 1M diagnosis (opened or not, per answer token) picks among them.
+
+**How many tokens a summary may hold (measured here and published, 2026-12-22).** Every data and objective change
+at 141M left the summaries' share of the far gain where it was (55 – 59 % on the release test's 64k documents), so
+the room probe changed only the size of a summary, at test time, on N7's control weights (summaries-only read,
+the release test's 55 documents, nothing trained): **8 tokens a summary (as trained) 56.7 %, 4 tokens 74.3 %,
+2 tokens 85.2 %, 1 token 91.0 %**, every source alike, the normal read within +0.0014. Following every node of
+the tree instead (8 tokens a summary everywhere, 18 documents) changed nothing (+0.0007 nats): a query's 64 followed
+level-2 nodes, about 4,096 tokens read at leaf size, already hold what the far read uses, and what it loses is the
+detail inside those places. So the leaf summary's size, not the upper levels or the routing, is the limit. This is
+the summary's rate–distortion curve, not a free gain: a 1-token summary is the token itself, each halving doubles
+the leaf entries stored and scanned, and the normal read gains nothing at 64k. Published curves agree: about 4× is close to free and each doubling past it costs
+(gist tokens on Llama-3.1-8B, [2412.17483](https://arxiv.org/abs/2412.17483): 46.2 / 40.7 / 34.9 / 31.0 on long
+tasks at 4 / 8 / 16 / 32×, full attention 55.6, recall falling fastest; ICAE: 4× near lossless, 8× "much less
+satisfactory"; ShadowKV's mean-key landmarks lose accuracy past 8 tokens a chunk; Multipole attention's centroid
+read, our read rule, stops improving at 16 – 32 tokens a centroid). What makes a summary richer at the same size:
+
+| method | mechanism | effect |
+|---|---|---|
+| InfLLM ([2402.04617](https://arxiv.org/abs/2402.04617)) | several representative keys per unit (the best-scoring tokens), not one mean | key retrieval 96.8 against 84.6 for the mean key |
+| ShadowKV ([2410.21465](https://arxiv.org/abs/2410.21465)) | mean landmarks plus the chunks least like their mean kept exact | RULER 83.6 (full 85.5, Quest 76.3) |
+| MuSe ([2509.10406](https://arxiv.org/abs/2509.10406)) | centroid plus a key–value covariance term applied to the query's residual | relative error 0.045 → 0.025 |
+| REFRAG ([2509.01092](https://arxiv.org/abs/2509.01092)), density-aware ratios ([2603.25926](https://arxiv.org/abs/2603.25926)) | finer summaries where the text is dense, coarser elsewhere, same average | beats a uniform ratio at the same average, most at 4 – 16× |
+| gist-token study | a reconstruction loss and token-importance weights in training | +4.0 / +2.9 at 4 / 8×, recall 40.6 → 62.1 at 4× |
+| Activation Beacon, M3 | ratio drawn per chunk in training | needed for length extension; about neutral for mean pooling |
+
+For our weight-free summaries (mean key, mean value, key variance) the levers are: the size itself (a training
+run at 4 tokens a summary, queued: does training at the finer size add to the test-time switch, does the normal
+read, RULER or the far read gain, what does it cost in speed and memory); finer summaries only where a query
+looks (the followed nodes' concepts split once more at read time from the stored keys and values: the detail
+without storing finer summaries for every block); at a fixed average size, an uneven split, more summaries where
+a block's keys spread most (the density-aware result); and a second vector per summary (MuSe's covariance term
+at rank 1 costs what halving the size costs, so it must beat the halving to be worth it).
 
 ---
 
@@ -882,6 +914,9 @@ past its window (1M → 10M), and in what a tree of summaries makes possible (ha
 ## 7. Open questions
 - Does a reading-layer target transfer to the final next-token loss at 150M, or is the KL on outputs needed?
 - Does the writer's room (a value per head, ~8 numbers per token at level 1) cap what summaries can carry?
+  **Answered 2026-12-22 (section 3, last part): the leaf summary's size does** — 8 → 4 → 2 → 1 tokens a summary
+  carry 57 → 74 → 85 → 91 % of the far gain at test time, untrained; following every tree node does not help. Open:
+  what a training run at 4 tokens adds, and what an uneven split buys at the same average size.
 - Short replay inside 256k rows: packed short documents, or separate 4k rows in the same stage?
 - How to build document QA for long documents without a large model (programmatic questions over entities and
   numbers, or a small generator on Odra)?

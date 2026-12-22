@@ -4340,8 +4340,8 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   our scale: dependency-selected data buys retrieval. **Reading:** the score picks rows where the whole read gains
   from the far past, and the cheapest way the model cashes that gain is to open the right block and copy (the
   repetition caveat above points the same way), not to write better summaries. Across every data change at this
-  size — twice the rows, worked solutions, dependency selection — the summaries' share on held-out documents stays
-  at 62 – 63 %; only the solutions moved it, and only on solutions. So **data choice is a lever for retrieval, not
+  size — twice the rows, worked solutions, dependency selection — the summaries' share stays put (held-out solutions
+  62 – 63 %, the release test's 64k documents 55 – 59 %); only the solutions moved it, and only on solutions. So **data choice is a lever for retrieval, not
   for the summaries**; what the summaries hold is set by the objective and the architecture (part 3's per-document
   bound, the token-class diagnosis of 14:30 UTC: the same two thirds of every kind of token). Queued (free, card 0,
   03:12 UTC): RULER 16k read summaries-only on the control and both arms (`Cache/ops/ruler_sumonly.py`,
@@ -4367,12 +4367,47 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   of about 8 tokens is one mean key and one mean value: it can say "a number was here", not which digits); N9's
   retrieval gain is a gain in opening and copying, not in what the summaries say. The summaries still decide *what
   gets opened* (the scan ranks concepts by their summary logit before re-ranking 512 by their members), so they
-  carry two jobs: the gist (62 – 63 % of the far gain on documents) and the address. Data selection trained the
+  carry two jobs: the gist (57 % of the far gain on the release test's 64k documents, 63 % on held-out solutions) and the address. Data selection trained the
   second; nothing at this size has moved the first. Also the far read of the most-dependent arm (04:50 UTC): later
   digits 28 / 26 / **24** of 28 at 512k / 1M / 2M against the control's 28 / 26 / 26 — at the mark's edge (within
   2), one draw of 28 texts. Running: the room probe (card 0 from 05:09 UTC, `Cache/ops/room_probe.sh`): N7's
   control read summaries-only on the release test's 64k documents with finer concepts (4, 2, 1 tokens a summary) and
   every node followed, to see whether the summaries' third is lost to leaf room or to the upper levels.
+
+- **2026-12-22 08:55 UTC, room probe: what the summaries lose is the detail inside the few places a query follows —
+  8 → 4 → 2 → 1 tokens a summary carry 57 → 74 → 85 → 91 % of the far gain with nothing trained; following every node
+  changes nothing.** N7's control weights, the summaries-only read (nothing opened) on the release test's 55 documents
+  of 64k, config variants at test time only (`Cache/ops/room_probe.sh`, `room_cfg.py`; card 0, 05:09 – 08:47 UTC;
+  results `Cache/e41/room/`, table `Cache/ops/room_cmp.py`). 'off' (no memory) 2.5085 and the normal read 2.2393 nats
+  a token are the control's own; share = (off − summaries-only) / (off − normal):
+
+  | concepts a block (tokens a summary) | summaries-only | share | against trained (95 %, by document) | normal read | s a document |
+  |---|---|---|---|---|---|
+  | 64 (8), as trained | 2.3558 | 56.7 % | — | 2.2393 | 13 |
+  | 128 (4) | 2.3084 | 74.3 % | −0.0474 [−0.0628, −0.0344] | +0.0009 | 15 |
+  | 256 (2) | 2.2792 | 85.2 % | −0.0765 [−0.0994, −0.0566] | +0.0014 | 17 |
+  | 512 (1) | 2.2636 | 91.0 % | −0.0922 [−0.1184, −0.0685] | +0.0008 | 33 |
+
+  Every source moves alike (8 → 1 tokens: arxiv 60 → 94 %, doab 59 → 91, gutenberg 63 → 89, hansard 52 → 92, usgpo
+  53 → 90). **Every node followed** (`tree_follow=4096`, 8 tokens a summary everywhere: the flat read written as
+  summaries) on the first 18 documents (gutenberg, arxiv): 2.4970 against 2.4963 as trained (+0.0007), at 7.4 minutes a
+  document against 13 s, so it was stopped there and the one-token form of it not run. **Reading:** in the
+  summaries-only read a query follows 64 level-2 nodes, so about 4,096 tokens (6 % of a 64k document) are read at
+  leaf size and the rest at 64 tokens a node or coarser; widening that to every block buys nothing, sharpening it
+  buys almost everything. The far gain of an ordinary document sits in the exact content of a few thousand tokens,
+  and a mean of 8 keys and values blurs it. So the limit is the leaf summary's size (the open question of
+  `training_protocol.md` section 7), not the data, the objective, the upper levels or the routing: that is why twice
+  the rows, worked solutions, selection, KL and the wide writer all left the share where it was. It is a
+  rate–distortion curve, not a free gain: a 1-token summary is the token (the last row is close to opening the
+  4,096 tokens under the followed nodes), each halving doubles the leaf entries stored and scanned, and the normal
+  read gains nothing at 64k. Published curves have the same shape (4× close to free, each doubling past it costs;
+  protocol section 3). Running (card 0, 08:50 UTC, `room_probe2.sh`): the matched control, 8 tokens a summary with 128
+  and 256 nodes followed (the leaf entries of the 4- and 2-token rows), all 55 documents. Queued behind it
+  (`queue_pb128.sh`, held by `gate.sh` until 13:00 UTC because card 0 first serves the inference-speed session): N7's
+  control run again with 4 tokens a summary (same start, rows, order, seed and recipe), its release tests, RULER
+  summaries-only, held-out solutions and far read, and N7's control switched to 4 tokens at test time through the
+  same tests: does training at the finer size add to the switch, and do the normal read, retrieval or the far read
+  move. N9's second-seed control is held (gate, card 2) until the speed session frees the cards.
 
 ## Result
 <Filled in after, by experiment-track.>
