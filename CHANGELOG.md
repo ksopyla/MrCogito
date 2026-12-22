@@ -50,6 +50,18 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
   the right answers in the replies). The harness's own number stays in the store as a second row.
 - [added] `compare_table.py --cost_since DAY` (one campaign's card-minutes) and `--date` for ingested RULER rows,
   which otherwise keep the day their files were written; the store's first rows (MMLU, GSM8K, earlier RULER runs).
+- [changed] a task's second reading is a row of its own and the tables show it under the main one: GSM8K read by
+  the last number (the strict pattern stops at "$" in "The answer is $70."), MATH by `math_verify`, and the
+  length-normalised score of HellaSwag, ARC and PIQA, which is the one cards print (Gemma 3 270M, HellaSwag at 10
+  examples: 34.4 plain, 41.8 normalised, 40.9 published). The reproduced-against-published table names the reading
+  that closes a gap. Ingest adds a reading from the harness results a task file keeps (no rerun).
+- [fixed] long-text scoring of Hub models (`HFTailLM`): the model's own forward with the input of its output layer
+  cut to the last positions, checked against the same uncached forward. The first version rebuilt the forward from
+  `base_model` and compared it with the cached one: bf16 rounding alone differs by 0.4 nats between a model's cached
+  and uncached forward, so every text of Qwen3-0.6B-Base was refused (503 of 503, 26 card-minutes).
+- [fixed] `run_longbench2.py` sets `MC_DYNAMO_CACHE_LIMIT=4096` unless the caller set it: our models compile their
+  attention once per text length and kept 128 versions, so the 129th text of a process fell back to a dense path
+  that asks for hundreds of GiB (57 texts of the 32k-128k bucket failed that way, then scored in a second run).
 
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
