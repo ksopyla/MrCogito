@@ -1,0 +1,327 @@
+# The models of the comparison tier: ours first, then the public small base models we compare with.
+# `evaluation/run_lm_eval_suite.py --model <key>` and `evaluation/run_longbench2.py --model <key>` read this file, so
+# adding a model is one entry here. `evaluation/compare_table.py` reads the `published` numbers from here and prints
+# them in brackets beside our own measurement of the same model.
+#
+# Fields of a model:
+#   hub_id           Hub repository (what a reader can download)
+#   kind             base | chat  (only base models are scored by this tier; a chat entry is listed for its numbers)
+#   params_m         parameters in millions, as the Hub's weight files count them
+#   precision        the precision the model is run in: its training precision (bfloat16 | float16 | float32)
+#   context          tokens the model reads at once (its card's figure; the harness cuts longer inputs from the left)
+#   start            how an input starts: tokenizer_default (what the model's own tokenizer does: `start_note` says
+#                    what that is) | bos (force a start token) | none (force none)
+#   env              the Python environment it needs (see `envs`)
+#   licence, gated   as on the Hub (gated: the weights need an accepted licence and a token)
+#   training_tokens  as its card or paper states them (quoted, not measured by us)
+#   run              false = listed for its published numbers only (gated without access, chat model, too large)
+#   published        numbers its authors (or a named third party, `by`) publish for the base model:
+#                    task = a task key of evaluation/compare_tier.py, shots as printed, value in %, the source, the
+#                    date we read it. `protocol` repeats the source's own label when it says more than the shots.
+#
+# Every published number below was read from its source on 2026-12-22 (card pages and the arXiv HTML render).
+
+harness: lm-eval 0.4.11
+
+envs:
+  default:
+    about: the repository's own environment (`uv sync`), transformers 4.57
+    transformers: ">=4.57,<5"
+  transformers5:
+    about: >-
+      a second environment for models whose code is only in transformers 5 (Qwen3.5 needs >= 5.2). Create it once:
+      `uv venv <dir> --python 3.12`, then `uv pip install --python <dir> torch==2.11.0 "transformers>=5.2"
+      "lm-eval[hf,math]==0.4.11" datasets==4.8.4 evaluate pyyaml wonderwords accelerate`; start the run with that
+      interpreter (`PY_TRANSFORMERS5=<dir>/bin/python scripts/compare_tier.sh ...`).
+    transformers: ">=5.2"
+
+models:
+  concept-tree-140m-66.1bt:
+    ours: true
+    loader: perceiver_ar          # our adapter; --checkpoint gives the local checkpoint folder
+    hub_id: Meridian21Lab/concept-tree-140m-66.1bt
+    kind: base
+    params_m: 141.5
+    precision: bfloat16
+    context: 262144
+    context_note: one forward up to 262,144 tokens (its longest training rows); longer texts window by window
+    start: tokenizer_default
+    start_note: no start token (the harness's default for its tokenizer, as in the release card's runs)
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "66.1B"
+    published: []
+
+  qwen3-0.6b-base:
+    hub_id: Qwen/Qwen3-0.6B-Base
+    kind: base
+    params_m: 596.0
+    precision: bfloat16
+    context: 32768
+    start: tokenizer_default
+    start_note: no start token (add_bos_token false, no bos token)
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "36T (the Qwen3 family: \"pre-trained on 36 trillion tokens across 119 languages\")"
+    published:
+      - {task: mmlu, shots: 5, value: 52.81, protocol: "5-shot", source: "Qwen3 Technical Report, arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: mmlu_pro, shots: 5, value: 24.74, protocol: "5-shot, CoT", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: bbh_cot, shots: 3, value: 41.47, protocol: "3-shot, CoT", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: gpqa_cot, shots: 5, value: 26.77, protocol: "5-shot, CoT", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: gsm8k, shots: 4, value: 59.59, protocol: "4-shot, CoT", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: math, shots: 4, value: 32.44, protocol: "4-shot, CoT", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 36.60, protocol: "MBPP-3shot", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 52.4, protocol: "5-shot, accuracy", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: gsm8k, shots: 8, value: 60.9, protocol: "8-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 29.8, protocol: "4-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 39.0, protocol: "3-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 30.5, protocol: "0-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+
+  gemma-3-270m:
+    hub_id: google/gemma-3-270m
+    kind: base
+    params_m: 268.1
+    precision: bfloat16
+    context: 32768
+    start: tokenizer_default
+    start_note: the tokenizer adds <bos> (add_bos_token true)
+    env: default
+    licence: gemma
+    gated: true
+    training_tokens: "6T (\"the 270M with 6 trillion tokens\")"
+    published:
+      - {task: hellaswag, shots: 10, value: 40.9, protocol: "10-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: boolq, shots: 0, value: 61.4, protocol: "0-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: piqa, shots: 0, value: 67.7, protocol: "0-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: triviaqa, shots: 5, value: 15.4, protocol: "5-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: arc_challenge, shots: 25, value: 29.0, protocol: "25-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: arc_easy, shots: 0, value: 57.7, protocol: "0-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: winogrande, shots: 5, value: 52.0, protocol: "5-shot", source: "google/gemma-3-270m card", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 26.5, protocol: "5-shot, accuracy", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: gsm8k, shots: 8, value: 1.1, protocol: "8-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 0.6, protocol: "4-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 2.0, protocol: "3-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 3.1, protocol: "0-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+
+  smollm2-135m:
+    hub_id: HuggingFaceTB/SmolLM2-135M
+    kind: base
+    params_m: 134.5
+    precision: bfloat16
+    context: 8192
+    start: tokenizer_default
+    start_note: no start token (no post-processor)
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "2T (\"trained on 2 trillion tokens\")"
+    published:
+      - {task: triviaqa, shots: 0, value: 4.1, protocol: "zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: gsm8k_plain, shots: 5, value: 1.4, protocol: "5-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: mmlu_cloze, shots: 0, value: 31.5, protocol: "MMLU (cloze), zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: hellaswag, shots: 0, value: 42.1, protocol: "zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: piqa, shots: 0, value: 68.4, protocol: "zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: winogrande, shots: 0, value: 51.3, protocol: "zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-135M card", read: 2026-12-22}
+      - {task: gsm8k, shots: 8, value: 1.8, protocol: "8-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 0.4, protocol: "4-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 3.8, protocol: "3-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 0.0, protocol: "0-shot, pass@1", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+
+  qwen3.5-0.8b-base:
+    hub_id: Qwen/Qwen3.5-0.8B-Base
+    kind: base
+    params_m: 873.4
+    precision: bfloat16
+    context: 262144
+    start: tokenizer_default
+    start_note: no start token (add_bos_token false, no bos token)
+    env: transformers5
+    licence: apache-2.0
+    gated: false
+    training_tokens: "not stated on its card"
+    published: []       # its card prints no base-model numbers (the chat model's card has tables)
+
+  # ---- listed for their published numbers; not part of the default run ----
+  granite-4.0-350m-base:
+    hub_id: ibm-granite/granite-4.0-350m-base
+    kind: base
+    params_m: 352.4
+    precision: bfloat16
+    context: 32768
+    start: tokenizer_default
+    start_note: no start token (add_bos_token false); a forced <|end_of_text|> start breaks long inputs
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "≈15T (\"approximately 15 trillion tokens\")"
+    run: false
+    published:
+      - {task: mmlu, shots: 5, value: 33.08, protocol: "5-shot", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: mmlu_pro, shots: 5, value: 11.29, protocol: "5-shot, CoT", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: bbh_cot, shots: 3, value: 32.19, protocol: "3-shot, CoT", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: gsm8k, shots: 8, value: 24.11, protocol: "8-shot", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: math, shots: 4, value: 9.96, protocol: "Minerva Math, 4-shot", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 32.0, protocol: "pass@1", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 45.0, protocol: "pass@1 (shots not stated)", source: "ibm-granite/granite-4.0-350m-base card", read: 2026-12-22}
+
+  gemma-3-1b-pt:
+    hub_id: google/gemma-3-1b-pt
+    kind: base
+    params_m: 999.9
+    precision: bfloat16
+    context: 32768
+    start: tokenizer_default
+    start_note: the tokenizer adds <bos> (add_bos_token true)
+    env: default
+    licence: gemma
+    gated: true
+    training_tokens: "2T (\"1B with 2 trillion tokens\")"
+    run: false
+    published:
+      - {task: hellaswag, shots: 10, value: 62.3, protocol: "10-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: boolq, shots: 0, value: 63.2, protocol: "0-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: piqa, shots: 0, value: 73.8, protocol: "0-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: triviaqa, shots: 5, value: 39.8, protocol: "5-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: arc_challenge, shots: 25, value: 38.4, protocol: "25-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: arc_easy, shots: 0, value: 73.0, protocol: "0-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: winogrande, shots: 5, value: 58.2, protocol: "5-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: bbh, shots: 3, value: 28.4, protocol: "few-shot", source: "google/gemma-3-1b-pt card", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 26.26, protocol: "5-shot", by: "Qwen3 Technical Report", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+      - {task: gsm8k, shots: 4, value: 2.20, protocol: "4-shot, CoT", by: "Qwen3 Technical Report", source: "arXiv 2505.09388 v1, Table 8", read: 2026-12-22}
+
+  smollm2-360m:
+    hub_id: HuggingFaceTB/SmolLM2-360M
+    kind: base
+    params_m: 361.8
+    precision: bfloat16
+    context: 8192
+    start: tokenizer_default
+    start_note: no start token
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "4T (\"trained on 4 trillion tokens\")"
+    run: false
+    published:
+      - {task: triviaqa, shots: 0, value: 16.9, protocol: "zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-360M card", read: 2026-12-22}
+      - {task: gsm8k_plain, shots: 5, value: 3.2, protocol: "5-shot, lighteval", source: "HuggingFaceTB/SmolLM2-360M card", read: 2026-12-22}
+      - {task: mmlu_cloze, shots: 0, value: 35.8, protocol: "MMLU (cloze), zero-shot, lighteval", source: "HuggingFaceTB/SmolLM2-360M card", read: 2026-12-22}
+      - {task: gsm8k, shots: 8, value: 5.0, protocol: "8-shot, em", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 24.7, protocol: "5-shot, accuracy", by: "MobileLLM-R1 card", source: "facebook/MobileLLM-R1-950M-base card, base-model table", read: 2026-12-22}
+
+  mobilellm-r1-140m-base:
+    hub_id: facebook/MobileLLM-R1-140M-base
+    kind: base
+    params_m: 140.2
+    precision: bfloat16
+    context: 4096
+    start: tokenizer_default
+    start_note: not verified (the repository is gated; its tokenizer files were not readable)
+    env: default
+    licence: fair-noncommercial-research
+    gated: true
+    training_tokens: "4.2T (its paper: \"With only 4.2T training tokens\")"
+    run: false          # gated, non-commercial licence: needs the author's accepted access
+    published:
+      - {task: gsm8k, shots: 8, value: 16.3, protocol: "8-shot, em", source: "facebook/MobileLLM-R1-140M-base card", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 4.6, protocol: "4-shot, em", source: "facebook/MobileLLM-R1-140M-base card", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 15.9, protocol: "0-shot, pass@1", source: "facebook/MobileLLM-R1-140M-base card", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 5.4, protocol: "3-shot, pass@1", source: "facebook/MobileLLM-R1-140M-base card", read: 2026-12-22}
+
+  mobilellm-r1-360m-base:
+    hub_id: facebook/MobileLLM-R1-360M-base
+    kind: base
+    params_m: 359.4
+    precision: bfloat16
+    context: 4096
+    start: tokenizer_default
+    start_note: not verified (gated repository)
+    env: default
+    licence: fair-noncommercial-research
+    gated: true
+    training_tokens: "4.2T (its paper)"
+    run: false
+    published:
+      - {task: gsm8k, shots: 8, value: 39.4, protocol: "8-shot, em", source: "facebook/MobileLLM-R1-360M-base card", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 13.4, protocol: "4-shot, em", source: "facebook/MobileLLM-R1-360M-base card", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 32.9, protocol: "0-shot, pass@1", source: "facebook/MobileLLM-R1-360M-base card", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 20.8, protocol: "3-shot, pass@1", source: "facebook/MobileLLM-R1-360M-base card", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 26.8, protocol: "5-shot, accuracy", source: "facebook/MobileLLM-R1-360M-base card", read: 2026-12-22}
+
+  mobilellm-r1-950m-base:
+    hub_id: facebook/MobileLLM-R1-950M-base
+    kind: base
+    params_m: 949.7
+    precision: bfloat16
+    context: 4096
+    start: tokenizer_default
+    start_note: not verified (gated repository)
+    env: default
+    licence: fair-noncommercial-research
+    gated: true
+    training_tokens: "4.2T (its paper)"
+    run: false
+    published:
+      - {task: gsm8k, shots: 8, value: 61.6, protocol: "8-shot, em", source: "facebook/MobileLLM-R1-950M-base card", read: 2026-12-22}
+      - {task: math500, shots: 4, value: 26.8, protocol: "4-shot, em", source: "facebook/MobileLLM-R1-950M-base card", read: 2026-12-22}
+      - {task: humaneval, shots: 0, value: 46.3, protocol: "0-shot, pass@1", source: "facebook/MobileLLM-R1-950M-base card", read: 2026-12-22}
+      - {task: mbpp, shots: 3, value: 39.2, protocol: "3-shot, pass@1", source: "facebook/MobileLLM-R1-950M-base card", read: 2026-12-22}
+      - {task: mmlu, shots: 5, value: 47.4, protocol: "5-shot, accuracy", source: "facebook/MobileLLM-R1-950M-base card", read: 2026-12-22}
+
+  lfm2.5-350m-base:
+    hub_id: LiquidAI/LFM2.5-350M-Base
+    kind: base
+    params_m: 354.5
+    precision: bfloat16
+    context: 32768
+    context_note: its card says 32,768; its config says 128,000
+    start: tokenizer_default
+    start_note: the tokenizer adds <|startoftext|>
+    env: transformers5
+    licence: lfm1.0
+    gated: false
+    training_tokens: "28T (\"Training budget: 28T tokens\")"
+    run: false
+    published: []       # no base-model numbers on its card or blog
+
+  pythia-160m:
+    hub_id: EleutherAI/pythia-160m
+    kind: base
+    params_m: 162.3
+    precision: float32
+    precision_note: trained in fp16; bf16 costs it about 6 points of ARC-Easy, so it runs in fp32
+    context: 2048
+    start: tokenizer_default
+    start_note: no start token
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "300B (299,892,736,000)"
+    run: false
+    published:
+      - {task: arc_easy, shots: 0, value: 43.52, protocol: "0-shot, lm-eval (acc)", source: "EleutherAI/pythia evals, 160m_step143000.json", read: 2026-12-22}
+      - {task: piqa, shots: 0, value: 62.73, protocol: "0-shot, lm-eval (acc)", source: "EleutherAI/pythia evals, 160m_step143000.json", read: 2026-12-22}
+      - {task: winogrande, shots: 0, value: 53.12, protocol: "0-shot, lm-eval (acc)", source: "EleutherAI/pythia evals, 160m_step143000.json", read: 2026-12-22}
+
+  smollm3-3b-base:
+    hub_id: HuggingFaceTB/SmolLM3-3B-Base
+    kind: base
+    params_m: 3075.1
+    precision: bfloat16
+    context: 65536
+    context_note: trained at 64k; its card states up to 128k with YaRN extrapolation
+    start: tokenizer_default
+    start_note: not verified (no bos token in its tokenizer config)
+    env: default
+    licence: apache-2.0
+    gated: false
+    training_tokens: "11.2T"
+    run: false          # 22× our size: listed for its long-context numbers
+    published:
+      - {task: ruler_32k, shots: 0, value: 76.35, protocol: "Ruler 32k, lighteval", source: "HuggingFaceTB/SmolLM3-3B-Base card", read: 2026-12-22}
+      - {task: ruler_64k, shots: 0, value: 67.85, protocol: "Ruler 64k, lighteval", source: "HuggingFaceTB/SmolLM3-3B-Base card", read: 2026-12-22}
+      - {task: ruler_128k, shots: 0, value: 61.03, protocol: "Ruler 128k, lighteval", source: "HuggingFaceTB/SmolLM3-3B-Base card", read: 2026-12-22}
+      - {task: math, shots: 4, value: 46.10, protocol: "MATH (4-shot), lighteval", source: "HuggingFaceTB/SmolLM3-3B-Base card", read: 2026-12-22}
+      - {task: gsm8k_plain, shots: 5, value: 67.63, protocol: "GSM8k (5-shot), lighteval", source: "HuggingFaceTB/SmolLM3-3B-Base card", read: 2026-12-22}

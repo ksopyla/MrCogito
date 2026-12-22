@@ -10,15 +10,50 @@ report, so our numbers are directly comparable at equal harness version:
     full : core + mmlu (0-shot) + sciq + copa                (+ ~30 min)
     leaderboard : blimp arc_easy wikitext, scored as the Tiny-ML Leaderboard does (BLiMP acc over 67 sets,
            ARC-Easy acc, WikiText-2 byte perplexity; evaluation/tiny_ml_board.py turns them into its score)
+    fewshot : the comparison tier (2026-12-22): the few-shot checks that 2026 small-model cards report, each with
+           the harness's own prompt, examples, answer length and scoring, one harness call per task:
+
+           | task      | harness task        | shots | scored by  | answer length | metric                    | guess |
+           |-----------|---------------------|------:|------------|--------------:|---------------------------|------:|
+           | mmlu      | mmlu                |     5 | likelihood | one letter    | acc                       |  25 % |
+           | gpqa      | gpqa_main_n_shot    |     5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
+           | gpqa_diamond | gpqa_diamond_n_shot |  5 | likelihood | one letter    | acc (gated dataset)       |  25 % |
+           | bbh       | bbh_fewshot         |     3 | generation | 256 tokens    | exact_match               | ≈17 % |
+           | bbh_cot   | bbh_cot_fewshot     |     3 | generation | 1,024 tokens  | exact_match, "the answer is X" | ≈17 % |
+           | triviaqa  | triviaqa            |     5 | generation | 256 tokens    | exact_match (any alias)   |   0 % |
+           | gsm8k     | gsm8k_cot           |     8 | generation | 256 tokens    | exact_match, "The answer is N." | 0 % |
+           | math      | minerva_math        |     4 | generation | 256 tokens    | exact_match (sympy-equal) |   0 % |
+           | humaneval | humaneval           |     0 | generation | 1,024 tokens  | pass@1 (its tests run)    |   0 % |
+           | mbpp      | mbpp                |     3 | generation | 256 tokens    | pass@1 (its tests run)    |   0 % |
+           | mmlu_pro  | mmlu_pro            |     5 | generation | 2,048 tokens  | exact_match, "answer is (X)" | ≈11 % |
+
+           Greedy decoding; the answer length is the task's own (256 is the harness's default where a task names
+           none), never a hand-set cap. Each task gets the input length its longest prompt needs (the adapter's
+           default of 2,048 cuts few-shot prompts), a model with a smaller window reads the end of the prompt, and
+           the number of cut prompts is written beside the result. HumanEval and MBPP execute generated code: only
+           as the harness does (`HF_ALLOW_CODE_EVAL=1` for that task alone), in a throwaway working directory, with
+           the harness's 3 s timeout, never as root. GPQA is skipped with a message while its dataset is gated and
+           the run has no token. `--tasks gsm8k@4,hellaswag@10` runs a task with another number of examples (the
+           protocols some cards use). The protocol of every task, with its reasons, is in
+           `evaluation/compare_tier.py`; results go to the results store (`evaluation/results_store.py`), one row
+           per number, and `evaluation/compare_table.py` prints the comparison.
 
 Usage (GPU server, from the repo root):
     uv run python evaluation/run_lm_eval_suite.py --checkpoint Cache/Training/<run>/final --tag e18_stageA
     uv run python evaluation/run_lm_eval_suite.py --hf_model HuggingFaceTB/SmolLM2-135M --tag ref_smollm2_135m
     uv run python evaluation/run_lm_eval_suite.py --checkpoint <ck> --tag t --tier full --limit 200   # smoke
+    # the comparison tier: a model of evaluation/reference_models.yaml (its precision, context, start of input and
+    # environment come from there), or one of ours with its checkpoint folder
+    uv run python evaluation/run_lm_eval_suite.py --tier fewshot --model qwen3-0.6b-base
+    uv run python evaluation/run_lm_eval_suite.py --tier fewshot --model concept-tree-140m-66.1bt --checkpoint <ck>
+    uv run python evaluation/run_lm_eval_suite.py --tier fewshot --model smollm2-135m --limit 20   # smoke
+    scripts/compare_tier.sh <model> [checkpoint]            # the same with the packages MATH's scoring needs
 
 Outputs:
     <out_dir>/<tag>.json          full `lm_eval.simple_evaluate` result (results, versions, configs)
     <out_dir>/summary.csv         one row per (tag): main metric per task + suite average (appended)
+    fewshot tier: <out_dir>/<tag>/<task>.json and <task>_replies.jsonl (every item's reply and score), and rows in
+    the results store (--store; default docs/2_Experiments_Registry/results/evaluations/comparison_tier/results.csv)
 """
 from __future__ import annotations
 
@@ -98,6 +133,39 @@ def summarize(results: dict, tasks: list[str], metrics: dict | None = None) -> d
     return row
 
 
+def run_fewshot_tier(args) -> int:
+    """`--tier fewshot`: one model through the comparison tier (evaluation/compare_tier.py)."""
+    from evaluation import compare_tier, reference_models, results_store
+
+    if args.model:
+        entry = reference_models.get_model(args.model, args.models_file)
+        if entry["kind"] != "base":
+            raise SystemExit(f"{args.model}: a {entry['kind']} model; this tier scores base models")
+        try:
+            lm = reference_models.build_lm(
+                entry, checkpoint=args.checkpoint, device=args.device, batch_size=args.batch_size,
+                max_length=args.max_length, attn_backend=args.attn_backend, use_hf_token=args.use_hf_token,
+                dtype=args.dtype, models_file=args.models_file)
+        except reference_models.ModelSkipped as e:
+            print(e)
+            return 3
+        info = compare_tier.ModelInfo(args.model, args.dtype or entry["precision"], int(entry["context"]))
+    else:
+        lm, _, _ = build_model(args)
+        own = None
+        if not args.checkpoint:                                        # a Hub model's own window, from its config
+            lm._max_length = None
+            own = int(lm.max_length)
+        info = compare_tier.ModelInfo(args.tag, "bfloat16" if args.checkpoint else (args.dtype or "bfloat16"), own)
+    tag = args.tag or args.model
+    rows = compare_tier.run_tier(
+        lm, info, compare_tier.tier_tasks(args.tasks), out_dir=Path(args.out_dir) / tag,
+        store=args.store or results_store.DEFAULT_STORE, limit=args.limit, seed=args.seed,
+        batch_size=args.batch_size, gen_batch=args.gen_batch, use_hf_token=args.use_hf_token, redo=args.redo)
+    print(f"{tag}: {len(rows)} rows written; table: python evaluation/compare_table.py")
+    return 0
+
+
 def build_model(args):
     import lm_eval
 
@@ -127,12 +195,22 @@ def build_model(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    src = p.add_mutually_exclusive_group(required=True)
-    src.add_argument("--checkpoint", help="Perceiver AR checkpoint dir (config.json + weights)")
-    src.add_argument("--hf_model", help="Hugging Face causal LM id/path for a reference row")
-    p.add_argument("--tag", required=True, help="row label / output stem, e.g. e18_stageA_ck9030")
-    p.add_argument("--tier", choices=["core", "full", "leaderboard"], default="core")
-    p.add_argument("--tasks", default=None, help="comma list overriding the tier")
+    p.add_argument("--checkpoint", help="Perceiver AR checkpoint dir (config.json + weights)")
+    p.add_argument("--hf_model", help="Hugging Face causal LM id/path for a reference row")
+    p.add_argument("--model", help="fewshot tier: a model of evaluation/reference_models.yaml (its precision, context, "
+                                   "start of input and environment come from there); one of ours also takes "
+                                   "--checkpoint, its local folder")
+    p.add_argument("--tag", default=None, help="row label / output stem, e.g. e18_stageA_ck9030 (default: --model)")
+    p.add_argument("--tier", choices=["core", "full", "leaderboard", "fewshot"], default="core")
+    p.add_argument("--tasks", default=None, help="comma list overriding the tier (fewshot: task or task@shots)")
+    p.add_argument("--store", default=None, help="fewshot tier: the results store (CSV) the rows go to")
+    p.add_argument("--models_file", default=None, help="fewshot tier: another list than evaluation/reference_models.yaml")
+    p.add_argument("--gen_batch", type=int, default=None,
+                   help="fewshot tier: batch for the generation tasks (default: the harness probes at the task's length)")
+    p.add_argument("--redo", action="store_true", help="fewshot tier: run tasks again that have a result file")
+    p.add_argument("--use_hf_token", action="store_true",
+                   help="send this machine's Hugging Face token (gated datasets and models). Default: anonymous, "
+                        "because a stored token that has expired makes even public downloads fail")
     p.add_argument("--num_fewshot", type=int, default=0)
     p.add_argument("--limit", type=int, default=None, help="examples per task (smoke tests)")
     p.add_argument("--max_length", type=int, default=2048)
@@ -148,6 +226,19 @@ def main(argv=None):
     p.add_argument("--out_dir", default="Cache/Evaluation_reports/lm_eval")
     p.add_argument("--seed", type=int, default=1234)
     args = p.parse_args(argv)
+    if args.model and args.tier != "fewshot":
+        p.error("--model is for --tier fewshot")
+    if args.model and args.hf_model:
+        p.error("--model and --hf_model both name the model: give one")
+    if not (args.model or args.checkpoint or args.hf_model) or (args.checkpoint and args.hf_model):
+        p.error("give one of --model, --checkpoint, --hf_model")
+    if not (args.tag or args.model):
+        p.error("--tag is required")
+    if args.tier == "fewshot":
+        from evaluation import reference_models
+
+        args.models_file = Path(args.models_file) if args.models_file else reference_models.DEFAULT_LIST
+        reference_models.anonymous_hub(args.use_hf_token)      # before the first Hub import
 
     import torch
 
@@ -159,6 +250,9 @@ def main(argv=None):
         args.batch_size = int(args.batch_size)
     except ValueError:
         pass  # "auto" / "auto:N"
+
+    if args.tier == "fewshot":
+        return run_fewshot_tier(args)
 
     import lm_eval
     from lm_eval.tasks import TaskManager

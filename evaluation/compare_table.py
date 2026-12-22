@@ -1,0 +1,239 @@
+#!/usr/bin/env python
+"""Print the comparison tier's tables from the results store and the list of reference models.
+
+    python evaluation/compare_table.py                       # the three tables, markdown, to stdout
+    python evaluation/compare_table.py --out comparison.md
+    python evaluation/compare_table.py --ingest RUN_DIR ...  # first copy the rows of finished task files into the store
+    python evaluation/compare_table.py --with_published_only # add columns for models we did not run (brackets only)
+
+1. **Comparison**: measures as rows, models as columns, ours first; each cell is our measurement ± its standard
+   error, and in brackets the number the model's authors publish for the same task and number of examples (a `†`
+   marks a number published by a third party). The blind-guess score is its own column. A measure run at another
+   number of examples than the tier's (a card's protocol) is its own row.
+2. **Reproduced against published**: every published number that has a measurement under the same task and shots,
+   the difference, and the difference in standard errors (a gap is more than 2).
+3. **Cost**: card-minutes per model and task.
+
+All numbers in %. Sources: `docs/2_Experiments_Registry/results/evaluations/comparison_tier/results.csv` (ours,
+`evaluation/results_store.py`) and `evaluation/reference_models.yaml` (published, with source and date).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from evaluation import compare_tier, reference_models, results_store  # noqa: E402
+from evaluation.results_store import number  # noqa: E402
+
+
+def ingest(store: Path, folders: list[str]) -> int:
+    """Copy the rows of every finished task file (`<task>.json`, written by the tier) under `folders` into the store."""
+    rows = []
+    for folder in folders:
+        for f in sorted(Path(folder).rglob("*.json")):
+            try:
+                payload = json.loads(f.read_text())
+            except (ValueError, OSError):
+                continue
+            if isinstance(payload, dict) and isinstance(payload.get("rows"), list) and payload.get("harness_task"):
+                rows += payload["rows"]
+    if rows:
+        results_store.upsert(store, rows)
+    return len(rows)
+
+
+def _label(key: str) -> str:
+    t = compare_tier.TIER.get(key) or compare_tier.EXTRA.get(key)
+    return t.label if t else key
+
+
+def _default_shots(key: str):
+    t = compare_tier.TIER.get(key) or compare_tier.EXTRA.get(key)
+    return t.shots if t else None
+
+
+def _fmt(v: float) -> str:
+    return f"{v:.1f}"
+
+
+def _measured(rows: list[dict], include_limited: bool) -> dict:
+    """{(model, task, shots): row}: the main-metric row, a whole-set run preferred over a subsample."""
+    out: dict = {}
+    for r in rows:
+        if number(r.get("value")) is None or not r.get("shots", "").lstrip("-").isdigit():
+            continue
+        limited = bool(r.get("limit"))
+        if limited and not include_limited:
+            continue
+        k = (r["model"], r["task"], int(r["shots"]))
+        if k not in out or (out[k].get("limit") and not limited):
+            out[k] = r
+    return out
+
+
+def _published(models: dict) -> dict:
+    """{(model, task, shots): [entries]}"""
+    out: dict = {}
+    for name, m in models.items():
+        for p in m["published"]:
+            out.setdefault((name, p["task"], int(p["shots"])), []).append(p)
+    return out
+
+
+def _measure_rows(measured: dict, published: dict, shown: list[str]) -> list[tuple]:
+    """The table's rows as (task key, shots): the tier at its own shots first, then every other protocol that has a
+    measurement, or a published number of a shown model."""
+    rows = [(t.key, t.shots) for t in compare_tier.FEWSHOT_TIER]
+    extra = {(k[1], k[2]) for k in measured if k[0] in shown and " (" not in k[1]}
+    extra |= {(k[1], k[2]) for k in published if k[0] in shown}
+    order = [t.key for t in compare_tier.FEWSHOT_TIER] + [t.key for t in compare_tier.EXTRA_TASKS]
+    rank = lambda ks: (order.index(ks[0]) if ks[0] in order else len(order), ks[0], ks[1])  # noqa: E731
+    return rows + sorted(extra - set(rows), key=rank)
+
+
+def _guess(task: str, measured: dict) -> str:
+    t = compare_tier.TIER.get(task) or compare_tier.EXTRA.get(task)
+    if t and t.guess is not None:
+        return f"{t.guess:g}"
+    for (_, k, _), r in measured.items():
+        if k == task and r.get("guess") not in (None, ""):
+            return str(r["guess"])
+    return "—"
+
+
+def comparison_table(rows: list[dict], models: dict, *, include_limited: bool = False,
+                     with_published_only: bool = False, only: list[str] | None = None) -> str:
+    measured, published = _measured(rows, include_limited), _published(models)
+    ran = {k[0] for k in measured}
+    names = [n for n in models if n in ran or (with_published_only and models[n]["published"])]
+    names += sorted(ran - set(models))            # rows of a model that is not in the list (a tag): last
+    if only:
+        names = [n for n in names if n in only]
+    if not names:
+        return "No results in the store yet.\n"
+
+    def head(n: str) -> str:
+        m = models.get(n)
+        if not m:
+            return n
+        size = f"{m['params_m']:g}M" if m["params_m"] < 1000 else f"{m['params_m'] / 1000:.1f}B"
+        return f"{'**' + n + '**' if m.get('ours') else n} · {size}"
+
+    lines = ["| Measure | Shots | Guess | " + " | ".join(head(n) for n in names) + " |",
+             "|---|---:|---:|" + "---:|" * len(names)]
+    notes: dict = {}
+    limited_note = False
+    for task, shots in _measure_rows(measured, published, names):
+        cells = []
+        for n in names:
+            r, pubs = measured.get((n, task, shots)), published.get((n, task, shots), [])
+            cell = "—"
+            if r:
+                se = number(r.get("stderr"))
+                cell = _fmt(number(r["value"])) + (f" ± {_fmt(se)}" if se is not None else "")
+                if r.get("limit"):
+                    cell += " ᴸ"
+                    limited_note = True
+            if pubs:
+                br = []
+                for p in pubs:
+                    mark = "†" if p.get("by") else ""
+                    br.append(f"{p['value']:g}{mark}")
+                    notes.setdefault((p.get("by") or "its authors", p["source"], str(p["read"])), set()).add(n)
+                cell += " (" + "; ".join(br) + ")"
+            cells.append(cell)
+        if all(c == "—" for c in cells) and (task, shots) not in {(t.key, t.shots) for t in compare_tier.FEWSHOT_TIER}:
+            continue
+        lines.append(f"| {_label(task)} | {shots} | {_guess(task, measured)} | " + " | ".join(cells) + " |")
+    out = "\n".join(lines) + "\n"
+    foot = ["", "All numbers in %, higher is better. A cell is our measurement ± its standard error; in brackets the "
+            "number published for that model under the same task and number of examples (†: published by a third "
+            "party). — = not measured."]
+    if limited_note:
+        foot.append("ᴸ measured on a subsample (the first items of each sub-task; the row's note in the store says "
+                    "how many).")
+    for (by, source, read), who in sorted(notes.items()):
+        foot.append(f"- Published ({by}): {source}, read {read} ({', '.join(sorted(who))}).")
+    return out + "\n".join(foot) + "\n"
+
+
+def reproduction_table(rows: list[dict], models: dict, *, include_limited: bool = False) -> str:
+    measured, published = _measured(rows, include_limited), _published(models)
+    lines = ["| Model | Measure | Shots | Ours ± SE | Published | Difference | In SE | Published by | Verdict |",
+             "|---|---|---:|---:|---:|---:|---:|---|---|"]
+    missing = []
+    for (name, task, shots), pubs in published.items():
+        r = measured.get((name, task, shots))
+        for p in pubs:
+            if not r:
+                if models[name].get("run", True):
+                    missing.append(f"{name}: {_label(task)} at {shots} examples ({p['value']:g}, "
+                                   f"{p.get('by') or 'its authors'})")
+                continue
+            v, se = number(r["value"]), number(r.get("stderr"))
+            d = v - float(p["value"])
+            z = d / se if se else None
+            verdict = "no standard error" if z is None else ("within 2 SE" if abs(z) <= 2 else "gap")
+            lines.append(f"| {name} | {_label(task)} | {shots} | {_fmt(v)}" + (f" ± {_fmt(se)}" if se else "")
+                         + (" ᴸ" if r.get("limit") else "")
+                         + f" | {p['value']:g} | {d:+.1f} | " + (f"{z:+.1f}" if z is not None else "—")
+                         + f" | {p.get('by') or 'its authors'} ({p.get('protocol', '')}) | {verdict} |")
+    out = "\n".join(lines) + "\n" if len(lines) > 2 else "No published number has a matching measurement yet.\n"
+    if missing:
+        out += "\nPublished numbers of the models we run that have no measurement under the same protocol yet:\n"
+        out += "\n".join(f"- {m}" for m in missing) + "\n"
+    return out
+
+
+def cost_table(rows: list[dict]) -> str:
+    per: dict = {}
+    for r in rows:
+        m = number(r.get("minutes"))
+        if m is None:
+            continue
+        key = r["task"] + (f"@{r['shots']}" if str(r.get("shots")) != str(_default_shots(r["task"])) else "") \
+            + (f" (first {r['limit']})" if r.get("limit") else "")
+        per.setdefault(r["model"], {})[key] = m
+    if not per:
+        return "No timings in the store yet.\n"
+    lines = ["| Model | Card-minutes | By task |", "|---|---:|---|"]
+    for model, d in per.items():
+        lines.append(f"| {model} | {sum(d.values()):.0f} | "
+                     + ", ".join(f"{k} {v:.0f}" for k, v in sorted(d.items(), key=lambda kv: -kv[1])) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--store", default=str(results_store.DEFAULT_STORE))
+    ap.add_argument("--models_file", default=str(reference_models.DEFAULT_LIST))
+    ap.add_argument("--ingest", nargs="*", default=[], help="folders with the tier's task files: add their rows first")
+    ap.add_argument("--models", default="", help="comma list: only these columns")
+    ap.add_argument("--include_limited", action="store_true", help="show subsample runs where no whole-set run exists")
+    ap.add_argument("--with_published_only", action="store_true", help="columns for models with published numbers only")
+    ap.add_argument("--out", default="")
+    a = ap.parse_args(argv)
+    if a.ingest:
+        print(f"ingested {ingest(Path(a.store), a.ingest)} rows into {a.store}", file=sys.stderr)
+    rows = results_store.load(Path(a.store))
+    models = reference_models.load_models(Path(a.models_file))
+    only = [m for m in a.models.split(",") if m] or None
+    text = ("## Comparison\n\n"
+            + comparison_table(rows, models, include_limited=a.include_limited,
+                               with_published_only=a.with_published_only, only=only)
+            + "\n## Reproduced against published\n\n"
+            + reproduction_table(rows, models, include_limited=a.include_limited)
+            + "\n## Cost\n\n" + cost_table(rows))
+    if a.out:
+        Path(a.out).write_text(text)
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
