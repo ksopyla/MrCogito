@@ -4497,6 +4497,72 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   within 0.002 nats of the trained read (2.2393) means finer summaries stand in for half the opening; 1,024
   opened better than 512 by ≥ 0.003 means the normal read is not at its ceiling at 64k and more exact tokens pay.
   Then the probe's remaining rows (half balance, 10 centre updates, 2 tokens a summary at 512 entries read).
+- **2026-12-22 14:52 UTC, the uneven-split probe: how the groups are drawn moves the share by 2 points, exact
+  outliers cost 4; coarser summaries fall on the same line (16 tokens: 34.5 %); 4 tokens a summary keep their 74 %
+  with the read held at the trained size.** N7's control weights, the summaries-only read, the release test's 55
+  documents of 64k, the leaf grouping or the config changed at test time only (`Cache/ops/uneven_probe.sh`,
+  `uneven_run.py`; card 0, 13:31 – 14:47 UTC, about 12.5 minutes a row; `Cache/e41/room/docs64k_<row>.json`, table
+  `Cache/ops/room_cmp.py`). Share = (off − summaries-only) / (off − normal) with the control's off 2.5085 and normal
+  2.2393 nats a token; differences paired by document, 95 % bootstrap:
+
+  | leaf setting | leaf entries a query reads | summaries-only | share | against trained | normal read against trained |
+  |---|---|---|---|---|---|
+  | 64 a block (8 tokens a summary), as trained | 512 | 2.3558 | 56.7 % | — | — |
+  | 64, no balance step (groups of 1 – 34 tokens, median 7) | 512 | 2.3507 | 58.6 % | −0.0051 [−0.0073, −0.0033] | +0.0012 [+0.0007, +0.0017] |
+  | 64, the 16 farthest keys stored alone, the rest in 48 groups | 512 | 2.3668 | 52.6 % | +0.0110 [+0.0066, +0.0168] | +0.0002 [−0.0002, +0.0007] |
+  | 32 a block (16 tokens), balanced | 256 | 2.4155 | 34.5 % | +0.0597 [+0.0405, +0.0837] | +0.0028 [+0.0017, +0.0041] |
+  | 32, no balance step (groups of 1 – 98, median 15) | 256 | 2.4091 | 36.9 % | +0.0533 [+0.0360, +0.0752] | +0.0063 [+0.0045, +0.0083] |
+  | 128 a block (4 tokens), 16 nodes a block, 64 followed | 512 | 2.3082 | 74.4 % | −0.0476 [−0.0629, −0.0345] | +0.0012 [+0.0006, +0.0018] |
+  | 128 a block, 8 nodes a block, 32 followed | 512 | 2.3193 | 70.3 % | −0.0365 [−0.0497, −0.0249] | +0.0012 [+0.0007, +0.0017] |
+  | 128 a block, 8 nodes a block, 64 followed (the room probe's row) | 1,024 | 2.3084 | 74.3 % | −0.0474 [−0.0629, −0.0342] | +0.0009 [+0.0003, +0.0015] |
+
+  **Against the marks of 10:00 and 10:05 UTC.** The uneven 64: +1.9 points, real (the interval excludes zero, every
+  source +1.1 to +2.6) but under the +2 that keeps it, far under the +5 that earns a training arm: **dropped**, the
+  equal group size is not what costs. The outliers: −4.1 points, **dropped** (16 of the 64 entries spent on single
+  tokens leave 496 tokens in 48 groups of about 10; the coarser groups lose more than the exact entries return). The
+  uneven 32: 36.9 % against the 56.7 % that would have halved the entries: **no shortcut**. 4 tokens a summary at
+  512 entries read: 74.4 % with 16 nodes a block (≥ 70 %: **the finer summary costs stored entries, not the read**);
+  with 32 coarser nodes followed it is 70.3 %, so at the same entries read the finer nodes route better.
+  **Reading.** With the earlier rows the share is one curve of the summary's size, 34.5 / 56.7 / 74.3 / 85.2 / 91.0 %
+  at 16 / 8 / 4 / 2 / 1 tokens (+22, +18, +11, +6 points a halving), and three other knobs are now closed at test
+  time: the read's width (+1 point), the balance of the groups (+2), exact outliers (−4). A mean of n tokens' keys and
+  values carries what a mean of n carries; no regrouping at the same count gets more out of it. What is left open is
+  training at the finer size (N10) and what the finer summaries buy where the opened tokens are thin (the open-budget
+  rows, the far read past 2M).
+  **N10 changed before it starts (it has not started; card 0 is the comparison session's until 20:00 UTC).** As the
+  10:05 UTC note said, the setting that keeps ≥ 70 % at 512 entries is the one to train: `queue_pb128.sh` now trains
+  `concept_per_block=128, tree_probes=16` first (the control's read size and memory at every step, so the only
+  change against the control is the summary's size), and the 8-node setting only if that leaves no final model. Its
+  reference is N7's control switched the same way (74.4 %, 2.3082); marks unchanged (pass ≥ 0.010 better than the
+  switch or a share ≥ 79 %, kill under 0.002, the same no-harm lines). The RULER-through-summaries test before it
+  (`ruler_sum_sizes.sh`) reads three settings now: 4 tokens with 16 nodes a block, 1 token, 4 tokens with 8 nodes.
+- **2026-12-22 14:52 UTC, N9's second seed, selected rows: the retrieval gain repeats, the summaries again do not
+  move, the core benchmarks again lose about half a point.** The selected (most-dependent) rows in a new order with
+  training seed 43 (`queue_n9s2.sh sel`; card 2, training 04:50 – 11:27 UTC, tests done 14:37 UTC); against N7's
+  control (random rows, seed 42), the first seed's figures in brackets:
+
+  | measure | second seed, selected rows | first seed | mark of N9 |
+  |---|---|---|---|
+  | 64k summaries-only (nats a token, negative = better) | −0.0007 [−0.0034, +0.0014] | −0.0002 [−0.0026, +0.0018] | ≤ −0.005 (kill above −0.002) |
+  | 64k normal | +0.0017 [+0.0001, +0.0032] | +0.0015 [+0.0001, +0.0029] | ≤ +0.002 |
+  | 128k normal / summaries-only | +0.0036 / +0.0077 | +0.0058 / +0.0083 | — |
+  | RULER 16k, normal read (control 48.8) | **52.0, +3.2 [+2.0, +4.5]** | 51.2, +2.5 [+1.2, +3.7] | — |
+  | RULER 16k, summaries-only (control 7.7) | 8.0, +0.3 [−0.6, +1.1] | 7.6, −0.0 [−0.8, +0.7] | — |
+  | core 7 (control 47.86) | 47.20 (−0.66) | 47.34 (−0.52) | within 0.5 |
+
+  Second seed minus first seed at 64k: normal +0.0002 [−0.0006, +0.0009], summaries-only −0.0005 [−0.0018, +0.0008]:
+  two seeds of the same rows are the same model on documents. The core loss is the same tasks both times (ARC-Easy
+  49.6 → 47.7 and 47.8, SciQ 71.1 → 70.0 and 70.2; the other five within 1 point), so it is the rows, not the seed.
+  **Reading:** selecting rows by how much the far past matters buys +2.5 to +3.2 RULER points through the opened
+  tokens for about half a point of core, twice; the kill on the summaries stands. Still owed: the control's own second
+  seed (random rows drawn again, seed 43), which bounds the control's run-to-run spread on RULER; it waits on card 2
+  behind the inference-speed and comparison sessions (their signal, or 12:00 UTC on 23 December).
+- **2026-12-22 14:52 UTC, card 2's hand-off did not go as scheduled.** When N9's tests ended (14:37:31 UTC) the
+  comparison session's older worker took card 2's lock ahead of the inference-speed session's job, which had waited
+  on it since about 11:55 UTC. Nothing of another session was stopped from here; both sessions were told (messages
+  queued, not confirmed read), and the comparison session was asked to hold that worker after its current slot
+  (ends by about 15:42 UTC) until the speed session's signal. Card 0 went as agreed: the speed session freed it at
+  12:46 UTC, the probe ran 13:31 – 14:47 UTC, the comparison session has it until 20:00 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
