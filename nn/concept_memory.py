@@ -209,8 +209,15 @@ def build_concepts(k: torch.Tensor, v: torch.Tensor, x: Optional[torch.Tensor], 
 
 @torch.no_grad()
 def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, *, block: int,
-                          per_block: int, iters: int = 3, tau: float = 0.05, chunk: int = 256) -> Optional[ConceptIndex]:
+                          per_block: int, iters: int = 3, tau: float = 0.05, chunk: int = 256,
+                          known: Optional[torch.Tensor] = None) -> Optional[ConceptIndex]:
     """`build_concepts` (no x, no given labels) computed `chunk` blocks at a time (2026-12-19, evaluation only).
+
+    `known` [B, n, block] (any integer type; 2026-12-22, long sessions): the grouping of the row's first n blocks,
+    kept from an earlier build of the same row when it was shorter (the streamed read's previous window, the cached
+    decoder's last block end). A block's grouping depends only on its own keys and on which of them are valid, and
+    neither changes when tokens are appended, so those blocks are not grouped again (the grouping is most of a
+    build's time); their statistics and member links are computed from the kept labels as for every other block.
 
     Each block's grouping (farthest-point start, Sinkhorn rounds) and statistics depend only on that block's keys,
     and `groups_from_spans_sliced` gives the same member links, so the result is the whole-row build's, field for
@@ -227,15 +234,24 @@ def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, s
     valid_all = ((doc >= 0) & ~sink)[:, :L]
     labels_l, n_l, muk_l, var_l, muv_l = [], [], [], [], []
     ar = torch.arange(per_block, device=k.device)
-    for b0 in range(0, nb, chunk):
-        b1 = min(nb, b0 + chunk)
+    n_known = 0
+    if known is not None:
+        if known.dim() != 3 or known.shape[0] != B or known.shape[2] != block:
+            raise ValueError(f"known labels must be [B, n, {block}], got {tuple(known.shape)}")
+        n_known = min(int(known.shape[1]), nb)
+    cuts = list(range(0, n_known, chunk)) + list(range(n_known, nb, chunk)) + [nb]   # no chunk straddles n_known
+    for b0, b1 in zip(cuts[:-1], cuts[1:]):
         n_c = b1 - b0
         kk = k[:, b0 * block:b1 * block, 0].float()
         vv = v[:, b0 * block:b1 * block, 0].float()
-        valid = valid_all[:, b0 * block:b1 * block]
-        unit = F.normalize(kk, dim=-1).reshape(B * n_c, block, d)
-        labels = concept_labels(unit, valid.reshape(B * n_c, block), per_block, iters=iters, tau=tau).view(B, n_c, block)
-        del unit
+        if b1 <= n_known:
+            labels = known[:, b0:b1].long()
+        else:
+            valid = valid_all[:, b0 * block:b1 * block]
+            unit = F.normalize(kk, dim=-1).reshape(B * n_c, block, d)
+            labels = concept_labels(unit, valid.reshape(B * n_c, block), per_block, iters=iters,
+                                    tau=tau).view(B, n_c, block)
+            del unit
         onehot = (labels[..., None] == ar).float()
         n = onehot.sum(2)
         inv = 1.0 / n.clamp_min(1.0)

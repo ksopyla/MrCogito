@@ -334,6 +334,7 @@ class IncrementalDecoder:
         m, cfg = self.m, self.cfg
         self._epoch += 1
         self._gs = None  # graphs of an earlier row (`_graph_step`)
+        self.__dict__.pop("_stream_labels", None)
         mult = int(cfg.attn_pad_multiple)
         S0 = buf.shape[1]
         if mult > 1 and S0 % mult:  # the forward's own right padding (`_pad_inputs`), done once here
@@ -397,7 +398,7 @@ class IncrementalDecoder:
         if self.kind == "lsa":
             self._build_lsa()
         elif self.kind == "concept":
-            self._build_concepts()
+            self._build_concepts(known=self.__dict__.pop("_stream_labels", None) if stream is not None else None)
         elif self.kind == "living":
             self._build_living()
         elif self.kind == "catalogue":
@@ -513,6 +514,8 @@ class IncrementalDecoder:
                 st = att.stream
                 if last:
                     mem = list(st["mem"])
+                    # each pass's grouping of the prompt's closed blocks, as the windows made it (`stream_reuse`)
+                    self._stream_labels = (dict(st.get("labels") or {}), int(st["len"]))
                 st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
                 st["mem"] = [(km[:, :b], vm[:, :b]) for km, vm in st["mem"]]              # without a padded tail
         finally:
@@ -572,15 +575,21 @@ class IncrementalDecoder:
             members = ChoiceList(gidx, self.B, 1, cap=c["top_k"], m=1).members()
             self.lsa_groups.append((centroids, gidx, members))
 
-    def _build_concepts(self, closed: Optional[int] = None) -> None:
+    def _build_concepts(self, closed: Optional[int] = None, known: Optional[tuple] = None) -> None:
         """E37: each pass's concepts of the written row (nn.concept_memory.build_concepts, as `_concept_read`), the
         reasoner's value updates, per concept and spread to the member tokens.
 
         `closed` (a step at a block end, 2026-12-21): block `closed` holds every position written since the last
         build, and the keys are grouped block by block, so only that block is grouped again (`_regroup`, most of a
         build's time); the statistics, member links, tree and index are rebuilt from the kept labels by the
-        forward's own functions (`build_concepts(labels=...)`, `build_tree`)."""
-        from nn.concept_memory import build_concepts, token_update
+        forward's own functions (`build_concepts(labels=...)`, `build_tree`).
+
+        `known` ({pass: labels [B, n, block]}, length; 2026-12-22): after a streamed prefill, the grouping its
+        windows made of the prompt's blocks (the same keys, so the same labels): the blocks wholly inside `length`
+        are not grouped a second time. Without a reasoner (no states to pool) the build is the chunked one
+        (`build_concepts_sliced`: the same index, without the whole row's one-hots at once, which at 10M tokens
+        are several times a 24 GB card)."""
+        from nn.concept_memory import build_concepts, build_concepts_sliced, token_update
 
         self._epoch += 1  # new plans: a graph that reads them is captured again
         att = self.m.layers[self.gi].attn
@@ -593,7 +602,8 @@ class IncrementalDecoder:
         self.cc = []
         self.tt = []  # E41: each pass's tree (with the reasoner's corrections) and its plan per token
         self.ts = []  # E41 top-down read: each pass's sparse plan (`_sparse_plan`) or None
-        self.tp = []  # each pass's constants of the dense per-token read (`_dense_plan`)
+        self.tp = []  # each pass's constants of the dense per-token read (`_dense_plan`, through `_plan`)
+        self._tp_src = [None] * self.passes
         tc = getattr(att, "tree", None)
         trs = getattr(att, "tree_reasoner", None)
         for r in range(self.passes):
@@ -609,9 +619,18 @@ class IncrementalDecoder:
             labels = None
             if prev is not None and r < len(prev) and prev[r] is not None:
                 labels = self._regroup(prev[r][0].labels, self.K[(self.gi, r)], doc, sink, c, closed)
-            cidx = build_concepts(self.K[(self.gi, r)], self.V[(self.gi, r)], x, doc, sink, block=int(c["block"]),
-                                  per_block=int(c["per_block"]), iters=int(c["iters"]), tau=float(c["tau"]),
-                                  labels=labels)
+            if x is None:
+                have = labels
+                if have is None and known is not None and known[0].get(r) is not None:
+                    n_keep = min(int(known[0][r].shape[1]), int(known[1]) // int(c["block"]), self.L0 // int(c["block"]))
+                    have = known[0][r][:, :n_keep] if n_keep > 0 else None
+                cidx = build_concepts_sliced(self.K[(self.gi, r)], self.V[(self.gi, r)], doc, sink,
+                                             block=int(c["block"]), per_block=int(c["per_block"]),
+                                             iters=int(c["iters"]), tau=float(c["tau"]), known=have)
+            else:
+                cidx = build_concepts(self.K[(self.gi, r)], self.V[(self.gi, r)], x, doc, sink,
+                                      block=int(c["block"]), per_block=int(c["per_block"]), iters=int(c["iters"]),
+                                      tau=float(c["tau"]), labels=labels)
             if cidx is None:
                 self.cc.append(None)
                 self.tt.append(None)
@@ -637,7 +656,11 @@ class IncrementalDecoder:
                 reads = fixed_reads(self.B, tree.levels, follow=int(tc["follow"]), top_k=int(c["top_k"]),
                                     device=tree.key.device, cut=int(tc.get("cut", 0)))
                 self.ts[r] = self._sparse_plan(att, tree, reads)
-                self.tp[r] = self._dense_plan(att, cidx, None, tree, reads, r)
+                self._tp_src[r] = (cidx, None, tree, reads)
+                # every later step reads top-down (`_static_read`, `_concept_read`): the dense read's constants
+                # (≈ 1 KB a token over the passes) are made only if a read asks for them (`_plan`)
+                if not (self.ts[r] is not None and self.t + 1 >= int(self.sparse_from)):
+                    self._plan(r)
                 continue
             self.tt.append(None)
             dv = dv_tok = None
@@ -646,6 +669,15 @@ class IncrementalDecoder:
                 dv_tok = token_update(cidx, dv, self.S)
             self.cc.append((cidx, dv, dv_tok))
             self.tp[r] = self._dense_plan(att, cidx, dv, None, None, r)
+
+    def _plan(self, r: int) -> Optional[dict]:
+        """Pass r's constants of the dense per-token read (`tp[r]`), made at the build, or at the first read that
+        asks when the build left them out (a row every step of which reads top-down)."""
+        if r >= len(self.tp):
+            return None
+        if self.tp[r] is None and self._tp_src[r] is not None:
+            self.tp[r] = self._dense_plan(self.m.layers[self.gi].attn, *self._tp_src[r], r)
+        return self.tp[r]
 
     @staticmethod
     def _regroup(labels: torch.Tensor, K: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, c: dict,
@@ -1143,7 +1175,7 @@ class IncrementalDecoder:
         vt = V[:, :n]
         ks, vs, sbias = None, None, None
         wide_h = None  # E41 wide summaries: [B, entries, h, d], a value slice per head
-        built, pre = self.cc[r], self.tp[r] if r < len(self.tp) else None
+        built, pre = self.cc[r], self._plan(r)
         tree_built = self.tt[r] if (getattr(att, "tree", None) is not None and r < len(self.tt)) else None
         if self._tq is None:
             self._tq = torch.tensor([t], device=q.device)
@@ -1454,7 +1486,7 @@ class IncrementalDecoder:
             K, V = self.K[(self.gi, r)], self.V[(self.gi, r)]
             kk, vv = K[:, :n, 0].float(), V[:, :n, 0].float()
             if built is not None and att.concept["summaries"]:
-                pre = self.tp[r]
+                pre = self._plan(r)
                 kk, vv = torch.cat([kk, pre["ks"]], 1), torch.cat([vv, pre["vs"]], 1)
             else:
                 kk, vv = kk.clone(), vv.clone()
@@ -1478,7 +1510,7 @@ class IncrementalDecoder:
         below top_k - and, per tree level, the parts of `node_logit` and of the choice that do not depend on the query
         (the same tensors choose_chunk computes per call). Builds the re-rank's member table too (kept on the index).
         Kept on the build's plan of the pass (`tp[r]`)."""
-        pre = self.tp[r]
+        pre = self._plan(r)
         got = pre.get("static")
         if got is not None:
             return got
@@ -1634,7 +1666,7 @@ class IncrementalDecoder:
         built = self.cc[r]
         if built is not None:  # the tree's read (`_static_read`)
             cidx, _, dv_tok = built
-            pre, tree, tc = self.tp[r], self.tt[r][0], att.tree
+            pre, tree, tc = self._plan(r), self.tt[r][0], att.tree
             G, C1 = cidx.groups.n_groups, tree.n_concepts
             ids, off, Xc = self._choose_static(
                 q, doc_t[:, None], t1, tree, pre["reads"], self._static_consts(r, att), top_k=cap,

@@ -424,6 +424,12 @@ def main() -> None:
     ap.add_argument("--overlap", type=int, default=-1)
     ap.add_argument("--graphs", default="model", choices=["model", "on", "off"])
     ap.add_argument("--profile", action="store_true")
+    ap.add_argument("--reuse", type=int, default=-1, help="set_stream_reuse: 1 keeps each block's grouping from "
+                    "window to window, 0 groups the whole row every window (the first code); -1: the default")
+    ap.add_argument("--scan", default="", choices=["", "fast", "first"], help="the scan of every concept: "
+                    "SCAN_FAST on / off (default: the module's)")
+    ap.add_argument("--scan_heads", type=int, default=-1)
+    ap.add_argument("--scan_group", type=int, default=-1)
     ap.add_argument("--session_dir", default="")
     ap.add_argument("--tag", default="")
     ap.add_argument("--out", required=True)
@@ -431,9 +437,17 @@ def main() -> None:
 
     model, tok = load(a.checkpoint, a.hub, a.attn, a.think)
     mods = sys.modules[type(model).__module__]
+    ct = sys.modules.get("nn.concept_tree", mods)
     if a.carry >= 0:
-        ct = sys.modules.get("nn.concept_tree", mods)
         ct.set_tree_carry(model, a.carry)
+    if a.reuse >= 0:
+        ct.set_stream_reuse(model, bool(a.reuse))
+    if a.scan:
+        ct.SCAN_FAST = a.scan == "fast"
+    if a.scan_heads >= 0:
+        ct.SCAN_HEADS = a.scan_heads
+    if a.scan_group >= 0:
+        ct.SCAN_GROUP = a.scan_group
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = held_out_text(a.mix, a.sources.split(","), max(lengths), eot)
@@ -452,6 +466,7 @@ def main() -> None:
                    "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)}
             torch.cuda.empty_cache()
         res.update(checkpoint=a.checkpoint, tag=a.tag, hub=a.hub, carry=a.carry, think=a.think or None,
+                   reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP")],
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
                    utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
         with open(a.out, "a") as f:

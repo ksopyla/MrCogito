@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Optional
+from typing import NamedTuple, Optional
 
 import torch
 import torch.nn as nn
@@ -933,6 +933,59 @@ def set_stream_slice(model, chunk: int) -> int:
     return n
 
 
+# The scan of every closed concept (`tree_read_sparse`'s `scan_concepts`), 2026-12-22: `SCAN_FAST` False is the scan
+# as first written (a product and a running maximum per head, a mask per chunk, one top-k over the row), the
+# reference of tests/test_scan_fast.py. `SCAN_HEADS`: heads per product in the fast scan (0 = all in one).
+# `SCAN_GROUP`: the group size of the two-step top-k (0 = one top-k over the row).
+SCAN_FAST = True
+SCAN_HEADS = 0
+SCAN_GROUP = 64
+
+
+class _Top(NamedTuple):
+    values: torch.Tensor
+    indices: torch.Tensor
+
+
+def _top_grouped(score: torch.Tensor, m: int) -> tuple:
+    """`score.topk(m, -1)` for wide rows, in two steps: the largest of each run of `SCAN_GROUP` entries, the best
+    `m` runs, then the best `m` entries of those runs (and of the row's last, incomplete run). The row's best m
+    entries lie in its best m runs (a run that holds one of them has a maximum no smaller than it, and fewer than
+    m runs can have a larger one), so the result is the direct top-k's wherever the scores differ; entries of
+    equal score at the cut, and the −inf entries of a row with fewer than m real ones, may come out as other ids
+    of the same score. score [B, c, n] fp32 → (values, ids) [B, c, m], best first."""
+    n = score.shape[-1]
+    g = int(SCAN_GROUP)
+    if g <= 1 or n < 8 * g * m:
+        top = score.topk(m, dim=-1)
+        return top.values, top.indices
+    B, c = score.shape[:2]
+    ng = n // g
+    body = score[..., :ng * g].view(B, c, ng, g)
+    runs = body.amax(-1).topk(m, dim=-1).indices                                         # [B, c, m]
+    cand = body.gather(2, runs[..., None].expand(B, c, m, g)).flatten(2)                 # [B, c, m · g]
+    ids = (runs[..., None] * g + torch.arange(g, device=score.device)).flatten(2)
+    if ng * g < n:
+        cand = torch.cat([cand, score[..., ng * g:]], -1)
+        ids = torch.cat([ids, torch.arange(ng * g, n, device=score.device).expand(B, c, -1)], -1)
+    top = cand.topk(m, dim=-1)
+    return top.values, ids.gather(2, top.indices)
+
+
+def set_stream_reuse(model, on: bool = True) -> int:
+    """Long sessions (2026-12-22): the streamed read keeps each block's grouping from one window to the next
+    (`Attention._tree_read_window`, `build_concepts_sliced`'s `known`) instead of grouping every block of the row
+    again in every window and pass. On by default: the same concepts (a block's grouping depends on its own keys
+    alone; tests/test_stream_reuse.py); `False` is the earlier whole-row build, the reference. Returns the tree
+    reads changed."""
+    n = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["stream_reuse"] = bool(on)
+            n += 1
+    return n
+
+
 def reads_top_down(reads: RowReads, route: str) -> bool:
     """A read the top-down path can make: a bound at every level, every row choosing by a node's own estimate."""
     own = bool(reads.descent.all()) if reads.descent is not None else route != "lookahead"
@@ -1070,6 +1123,54 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 a.scatter_add_(1, idx.reshape(B, -1, *([1] * (a.dim() - 2))).expand_as(gg), gg)
 
     @torch.no_grad()
+    def scan_top(qa, qp, m_top):
+        """The scan's best `m_top` concepts per query, (scores, ids) [B, ch, m_top] (2026-12-22, `SCAN_FAST`): the
+        same scores as the head-by-head scan below, with less work around the products. (1) A concept is readable
+        from a fixed position on and the concepts are in the order of the row, so a chunk of queries sees a prefix
+        of them: only that prefix is multiplied (half the work of a single forward over a whole row), and only the
+        few concepts that some of the chunk's queries see and others do not are masked. (2) What does not depend on
+        the query (log n, empty concepts, a row without a cap) is one bias row, made once per call. (3) The heads
+        go through one product and one maximum (`SCAN_HEADS` at a time), the queries in slices so the products
+        stay the size the head-by-head scan held. (4) The best of several hundred thousand concepts are found
+        group by group (`_top_grouped`)."""
+        if len(scan_keys) < 2:
+            bias = torch.where(tree.n[:, :C1] > 0, logn[:, :C1], torch.full_like(logn[:, :C1], NEG))
+            if tree.route_bias is not None:
+                bias = bias + tree.route_bias[:, :C1].detach().float()
+            bias = bias.masked_fill(~(reads.cap > 0)[:, None], NEG)
+            if not bool((gi.g_close[:, 1:] >= gi.g_close[:, :-1]).all()) or not bool(
+                    (gi.g_close == gi.g_close[:1]).all()):
+                raise ValueError("the fast scan needs the concepts in the order they become readable")
+            scan_keys.append((bias, gi.g_close[0].contiguous(), torch.arange(C1, device=dev)))
+        bias, close, ar_c = scan_keys[1]
+        ch, D = qa.shape[1], qa.shape[-1]
+        nv = torch.searchsorted(close, qp, right=True)                                   # [ch] concepts each sees
+        n_lo, n_hi = int(nv.min()), min(C1, max(int(nv.max()), m_top))
+        keys = scan_keys[0][:, :, :n_hi]
+        g = h if SCAN_HEADS <= 0 else min(h, int(SCAN_HEADS))
+        step = max(1, (2 * ch) // (g + 1)) if g > 1 else ch
+        vals, idxs = [], []
+        with torch.autocast(device_type=qa.device.type, enabled=False):
+            for a in range(0, ch, step):
+                qs = qa[:, a:a + step]
+                c_ = qs.shape[1]
+                best = None
+                for h0 in range(0, h, g):
+                    hs = qs[:, :, h0:h0 + g]
+                    sh = torch.bmm(hs.reshape(B, c_ * hs.shape[2], D), keys)             # [B, c · heads, n_hi]
+                    if hs.shape[2] > 1:
+                        sh = sh.view(B, c_, hs.shape[2], n_hi).amax(2)
+                    best = sh if best is None else torch.maximum(best, sh, out=best)
+                best += bias[:, None, :n_hi]
+                if n_lo < n_hi:  # the concepts that close inside the chunk's positions (and the padding to m_top)
+                    best[:, :, n_lo:].masked_fill_(ar_c[None, None, n_lo:n_hi] >= nv[None, a:a + step, None], NEG)
+                tv, ti = _top_grouped(best, m_top)
+                vals.append(tv)
+                idxs.append(ti)
+                del best, sh
+        return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
+
+    @torch.no_grad()
     def scan_concepts(qw, qq, qp):
         """The best `width` concepts of the whole row for each query, by estimated mass (the largest over the
         heads): ids [B, ch, m] best first, and which of them are real choices."""
@@ -1085,18 +1186,22 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                              else k1.transpose(1, 2))                                    # [B, d (+1), C1]
         qf = qw.float()
         qa = torch.cat([qf, qq], -1) if variance else qf                                 # [B, ch, h, d (+1)]
-        best = None
-        with torch.autocast(device_type=qa.device.type, enabled=False):
-            for hh in range(h):
-                sh = torch.bmm(qa[:, :, hh], scan_keys[0])                               # [B, ch, C1]
-                best = sh if best is None else torch.maximum(best, sh)
-        may = ((gi.g_close[:, None, :] <= qp[None, :, None]) & (tree.n[:, None, :C1] > 0)
-               & (reads.cap > 0)[:, None, None])
-        score = best.float() + logn[:, None, :C1]
-        if tree.route_bias is not None:
-            score = score + tree.route_bias[:, None, :C1].detach().float()
-        score = score.masked_fill(~may, NEG)
-        top = score.topk(min(max(int(width), rr), C1), dim=-1)
+        m_top = min(max(int(width), rr), C1)
+        if SCAN_FAST and WATCH is None:
+            top = _Top(*scan_top(qa, qp, m_top))
+        else:
+            best = None
+            with torch.autocast(device_type=qa.device.type, enabled=False):
+                for hh in range(h):
+                    sh = torch.bmm(qa[:, :, hh], scan_keys[0])                           # [B, ch, C1]
+                    best = sh if best is None else torch.maximum(best, sh)
+            may = ((gi.g_close[:, None, :] <= qp[None, :, None]) & (tree.n[:, None, :C1] > 0)
+                   & (reads.cap > 0)[:, None, None])
+            score = best.float() + logn[:, None, :C1]
+            if tree.route_bias is not None:
+                score = score + tree.route_bias[:, None, :C1].detach().float()
+            score = score.masked_fill(~may, NEG)
+            top = score.topk(m_top, dim=-1)
         if WATCH is not None and "rank" in WATCH:
             sel = qp >= WATCH["q0"]
             if bool(sel.any()):

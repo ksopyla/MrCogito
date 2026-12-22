@@ -3621,10 +3621,22 @@ class Attention(nn.Module):
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
         sliced = int(t.get("stream_slice", 0) or 0)  # set_stream_slice: the same concepts, built a chunk at a time
-        if not self.concept_off and sliced > 0:
+        reuse = bool(t.get("stream_reuse", True))    # set_stream_reuse: blocks grouped by an earlier window are kept
+        if not self.concept_off and (sliced > 0 or reuse):
             from nn.concept_memory import build_concepts_sliced
+            # The memory only grows at its end, and a block's grouping depends on its own keys alone: the blocks
+            # wholly inside the memory this window started from (`st["len"]`: every later window of this row, or of
+            # another continuation of the same kept memory, has the same keys there) keep the labels an earlier
+            # window gave them, one int8 a token per pass. Without it every window groups every block of the row
+            # again, in every pass: the part of a long read's time that grows with the square of its length.
+            known, kept = None, st.setdefault("labels", {}) if reuse else None
+            if reuse and kept.get(i) is not None:
+                n_keep = min(int(kept[i].shape[1]), int(st["len"]) // int(c["block"]))
+                known = kept[i][:, :n_keep] if n_keep > 0 else None
             cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
-                                         iters=c["iters"], tau=c["tau"], chunk=sliced)
+                                         iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known)
+            if reuse and cidx is not None:
+                kept[i] = cidx.labels.to(torch.int8 if int(c["per_block"]) < 128 else torch.int16)
         elif not self.concept_off:
             cidx = build_concepts(k_all, v_all, None, doc_all, sink, block=c["block"], per_block=c["per_block"],
                                   iters=c["iters"], tau=c["tau"])
