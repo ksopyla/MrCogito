@@ -14,9 +14,11 @@ from tests.test_concept_tree import _inputs, _reads, _sink, _tree
 
 @pytest.fixture
 def knobs():
-    saved = (ctm.SCAN_FAST, ctm.SCAN_HEADS, ctm.SCAN_GROUP)
+    names = ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP", "SCAN_PRE", "SCAN_PRE_FROM", "SCAN_PRE_GAMMA")
+    saved = [getattr(ctm, n) for n in names]
     yield
-    ctm.SCAN_FAST, ctm.SCAN_HEADS, ctm.SCAN_GROUP = saved
+    for n, v in zip(names, saved):
+        setattr(ctm, n, v)
 
 
 @pytest.mark.parametrize("n,m,g,n_inf", [(1000, 6, 4, 0), (1003, 6, 4, 0), (1003, 6, 4, 400), (4096, 16, 8, 4000),
@@ -84,3 +86,34 @@ def test_the_fast_scan_keeps_the_gradients(knobs):
         grads.append(torch.autograd.grad(out.pow(2).sum(), [q, k, v], allow_unused=True, retain_graph=True))
     for a, b in zip(*grads):
         torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
+
+
+@pytest.mark.parametrize("docs", [False, True])
+@pytest.mark.parametrize("rerank,width", [(0, 3), (0, 12), (16, 3)])
+def test_the_half_precision_pre_scan_chooses_as_the_fp32_scan(knobs, docs, rerank, width):
+    """`SCAN_PRE`: candidates by half-precision products, their fp32 scores decide, and a query whose margin is not
+    safe is scanned in fp32: the read of the fp32 scan. With a bound no query passes, every query is scanned again
+    and the read is still the same."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=11, docs=docs)
+    B = doc.shape[0]
+    if docs:
+        doc[1, 200:420] = 1
+        doc[1, 420:] = 2
+        sink, ds = _sink(doc)
+    tree = _tree(k, v, x, doc, sink)
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=width, scan=True, rerank=rerank)
+    with torch.no_grad():
+        ctm.SCAN_PRE = 0
+        ref = tree_read_sparse(q, k, v, **kw)
+        ctm.SCAN_PRE, ctm.SCAN_PRE_FROM = 2, 0
+        for gamma, all_again in ((ctm.SCAN_PRE_GAMMA, False), (1e9, True)):
+            ctm.SCAN_PRE_GAMMA = gamma
+            ctm.SCAN_STATS.update(queries=0, again=0)
+            torch.testing.assert_close(tree_read_sparse(q, k, v, **kw), ref, atol=1e-6, rtol=1e-6)
+            torch.testing.assert_close(tree_read_sparse(q, k, v, chunk=100, **kw), ref, atol=2e-5, rtol=1e-4)
+            n, again = ctm.SCAN_STATS["queries"], ctm.SCAN_STATS["again"]
+            assert n > 0, "no query went through the pre-scan"
+            # tiny rows: few candidates and narrow margins, so the check sends many queries to the fp32 scan; with
+            # a bound nothing passes, every query that has more concepts than candidates goes there
+            assert again > 0 if all_again else again <= n

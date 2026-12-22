@@ -443,6 +443,8 @@ def main() -> None:
                     "SCAN_FAST on / off (default: the module's)")
     ap.add_argument("--scan_heads", type=int, default=-1)
     ap.add_argument("--scan_group", type=int, default=-1)
+    ap.add_argument("--scan_pre", type=int, default=-1, help="SCAN_PRE: half-precision products choose n x the "
+                    "candidates, fp32 scores decide (0 off)")
     ap.add_argument("--ask", default="snapshot", choices=["snapshot", "mark"], help="questions start from a full "
                     "copy of the read document (snapshot) or from a mark (no copy)")
     ap.add_argument("--feed_window", type=int, default=0, help="the question is written in one forward with this "
@@ -465,6 +467,8 @@ def main() -> None:
         ct.SCAN_HEADS = a.scan_heads
     if a.scan_group >= 0:
         ct.SCAN_GROUP = a.scan_group
+    if a.scan_pre >= 0:
+        ct.SCAN_PRE = a.scan_pre
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
     lengths = [int(x) for x in a.lengths.split(",")]
     text = held_out_text(a.mix, a.sources.split(","), max(lengths), eot)
@@ -484,7 +488,9 @@ def main() -> None:
                    "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)}
             torch.cuda.empty_cache()
         res.update(checkpoint=a.checkpoint, tag=a.tag, hub=a.hub, carry=a.carry, think=a.think or None,
-                   reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP")],
+                   reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
+                                                                         "SCAN_PRE")],
+                   scan_stats=dict(getattr(ct, "SCAN_STATS", {})),
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
                    utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
         with open(a.out, "a") as f:

@@ -940,6 +940,18 @@ def set_stream_slice(model, chunk: int) -> int:
 SCAN_FAST = True
 SCAN_HEADS = 0
 SCAN_GROUP = 64
+# `SCAN_PRE` n > 1 (off by default; rows of `SCAN_PRE_FROM` concepts or more): the scan's products are made in half
+# precision, which only pick n × the wanted number of candidates per query; the candidates' scores are then computed
+# in fp32 as before and decide. A query's choice is the full fp32 scan's unless a concept outside its candidates
+# was misjudged by more than the margin checked for it: the fp32 score of its last chosen concept must exceed the
+# half-precision score of its last candidate by twice the largest half-precision error seen on its candidates, and
+# by `SCAN_PRE_GAMMA` × |q| × the largest concept key norm; a query that fails the check is scanned in fp32.
+# `SCAN_STATS` counts the queries scanned this way and those scanned again.
+SCAN_PRE = 0
+SCAN_PRE_FROM = 1 << 16
+SCAN_PRE_GAMMA = 0.01
+SCAN_PRE_DTYPE = torch.float16
+SCAN_STATS = {"queries": 0, "again": 0}
 
 
 class _Top(NamedTuple):
@@ -1113,7 +1125,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 id(tree.route_bias), id(gi.g_close))
     kept_scan = getattr(tree, "_scan_cache", None)
     if scan and SCAN_FAST and WATCH is None and not grad and kept_scan is not None and kept_scan[0] == scan_sig:
-        scan_keys.extend(kept_scan[1:])
+        scan_keys.extend(kept_scan[1:3])
 
     def accumulate(leaves: list, grads) -> None:
         for (slot, where, _), g in zip(leaves, grads):
@@ -1157,28 +1169,72 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         n_lo, n_hi = int(nv.min()), min(C1, max(int(nv.max()), m_top))
         keys = scan_keys[0][:, :, :n_hi]
         g = h if SCAN_HEADS <= 0 else min(h, int(SCAN_HEADS))
+
+        def mask(best, nv_):  # what a query may not open: concepts closing after it, rows without a cap
+            if n_lo < n_hi:  # the concepts that close inside the chunk's positions (and the padding to m_top)
+                best[:, :, n_lo:].masked_fill_(ar_c[None, None, n_lo:n_hi] >= nv_[None, :, None], NEG)
+            if no_cap is not None:
+                best.masked_fill_(no_cap[:, None, None], NEG)
+
+        def exact(qs, nv_):  # the fp32 scan of a slice of the chunk's queries
+            c_ = qs.shape[1]
+            best = None
+            for h0 in range(0, h, g):
+                hs = qs[:, :, h0:h0 + g]
+                sh = torch.bmm(hs.reshape(B, c_ * hs.shape[2], D), keys)                 # [B, c · heads, n_hi]
+                if hs.shape[2] > 1:
+                    sh = sh.view(B, c_, hs.shape[2], n_hi).amax(2)
+                best = sh if best is None else torch.maximum(best, sh, out=best)
+            best += bias[:, None, :n_hi]
+            mask(best, nv_)
+            return _top_grouped(best, m_top)
+
+        pre = int(SCAN_PRE)
+        pool = pre * m_top
+        if pre > 1 and C1 >= int(SCAN_PRE_FROM) and n_hi >= 4 * pool and ch >= 32:  # not a decoder's one query
+            if len(scan_keys) < 3:  # the half-precision copies and the norm bound, once per tree
+                k16 = scan_keys[0].to(SCAN_PRE_DTYPE).contiguous()
+                scan_keys.append((k16, bias.to(SCAN_PRE_DTYPE), scan_keys[0].transpose(1, 2),
+                                  float(scan_keys[0].norm(dim=1).max())))
+            k16, b16, base, a_max = scan_keys[2]
+            step = max(1, (4 * ch) // (h + 1))  # half the bytes per product: twice the queries per slice
+            bi = torch.arange(B, device=dev)[:, None, None]
+            vals, idxs = [], []
+            with torch.autocast(device_type=qa.device.type, enabled=False):
+                for a in range(0, ch, step):
+                    qs, nv_ = qa[:, a:a + step], nv[a:a + step]
+                    c_ = qs.shape[1]
+                    sh = torch.bmm(qs.to(SCAN_PRE_DTYPE).reshape(B, c_ * h, D), k16[:, :, :n_hi])
+                    sh = sh.view(B, c_, h, n_hi).amax(2)
+                    sh += b16[:, None, :n_hi]
+                    mask(sh, nv_)
+                    av, ai = _top_grouped(sh, pool)                                      # the candidates, by fp16
+                    del sh
+                    ex = torch.matmul(qs, base[bi, ai].transpose(2, 3)).amax(2)          # their fp32 scores
+                    ex = (ex + bias.gather(1, ai.flatten(1)).view_as(ex)).masked_fill(av == NEG, NEG)
+                    top = ex.topk(m_top, dim=-1)
+                    tv, ti = top.values, ai.gather(2, top.indices)
+                    # the check: no concept outside the candidates can be among the best m_top
+                    af = av.float()
+                    seen = torch.where(af > NEG, (ex - af).abs(), torch.zeros_like(ex)).amax(-1)
+                    eps = torch.maximum(2 * seen, SCAN_PRE_GAMMA * a_max * qs.norm(dim=-1).amax(-1)) + 1e-3
+                    safe = (af[..., -1] == NEG) | (af[..., -1] + eps < tv[..., -1])
+                    bad = (~safe).any(0).nonzero()[:, 0]
+                    SCAN_STATS["queries"] += B * c_
+                    if bad.numel():
+                        SCAN_STATS["again"] += B * int(bad.numel())
+                        rv, ri = exact(qs[:, bad], nv_[bad])
+                        tv[:, bad], ti[:, bad] = rv, ri
+                    vals.append(tv)
+                    idxs.append(ti)
+            return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
         step = max(1, (2 * ch) // (g + 1)) if g > 1 else ch
         vals, idxs = [], []
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for a in range(0, ch, step):
-                qs = qa[:, a:a + step]
-                c_ = qs.shape[1]
-                best = None
-                for h0 in range(0, h, g):
-                    hs = qs[:, :, h0:h0 + g]
-                    sh = torch.bmm(hs.reshape(B, c_ * hs.shape[2], D), keys)             # [B, c · heads, n_hi]
-                    if hs.shape[2] > 1:
-                        sh = sh.view(B, c_, hs.shape[2], n_hi).amax(2)
-                    best = sh if best is None else torch.maximum(best, sh, out=best)
-                best += bias[:, None, :n_hi]
-                if n_lo < n_hi:  # the concepts that close inside the chunk's positions (and the padding to m_top)
-                    best[:, :, n_lo:].masked_fill_(ar_c[None, None, n_lo:n_hi] >= nv[None, a:a + step, None], NEG)
-                if no_cap is not None:
-                    best.masked_fill_(no_cap[:, None, None], NEG)
-                tv, ti = _top_grouped(best, m_top)
+                tv, ti = exact(qa[:, a:a + step], nv[a:a + step])
                 vals.append(tv)
                 idxs.append(ti)
-                del best, sh
         return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
 
     @torch.no_grad()
