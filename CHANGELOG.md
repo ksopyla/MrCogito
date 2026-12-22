@@ -39,7 +39,12 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
   model reads the end of the prompt that fits its window.
 - [changed] `scripts/release_evals.sh` - RULER at 64k and 128k and LongBench v2 jobs (`EXTENDED=1`, `ONLY=`),
   `WAIT_GPU=0`; [added] `scripts/compare_tier.sh` - the tier for one model in its own environment.
+- [added] `scripts/card_job.sh` - one GPU job under a card's lock file: waits for the lock (one card, or the first
+  free of several), holds it for the whole run, refuses a card at 80 °C or more, optional time guard, UTC log.
 - [added] `tests/test_compare_tier.py` - CPU tests (a tiny model, fake tasks through the real harness).
+- Review fixes the same day: each code-scoring folder gets its own process-socket folder (two code tasks in one
+  run), a long text that fails is recorded and the run goes on, the store is written under a lock, the table
+  prefers a whole-set run and then the largest subsample.
 
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
