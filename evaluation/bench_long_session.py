@@ -114,7 +114,12 @@ class Prof:
         if not hasattr(obj, attr):
             return
         old = getattr(obj, attr)
-        setattr(obj, attr, self.wrap(old, name))
+        raw = vars(obj).get(attr) if isinstance(obj, type) else None
+        if isinstance(raw, staticmethod):  # a class's static method stays one (a plain function would be bound)
+            setattr(obj, attr, staticmethod(self.wrap(old, name)))
+            old = raw
+        else:
+            setattr(obj, attr, self.wrap(old, name))
         self.undo.append((obj, attr, old))
 
     def remove(self) -> None:
