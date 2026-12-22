@@ -264,7 +264,7 @@ def comparison_table(rows: list[dict], models: dict, *, include_limited: bool = 
 
 def reproduction_table(rows: list[dict], models: dict, *, include_limited: bool = False) -> str:
     measured, published = _measured(rows, include_limited), _published(models)
-    lines = ["| Model | Measure | Shots | Ours ± SE | Published | Difference | In SE | Published by | Verdict |",
+    lines = ["| Model | Measure | Shots | Measured here ± SE | Published | Difference | In SE | Published by | Verdict |",
              "|---|---|---:|---:|---:|---:|---:|---|---|"]
     missing = []
     for (name, task, shots), pubs in published.items():
