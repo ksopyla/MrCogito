@@ -1107,6 +1107,13 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     grad = torch.is_grad_enabled() and (q.requires_grad or any(needs))
     acc: dict = {}                                                                       # slot → the gradient so far
     scan_keys: list = []                                                                 # the scan's key matrix, once
+    # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
+    # on the tree between calls without a gradient, for as long as the tree holds the same tensors
+    scan_sig = (bool(variance), str(q.dtype), id(tree.key), id(tree.route_key), id(tree.var), id(tree.n),
+                id(tree.route_bias), id(gi.g_close))
+    kept_scan = getattr(tree, "_scan_cache", None)
+    if scan and SCAN_FAST and WATCH is None and not grad and kept_scan is not None and kept_scan[0] == scan_sig:
+        scan_keys.extend(kept_scan[1:])
 
     def accumulate(leaves: list, grads) -> None:
         for (slot, where, _), g in zip(leaves, grads):
@@ -1137,12 +1144,14 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             bias = torch.where(tree.n[:, :C1] > 0, logn[:, :C1], torch.full_like(logn[:, :C1], NEG))
             if tree.route_bias is not None:
                 bias = bias + tree.route_bias[:, :C1].detach().float()
-            bias = bias.masked_fill(~(reads.cap > 0)[:, None], NEG)
             if not bool((gi.g_close[:, 1:] >= gi.g_close[:, :-1]).all()) or not bool(
                     (gi.g_close == gi.g_close[:1]).all()):
                 raise ValueError("the fast scan needs the concepts in the order they become readable")
             scan_keys.append((bias, gi.g_close[0].contiguous(), torch.arange(C1, device=dev)))
+            if not grad:  # a tree read again and again (the cached decoder: once per token and pass) keeps them
+                object.__setattr__(tree, "_scan_cache", (scan_sig, scan_keys[0], scan_keys[1]))
         bias, close, ar_c = scan_keys[1]
+        no_cap = None if (B == 1 or bool((reads.cap > 0).all())) else ~(reads.cap > 0)   # rows that open nothing
         ch, D = qa.shape[1], qa.shape[-1]
         nv = torch.searchsorted(close, qp, right=True)                                   # [ch] concepts each sees
         n_lo, n_hi = int(nv.min()), min(C1, max(int(nv.max()), m_top))
@@ -1164,6 +1173,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 best += bias[:, None, :n_hi]
                 if n_lo < n_hi:  # the concepts that close inside the chunk's positions (and the padding to m_top)
                     best[:, :, n_lo:].masked_fill_(ar_c[None, None, n_lo:n_hi] >= nv[None, a:a + step, None], NEG)
+                if no_cap is not None:
+                    best.masked_fill_(no_cap[:, None, None], NEG)
                 tv, ti = _top_grouped(best, m_top)
                 vals.append(tv)
                 idxs.append(ti)

@@ -176,6 +176,19 @@ def install_profile(prof: Prof) -> None:
     prof.patch(inc.IncrementalDecoder, "_dense_plan", "decoder: dense plan")
 
 
+def install_layer_profile(prof: Prof, model) -> None:
+    """Each layer's attention and MLP as sections: the reading layer's attention (its read's parts are its
+    children), the local layers' attention, every MLP. What is left of a forward is embeddings, norms, the loops'
+    own arithmetic."""
+    gi = int(model.config.global_layer_index)
+    for b in model.layers:
+        reading = b.attn.layer_idx == gi
+        b.attn.forward = prof.wrap(b.attn.forward, "reading layer: projections, norms" if reading
+                                   else "local layers: attention")
+        if hasattr(b, "mlp"):
+            b.mlp.forward = prof.wrap(b.mlp.forward, "layers: MLP")
+
+
 def load(path: str, hub: bool, attn: str, think: int):
     from transformers import AutoTokenizer
 
@@ -462,6 +475,7 @@ def main() -> None:
             raise SystemExit("--profile wraps the repo's modules: not with --hub")
         prof = Prof()
         install_profile(prof)
+        install_layer_profile(prof, model)
     for L in lengths:
         try:
             res = run_length(model, mods, text, qtext, L, a, prof)
