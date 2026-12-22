@@ -266,7 +266,10 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
 
     with torch.no_grad():
         # warm-up: the attention kernels compile per shape. A streamed read has two shapes (a full window, the last
-        # one); a single forward one (read twice: the first is the cold time)
+        # one): a short streamed read with both (not a plain forward of a window: a model whose forward reads its
+        # tree densely builds a mask there that the streamed read never needs, and at 64k tokens that mask's sort
+        # over 72 key blocks compiles for many minutes); a single forward has one (read twice: the first is the
+        # cold time)
         t0 = time.perf_counter()
         if stream is not None:
             w, o = stream
@@ -276,8 +279,12 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
                 b = min(L, lo + w)
                 grid.append((lo, b))
                 x0 = b
-            for n in sorted({b - lo for lo, b in grid}):
-                model.hidden_states(buf[:, :n], doc_ids=doc[:, :n])
+            last = grid[-1][1] - grid[-1][0]
+            Lw = L if len(grid) == 1 else (w + last - o if last != w else 2 * w - o)
+            bw, dw = model._row(ids[:, :Lw], None, -(-(Lw + 64) // 256) * 256)
+            d0 = new_decoder()
+            d0.prefill(bw, dw, Lw, stream=stream)
+            del d0, bw, dw
         else:
             d0 = new_decoder()
             d0.prefill(buf, doc, L)
