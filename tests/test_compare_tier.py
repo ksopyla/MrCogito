@@ -373,6 +373,10 @@ def _rows():
          "minutes": 30, "limit": 50},
         {**base, "model": "concept-tree-140m-66.1bt", "task": "gsm8k (last number)", "shots": 8, "value": 2.5,
          "stderr": 0.4, "minutes": ""},
+        {**base, "model": "qwen3-0.6b-base", "task": "gsm8k (last number)", "shots": 4, "value": 58.9, "stderr": 1.3,
+         "minutes": ""},
+        {**base, "model": "qwen3-0.6b-base", "task": "bbh (harness, space kept)", "shots": 3, "value": 0.0,
+         "stderr": 0.0, "minutes": ""},
     ]
 
 
@@ -389,11 +393,16 @@ def test_table_puts_ours_first_with_published_numbers_in_brackets(tmp_path):
     assert "26.1 ± 0.4" in mmlu and "52.0 ± 0.4 (52.81; 52.4†)" in mmlu
     assert any("| Grade-school maths (GSM8K) | 4 | 0 |" in x and "40.0 ± 1.3 (59.59)" in x for x in text.splitlines())
     assert "1.5 ± 0.3 ᴸ" in text and "subsample" in text and "arXiv" in text       # the published numbers' source
-    assert "last number" not in text                                                # second metrics stay in the store
+    # a second reading of the same replies is its own row, right under the main one; the harness's broken one is not
+    lines = text.splitlines()
+    i = next(n for n, x in enumerate(lines) if x.startswith("| Grade-school maths (GSM8K) | 4 | 0 |"))
+    assert lines[i + 1].startswith("| Grade-school maths (GSM8K), read as: last number | 4 | 0 |") \
+        and "58.9 ± 1.3" in lines[i + 1] and "(59.59)" not in lines[i + 1]
+    assert "space kept" not in text
     assert "1.5 ± 0.3" not in tb.comparison_table(rows, models)                     # a subsample is opt-in
     rep = tb.reproduction_table(rows, models)
     line = next(x for x in rep.splitlines() if x.startswith("| qwen3-0.6b-base | Grade-school maths (GSM8K) | 4 |"))
-    assert "| -19.6 | -15.1 |" in line and line.rstrip().endswith("| gap |")
+    assert "| -19.6 | -15.1 |" in line and line.rstrip().endswith("| gap; within 2 SE read as: last number (58.9 ± 1.3) |")
     assert any("MMLU" in x and "within 2 SE" in x for x in rep.splitlines())
     assert "have no measurement under the same protocol" in rep
     cost = tb.cost_table(rows)

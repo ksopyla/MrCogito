@@ -94,12 +94,27 @@ def ruler_rows(model: str, precision: str, files: list, *, harness: str, date: s
     return rows
 
 
+# A task's second reading is stored as "<task> (<reading>)" (the same replies scored another way: GSM8K by the last
+# number instead of the phrase "The answer is N.", MATH by another checker). The table shows it as its own row under
+# the main one; the harness's own answer-only BBH number is kept in the store only (it counts no reply as right).
+HIDDEN_READINGS = {"harness, space kept"}
+
+
+def _base(key: str) -> tuple[str, str]:
+    """("gsm8k", "last number") for "gsm8k (last number)"; ("gsm8k", "") for "gsm8k"."""
+    base, _, reading = key.partition(" (")
+    return base, reading.rstrip(")")
+
+
 def _label(key: str) -> str:
-    t = compare_tier.TIER.get(key) or compare_tier.EXTRA.get(key)
-    return t.label if t else compare_tier.LONG_ROWS.get(key, key)
+    base, reading = _base(key)
+    t = compare_tier.TIER.get(base) or compare_tier.EXTRA.get(base)
+    label = t.label if t else compare_tier.LONG_ROWS.get(base, base)
+    return f"{label}, read as: {reading}" if reading else label
 
 
 def _default_shots(key: str):
+    key = _base(key)[0]
     t = compare_tier.TIER.get(key) or compare_tier.EXTRA.get(key)
     return t.shots if t else None
 
@@ -146,11 +161,18 @@ def _measure_rows(measured: dict, published: dict, shown: list[str]) -> list[tup
     order = [t.key for t in compare_tier.FEWSHOT_TIER] + [t.key for t in compare_tier.EXTRA_TASKS] \
         + list(compare_tier.LONG_ROWS)
     rank = lambda ks: (order.index(ks[0]) if ks[0] in order else len(order), ks[0], ks[1])  # noqa: E731
-    return rows + sorted(extra - set(rows), key=rank)
+    main = rows + sorted(extra - set(rows), key=rank)
+    readings = sorted({(k[1], k[2]) for k in measured if k[0] in shown and _base(k[1])[1]
+                       and _base(k[1])[1] not in HIDDEN_READINGS})
+    out = []
+    for ks in main:                     # each second reading right under its main row
+        out.append(ks)
+        out += [r for r in readings if _base(r[0])[0] == ks[0] and r[1] == ks[1]]
+    return out
 
 
 def _guess(task: str, measured: dict) -> str:
-    t = compare_tier.TIER.get(task) or compare_tier.EXTRA.get(task)
+    t = compare_tier.TIER.get(_base(task)[0]) or compare_tier.EXTRA.get(_base(task)[0])
     if t and t.guess is not None:
         return f"{t.guess:g}"
     for (_, k, _), r in measured.items():
@@ -232,6 +254,12 @@ def reproduction_table(rows: list[dict], models: dict, *, include_limited: bool 
             d = v - float(p["value"])
             z = d / se if se else None
             verdict = "no standard error" if z is None else ("within 2 SE" if abs(z) <= 2 else "gap")
+            if verdict == "gap":        # the same replies under their second reading: said, never swapped in
+                for (m2, t2, s2), r2 in measured.items():
+                    v2, se2 = number(r2["value"]), number(r2.get("stderr"))
+                    if (m2, s2) == (name, shots) and _base(t2)[0] == task and _base(t2)[1] \
+                            and _base(t2)[1] not in HIDDEN_READINGS and se2 and abs(v2 - float(p["value"])) <= 2 * se2:
+                        verdict += f"; within 2 SE read as: {_base(t2)[1]} ({_fmt(v2)} ± {_fmt(se2)})"
             lines.append(f"| {name} | {_label(task)} | {shots} | {_fmt(v)}" + (f" ± {_fmt(se)}" if se else "")
                          + (" ᴸ" if r.get("limit") else "")
                          + f" | {p['value']:g} | {d:+.1f} | " + (f"{z:+.1f}" if z is not None else "—")
