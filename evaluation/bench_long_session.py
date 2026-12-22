@@ -217,12 +217,14 @@ def load(path: str, hub: bool, attn: str, think: int):
     return model, tok
 
 
-def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof: Prof | None) -> dict:
+def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof: Prof | None,
+               res: dict | None = None) -> dict:
     """One document of L tokens: the first read, steps, questions. `mods`: the modules of the model's code (the
     repo's, or the 🤗 export's single file)."""
     Dec, Cache = mods.IncrementalDecoder, mods.PerceiverARCache
     dev = next(model.parameters()).device
-    res = {"length": L, "params_M": round(sum(p.numel() for p in model.parameters()) / 1e6, 1)}
+    res = {} if res is None else res  # the caller's dict: what was measured before an error is kept
+    res.update(length=L, params_M=round(sum(p.numel() for p in model.parameters()) / 1e6, 1))
     ids = torch.from_numpy(text[:L]).to(dev)[None]
     room = a.steps + a.questions_len + a.answer + 64
     S = -(-(L + room) // 256) * 256
@@ -529,11 +531,12 @@ def main() -> None:
         install_profile(prof)
         install_layer_profile(prof, model)
     for L in lengths:
+        res = {}
         try:
-            res = run_length(model, mods, text, qtext, L, a, prof)
+            run_length(model, mods, text, qtext, L, a, prof, res)
         except torch.OutOfMemoryError as e:
-            res = {"length": L, "error": "out of memory", "where": str(e)[:200],
-                   "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)}
+            res.update(length=L, error="out of memory", where=str(e)[:200],
+                       peak_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2))
             torch.cuda.empty_cache()
         res.update(checkpoint=a.checkpoint, tag=a.tag, hub=a.hub, carry=a.carry, think=a.think or None,
                    reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
