@@ -952,6 +952,31 @@ SCAN_PRE_FROM = 1 << 16
 SCAN_PRE_GAMMA = 0.01
 SCAN_PRE_DTYPE = torch.float16
 SCAN_STATS = {"queries": 0, "again": 0}
+# The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
+# a chunk's working memory stays near `CHUNK_ELEMS` elements (`per` a query: the candidates' logits, keys and
+# values). A chunk costs about the same host time whatever its size (the walk down, the gathers and the masks are a
+# few thousand small kernels), so a long read's time is its number of chunks: at 2^28 a 141.5M model's chunk is one
+# 512-token block up to 262k tokens, half a block from there (a fifth level in the tree), a seventh of a block at
+# 10M. Two things make the chunks larger without changing what is computed (a query's read does not depend on its
+# chunk; the results differ by float rounding, as with any other chunk size):
+#   * the fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product), so a query's row
+#     over every concept (2 × the concepts: most of `per` past 1M) no longer counts in the chunk's size;
+#   * `CHUNK_ROOM` > 0: without a graph on a CUDA card, a chunk may take that share of the memory the card has free
+#     when the read starts (at `CHUNK_BYTES` bytes an element), never less than `CHUNK_ELEMS` and never more than
+#     `CHUNK_MAX`. 0: `CHUNK_ELEMS` whatever is free (the read as first written).
+CHUNK_ELEMS = 1 << 28
+CHUNK_ROOM = 0.4
+CHUNK_MAX = 1 << 32
+CHUNK_BYTES = 8
+SCAN_ELEMS = 1 << 28
+
+
+def chunk_elems(dev: torch.device, grad: bool) -> int:
+    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`)."""
+    if grad or CHUNK_ROOM <= 0 or dev.type != "cuda":
+        return CHUNK_ELEMS
+    free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
+    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES)))
 
 
 class _Top(NamedTuple):
@@ -1134,9 +1159,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     n_sh = sum(n_roots(lv) + (2 * fan + 1) * P for lv in range(1, L + 1))
     per = (2 * blk + n_sh) * h + (n_sinks + top_k + n_own) * (h + 2 * d) + (n_own * h * d if wide else 0)
     C1 = tree.n_concepts
-    if scan:
-        per += 2 * C1                                                                    # a query's row of the scan
     grad = torch.is_grad_enabled() and (q.requires_grad or any(needs))
+    if scan:  # a query's row of the scan; the fast scan slices its products by their own budget (`SCAN_ELEMS`)
+        own_slices = SCAN_FAST and WATCH is None and SCAN_ELEMS > 0 and not grad
+        per += 4 * min(max(int(width), int(rerank)), C1) if own_slices else 2 * C1
     acc: dict = {}                                                                       # slot → the gradient so far
     scan_keys: list = []                                                                 # the scan's key matrix, once
     # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
@@ -1217,7 +1243,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 scan_keys.append((k16, bias.to(SCAN_PRE_DTYPE), scan_keys[0].transpose(1, 2),
                                   float(scan_keys[0].norm(dim=1).max())))
             k16, b16, base, a_max = scan_keys[2]
-            step = max(1, (4 * ch) // (h + 1))  # half the bytes per product: twice the queries per slice
+            # half the bytes per product: twice the queries per slice
+            step = (max(1, (2 * SCAN_ELEMS) // max(B * (h + 1) * n_hi, 1)) if SCAN_ELEMS > 0 and not grad
+                    else max(1, (4 * ch) // (h + 1)))
             bi = torch.arange(B, device=dev)[:, None, None]
             vals, idxs = [], []
             with torch.autocast(device_type=qa.device.type, enabled=False):
@@ -1248,7 +1276,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     vals.append(tv)
                     idxs.append(ti)
             return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
-        step = max(1, (2 * ch) // (g + 1)) if g > 1 else ch
+        if SCAN_ELEMS > 0 and not grad:  # a product of `SCAN_ELEMS` elements, whatever the chunk's size
+            step = max(1, SCAN_ELEMS // max(B * (g + 1) * n_hi, 1))
+        else:
+            step = max(1, (2 * ch) // (g + 1)) if g > 1 else ch
         vals, idxs = [], []
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for a in range(0, ch, step):
@@ -1685,7 +1716,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     s0 = q0
     run = _ChunkRun(one, accumulate, wd)
     anchor = _SparseAnchor.apply(acc, *orig) if grad else None
-    budget = max(8, (1 << 28) // max(B * per, 1))                                        # queries per chunk
+    budget = max(8, CHUNK_ELEMS // max(B * per, 1))                                      # queries per chunk
+    if not chunk and Q > budget:
+        budget = max(8, chunk_elems(dev, grad) // max(B * per, 1))
     while s0 < q0 + Q:
         tau = s0 // blk
         cs = chunk or budget

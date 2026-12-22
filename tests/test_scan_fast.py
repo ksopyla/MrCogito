@@ -14,7 +14,8 @@ from tests.test_concept_tree import _inputs, _reads, _sink, _tree
 
 @pytest.fixture
 def knobs():
-    names = ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP", "SCAN_PRE", "SCAN_PRE_FROM", "SCAN_PRE_GAMMA")
+    names = ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP", "SCAN_PRE", "SCAN_PRE_FROM", "SCAN_PRE_GAMMA", "CHUNK_ELEMS",
+             "CHUNK_ROOM", "SCAN_ELEMS")
     saved = [getattr(ctm, n) for n in names]
     yield
     for n, v in zip(names, saved):
@@ -151,3 +152,38 @@ def test_scan_passes_is_the_same_option_in_the_forward_and_both_decoder_reads(n)
             assert float((a - opt[:, t]).abs().max()) < 2e-4, t
         set_scan_passes(m, 0)
         torch.testing.assert_close(m.hidden_states(full, doc_ids=docf), ref)
+
+
+@pytest.mark.parametrize("rerank", [0, 16])
+@pytest.mark.parametrize("docs", [False, True])
+def test_the_size_of_the_chunks_and_of_the_scans_products_leaves_the_read(knobs, docs, rerank):
+    """`CHUNK_ELEMS` (queries per chunk) and `SCAN_ELEMS` (queries per product of the scan, counted apart from the
+    chunk): a query's read does not depend on either. Whole rows in one chunk, chunks of 8 queries, products of one
+    query, and the scan sliced with its chunk as first written all read alike."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=5, docs=docs)
+    B = doc.shape[0]
+    if docs:
+        doc[1, 200:420] = 1
+        doc[1, 420:] = 2
+        sink, ds = _sink(doc)
+    tree = _tree(k, v, x, doc, sink)
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=6, scan=True, rerank=rerank)
+    with torch.no_grad():
+        ref = tree_read_sparse(q, k, v, **kw)
+        for chunk, scan in ((1 << 10, ctm.SCAN_ELEMS), (1 << 40, 1), (1 << 40, 0), (1 << 10, 0), (1 << 14, 1 << 9)):
+            ctm.CHUNK_ELEMS, ctm.SCAN_ELEMS = chunk, scan
+            torch.testing.assert_close(tree_read_sparse(q, k, v, **kw), ref, atol=2e-5, rtol=1e-4,
+                                       msg=f"chunk {chunk} scan {scan}")
+
+
+def test_a_chunk_takes_the_cards_free_memory_only_without_a_graph(knobs):
+    ctm.CHUNK_ROOM = 0.5
+    assert ctm.chunk_elems(torch.device("cpu"), False) == ctm.CHUNK_ELEMS
+    assert ctm.chunk_elems(torch.device("cpu"), True) == ctm.CHUNK_ELEMS
+    if torch.cuda.is_available():
+        dev = torch.device("cuda")
+        assert ctm.chunk_elems(dev, True) == ctm.CHUNK_ELEMS
+        assert ctm.CHUNK_ELEMS <= ctm.chunk_elems(dev, False) <= ctm.CHUNK_MAX
+        ctm.CHUNK_ROOM = 0
+        assert ctm.chunk_elems(dev, False) == ctm.CHUNK_ELEMS
