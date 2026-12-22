@@ -4408,6 +4408,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   summaries-only, held-out solutions and far read, and N7's control switched to 4 tokens at test time through the
   same tests: does training at the finer size add to the switch, and do the normal read, retrieval or the far read
   move. N9's second-seed control is held (gate, card 2) until the speed session frees the cards.
+- **2026-12-22 09:45 UTC, the room probe's matched control: as many leaf entries read at 8 tokens each as the 4- and
+  2-token rows read gives +1 point of share, not +18 or +29 — the gain is the summary's size, not the size of the
+  read.** Finer concepts also enlarge the read (a query reads the concepts under its 64 followed level-2 nodes: 512
+  entries at 64 a block, 1,024 at 128, 2,048 at 256), so the control keeps 8 tokens a summary and follows 128 and 256
+  nodes a level instead of 64 (`Cache/ops/room_probe2.sh`; N7's control weights, summaries-only read, the same 55
+  documents of 64k; card 0, 08:50 – 09:43 UTC; `Cache/e41/room/docs64k_f128.json`, `docs64k_f256.json`):
+
+  | read | leaf entries a query reads | summaries-only | share | against trained (95 %, by document) | normal read | s a document |
+  |---|---|---|---|---|---|---|
+  | 8 tokens a summary, 64 nodes followed (as trained) | 512 | 2.3558 | 56.7 % | — | 2.2393 | 13 |
+  | 8 tokens, 128 followed | 1,024 | 2.3533 | 57.7 % | −0.0025 [−0.0038, −0.0013] | +0.0012 [+0.0006, +0.0017] | ≈ 24 |
+  | 8 tokens, 256 followed | 2,048 | 2.3534 | 57.6 % | −0.0024 [−0.0039, −0.0009] | +0.0016 [+0.0009, +0.0023] | ≈ 34 |
+  | 4 tokens, 64 followed | 1,024 | 2.3084 | 74.3 % | −0.0474 | +0.0009 | 15 |
+  | 2 tokens, 64 followed | 2,048 | 2.2792 | 85.2 % | −0.0765 | +0.0014 | 17 |
+
+  At the same number of entries read, 8-token summaries add 1.0 point (and nothing more from 1,024 to 2,048 entries,
+  which covers a quarter of the document at leaf size), 4-token ones 17.6 and 2-token ones 28.5, for less time a
+  document. By source the control moves gutenberg +2 to +3 points, hansard and usgpo +1.6 to +1.8, arxiv and doab 0.
+  With the every-node read of the entry above (+0.0007 on 18 documents) this closes the read's width as a lever: the
+  share is set by how many tokens one summary averages. Card 0 is free until 13:00 UTC for the inference-speed
+  session; the 4-tokens-a-summary training run starts then (or earlier on that session's signal).
 
 ## Result
 <Filled in after, by experiment-track.>

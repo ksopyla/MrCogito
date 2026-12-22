@@ -582,7 +582,10 @@ the release test's 55 documents, nothing trained): **8 tokens a summary (as trai
 2 tokens 85.2 %, 1 token 91.0 %**, every source alike, the normal read within +0.0014. Following every node of
 the tree instead (8 tokens a summary everywhere, 18 documents) changed nothing (+0.0007 nats): a query's 64 followed
 level-2 nodes, about 4,096 tokens read at leaf size, already hold what the far read uses, and what it loses is the
-detail inside those places. So the leaf summary's size, not the upper levels or the routing, is the limit. This is
+detail inside those places. The matched control agrees on all 55 documents: finer summaries also double the leaf
+entries a query reads, but reading those same 1,024 or 2,048 entries at 8 tokens each (128 or 256 nodes followed)
+gives 57.7 % and 57.6 %, +1 point where 4 and 2 tokens a summary give +18 and +29.
+So the leaf summary's size, not the upper levels, the routing or the width of the read, is the limit. This is
 the summary's rate–distortion curve, not a free gain: a 1-token summary is the token itself, each halving doubles
 the leaf entries stored and scanned, and the normal read gains nothing at 64k. Published curves agree: about 4× is close to free and each doubling past it costs
 (gist tokens on Llama-3.1-8B, [2412.17483](https://arxiv.org/abs/2412.17483): 46.2 / 40.7 / 34.9 / 31.0 on long
