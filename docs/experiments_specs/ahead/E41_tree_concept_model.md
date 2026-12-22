@@ -4308,6 +4308,46 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the far read with the carry at 512k / 1M / 2M within 2 later digits of 28 / 26 / 26; **kill** if the summaries-only
   gain is under 0.002 (the paired noise at 64k is ±0.0015). Reported beside them: the normal read (a long-context
   gain without the summaries is a data win, not a summaries win), 128k, RULER 16k, the held-out solutions' share.
+  A contrast arm on card 0 (`Cache/ops/queue_n9low.sh`): the same candidates, per source the 40 % with the
+  **lowest** density (`dep_select.py --lowest`), so random rows (the control) sit between the two arms. Scoring
+  done 16:19 / 16:54 UTC; in every source the kept rows carry about twice the far gain of the rest (books 0.147
+  against 0.081 nats a token, DOAB 0.857 / 0.230, USGPO 0.332 / 0.133, code 0.411 / 0.192, PDFs 0.358 / 0.205,
+  arXiv 0.290 / 0.217); rows per source in both arms books 271, USGPO 118, DOAB 92, PDFs 59, code 44, arXiv 16.
+  A caveat seen before training (`Cache/ops/dep_peek.py`): within DOAB and USGPO, key density follows exact
+  repetition (correlation with the share of repeated 32-token windows 0.89 and 0.86), so part of what the score
+  picks there is copying.
+
+- **2026-12-22 03:10 UTC, N9 result: killed on its mark — choosing rows whose far past matters does not train the
+  summaries; it trains retrieval, in a clean dose-response.** Both arms trained 16:56 → 23:05 UTC (least-dependent,
+  card 0) and → 00:30 UTC (most-dependent, card 2); tests done 01:17 and 03:00 UTC. Paired over the card's 55
+  documents at 64k and 15 at 128k (nats a token, arm minus N7's control, negative = better, 95 % bootstrap over
+  documents); RULER 16k is the mean of 13 tasks (100 items each), its interval a bootstrap over items within tasks:
+
+  | measure | most-dependent 40 % | least-dependent 40 % | mark |
+  |---|---|---|---|
+  | 64k summaries-only | −0.0002 [−0.0026, +0.0018] | −0.0001 [−0.0023, +0.0025] | ≤ −0.005 (kill above −0.002) |
+  | 64k normal | +0.0015 [+0.0001, +0.0029] | −0.0004 [−0.0019, +0.0012] | ≤ +0.002 |
+  | 128k normal / summaries-only | +0.0058 / +0.0083 | −0.0012 / +0.0079 | — |
+  | core 7 (control 47.86) | 47.34 (−0.52) | 47.79 (−0.07) | within 0.5 |
+  | RULER 16k (control 48.8) | **51.2, +2.5 [+1.2, +3.8]** | **46.8, −2.0 [−3.2, −0.8]** | — |
+  | held-out solutions, summaries' share of the answer's far gain (control 62.7 %) | 62.6 % | 61.3 % | — |
+  | far read with the carry, later digits of 28 at 512k / 1M / 2M (control 28 / 26 / 26) | running | 28 / 26 / 26 | within 2 |
+
+  Between the two arms RULER differs by 4.5 points [3.2, 5.8] (needle tasks alone 4.7), ordered most > random >
+  least, while the summaries-only read does not move at all (most minus least −0.0001 [−0.0038, +0.0032]). One
+  training seed per arm, so the run-to-run spread is not in the interval (N7's solutions arm, with no retrieval
+  data, moved RULER +1.6); the ordering across three arms is the firmer evidence. This is Jia et al.'s finding at
+  our scale: dependency-selected data buys retrieval. **Reading:** the score picks rows where the whole read gains
+  from the far past, and the cheapest way the model cashes that gain is to open the right block and copy (the
+  repetition caveat above points the same way), not to write better summaries. Across every data change at this
+  size — twice the rows, worked solutions, dependency selection — the summaries' share on held-out documents stays
+  at 62 – 63 %; only the solutions moved it, and only on solutions. So **data choice is a lever for retrieval, not
+  for the summaries**; what the summaries hold is set by the objective and the architecture (part 3's per-document
+  bound, the token-class diagnosis of 14:30 UTC: the same two thirds of every kind of token). Queued (free, card 0,
+  03:12 UTC): RULER 16k read summaries-only on the control and both arms (`Cache/ops/ruler_sumonly.py`,
+  `queue_rsum.sh`), to see whether the retrieval gain passes through the summaries at all. Consequence for the
+  protocol: dependency selection goes into the next long stage as a retrieval lever (no harm to the summaries; core
+  −0.5 to watch), not as the summaries' recipe.
 
 ## Result
 <Filled in after, by experiment-track.>
