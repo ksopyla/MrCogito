@@ -44,3 +44,6 @@ qwen3.5-0.8b-base,math500,4,,"4-shot, generation, answers up to 256 tokens, max 
 qwen3.5-0.8b-base,math500 (math_verify),4,,"4-shot, generation, answers up to 256 tokens, max length 4096","math_verify,none",21.4,1.836,500,0,lm-eval 0.4.11,bfloat16,2026-12-22,,
 smollm2-135m,triviaqa,5,3000,"5-shot, generation, answers up to 256 tokens, max length 1024, first 3000 items per sub-task","exact_match,remove_whitespace",14.3,0.639,3000,0,lm-eval 0.4.11,bfloat16,2026-12-22,3.5,
 concept-tree-140m-66.1bt,longbench2_under_32k,0,,"0-shot, likelihood of A-D, the whole text read, texts of ~under 32k tokens (characters / 4.2)","acc,none",26.613,3.969,124,25,lm-eval 0.4.11,bfloat16,2026-12-22,8.3,
+concept-tree-140m-66.1bt,bbh,3,100,"3-shot, generation, answers up to 256 tokens, max length 2048, first 100 items per sub-task","exact_match,stripped",28.667,0.87,2700,26.1,lm-eval 0.4.11,bfloat16,2026-12-22,1.5,
+concept-tree-140m-66.1bt,"bbh (harness, space kept)",3,100,"3-shot, generation, answers up to 256 tokens, max length 2048, first 100 items per sub-task","exact_match,none",0,0,2700,26.1,lm-eval 0.4.11,bfloat16,2026-12-22,,
+concept-tree-140m-66.1bt,longbench2_32k_128k,0,130,"0-shot, likelihood of A-D, the whole text read, texts of ~32k–128k tokens (characters / 4.2)","acc,none",21.538,3.605,130,25,lm-eval 0.4.11,bfloat16,2026-12-22,22.2,130 of 187 questions scored
