@@ -423,6 +423,29 @@ def test_table_ingests_finished_task_files(tmp_path):
     assert "## Reproduced against published" in (tmp_path / "t.md").read_text()
 
 
+def test_ingest_adds_a_second_reading_from_the_stored_harness_results(tmp_path):
+    """A HellaSwag file written before the length-normalised reading was added gets that row at ingest."""
+    from evaluation import compare_table as tb, results_store as rs
+
+    row = {"model": "gemma-3-270m", "task": "hellaswag", "shots": 10, "limit": "", "protocol": "p", "metric": "acc,none",
+           "value": 34.44, "stderr": 0.47, "n": 10042, "guess": 25.0, "harness": "lm-eval 0.4.11",
+           "precision": "bfloat16", "date": "2026-12-22", "minutes": 13.7, "note": ""}
+    folder = tmp_path / "runs" / "gemma-3-270m"
+    folder.mkdir(parents=True)
+    (folder / "hellaswag@10.json").write_text(json.dumps({
+        "task": "hellaswag", "harness_task": "hellaswag", "rows": [row], "n_samples": {"hellaswag": {"effective": 10042}},
+        "results": {"hellaswag": {"acc,none": 0.3444, "acc_stderr,none": 0.0047, "acc_norm,none": 0.4183,
+                                  "acc_norm_stderr,none": 0.0049}}}))
+    store = tmp_path / "s.csv"
+    assert tb.ingest(store, [str(tmp_path / "runs")]) == 2
+    got = {r["task"]: r for r in rs.load(store)}
+    norm = got["hellaswag (length-normalised)"]
+    assert (norm["value"], norm["stderr"], norm["n"], norm["shots"], norm["minutes"]) == ("41.83", "0.49", "10042", "10", "")
+    text = tb.reproduction_table(rs.load(store), __import__("evaluation.reference_models", fromlist=["x"]).load_models())
+    line = next(x for x in text.splitlines() if "HellaSwag" in x and "| 10 |" in x)
+    assert "gap; within 2 SE read as: length-normalised (41.8 ± 0.5)" in line
+
+
 def test_ruler_files_become_one_row_per_length(tmp_path):
     from evaluation import compare_table as tb
 

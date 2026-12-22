@@ -148,19 +148,23 @@ TIER = {t.key: t for t in FEWSHOT_TIER}
 # Card protocols outside the tier, reachable by name or as `task@shots`: the likelihood tasks the core tier scores
 # 0-shot (Gemma's card: HellaSwag 10-shot, ARC-Challenge 25-shot, WinoGrande 5-shot), GSM8K with answer-only
 # examples, MATH-500 (MobileLLM-R1's card), GPQA with reasoning (the Qwen3 report).
+# The harness scores these four both ways: the likeliest answer (`acc`) and the likeliest per character of the answer
+# (`acc_norm`). Cards mostly print the second without saying so: Gemma 3 270M's HellaSwag at 10 examples is 34.4 %
+# plain and 41.8 % normalised against a published 40.9 (2026-12-22). Both are stored; the table shows both.
+NORMALISED = (("acc_norm,none", "length-normalised"),)
 EXTRA_TASKS: list[TierTask] = [
     TierTask("hellaswag", "Sensible continuation (HellaSwag)", "hellaswag", 0, "likelihood", "acc,none", 25.0,
-             max_length=4096, n_items=10042),
+             max_length=4096, n_items=10042, also=NORMALISED),
     TierTask("arc_challenge", "Hard science quiz (ARC-Challenge)", "arc_challenge", 0, "likelihood", "acc,none",
-             25.0, max_length=4096, n_items=1172),
+             25.0, max_length=4096, n_items=1172, also=NORMALISED),
     TierTask("arc_easy", "Science quiz (ARC-Easy)", "arc_easy", 0, "likelihood", "acc,none", 25.0,
-             max_length=2048, n_items=2376),
+             max_length=2048, n_items=2376, also=NORMALISED),
     TierTask("winogrande", "Pronoun resolution (WinoGrande)", "winogrande", 0, "likelihood", "acc,none", 50.0,
              max_length=2048, n_items=1267),
     TierTask("boolq", "Yes/no questions on a passage (BoolQ)", "boolq", 0, "likelihood", "acc,none", 50.0,
              max_length=2048, n_items=3270),
     TierTask("piqa", "Physical common sense (PIQA)", "piqa", 0, "likelihood", "acc,none", 50.0,
-             max_length=2048, n_items=1838),
+             max_length=2048, n_items=1838, also=NORMALISED),
     TierTask("gsm8k_plain", "Grade-school maths (GSM8K, harness default prompt)", "gsm8k", 5, "generation",
              "exact_match,strict-match", 0.0, max_length=4096, n_items=1319, answer_len=256,
              also=(("exact_match,flexible-extract", "last number"),)),

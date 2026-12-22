@@ -47,3 +47,13 @@ concept-tree-140m-66.1bt,longbench2_under_32k,0,,"0-shot, likelihood of A-D, the
 concept-tree-140m-66.1bt,bbh,3,100,"3-shot, generation, answers up to 256 tokens, max length 2048, first 100 items per sub-task","exact_match,stripped",28.667,0.87,2700,26.1,lm-eval 0.4.11,bfloat16,2026-12-22,1.5,
 concept-tree-140m-66.1bt,"bbh (harness, space kept)",3,100,"3-shot, generation, answers up to 256 tokens, max length 2048, first 100 items per sub-task","exact_match,none",0,0,2700,26.1,lm-eval 0.4.11,bfloat16,2026-12-22,,
 concept-tree-140m-66.1bt,longbench2_32k_128k,0,130,"0-shot, likelihood of A-D, the whole text read, texts of ~32k–128k tokens (characters / 4.2)","acc,none",21.538,3.605,130,25,lm-eval 0.4.11,bfloat16,2026-12-22,22.2,130 of 187 questions scored
+gemma-3-270m,arc_challenge,25,,"25-shot, likelihood, max length 4096","acc,none",26.536,1.29,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,2.5,
+gemma-3-270m,arc_challenge (length-normalised),25,,"25-shot, likelihood, max length 4096","acc_norm,none",29.437,1.332,1172,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,arc_easy,0,,"0-shot, likelihood, max length 2048","acc,none",59.175,1.009,2376,25,lm-eval 0.4.11,bfloat16,2026-12-22,0.3,
+gemma-3-270m,arc_easy (length-normalised),0,,"0-shot, likelihood, max length 2048","acc_norm,none",57.197,1.015,2376,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,boolq,0,,"0-shot, likelihood, max length 2048","acc,none",57.982,0.863,3270,50,lm-eval 0.4.11,bfloat16,2026-12-22,0.6,
+gemma-3-270m,hellaswag,10,,"10-shot, likelihood, max length 4096","acc,none",34.435,0.474,10042,25,lm-eval 0.4.11,bfloat16,2026-12-22,13.7,
+gemma-3-270m,hellaswag (length-normalised),10,,"10-shot, likelihood, max length 4096","acc_norm,none",41.834,0.492,10042,25,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,piqa,0,,"0-shot, likelihood, max length 2048","acc,none",67.628,1.092,1838,50,lm-eval 0.4.11,bfloat16,2026-12-22,0.2,
+gemma-3-270m,piqa (length-normalised),0,,"0-shot, likelihood, max length 2048","acc_norm,none",68.553,1.083,1838,50,lm-eval 0.4.11,bfloat16,2026-12-22,,
+gemma-3-270m,winogrande,5,,"5-shot, likelihood, max length 2048","acc,none",55.012,1.398,1267,50,lm-eval 0.4.11,bfloat16,2026-12-22,0.2,

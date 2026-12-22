@@ -41,12 +41,33 @@ def ingest(store: Path, folders: list[str]) -> int:
             except (ValueError, OSError):
                 continue
             if isinstance(payload, dict) and isinstance(payload.get("rows"), list) and payload.get("harness_task"):
-                (resumable if payload.get("resumable") else rows).extend(payload["rows"])
+                (resumable if payload.get("resumable") else rows).extend(payload["rows"] + second_readings(payload))
     if rows:
         results_store.upsert(store, rows)
     if resumable:                       # a resumable run's newest rows replace its earlier, smaller subsamples
         results_store.upsert(store, resumable, supersede=True)
     return len(rows) + len(resumable)
+
+
+def second_readings(payload: dict) -> list[dict]:
+    """Rows for the second readings a task defines now but its file does not hold (a run made before the reading was
+    added), built from the harness results the file keeps: same run, same replies, no card time."""
+    rows = payload.get("rows") or []
+    task = compare_tier.TIER.get(payload.get("task")) or compare_tier.EXTRA.get(payload.get("task"))
+    if not rows or not task or not isinstance(payload.get("results"), dict):
+        return []
+    res = {"results": payload["results"], "n-samples": payload.get("n_samples") or {}}
+    have, out = {r.get("metric") for r in rows}, []
+    for metric, suffix in task.also:
+        if metric in have:
+            continue
+        val, se, n = compare_tier.metric_value(res, payload["harness_task"], metric)
+        if val is None:
+            continue
+        out.append({**rows[0], "task": f"{task.key} ({suffix})", "metric": metric, "value": round(100 * val, 3),
+                    "stderr": round(100 * se, 3) if se is not None else "", "n": n or rows[0].get("n"),
+                    "minutes": ""})
+    return out
 
 
 RULER_TASKS = 13
