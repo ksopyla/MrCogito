@@ -532,9 +532,9 @@ def _attend_concepts_flex(q, k, v, *, K, V, cidx, use_sum, two, doc32, sk, ds, n
     LSA arm (E37 stage 0, 2026-11-07): it gathers its buffers for every raw entry too. Exact: the merge is the
     single softmax over both. The length scale (`logrho` [B, S], one value per query) enters at the merge: adding
     log ρ to the summary call's log-sum-exp equals adding it to every summary logit."""
-    from torch.nn.attention.flex_attention import AuxRequest, create_block_mask
+    from torch.nn.attention.flex_attention import AuxRequest
 
-    from nn.perceiver_ar_lm import _chunked_block_mask, _CHUNKED_MASK_PAIRS, _get_flex
+    from nn.perceiver_ar_lm import _chunked_block_mask, _CHUNKED_MASK_PAIRS, _get_flex, compiled_block_mask
 
     B, S, h, d = q.shape
     g = k.shape[2]
@@ -560,8 +560,7 @@ def _attend_concepts_flex(q, k, v, *, K, V, cidx, use_sum, two, doc32, sk, ds, n
     if S * C > _CHUNKED_MASK_PAIRS:
         bm2 = _chunked_block_mask(spred, B=B, Q_LEN=S, KV_LEN=C, device=q.device)
     else:
-        bm2 = create_block_mask(spred, B=B, H=None, Q_LEN=S, KV_LEN=C, device=q.device,
-                                _compile=torch.cuda.is_available())
+        bm2 = compiled_block_mask(spred, B=B, Q_LEN=S, KV_LEN=C, device=q.device)
     o2, aux2 = flex(qt, Ks.transpose(1, 2).contiguous(), Vs.transpose(1, 2).contiguous(), block_mask=bm2,
                     score_mod=smod, enable_gqa=(g != h), return_aux=AuxRequest(lse=True))
     return merge_calls(o1, l1, o2, aux2.lse, logrho, q.dtype).transpose(1, 2)

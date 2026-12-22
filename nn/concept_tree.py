@@ -578,10 +578,10 @@ def _attend_tree_flex(q, k, v, v1, *, tree: TreeIndex, X, opened, doc, sink, ds,
                       two, logrho):
     """The flex path: the raw-token call of the concept read, and one call over the summary entries of every level
     with the visibility rule in mask_mod and the bias in score_mod; merged by their log-sum-exp (exact)."""
-    from torch.nn.attention.flex_attention import AuxRequest, create_block_mask
+    from torch.nn.attention.flex_attention import AuxRequest
 
     from nn.concept_memory import _chosen_lookup, flex_raw_call, merge_calls
-    from nn.perceiver_ar_lm import _CHUNKED_MASK_PAIRS, _chunked_block_mask, _get_flex
+    from nn.perceiver_ar_lm import _CHUNKED_MASK_PAIRS, _chunked_block_mask, _get_flex, compiled_block_mask
 
     B, S, h, d = q.shape
     g = k.shape[2]
@@ -634,8 +634,7 @@ def _attend_tree_flex(q, k, v, v1, *, tree: TreeIndex, X, opened, doc, sink, ds,
     if S * n_e > _CHUNKED_MASK_PAIRS:
         bm = _chunked_block_mask(spred, B=B, Q_LEN=S, KV_LEN=n_e, device=q.device)
     else:
-        bm = create_block_mask(spred, B=B, H=None, Q_LEN=S, KV_LEN=n_e, device=q.device,
-                               _compile=torch.cuda.is_available())
+        bm = compiled_block_mask(spred, B=B, Q_LEN=S, KV_LEN=n_e, device=q.device)
     o2, aux2 = _get_flex()(q.transpose(1, 2).contiguous(), Ks.transpose(1, 2).contiguous(),
                            Vs.transpose(1, 2).contiguous(), block_mask=bm, score_mod=smod, enable_gqa=(gs != h),
                            return_aux=AuxRequest(lse=True))

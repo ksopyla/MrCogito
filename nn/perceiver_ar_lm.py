@@ -1183,10 +1183,46 @@ def _flex_call(qt, kt, vt, bm, enable_gqa):
     return _get_flex()(qt, kt, vt, block_mask=bm, enable_gqa=enable_gqa)
 
 
+# The compiled build of a block mask (2026-12-22). `create_block_mask(_compile=True)` ends in a stable sort of every
+# query block's row of key blocks, and the compiler writes a sort of up to 512 entries out as one kernel: for a row
+# of 65 to 128 key blocks that is 7-9 MB of assembly whose assembler ran for more than 8 minutes with the card idle
+# (Odra: a row of 8,448 tokens of the 141.5M model, the dense tree read of the 0.5B at 64k tokens, 72 key blocks).
+# MASK_SORT_EAGER: with no gradient (evaluation, generation), the two block grids are built compiled as before
+# (the predicate over every pair, block by block) and put in order in ordinary code: the same lists. Under a
+# gradient (training) and with the switch off, as first written.
+MASK_SORT_EAGER = True
+_MASK_GRIDS_FN = None
+
+
+def _mask_grids(mask_mod, B, H, Q_LEN, KV_LEN, device, block):
+    import torch.nn.attention.flex_attention as fa
+
+    m = fa.create_mask(mask_mod, B, H, Q_LEN, KV_LEN, device)
+    return fa._convert_mask_to_block_mask(m, Q_BLOCK_SIZE=block, KV_BLOCK_SIZE=block, separate_full_blocks=True)
+
+
+def compiled_block_mask(mask_mod, *, B, Q_LEN: int, KV_LEN: int, device, block: int = 128):
+    """`create_block_mask`, compiled on CUDA (the eager build materialises index grids over every pair; CPU keeps
+    it: no compiler cost in unit tests), with the lists' sort outside the compiled part where `MASK_SORT_EAGER`
+    applies. The same BlockMask either way."""
+    import torch.nn.attention.flex_attention as fa
+
+    if not torch.cuda.is_available():
+        return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
+                                    BLOCK_SIZE=block)
+    if (not MASK_SORT_EAGER or torch.is_grad_enabled()
+            or not hasattr(fa, "_create_sparse_block_from_block_mask")):
+        return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
+                                    BLOCK_SIZE=block, _compile=True)
+    global _MASK_GRIDS_FN
+    if _MASK_GRIDS_FN is None:
+        _MASK_GRIDS_FN = torch.compile(_mask_grids)
+    grids = _MASK_GRIDS_FN(mask_mod, 1 if B is None else B, 1, Q_LEN, KV_LEN, device, block)
+    return fa._create_sparse_block_from_block_mask(grids, mask_mod, (Q_LEN, KV_LEN), block, block)
+
+
 def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, batch,
                      sink=False, sink_pos=None):
-    from torch.nn.attention.flex_attention import create_block_mask
-
     batch_dependent = key_valid is not None or doc_ids is not None or sink_pos is not None
     key = None
     if not batch_dependent:
@@ -1212,10 +1248,7 @@ def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, bat
     # Always compile the mask build on CUDA: the eager path materialises int64 (Q_LEN, KV_LEN)
     # index grids (~8 GB transient at 32k, impossible at 256k); the compiled path works
     # block by block. CPU keeps the eager path (no inductor cost in unit tests).
-    bm = create_block_mask(
-        pred, B=batch if batch_dependent else None, H=None, Q_LEN=S, KV_LEN=S, device=device,
-        _compile=torch.cuda.is_available(),
-    )
+    bm = compiled_block_mask(pred, B=batch if batch_dependent else None, Q_LEN=S, KV_LEN=S, device=device)
     if key is not None:
         _FLEX_CACHE[key] = bm
     return bm
@@ -1231,7 +1264,7 @@ def _chunked_block_mask(pred, *, B: int, Q_LEN: int, KV_LEN: int, device, block:
                         max_pairs: int = 1 << 29):
     """`create_block_mask` over query chunks of ≤ `max_pairs` (query, key) pairs, stitched with
     `BlockMask.from_kv_blocks`. Same mask; peak transient memory ≈ `max_pairs` bytes."""
-    from torch.nn.attention.flex_attention import BlockMask, create_block_mask
+    from torch.nn.attention.flex_attention import BlockMask
 
     qc = max(block, (max_pairs // max(KV_LEN, 1)) // block * block)
     q0 = torch.zeros((), dtype=torch.int32, device=device)  # captured tensor: no recompile per chunk
@@ -1243,8 +1276,7 @@ def _chunked_block_mask(pred, *, B: int, Q_LEN: int, KV_LEN: int, device, block:
     for start in range(0, Q_LEN, qc):
         q0.fill_(start)
         n = min(qc, Q_LEN - start)
-        bm = create_block_mask(pred_c, B=B, H=None, Q_LEN=n, KV_LEN=KV_LEN, device=device,
-                               BLOCK_SIZE=block, _compile=torch.cuda.is_available())
+        bm = compiled_block_mask(pred_c, B=B, Q_LEN=n, KV_LEN=KV_LEN, device=device, block=block)
         parts.append((bm.kv_num_blocks, bm.kv_indices, bm.full_kv_num_blocks, bm.full_kv_indices))
     cat = [None if parts[0][i] is None else torch.cat([p[i] for p in parts], dim=2) for i in range(4)]
     return BlockMask.from_kv_blocks(cat[0], cat[1], cat[2], cat[3], BLOCK_SIZE=block, mask_mod=pred,
