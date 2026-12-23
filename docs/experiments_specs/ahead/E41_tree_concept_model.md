@@ -5158,6 +5158,63 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   set from the pre-flight before N13 starts. (4) No harm against N12: the held-out end block within 3 points
   (whole answers), the far read within 1 later digit at each length, core within 0.3, the 64k documents within
   +0.002 normal and +0.003 summaries-only.
+- **2026-12-23 18:12 UTC, the near rows' held-out set with nothing trained: a missed value is a missed first token; a register
+  entry restated in prose is read 2 % of the time against 50 % from the quiz at the row's end; and the cooled 50B,
+  which begins RULER's long ID 65 % of the time, is level with the control here.** The 32 held-out rows of the
+  near set (other books; 1,879 scored answers a model), teacher-forced: is every token of the answer the model's
+  first choice (whole), and its first token that is not a bare space (start); the normal read
+  (`Cache/ops/near_eval.py`, read window by window at 65,536; `near_items.py` for the tables;
+  `Cache/e41/near_rows/heldout_<tag>.json` with every scored answer). Card 0 beside the open-budget probe: the
+  control 17:38:51 – 17:55:10 UTC, the cooled 50B 17:55:10 – 18:10:50 UTC (a first pass of the control was stopped
+  at row 16 by its PID to add the per-answer output). "Only stated" = an end-block item whose fact is not
+  restated, so the answer comes from the fact's own statement (87 % beyond 16k tokens back); "restated in prose" =
+  the stem and value planted 256 – 16k tokens after the fact, book text before and after.
+
+  | whole right (start right) | n | control: restated in prose | control: end block, only stated | cooled 50B: restated in prose | cooled 50B: end block, only stated |
+  |---|---|---|---|---|---|
+  | a long value (16 – 40 characters) | 182 / 84 | 66.5 (70.9) | 67.9 (71.4) | 66.5 (71.4) | 75.0 (79.8) |
+  | a fact keyed by a code | 146 / 75 | 45.2 (58.2) | 56.0 (62.7) | 41.8 (55.5) | 60.0 (66.7) |
+  | one entry of a register of look-alikes | 107 / 46 | 1.9 (15.0) | 50.0 (50.0) | 3.7 (16.8) | 34.8 (45.7) |
+  | a short value (the old kinds) | 335 / 125 | 87.5 (93.7) | 92.8 (96.0) | 90.4 (94.0) | 96.8 (99.2) |
+  | all single facts | 770 / 330 | 62.6 (70.6) | 72.1 (75.8) | 63.5 (70.6) | 74.2 (79.4) |
+
+  The control's restated long values by tokens back: under 1k 77.8 (54), 1 – 4k 52.4 (63), 4 – 16k 70.8 (65);
+  keyed 46.7 / 47.8 / 41.8; register 0.0 / 2.8 / 2.9; short 83.6 / 89.5 / 89.8. Its only-stated end items by
+  tokens back, all single kinds: under 4k 90.9 (11), 4 – 16k 79.1 (43), 16 – 64k 75.2 (141), beyond 64k 65.2
+  (135). By place in the row the restated items are level (66 / 61 / 59 / 72 % for restatements in the row's
+  first 16k tokens, 16 – 64k, 64 – 107k and after). The local-only read: restated under 1k 46 % whole (the reading window), 0 – 1 % everywhere else. End
+  items whose fact is also restated score higher (control 84.9 against 72.1 %): they can read the restatement, a
+  clean sentence. Several values at once: 18.9 % whole, the start 74.0 (196).
+  **What a miss is.** Of the control's 246 missed restated answers of the long kinds, 166 have exactly one wrong
+  token and 205 have the wrong start; 93.7 % of the tokens inside missed answers are right (the end block: 164
+  missed, 147 with one wrong token, 153 a wrong start). The cooled 50B's first choices show it: " fd086bca8a" is
+  written " 086bca8a" after a wrong first token, " P3qC8CYrZ" as " 3qC8CYrZ", " 9b6c89d" as " 12" then
+  "6c89d". The value is found by its own continuation; what fails is the step from the key to the value's first
+  token, and it fails most when the key is a code among look-alike keys and the stem stands in prose.
+  **Reading, and what it changes.** (1) The control begins a long value in our rows' wording 71 % of the time
+  from far, though no training row ever held one; on RULER's wording 27 %. The cooled 50B: 80 % here, 65 % on
+  RULER. So N12's premise (the start of a long value is missing because the rows never had one) is weaker than
+  when its marks were set. **A third reading for N12, set before it runs:** if its own held-out long values pass
+  90 % whole from the end block and RULER's one long ID stays under 40, the long value was never the obstacle,
+  the cold question was (prose before it, no quiz around it; RULER's wording), and the recall rows' place in the
+  last stage matters more than their kinds: stage R with the blend already moved the one long ID 29 → 42 with
+  short values only (`ruler_near.py`: the start checkpoint C2rep50 25 of 78 beyond 3k, R60c2rep50 38, the control
+  25). (2) The restated-in-prose score does not separate the cooled 50B from the control, so it is not a measure
+  of what RULER's long ID needs; it measures a gap of its own, large for code keys (45 against 56) and total for
+  register entries (2 against 50). N13 trains that gap directly; whether RULER follows is what its marks (1) and
+  (2) decide, with a lower prior than at 17:33 UTC. (3) The near zone is not a distance effect inside our rows:
+  the end block's nearest facts are its best (91 and 79 % under 16k), and restated values are level across
+  256 – 16k except a dip at 1 – 4k for long values.
+  **N13's mark (3), now set (restated in prose, whole right, the 32 held-out rows):** register entries ≥ 30 % (the
+  control 1.9, its own end-block level 50.0), facts keyed by a code ≥ 60 % (45.2), long values ≥ 80 % (66.5) =
+  the restatements were learned; under 10 / 50 / 70 = not learned at this share of the rows. The same three cells
+  on N12's weights say whether training on the end block alone carries into prose.
+  **The open budget on the normal read, first two rows** (the 22 December 10:51 UTC entry, probe (b); the
+  control, the 55 documents of 64k, 8 tokens a summary): 1,024 tokens opened a query 2.2418, +0.0024 [+0.0017,
+  +0.0032] against the trained 512; 256 opened 2.2423, +0.0030 [+0.0021, +0.0039]. Against the mark (1,024 better
+  than 512 by ≥ 0.003 = the normal read is not at its ceiling): **not met**, more exact tokens do not pay at 64k
+  and the trained number is the best of the three; the remaining rows (128 / 64 / 32 opened, and 4-token
+  summaries with fewer opened) follow tonight.
 
 ## Result
 <Filled in after, by experiment-track.>
