@@ -769,3 +769,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   better); gsm_direct/final 4.9 SE worse. One-pass levels: sums exact 74.3 %, gsm_steps/computed 1.905 nats per item
   (70B 1.971). S1 (≥ 55.0 at the end) now needs +2.2 core from the cool-down and the stages after it (the 141.5M's
   0.35B cool-down gave +1.5); the release's T and the loop's keep are read from the cooled model.
+- **2026-12-23 17:20 UTC, the cool-down launched (author: "Launch it").** The pair (spot, $26.62/h a node, us-east-1f
+  after two zones had no capacity) launched 16:50 UTC, up 16:52; the cool-down's first step at ≈ 16:59 UTC (W&B run
+  `…20261223_165846_e42_m490d_cool`, 2,861 steps: warm-up 86, decay 2,775 to a tenth). First logged loss 2.168 (the
+  trunk's last 2.17 – 2.20: it starts from the trunk's weights); checkpoint 286 (17:13 UTC) holds data cursor
+  21,558,272 = 21,485,056 + 286 × 256 (only rows the trunk never read) and lr 7.28e-3 at step 340, on the 1−sqrt curve.
