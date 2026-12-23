@@ -63,6 +63,109 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
   attention once per text length and kept 128 versions, so the 129th text of a process fell back to a dense path
   that asks for hundreds of GiB (57 texts of the 32k-128k bucket failed that way, then scored in a second run).
 
+## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
+
+**Why:** the author asked for the inference time of the tree models in long sessions (a 1M – 10M-token document read
+once, then many questions), measured before anything was changed; it also sets the cost per item of an evaluation on
+2M – 10M-token documents. The first code cut the far read's queries into pieces smaller than one block from 262k
+tokens on (a fixed budget of 2^28 elements that also counted the scan's products), so an RTX 3090 stood at 41 – 49 %
+use and a read was bound by the host; a question after a read copied the kept state or read the document again.
+
+**What (same output by default: the tests below, the streamed read of 524k tokens in fp32 and bf16 on both real
+checkpoints, far recall at 512k – 4M):**
+- top-down read (`nn/concept_tree.py`): a chunk of queries has 2^30 elements wherever the card has 10.7 GB free and
+  shrinks only below that (`chunk_elems`, `CHUNK_MAX`, `CHUNK_ROOM`); the scan's products are sliced on their own
+  (`SCAN_ELEMS`); the fast scan (`SCAN_FAST`, `scan_top`: the visible prefix only, all heads in one product, a
+  two-step top-k) picks the first scan's concepts bit for bit;
+- streamed read: each block's grouping is kept from window to window (`set_stream_reuse`,
+  `build_concepts_sliced(known=)`), the build runs a chunk of blocks at a time (`set_stream_slice`), session indexes
+  drop the unit mean keys;
+- cached decoder (`nn/incremental.py`): `mark` / `rollback` (a question without a copy of the read document),
+  `feed_window` (a question in one forward), `grow`, `save_session` / `load_session` (1.04 kB a token, 1.2 s to load);
+- Hub wrapper (`nn/perceiver_ar_hub.py`): a cache handed to a later `generate` call over the same document goes back
+  to the end of the prompt (`feed_window_from`) instead of reading the document again;
+- block masks at inference: the compiled build stops before the sort of each row's key blocks
+  (`compiled_block_mask`, `MASK_SORT_EAGER`); the compiler wrote that sort out as one unrolled kernel and sat in the
+  assembler for over 8 minutes on shapes not yet in the cache.
+
+RTX 3090, first code → new. 141.5M, the read: 256k 75 → 28 s, 1M 345 – 402 → 197 – 205 s, 2M 1,013 → 577 s,
+4M 3,440 – 3,490 → 1,980 – 2,035 s, 10M 20,305 → 10,281 s (one text); a question after a 1M read 34 → 6.2 s as one
+window; kept state 4.2 → 2.2 GB per 1M tokens. 0.5B (40B tokens), the read: 1M 374 → 143 – 151 s, 2M 590 → 295 s;
+a question at 1M 11.3 → 2.9 s. Reordered float operations alone move 1.5 – 2 % of greedy next tokens in bf16
+(0.02 – 0.3 % in fp32); the yardstick for "same output" is the first code against itself with half-size chunks
+(`evaluation/check_stream_parity.py`).
+
+**Options that change the output (off by default, measured):** the scan in the first N reading passes only
+(`set_scan_passes`; with two: far recall kept at 512k and 1M, 1.24× faster at 1M, loss on 64k documents +0.008 nats),
+no scan, fewer reading passes (`--loop_rounds`), a half-precision pre-scan (`SCAN_PRE`, not worth it).
+
+**Tools and tests:** `evaluation/bench_long_session.py` (first read, steps, block ends, questions, `--profile`,
+`--dump`), `evaluation/check_stream_parity.py`, `evaluation/bench_hub_generate.py`; `tests/test_long_session.py`,
+`test_scan_fast.py`, `test_stream_reuse.py`, `test_block_mask_build.py`, `test_sliced_build.py`. Open: host-side
+stalls in reads past 2.5M tokens, a 10M session that fits one card, the published Hub export still carries the
+first code. Merged into `dev` together with the 0.5B branch's code it was built on (E42, as of 2026-12-22).
+
+## [2026-12-21] - Fast generation on consumer GPUs; compiled layers keep flex fused; Muon on TF32
+
+**Why:** the author asked for faster training on H100s and fast inference on consumer cards (RTX 3090 – 5090). The
+cached decoder refused E42's trained carry, re-read the whole past per token, kept full-length caches in local
+layers, prefilled in one forward (1M out of memory on 24 GB) and ran each token as thousands of small
+Python-launched kernels (≈ 25 tokens/s on a 3090 for the 141.5M, 15 for the 0.5B).
+
+**What (decoder, nn/incremental.py, nn/perceiver_ar_hub.py; each exact against the forward, tests added):**
+- the trained carry in cached decoding (add and replace); the per-token read top-down from `decode_sparse_from`
+  (1,048,576) and dense below; local layers' caches are rings of their window; long prompts prefilled window by
+  window (`stream_prefill_from`, 262,144), also for a densely read tree (E42's trunk read); a block end re-groups only
+  the closed block;
+- **CUDA-graph steps** (`decode_graphs`, on by default on CUDA): every position-dependent index read from a device
+  tensor, captured once per block and replayed per token, the eager step's output bit for bit. RTX 3090, greedy, 128
+  new tokens, eager → graphs: 141.5M 30 → 223 tokens/s at 1k, 28 → 195 at 16k, 25 → 155 at 64k, 25 → 123 at 256k;
+  0.5B (T = 2) 18 → 119, 16 → 112, 15 → 101, 15 → 107; the 0.5B at 1M from out of memory to ≈ 53 at 8.1 GB. Greedy
+  tokens identical in every graph/eager comparison (both models, 1k – 256k, real text).
+
+**What (training):** `compile_blocks` keeps the local attention's flex call out of the compiled layer
+(`torch.compiler.disable(recursive=False)`), so flex keeps its fused forward and backward; the E42 trunk runs whole
+local layers compiled + Liger's fused cross-entropy (real trainer on 8 H100s: 216k against 196k tokens/s, the same
+18 GB peak). Muon's Newton-Schulz products run on TF32 tensor cores (`MC_MUON_NS_PRECISION`, RTX 3090: 0.55 s against
+0.76 s for the 0.5B's matrices, results within 0.2 %). Splitting the iteration over the processes (exact) is on branch
+`claude/tree-05b-muon-shard`, not yet GPU-tested.
+
+## [2026-12-20] - E42 speed work: compiled layers, detailed W&B numbers, multi-node AWS jobs
+
+**Why:** the 0.5B trunk trains at ≈ 199k tokens/s on 8 H100s, ≈ 9 % of their bf16 peak. The 2026-12-19 H100 profile
+of one step: ≈ 60 % of GPU time in small elementwise kernels (multiplies, copies, adds, sums), ≈ 25 % in the matrix
+products, and more CPU time launching kernels (2.0 s) than GPU time (1.3 s). The author asked to squeeze the H100s
+and use two nodes; W&B showed only loss, gradient norm, rate, data counts and speed.
+
+**What:**
+- `PerceiverARLM.compile_blocks()` + `--model_compile blocks` (`run_e33n.py --compile blocks`): each whole local
+  layer compiled in place (static shapes), the reading layer eager. Same loss and gradients as eager on a tiny model
+  (CPU: loss within 5e-7, gradients within 2e-11).
+- `scripts/e42_step_profile.py` sprint variants and `e42_preflight.sh sprint`: the trunk as it runs against compiled
+  layers, only the feed-forward and norms compiled, Liger's fused linear cross-entropy, 32 rows, no recomputation,
+  one per H100; then 80 real trainer steps on 8 cards with compiled layers and Liger.
+- `training/detail_callback.py` + `MC_DETAIL_LOG=1`: per part of the stack (prelude, memory loop, middle, thinking
+  loop, coda, table) the gradient and weight norms, the thinking loop's gate and pass-embedding sizes, peak memory;
+  the trainer logs the loss by the passes the loop ran (`think/loss_T<k>`) and tokens seen (`train/tokens_B`).
+- Multi-node data parallelism (`MC_NODES=N`; 1, the default, is the old single-node path unchanged): `launch.sh`
+  starts N nodes together in one zone, also in a cluster security group (`MC_SG_CLUSTER`); `node_run.sh` pairs them
+  through `s3://BUCKET/coord/<pair>/` (rank, rendezvous address) and sets NCCL over TCP with many flows;
+  `run_e33n.py` runs `torchrun --nnodes` and spreads a step's rows over every card; only the first node uploads the
+  run folder; `keep_running.sh` counts every node in its budget check. `jobs/e42_pair_test.sh` +
+  `scripts/nccl_bench.py`: the all-reduce bandwidth and 60 trunk steps on 16 H100s.
+- `infra/aws/jobs/e42_trunk.sh`: layer recomputation in the trunk phase (the first three launches ran out of memory).
+
+## [2026-12-20] - AWS spend heartbeat at the node's own zone price (E42's cap)
+
+**Why:** `infra/aws/launch.sh` wrote the highest spot price across the zones into the node's spend heartbeat
+($38.5/h for a p5.48xlarge on 2026-12-19/20) while the node paid its own zone's price ($20.0 in us-east-1c, $24.9 in
+us-east-1e). The money guard (`keep_running.sh`, `status.sh`) then counted E42's $4,000 cap about 1.6x too fast and
+would have stopped the trunk near 55 – 65B tokens instead of the ≈ 85B the cap pays for.
+
+**What:** each zone tried gets its own user data with that zone's spot price (`@ZONE_PRICE@`); on demand, or a zone
+without a quote, keeps the old price. The launch check in `keep_running.sh` still uses the highest price (a launch
+may land in any zone). Heartbeats already written stay as they were (over-counted, the safe side).
+
 ## [2026-11-27] - E41: the planted-number test's fair score, a recorder of the read's choices, the re-rank
 ## [2026-11-26] - E39a: living concepts trained with every span competing
 

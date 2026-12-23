@@ -16,13 +16,14 @@ from training.concept_pretraining_objectives import (
     OBJECTIVE_PREFIX_SUFFIX,
     OBJECTIVE_RECONSTRUCTION,
 )
+from training.rows_progress import RowsProgressMixin
 from training.utils_training import is_main_process
 
 
 logger = logging.get_logger("training.train_concept_pretraining")
 
 
-class PerceiverDenoiseTrainer(Trainer):
+class PerceiverDenoiseTrainer(RowsProgressMixin, Trainer):
     def __init__(
         self,
         *args,
@@ -86,6 +87,8 @@ class PerceiverDenoiseTrainer(Trainer):
             "batches": 0.0,
         }
         self._padding_window_started: float | None = None
+        self._think_acc: dict[int, list] = {}   # E42: thinking-loop passes T -> [loss sum (device), micro-steps]
+        self._detail_log = os.environ.get("MC_DETAIL_LOG") == "1"   # E42: the detailed W&B numbers
         self.anchor_loss = anchor_loss
         self.anchor_loss_weight = anchor_loss_weight
         self.anchor_standardize = anchor_standardize
@@ -204,7 +207,36 @@ class PerceiverDenoiseTrainer(Trainer):
             pop = getattr(model, "pop_train_stats", None)
             if callable(pop):
                 logs = {**logs, **pop()}
+            if self._think_acc:   # E42: rank-local means (T is drawn the same on every card); the scaled micro loss
+                for T, (tot, n) in sorted(self._think_acc.items()):
+                    logs[f"think/loss_T{T}"] = float(tot) / max(n, 1) * self.current_gradient_accumulation_steps
+                    logs[f"think/share_T{T}"] = n / max(sum(v[1] for v in self._think_acc.values()), 1)
+                self._think_acc = {}
+            if self._detail_log and "data/mean_sequence_length" in logs:
+                # tokens trained (repeats included) from the rows a step of every stretch (training/rows_progress.py)
+                logs["tokens_B"] = (self.rows_trained(self.state.global_step)
+                                    * logs["data/mean_sequence_length"] / 1e9)
+                now = time.perf_counter()   # wall seconds a step since the last log (evaluations included)
+                last = getattr(self, "_last_log_at", None)
+                if last is not None and self.state.global_step > last[1]:
+                    logs["perf/step_seconds"] = (now - last[0]) / (self.state.global_step - last[1])
+                self._last_log_at = (now, self.state.global_step)
         super().log(logs, start_time=start_time)
+
+    def _wrap_model(self, model, training=True, dataloader=None):
+        """E42 (2026-12-20), multi-node data parallelism over TCP: MC_DDP_BF16=1 sends the gradients in bf16 (half
+        the bytes between nodes; the optimizer still steps fp32 gradients) and MC_DDP_BUCKET_MB sets DDP's bucket
+        size (fewer, larger messages). Both act on the DDP options the Trainer hands accelerate; unset: unchanged."""
+        model = super()._wrap_model(model, training=training, dataloader=dataloader)
+        h = getattr(self.accelerator, "ddp_handler", None)
+        if h is not None:
+            if os.environ.get("MC_DDP_BF16") == "1":
+                from accelerate.utils import DDPCommunicationHookType
+
+                h.comm_hook = DDPCommunicationHookType.BF16
+            if os.environ.get("MC_DDP_BUCKET_MB"):
+                h.bucket_cap_mb = int(os.environ["MC_DDP_BUCKET_MB"])
+        return model
 
     def create_optimizer(self):
         """Build the configured Adam or Muon optimizer."""
@@ -596,6 +628,11 @@ class PerceiverDenoiseTrainer(Trainer):
         base = model.module if hasattr(model, "module") else model
         base._train_progress = self.state.global_step / max(int(self.state.max_steps or 0), 1)  # tree_row_mix_end
         loss = super().training_step(model, inputs, num_items_in_batch)
+        T = getattr(base, "_think_last", None) if self._detail_log else None
+        if T is not None:   # E42: the training loss by the passes the loop ran on this micro-step (same T every card)
+            acc = self._think_acc.setdefault(int(T), [torch.zeros((), device=loss.device), 0])
+            acc[0] += loss.detach().float()
+            acc[1] += 1
         if memlog:
             print(f"[memlog] step {self.state.global_step}: normal pass peak "
                   f"{torch.cuda.max_memory_allocated() / 2**30:.2f} GiB, held after its backward "

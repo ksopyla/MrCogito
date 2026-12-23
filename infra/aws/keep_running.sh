@@ -111,7 +111,7 @@ try:
 except ValueError:
     print('unknown')
 else:
-    print('unknown' if spent != spent or price != price else int(spent + price * hours <= cap))")
+    print('unknown' if spent != spent or price != price else int(spent + price * hours * ${MC_NODES:-1} <= cap))")
     if [ "$ok" = unknown ]; then   # spend or price unreadable (login lost mid-loop): try again later, never launch
       say "spend or price unreadable (spent '$spent', price '$price'); not launching, next try in $INTERVAL s"; return 1
     fi

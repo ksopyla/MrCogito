@@ -279,3 +279,39 @@ def test_document_session_answers_as_a_fresh_prompt(arm):
         while want and want[-1] == 0:
             want.pop()
         assert toks == want and text == _Tok.decode(want) and sec >= 0
+
+
+@pytest.mark.parametrize("arm", ["dense", "lsa", "notes", "concept", "concept_dmread", "concept_tree", "living"])
+def test_local_caches_are_rings_of_their_window(arm):
+    """Each local layer keeps its window's keys and values only (a ring: position j in slot j mod window, 2026-12-20),
+    the reading layer every position. Steps well past every window (and a left-padded row) give the states of the
+    decoder with full-length local caches, which a subclass with its own local read keeps."""
+    m = _model(arm, deep=True)
+    L0, new, Lb = 150, 40, 208
+    ids, attn = _prompt(L0)
+    buf = torch.zeros(2, Lb, dtype=torch.long)
+    buf[:, :L0] = ids
+    doc = torch.full((2, Lb), -1, dtype=torch.long)
+    doc[:, :L0] = torch.where(attn.bool(), 0, -1)
+    answer = torch.randint(3, 80, (2, new), generator=torch.Generator().manual_seed(7))
+
+    class Full(IncrementalDecoder):
+        def _window_read(self, q, K, V, t, w):
+            return super()._window_read(q, K, V, t, w)
+
+    ring, full = IncrementalDecoder(m), Full(m)
+    assert ring.ring_local and not full.ring_local
+    with torch.no_grad():
+        torch.testing.assert_close(ring.prefill(buf.clone(), doc.clone(), L0), full.prefill(buf.clone(), doc.clone(), L0),
+                                   atol=0, rtol=0)
+        gi = m.config.global_layer_index
+        n_local = 0
+        for (i, r), K in ring.K.items():
+            att = m.layers[i].attn
+            want = min(int(att.window), ring.S) if (att.pattern == "swa" and i != gi) else ring.S
+            assert K.shape[1] == ring.V[(i, r)].shape[1] == want, (i, r)
+            assert full.K[(i, r)].shape[1] == ring.S
+            n_local += want < ring.S
+        assert n_local > 0
+        for j in range(new):
+            torch.testing.assert_close(ring.step(answer[:, j]), full.step(answer[:, j]), atol=1e-6, rtol=1e-6)

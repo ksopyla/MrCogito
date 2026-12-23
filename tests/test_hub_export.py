@@ -49,6 +49,12 @@ ARMS = {
     "tree": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
                  tree_route="descent", tree_scan=True, tree_rerank=16, lm_head_tied=True, logit_softcap=30.0,
                  ngram_orders=(), **IDS),
+    # E42 (the 0.5B): the tree read with the thinking loop over the upper layers (T drawn 1-3 in training, 2 at
+    # evaluation) and the trained carry; the deeper stack leaves room for the loop above the memory loop
+    "tree_think": dict(CONCEPT, concept_tree=True, tree_probes=2, tree_fan=2, tree_sparse=True, tree_follow=2,
+                       tree_route="descent", tree_scan=True, tree_rerank=16, tree_carry=8, lm_head_tied=True,
+                       logit_softcap=30.0, ngram_orders=(), stack_layers=6, think_loop_layers=2, think_loop_rounds=3,
+                       think_loop_draw="uniform", think_loop_eval_rounds=2, **IDS),
 }
 
 
@@ -128,7 +134,8 @@ def test_export_folder(exported, arm):
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
     want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
-            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
+            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"},
+            "tree_think": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
     for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
         assert (opt in man["vendored_modules"]) == (opt in want)
     assert man["files"]["model.safetensors"]["sha256"]
@@ -259,6 +266,43 @@ def test_row_grows_past_its_end(exported, arm):
     a = model.generate(input_ids=ids, past_key_values=cache, **kw)
     b = model.generate(input_ids=ids, use_cache=False, **kw)
     assert cache.dec.S == 512 and torch.equal(a, b)
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_long_prompts_prefill_window_by_window(exported, arm, monkeypatch):
+    """The folder's own code: a prompt past `stream_prefill_from` is prefilled window by window (the model's streamed
+    reading; tests/test_streamed_prefill.py) and the tokens are the uncached path's."""
+    model = _load(exported[arm][1])
+    mod = sys.modules[type(model).__module__]
+    calls = []
+    real = mod.IncrementalDecoder._prefill_streamed
+    monkeypatch.setattr(mod.IncrementalDecoder, "_prefill_streamed",
+                        lambda self, *a, **k: calls.append(a) or real(self, *a, **k))
+    ids = _prompt(400, B=2)
+    kw = dict(max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    a = model.generate(input_ids=ids, stream_prefill_from=256, stream_prefill_window=128, stream_prefill_overlap=64,
+                       **kw)
+    assert calls == [(128, 64, False)]
+    assert torch.equal(a, model.generate(input_ids=ids, use_cache=False, **kw))
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_the_step_read_switches_at_decode_sparse_from(exported, arm, monkeypatch):
+    """The folder's own code: below `decode_sparse_from` a step reads each query densely, from there on top-down
+    (IncrementalDecoder.sparse_from); an answer that crosses it writes the uncached path's tokens."""
+    model = _load(exported[arm][1])
+    mod = sys.modules[type(model).__module__]
+    seen = []
+    real = mod.IncrementalDecoder._tree_read
+    monkeypatch.setattr(mod.IncrementalDecoder, "_tree_read",
+                        lambda self, q, K, V, r, t, *a, **k: seen.append(t) or real(self, q, K, V, r, t, *a, **k))
+    ids = _prompt(150, B=2)
+    kw = dict(max_new_tokens=32, min_new_tokens=32, do_sample=False)
+    a = model.generate(input_ids=ids, decode_sparse_from=166, **kw)
+    assert seen and min(seen) == 165 and max(seen) == 180
+    assert torch.equal(a, model.generate(input_ids=ids, use_cache=False, **kw))
+    seen.clear()
+    assert torch.equal(model.generate(input_ids=ids, **kw), a) and not seen  # the default: dense on short rows
 
 
 def test_unsupported_read_falls_back_to_the_uncached_loop():

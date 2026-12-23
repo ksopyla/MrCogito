@@ -26,7 +26,28 @@ Source kinds (recipe "kind"):
   chat       rows with a "messages" list; one conversation = one document, rendered with the tokenizer's chat template
              (SmolLM2-135M has none: ChatML, "<|im_start|>role\\ncontent<|im_end|>\\n", is used and saved with the
              tokenizer).
-  external   built by another script; never built here, but listed in mix.json when its done.json is in DIR.
+  trace      a worked reasoning trace (E42, m21mix_v6): one row = one plain-text document
+             "Question:\\n<problem>\\n\\nReasoning:\\n<reasoning>\\n\\nAnswer:\\n<final answer>". The recipe maps the
+             columns: "question_column" (a string, or a list of messages: the one user turn) and "response_column" (a
+             string, or a list of messages: the last assistant turn), "role_key" / "content_key" for message lists.
+             The reasoning is what lies inside <think> ... </think>, the answer what follows the last </think>; the
+             tags, chat-template markers (<|im_start|>role, <|eot_id|>, <｜Assistant｜>, ...) and the recipe's
+             "question_strip" patterns (instruction boilerplate) are removed. Dropped (and counted): a reasoning that
+             never closes (no </think>), an empty reasoning or answer, a question under "min_question_chars" (10;
+             OpenCodeReasoning-2 leaves its questions as "-"), a multi-turn conversation, more than "max_per_problem"
+             solutions of one problem, and a document that shares a 13-gram with a test item (decontamination,
+             below). The held-out rule hashes the problem, so every solution of a problem is on the same side.
+  external   built by another script (or an earlier mix version: "built_in"); never built here, but listed in
+             mix.json when its done.json is in DIR.
+
+Decontamination (recipe "decontamination": {"ngram": 13, "tests": [{"name", "repo", "files", "fields"}, ...]}): the
+word n-grams (lower-cased, split on whitespace) of every field of every test item are hashed once into
+DIR/decontam_<n>gram.npz (+ .json: items, n-grams and fields too short per test set); a trace document sharing one
+n-gram with them is dropped, counted per test set in its done.json ("counters": decontam_drop_<test>). Built by the
+first source that needs it (a file lock), or up front with --decontam-only.
+
+Repeats (a phase's train entry "repeat": r, default 1): the phase may read that source up to r times. The supply
+report counts rows_available x r against rows_needed; the trainer's loader must honour the same field (E42).
 
 Held-out split: a document is held out when a stable hash of its id (or its text, or its repository) falls in the
 lowest `val_fraction` (0.5 %). Held-out documents go to the val shard until it holds `val_tokens` (2M) and, for
@@ -40,6 +61,7 @@ Usage:
   uv run python scripts/build_m21_mix.py --recipe data/mix_recipes/m21_mix_v1.json --out DIR --scale 0.001   # smoke
   uv run python scripts/build_m21_mix.py --recipe data/mix_recipes/m21_mix_v1.json --out DIR --only books --no-mix
   uv run python scripts/build_m21_mix.py --recipe data/mix_recipes/m21_mix_v1.json --out DIR --mix-only
+  uv run python scripts/build_m21_mix.py --recipe data/mix_recipes/m21_mix_v6.json --out DIR --decontam-only
 On a node: infra/aws/jobs/m21_data_build.sh (sources in parallel processes, each synced to S3 when it is done).
 """
 from __future__ import annotations
@@ -53,10 +75,12 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import time
 import traceback
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -107,6 +131,15 @@ def is_transient(e: BaseException) -> bool:
                                                 "zstandard")
 
 
+def backoff(e: BaseException, k: int) -> float:
+    """Seconds to wait after failure k (0-based): doubling from 2 s up to 2 min; after a rate limit (HTTP 429) from
+    1 min up to 5 min, as the Hub's limit windows are minutes long (2026-12-19: anonymous range reads were refused for
+    several minutes, longer than six quick tries)."""
+    if getattr(getattr(e, "response", None), "status_code", None) == 429:
+        return min(300.0, 60.0 * 2 ** k)
+    return min(120.0, 2.0 * 2 ** k)
+
+
 def retry(fn, what: str, tries: int = RETRIES):
     for k in range(tries):
         try:
@@ -114,15 +147,19 @@ def retry(fn, what: str, tries: int = RETRIES):
         except Exception as e:  # noqa: BLE001
             if not is_transient(e) or k == tries - 1:
                 raise
-            wait = min(120.0, 2.0 * 2 ** k)
+            wait = backoff(e, k)
             log(f"retry {k + 1}/{tries - 1} in {wait:.0f} s: {what}: {type(e).__name__}: {str(e)[:200]}")
             _sleep(wait)
 
 
 def hub_token(spec: dict):
     """False (send no token) for public sources; for a source marked "gated": true, the token in HF_TOKEN (the node
-    job reads it from AWS Secrets Manager). A gated source without a token fails loudly in its own build."""
+    job reads it from AWS Secrets Manager). A gated source without a token fails loudly in its own build. A public
+    source marked "token_if_set": true sends HF_TOKEN when there is one (the Hub's limits for signed-in reads are
+    higher than for anonymous ones), and reads anonymously when there is none."""
     if not spec.get("gated"):
+        if spec.get("token_if_set"):
+            return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or False
         return False
     tok = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
     if not tok:
@@ -251,7 +288,7 @@ def read_rows(raw: Raw, spec: dict, path: str, columns: list[str]):
             if not is_transient(e) or fails >= RETRIES - 1:
                 raise
             fails += 1
-            wait = min(120.0, 2.0 * 2 ** (fails - 1))
+            wait = backoff(e, fails - 1)
             log(f"[{spec['name']}] retry {fails}/{RETRIES - 1} in {wait:.0f} s after {given:,} rows of {path}: "
                 f"{type(e).__name__}: {str(e)[:200]}")
             _sleep(wait)
@@ -609,8 +646,8 @@ def make_doc(ids: np.ndarray, eot: int) -> np.ndarray:
 
 
 def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, c: Counter, raw_files: list[dict],
-             prog: Progress) -> None:
-    """kinds "docs" and "chat": one row = one document."""
+             prog: Progress, trace: TraceRenderer | None = None) -> None:
+    """kinds "docs", "chat" and "trace" (with its renderer): one row = one document."""
     chat = spec["kind"] == "chat"
     text_col = spec.get("messages_column", "messages") if chat else spec.get("text_column", "text")
     id_col = spec.get("id_column")
@@ -653,7 +690,7 @@ def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, 
     for part in parts:
         sink.set_share(part["cum_share"])
         filters = as_filters(spec.get("filter")) + part["filter"]
-        columns = top_columns(text_col, id_col, *[f["column"] for f in filters])
+        columns = top_columns(*(trace.columns if trace else (text_col, id_col)), *[f["column"] for f in filters])
         for k, (path, size) in enumerate(part["files"]):
             if sink.done:
                 break
@@ -666,13 +703,19 @@ def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, 
                 if not passes(row, filters):
                     c["filtered"] += 1
                     continue
-                text = get_path(row, text_col)
-                if chat and text:
-                    text = tok.render_chat(text)
-                if not isinstance(text, str) or not text:
-                    c["empty"] += 1
-                    continue
-                key = get_path(row, id_col) if id_col else None
+                if trace is not None:
+                    got = trace.render(row)  # counts its own drops
+                    if got is None:
+                        continue
+                    key, text = got  # held out by the problem: all its solutions on one side
+                else:
+                    text = get_path(row, text_col)
+                    if chat and text:
+                        text = tok.render_chat(text)
+                    if not isinstance(text, str) or not text:
+                        c["empty"] += 1
+                        continue
+                    key = get_path(row, id_col) if id_col else None
                 keys.append(str(key) if key not in (None, "") else text)
                 texts.append(text)
                 ok = len(text) >= min_chars
@@ -833,6 +876,226 @@ def run_repo_pack(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, held
 
 
 # ----------------------------------------------------------------------------------------------------------------
+# Decontamination: word n-grams of the reported tests
+# ----------------------------------------------------------------------------------------------------------------
+_NGRAM_MUL = np.uint64(1099511628211)
+
+
+def ngram_hashes(text: str, n: int) -> np.ndarray:
+    """64-bit hashes of the text's word n-grams (lower-cased, split on whitespace); empty under n words. A word is
+    its CRC-32 (stable across processes, unlike hash()), an n-gram the polynomial of its n words modulo 2**64."""
+    w = np.fromiter((zlib.crc32(x.encode("utf-8", "surrogatepass")) for x in text.lower().split()), dtype=np.uint64)
+    m = len(w) - n + 1
+    if m <= 0:
+        return np.empty(0, dtype=np.uint64)
+    h = np.zeros(m, dtype=np.uint64)
+    for k in range(n):
+        h = h * _NGRAM_MUL + w[k: k + m]  # uint64 arrays wrap around: arithmetic modulo 2**64
+    return h
+
+
+class Decontam:
+    """The n-gram hashes of every test item (sorted) and, per hash, a bit mask of the test sets it comes from."""
+
+    def __init__(self, n: int, hashes: np.ndarray, bits: np.ndarray, names: list[str]):
+        self.n, self.hashes, self.bits, self.names = int(n), hashes, bits, list(names)
+
+    def hits(self, text: str) -> list[str]:
+        """Names of the test sets the text shares an n-gram with (empty: clean)."""
+        h = ngram_hashes(text, self.n)
+        if not len(h) or not len(self.hashes):
+            return []
+        idx = np.minimum(np.searchsorted(self.hashes, h), len(self.hashes) - 1)
+        m = self.hashes[idx] == h
+        if not m.any():
+            return []
+        mask = int(np.bitwise_or.reduce(self.bits[idx[m]]))
+        return [nm for i, nm in enumerate(self.names) if mask >> i & 1]
+
+
+def decontam_paths(out: Path, n: int) -> tuple[Path, Path]:
+    return Path(out) / f"decontam_{n}gram.npz", Path(out) / f"decontam_{n}gram.json"
+
+
+def build_decontam(cfg: dict, out: Path, raw: Raw) -> dict:
+    """Read every test set of cfg["tests"] (anonymous Hub reads) and write DIR/decontam_<n>gram.npz + .json."""
+    n = int(cfg.get("ngram", 13))
+    tests = cfg["tests"]
+    if len(tests) > 16:
+        raise ValueError("decontamination: at most 16 test sets (one bit each)")
+    found: dict[int, int] = {}
+    report = []
+    for i, t in enumerate(tests):
+        spec = {"name": f"decontam_{t['name']}", "repo": t["repo"]}
+        listing = raw.listing(spec)
+        globs = [t["files"]] if isinstance(t["files"], str) else list(t["files"])
+        files = sorted({f for g in globs for f in listing if fnmatch.fnmatchcase(f, g)})
+        if not files:
+            raise FileNotFoundError(f"decontamination: no file of {t['repo']} matches {globs}")
+        items = fields = short = checkable = 0
+        before = len(found)
+        for path in files:
+            for row in read_rows(raw, spec, path, top_columns(*t["fields"])):
+                items += 1
+                any_ngram = False
+                for fld in t["fields"]:
+                    v = get_path(row, fld)
+                    for s in (v if isinstance(v, list) else [v]):
+                        if not isinstance(s, str) or not s.strip():
+                            continue
+                        fields += 1
+                        h = ngram_hashes(s, n)
+                        if not len(h):
+                            short += 1
+                        any_ngram |= bool(len(h))
+                        for x in h.tolist():
+                            found[x] = found.get(x, 0) | (1 << i)
+                checkable += any_ngram
+        report.append({"name": t["name"], "repo": t["repo"], "files": files, "fields": t["fields"], "items": items,
+                       "items_checkable": checkable, "texts": fields, "texts_under_n_words": short,
+                       "new_ngrams": len(found) - before})
+        log(f"[decontam] {t['name']}: {items:,} items from {t['repo']} ({', '.join(files)}), {checkable:,} with a "
+            f"text of {n}+ words; {len(found) - before:,} new {n}-grams; {short:,} of {fields:,} texts (questions, "
+            f"choices, ...) under {n} words")
+    keys = np.fromiter(found.keys(), dtype=np.uint64, count=len(found))
+    vals = np.fromiter(found.values(), dtype=np.uint16, count=len(found))
+    order = np.argsort(keys)
+    npz, js = decontam_paths(out, n)
+    tmp = npz.with_name(npz.name + ".tmp.npz")
+    np.savez(tmp, hashes=keys[order], bits=vals[order])
+    os.replace(tmp, npz)
+    meta = {"ngram": n, "names": [t["name"] for t in tests], "ngrams": int(len(keys)), "tests": report,
+            "config": cfg, "built_utc": utc()}
+    write_json(js, meta)
+    log(f"[decontam] {len(keys):,} distinct {n}-grams of {len(tests)} test sets -> {npz}")
+    return meta
+
+
+def load_decontam(cfg: dict, out: Path, raw: Raw) -> Decontam:
+    """The cached n-gram set (built here first, under a file lock, when absent or built from another config)."""
+    import fcntl
+
+    n = int(cfg.get("ngram", 13))
+    npz, js = decontam_paths(out, n)
+    with open(Path(out) / "decontam.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            meta = json.loads(js.read_text(encoding="utf-8")) if js.exists() and npz.exists() else None
+            if meta is None or meta.get("config") != cfg:
+                meta = build_decontam(cfg, out, raw)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    z = np.load(npz)
+    return Decontam(n, z["hashes"], z["bits"], meta["names"])
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Reasoning traces (kind "trace")
+# ----------------------------------------------------------------------------------------------------------------
+# chat-template and role markers: ChatML (with its role line), Llama 3 headers, <|eot_id|>-style tokens, DeepSeek's
+# full-width markers (<｜Assistant｜>, <｜end▁of▁sentence｜>)
+_MARKERS = re.compile(r"<\|im_start\|>(?:system|user|assistant|tool)?\n?"
+                      r"|<\|start_header_id\|>[a-z]*<\|end_header_id\|>\n*"
+                      r"|<\|[a-z_]{2,30}\|>"
+                      r"|<｜[^｜\n]{1,40}｜>")
+USER_ROLES, ASSISTANT_ROLES = ("user", "human"), ("assistant", "gpt")
+
+
+class TraceRenderer:
+    """One row -> (problem text, document) or None, every drop counted in the source's counters."""
+
+    def __init__(self, spec: dict, decontam: Decontam | None, c: Counter):
+        self.q_col, self.r_col = spec["question_column"], spec["response_column"]
+        self.role_key, self.content_key = spec.get("role_key", "role"), spec.get("content_key", "content")
+        self.strip = [re.compile(p) for p in spec.get("question_strip") or []]
+        self.min_q = int(spec.get("min_question_chars", 10))
+        self.max_per = int(spec.get("max_per_problem", 0))
+        self.decontam, self.c = decontam, c
+        self.seen: dict[int, int] = {}  # problem hash -> solutions kept
+
+    @property
+    def columns(self) -> list[str]:
+        return top_columns(self.q_col, self.r_col)
+
+    def _turns(self, v) -> list[tuple[str, str]]:
+        out = []
+        for m in v:
+            if isinstance(m, dict):
+                body = m.get(self.content_key)
+                out.append((str(m.get(self.role_key) or "").lower(), body if isinstance(body, str) else ""))
+        return out
+
+    def _question(self, v) -> str | None:
+        if isinstance(v, str) or v is None:
+            return v
+        turns = self._turns(v)
+        last_a = max((i for i, (r, _) in enumerate(turns) if r in ASSISTANT_ROLES), default=len(turns))
+        users = [t for r, t in turns[:last_a] if r in USER_ROLES]
+        if len(users) != 1:
+            self.c["trace_multi_turn" if users else "trace_no_question"] += 1
+            return None
+        return users[0]
+
+    def _response(self, v) -> str | None:
+        if isinstance(v, str) or v is None:
+            return v
+        answers = [t for r, t in self._turns(v) if r in ASSISTANT_ROLES]
+        return answers[-1] if answers else None
+
+    def render(self, row: dict) -> tuple[str, str] | None:
+        c = self.c
+        q = self._question(get_path(row, self.q_col))
+        if q is None:
+            return None
+        q = _MARKERS.sub("", q)
+        for p in self.strip:
+            q = p.sub("", q)
+        q = q.strip()
+        if len(q) < self.min_q:
+            c["trace_no_question"] += 1
+            return None
+        key = " ".join(q.lower().split())
+        h = stable_hash(key)
+        if self.max_per and self.seen.get(h, 0) >= self.max_per:
+            c["trace_over_per_problem"] += 1
+            return None
+        resp = self._response(get_path(row, self.r_col))
+        if not isinstance(resp, str) or not resp.strip():
+            c["trace_no_response"] += 1
+            return None
+        j = resp.rfind("</think>")
+        if j < 0:
+            c["trace_unclosed" if "<think>" in resp else "trace_no_reasoning"] += 1
+            return None
+        i = resp.find("<think>")
+        reasoning = resp[i + len("<think>") if 0 <= i < j else 0: j]
+        answer = resp[j + len("</think>"):]
+        if "<think>" in answer:
+            c["trace_malformed"] += 1
+            return None
+        reasoning = _MARKERS.sub("", reasoning.replace("<think>", "").replace("</think>", "")).strip()
+        answer = _MARKERS.sub("", answer).strip()
+        if not reasoning:
+            c["trace_empty_reasoning"] += 1
+            return None
+        if not answer:
+            c["trace_no_answer"] += 1
+            return None
+        doc = f"Question:\n{q}\n\nReasoning:\n{reasoning}\n\nAnswer:\n{answer}"
+        if self.decontam is not None:
+            hit = self.decontam.hits(doc)
+            if hit:
+                c["decontam_dropped"] += 1
+                for nm in hit:
+                    c[f"decontam_drop_{nm}"] += 1
+                return None
+        if self.max_per:
+            self.seen[h] = self.seen.get(h, 0) + 1
+        c["trace_kept"] += 1
+        return key, doc
+
+
+# ----------------------------------------------------------------------------------------------------------------
 # One source
 # ----------------------------------------------------------------------------------------------------------------
 def recipe_row_lens(recipe: dict) -> tuple[int, ...]:
@@ -852,7 +1115,7 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
                  gpt2_count=None) -> dict:
     """Build one source from scratch; returns (and writes, last) its done.json."""
     name, kind = spec["name"], spec["kind"]
-    if kind not in ("docs", "repo_pack", "chat"):
+    if kind not in ("docs", "repo_pack", "chat", "trace"):
         raise ValueError(f"source {name}: unknown kind {kind!r}")
     for p in source_files(out, name):  # what an interrupted build left
         p.unlink()
@@ -882,13 +1145,24 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
     c: Counter = Counter()
     raw_files: list[dict] = []
     prog = Progress(name, sink, c)
+    trace, decontam_meta = None, None
+    if kind == "trace":
+        cfg = recipe.get("decontamination")
+        dc = None
+        if cfg and used.get("decontaminate", True):
+            dc = load_decontam(cfg, out, raw)
+            decontam_meta = {"file": decontam_paths(out, dc.n)[0].name, "ngram": dc.n, "ngrams": int(len(dc.hashes)),
+                             "tests": dc.names}
+        elif used.get("decontaminate", True):
+            log(f"[{name}] !! the recipe has no \"decontamination\": the traces are NOT checked against the tests")
+        trace = TraceRenderer(used, dc, c)
     log(f"[{name}] start: {kind} from {used.get('repo') or used.get('local')}, target {target:,} train tokens, "
         f"{sum(len(p['files']) for p in parts)} raw files listed in {len(parts)} part(s), held-out rule {rule}, "
         f"reading by {'local files' if used.get('local') else raw.mode}")
     if kind == "repo_pack":
         run_repo_pack(used, parts, sink, tok, raw, heldout, c, raw_files, prog, raw.raw_dir / f"{name}.rounds", scale)
     else:
-        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog)
+        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog, trace)
     sink.close()
     if sink.train.docs == 0:
         raise RuntimeError(f"source {name}: no document kept ({dict(c)})")
@@ -907,6 +1181,11 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
         "tokenizer": getattr(tok, "name", None), "eot": int(tok.eot), "finished_utc": utc(),
         "used_fallback": used_fallback, "recipe": spec,
     }
+    if decontam_meta:
+        decontam_meta["dropped"] = {k[len("decontam_drop_"):]: int(v) for k, v in sorted(c.items())
+                                    if k.startswith("decontam_drop_")}
+        decontam_meta["dropped_documents"] = int(c["decontam_dropped"])
+        done["decontamination"] = decontam_meta
     if sink.val_fallback:
         log(f"[{name}] !! no document was held out by the rule (tiny build): the last train document is the val shard")
     if done["short"]:
@@ -917,6 +1196,12 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
         f"val {done['val']['tokens']:,} tokens in {done['val']['documents']:,} docs; "
         f"{tr['bytes_per_token']} bytes/token; {len(raw_files)} raw files ({done['raw_bytes'] / 1e9:.2f} GB); "
         f"{seconds:.0f} s, {done['tokens_per_s'] / 1e6:.2f}M tokens/s tokenized")
+    if kind == "trace":
+        drops = {k[len("trace_"):]: v for k, v in sorted(done["counters"].items())
+                 if k.startswith("trace_") and k != "trace_kept"}
+        log(f"[{name}] traces: {c['rows']:,} rows read, {c['filtered']:,} filtered out by the recipe, "
+            f"{c['trace_kept']:,} rendered; dropped {drops or 'none'}; decontamination dropped "
+            f"{c['decontam_dropped']:,} {(decontam_meta or {}).get('dropped') or ''}")
     return done
 
 
@@ -946,6 +1231,47 @@ def rows_available(done: dict, split: str, rule: str, seq_len: int, out: Path, e
     return count_rows(files, rule, seq_len, eot) if files else None
 
 
+def fill_weights(phase: dict, sources: dict, S: int, tokens: float, out: Path, eot: int) -> dict:
+    """A train entry with "fill": NAME may hold less than its planned share (a trace set whose yield under the
+    per-problem cap is only known once built): its weight drops to 99 % of what it holds (rows x repeat, so it is
+    read at most once over) and the rest of its planned weight moves to source NAME; an entry left with nothing is
+    removed (listed under "filled_out"). The weights in mix.json are then the ones the trainer must use; the plan
+    stays in "weight_planned". Entries without "fill" are untouched."""
+    if not any("fill" in e for e in phase["train"]):
+        return phase
+    wsum = float(sum(float(e.get("weight", 1.0)) for e in phase["train"])) or 1.0
+    w = {e["name"]: float(e.get("weight", 1.0)) for e in phase["train"]}
+    moves = []
+    for e in phase["train"]:
+        if "fill" not in e:
+            continue
+        if e["fill"] not in w or "fill" in next(x for x in phase["train"] if x["name"] == e["fill"]):
+            raise ValueError(f"{e['name']}: fill source {e['fill']!r} must be a train entry of the phase without a fill")
+        rule = e.get("rule", phase.get("rule", "stream"))
+        done = sources.get(e["name"])
+        have = (rows_available(done, "train", rule, S, out, eot) if done else 0) or 0
+        cap = 0.99 * have * float(e.get("repeat", 1.0)) * S / tokens * wsum  # the largest weight it can feed
+        if cap < w[e["name"]]:
+            moves.append({"from": e["name"], "to": e["fill"], "weight_planned": w[e["name"]],
+                          "weight": round(cap, 6), "moved": round(w[e["name"]] - cap, 6)})
+            w[e["fill"]] += w[e["name"]] - cap
+            w[e["name"]] = cap
+    if not moves:
+        return phase
+    train = []
+    for e in phase["train"]:
+        if w[e["name"]] <= 0:
+            continue
+        if abs(w[e["name"]] - float(e.get("weight", 1.0))) > 1e-12:
+            e = {**e, "weight": round(w[e["name"]], 6), "weight_planned": float(e.get("weight", 1.0))}
+        train.append(e)
+    for m in moves:
+        log(f"fill: {m['from']} holds weight {m['weight']:.6f} of the planned {m['weight_planned']:.6f}; "
+            f"{m['moved']:.6f} moved to {m['to']}")
+    return {**phase, "train": train, "fills": moves,
+            "filled_out": [e["name"] for e in phase["train"] if w[e["name"]] <= 0]}
+
+
 def write_mix(recipe: dict, out: Path, scale: float = 1.0) -> tuple[dict, list[str]]:
     """DIR/mix.json from the done.json files in DIR; returns (mix, names of built sources that are missing)."""
     eot = int(recipe.get("eot", 0))
@@ -957,19 +1283,25 @@ def write_mix(recipe: dict, out: Path, scale: float = 1.0) -> tuple[dict, list[s
             sources[spec["name"]].setdefault("name", spec["name"])
         else:
             (external_missing if spec["kind"] == "external" else missing).append(spec["name"])
-    phases, budget = {}, defaultdict(dict)
+    phases, budget, repeats = {}, defaultdict(dict), defaultdict(lambda: 1.0)
     for pname, phase in (recipe.get("phases") or {}).items():
         S, tokens = int(phase["seq_len"]), float(phase["tokens"]) * scale
+        phase = fill_weights(phase, sources, S, tokens, out, eot)
         wsum = float(sum(float(e.get("weight", 1.0)) for e in phase["train"])) or 1.0
         rules = {e["name"]: e.get("rule", phase.get("rule", "stream")) for e in phase["train"]}
         supply, eval_supply = [], []
         for e in phase["train"]:
             need_tokens = float(e.get("weight", 1.0)) / wsum * tokens
             need = int(math.ceil(need_tokens / S))
+            rep = float(e.get("repeat", 1.0))  # the phase may read the source up to `rep` times
+            repeats[e["name"]] = max(repeats[e["name"]], rep)
             done = sources.get(e["name"])
             have = rows_available(done, "train", rules[e["name"]], S, out, eot) if done else None
-            supply.append({"name": e["name"], "rule": rules[e["name"]], "rows_needed": need, "rows_available": have,
-                           "short": have is None or have < need, "missing": done is None})
+            row = {"name": e["name"], "rule": rules[e["name"]], "rows_needed": need, "rows_available": have,
+                   "short": have is None or have * rep < need, "missing": done is None}
+            if "repeat" in e:
+                row["repeat"] = rep
+            supply.append(row)
             budget[e["name"]][pname] = int(need_tokens)
         for e in phase.get("eval") or []:
             rule = e.get("rule", rules.get(e["name"], phase.get("rule", "stream")))
@@ -983,7 +1315,9 @@ def write_mix(recipe: dict, out: Path, scale: float = 1.0) -> tuple[dict, list[s
     for name, per in budget.items():
         built = sources.get(name, {}).get("tokens")
         token_budget[name] = {"tokens_built": built, "tokens_needed": per, "tokens_needed_total": sum(per.values()),
-                              "short": built is None or built < sum(per.values())}
+                              "short": built is None or built * repeats[name] < sum(per.values())}
+        if repeats[name] != 1.0:
+            token_budget[name]["repeat"] = repeats[name]
     mix = {"name": recipe.get("name", "mix"), "tokenizer": "tokenizer", "tokenizer_source": recipe.get("tokenizer"),
            "vocab_size": int(recipe.get("vocab_size", 0)), "eot": eot, "scale": scale, "created_utc": utc(),
            "missing": missing, "external_missing": external_missing, "sources": sources, "phases": phases,
@@ -999,19 +1333,22 @@ def print_supply(mix: dict) -> None:
     for pname, phase in mix["phases"].items():
         print(f"\n== supply, phase {pname}: seq_len {phase['seq_len']:,}, "
               f"{float(phase['tokens']) * mix['scale'] / 1e9:.4g}B tokens")
-        print(f"   {'source':<16}{'split':<7}{'rule':<8}{'rows needed':>13}{'rows available':>16}{'x':>8}")
+        print(f"   {'source':<18}{'split':<7}{'rule':<8}{'rows needed':>13}{'rows available':>16}{'x':>8}"
+              f"{'repeat':>8}")
         for split, rows in (("train", phase["supply"]), ("val", phase["eval_supply"])):
             for r in rows:
                 ratio = "-" if not r["rows_available"] or not r["rows_needed"] else \
                     f"{r['rows_available'] / r['rows_needed']:.2f}"
                 flag = ("   !! MISSING" if r["missing"] else "   !! SHORT") if r["short"] else ""
-                print(f"   {r['name']:<16}{split:<7}{r['rule']:<8}{cell(r['rows_needed']):>13}"
-                      f"{cell(r['rows_available']):>16}{ratio:>8}{flag}")
+                rep = f"{r['repeat']:.2f}" if r.get("repeat", 1.0) != 1.0 else ""
+                print(f"   {r['name']:<18}{split:<7}{r['rule']:<8}{cell(r['rows_needed']):>13}"
+                      f"{cell(r['rows_available']):>16}{ratio:>8}{rep:>8}{flag}")
     print("\n== tokens needed over all phases (a source used by several phases is read once: later phases get its "
-          "last shards)")
-    print(f"   {'source':<16}{'built':>16}{'needed':>16}")
+          "last shards; 'repeat' > 1: the phase may read it that many times)")
+    print(f"   {'source':<18}{'built':>16}{'needed':>16}{'reads':>8}")
     for name, b in mix["token_budget"].items():
-        print(f"   {name:<16}{cell(b['tokens_built']):>16}{cell(b['tokens_needed_total']):>16}"
+        reads = f"{b['tokens_needed_total'] / b['tokens_built']:.2f}" if b["tokens_built"] else "-"
+        print(f"   {name:<18}{cell(b['tokens_built']):>16}{cell(b['tokens_needed_total']):>16}{reads:>8}"
               f"{'   !! SHORT' if b['short'] else ''}")
     short = sorted({r["name"] for p in mix["phases"].values() for r in p["supply"] + p["eval_supply"] if r["short"]}
                    | {n for n, b in mix["token_budget"].items() if b["short"]})
@@ -1098,6 +1435,12 @@ def run(args, tok=None, raw: Raw | None = None, gpt2_count=None) -> int:
     raw = raw or Raw(Path(args.raw) if args.raw else out / "_raw", mode)
     if args.list:
         return 0 if list_sources(todo, raw, tokenizer) else 1
+    if args.decontam_only:
+        if not recipe.get("decontamination"):
+            raise ValueError(f"{args.recipe} has no \"decontamination\" section")
+        dc = load_decontam(recipe["decontamination"], out, raw)
+        log(f"decontamination set ready: {len(dc.hashes):,} {dc.n}-grams of {', '.join(dc.names)}")
+        return 0
 
     failed: dict[str, str] = {}
     if not args.mix_only:
@@ -1171,6 +1514,8 @@ def parse_args(argv=None):
     ap.add_argument("--raw", default=None, help="folder for raw downloads and temporary files (default: OUT/_raw)")
     ap.add_argument("--no-mix", action="store_true", help="do not write mix.json (parallel per-source runs)")
     ap.add_argument("--mix-only", action="store_true", help="only write mix.json from the done.json files in OUT")
+    ap.add_argument("--decontam-only", action="store_true",
+                    help="only build OUT/decontam_<n>gram.npz from the recipe's test sets (before parallel builds)")
     return ap.parse_args(argv)
 
 

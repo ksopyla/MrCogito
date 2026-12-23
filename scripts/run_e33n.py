@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -79,6 +80,16 @@ SIZES = {
 # (lm_head_tied), the SmolLM2 vocabulary is counted, and the body grows to fill the board's 150M total-parameter cap
 # with a margin. Sized by size_report() below; data comes from a built mix (--mix), so the token budgets are the mix's.
 SIZES["m120t"] = dict(hidden=896, e=384, pre=3, stack=9, target=None, ffn=2816, trunk=8.0e9, decay=3.0e9, long=0.5e9,
+                      rows=128, lr=6.0e-4, tied=True, vocab=49152)
+
+# E42 (docs/experiments_specs/ahead/E42_concept_tree_05b.md, 2026-12-19): the 0.5B concept tree from scratch. m490d
+# is deep and thin (40 x 1,024, a full-width table tied to the head); m505w "ours scaled up" (18 x 1,536); s138d the
+# deep-and-thin screen model at the 141.5M size (32 x 576, against m120t's 13 x 896 with a 384-wide table)
+SIZES["m490d"] = dict(hidden=1024, e=1024, pre=4, stack=35, target=None, ffn=2816, trunk=150e9, decay=7.0e9,
+                      long=1.0e9, rows=128, lr=4.5e-4, tied=True, vocab=49152)
+SIZES["m505w"] = dict(hidden=1536, e=1536, pre=3, stack=14, target=None, ffn=4096, trunk=150e9, decay=7.0e9,
+                      long=1.0e9, rows=128, lr=4.0e-4, tied=True, vocab=49152)
+SIZES["s138d"] = dict(hidden=576, e=576, pre=4, stack=27, target=None, ffn=1536, trunk=8.0e9, decay=3.0e9, long=0.5e9,
                       rows=128, lr=6.0e-4, tied=True, vocab=49152)
 
 _LOOP = {"message_loop_rounds": 4, "message_loop_exit_aux": 0.0}  # loop span 1 is the default
@@ -321,6 +332,20 @@ ARMS["catalogue_2l"] = {**ARMS["catalogue"], "lm_open_levels": 2, "lm_open_pages
 # Identity at initialisation: a warm start from e37a's weights is e37a at step 0.
 ARMS["e40_read"] = {**ARMS["e37a"], "par_depth_mix": "read"}
 ARMS["e40_dca2"] = {**ARMS["e37a"], "par_depth_mix": "dca2"}
+# E42 (2026-12-19): the thinking loop - the upper 8 layers (a two-layer coda above them) run T times with tied weights,
+# T drawn per training step from {1, 2, 3}, evaluation at T = 2 - and the trained carry (each memory-loop pass also
+# reads the first 64 tokens every earlier pass opened, with gradient). `_think` / `_carry` alone for the screens;
+# `_testread40`: the decay and long stages' read (two fifths of the rows summaries-only)
+_THINK = {"think_loop_layers": 8, "think_loop_rounds": 3, "think_loop_draw": "uniform", "think_loop_eval_rounds": 2,
+          "norm_cast_weight": "true"}  # the fused RMS norm (+23 % tokens/s on one H100, 2026-12-19 profile)
+ARMS["e42_think"] = {**ARMS["tree_xl_scan_rr_open"], **_THINK}
+ARMS["e42_carry"] = {**ARMS["tree_xl_scan_rr_open"], "tree_carry": 64, "norm_cast_weight": "true"}
+ARMS["e42_plain"] = {**ARMS["tree_xl_scan_rr_open"], "norm_cast_weight": "true"}  # the screen's controls
+ARMS["e42"] = {**ARMS["e42_think"], "tree_carry": 64}
+ARMS["e42_testread40"] = {**ARMS["tree_xl_scan_rr_testread40"], **_THINK, "tree_carry": 64}
+# E42 pre-flight P4 (2026-12-20): the interim 141.5M model (the long stage's read) with the trained carry, against the
+# same rows without it (tree_xl_scan_rr_testread40); the name starts with "tree" so scripts/e40_train.sh treats both alike
+ARMS["tree_testread40_carry64"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_carry": 64}
 ARMS["catalogue_reuse"] = {**ARMS["catalogue"], "lm_open_new_per_pass": False}  # every pass may re-open any note
 # E33t stage B (approved by the author 2026-11-08): note and page sizes around catalogue_reuse; the read's budget stays
 # 512 tokens (up to 128 notes still fills it at 4 tokens per note); the filing cap 16 is exact at 16 tokens per note
@@ -667,12 +692,16 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
     # rows: micro × accum × gpus. When gpus does not divide the step (64 rows on 3 GPUs) the step is rounded down
     # and the step count rises to keep the same total tokens.
     gpus = max(1, int(gpus))
-    accum = max(1, rows_per_step // (micro * gpus))
-    if micro * accum * gpus != rows_per_step:
+    # MC_NODES (set on a multi-node AWS job by infra/aws/node_run.sh, 2026-12-20): `gpus` per node, NODES nodes; the
+    # step keeps its rows, spread over every card of every node
+    nodes = max(1, int(os.environ.get("MC_NODES", "1") or 1))
+    world = gpus * nodes
+    accum = max(1, rows_per_step // (micro * world))
+    if micro * accum * world != rows_per_step:
         import sys
-        print(f"note: {micro}×{accum}×{gpus} = {micro * accum * gpus} rows per step instead of {rows_per_step}",
+        print(f"note: {micro}×{accum}×{world} = {micro * accum * world} rows per step instead of {rows_per_step}",
               file=sys.stderr)
-    steps = max(1, int(round(tokens / (micro * accum * gpus * seq))))
+    steps = max(1, int(round(tokens / (micro * accum * world * seq))))
     if muon_peak and optimizer == "muon" and phase != "sft":
         # a whole Muon run from one peak, each phase as the AdamW recipe: trunk and decay start at the peak (the decay
         # ends at 10 % of it), the 64k phase starts where the decay ended; the AdamW fallback scales the same way
@@ -681,7 +710,12 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         lr = 0.1 * muon_peak if phase in ("long", "split") else muon_peak
         muon_adamw_lr = muon_adamw_lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])
     lr = lr or (0.1 * z["lr"] if phase in ("long", "split") else z["lr"])  # long, split: the rate the decay ended on
-    launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
+    if nodes > 1:
+        launch = ["torchrun", f"--nnodes={nodes}", f"--node_rank={os.environ['MC_NODE_RANK']}",
+                  f"--master_addr={os.environ['MC_MASTER_ADDR']}", f"--master_port={os.environ.get('MC_MASTER_PORT', 29500)}",
+                  f"--nproc_per_node={gpus}"]
+    else:
+        launch = (["torchrun", "--standalone", f"--nproc_per_node={gpus}"] if gpus > 1 else ["python"])
     cmd = ["uv", "run", *launch, "training/train_concept_pretraining.py"]
     for k, v in args.items():
         cmd += [f"--{k}", str(v)]
@@ -779,7 +813,7 @@ def main() -> None:
     c.add_argument("--seed", type=int, default=42, help="trainer seed: initial weights and the order rows are drawn in")
     c.add_argument("--gpus", type=int, default=1, help="GPUs for one model (data parallel via torchrun)")
     c.add_argument("--sft_manifest", help="sft: manifest_sft.json of scripts/build_sft_mix.py")
-    c.add_argument("--compile", default="off", choices=("off", "static", "dynamic"),
+    c.add_argument("--compile", default="off", choices=("off", "static", "dynamic", "regional", "blocks"),
                    help="torch.compile the whole model (static: fixed row shapes)")
     c.add_argument("--liger", action="store_true", help="Liger's fused linear + cross-entropy for the loss")
     c.add_argument("--optimizer", default="adam", choices=("adam", "muon"),

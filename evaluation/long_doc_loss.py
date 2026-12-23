@@ -132,6 +132,8 @@ def main() -> None:
                     help="E33t stage C: 'list' reads without the [B, S, G] table (128k–1M)")
     ap.add_argument("--backend", default="flex")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--think_rounds", type=int, default=0,
+                    help="E42: passes of the thinking loop at this test (0: the checkpoint's evaluation setting)")
     ap.add_argument("--concept_sum_len", type=int, default=-1,
                     help="E37 concept read: length scale of the summaries' weight past this row length (the training "
                          "length; 0 = off; default: the checkpoint's own setting)")
@@ -174,6 +176,11 @@ def main() -> None:
 
         tok = AutoTokenizer.from_pretrained(a.tokenizer)
     res = {"checkpoint": a.checkpoint, "has_notebook": has_notes, "open_impl": a.open_impl, "two_level": a.two_level, "lengths": {}}
+    if a.think_rounds > 0:
+        if getattr(model, "think_span", None) is None:
+            raise SystemExit("--think_rounds: the checkpoint has no thinking loop")
+        model._think_rounds_override = int(a.think_rounds)
+        res["think_rounds"] = int(a.think_rounds)
     if a.concept_sum_len >= 0:
         from nn.concept_memory import set_concept_sum_len
 

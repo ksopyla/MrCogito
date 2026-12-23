@@ -1,0 +1,623 @@
+<title>The 0.5B Concept Tree</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column (~46rem) with wider figure panels, in the order the author decides: the bet, the model stage by stage, one far read, the budget, the masks, training and money, tokenizer, the checklist.
+   Colour keeps the E41 page's meanings: ochre = a summary (coarse), teal = exact tokens (fine), indigo = new in E42 / what the reader follows, plum = the thinking loop. */
+:root {
+  --bg: #F4F6F8; --surface: #FFFFFF; --fg: #18202C; --muted: #576173; --rule: #D6DBE4;
+  --coarse: #A35C00; --coarse-soft: #F5E2C4; --fine: #0A777B; --fine-soft: #CBEAEB;
+  --ours: #4549BE; --ours-soft: #E0E1F8; --think: #8A3A9E; --think-soft: #F1DFF5;
+  --bad: #B3261E; --good: #1D7438; --mask: #E7EAF0; --base: #7A8394; --base-soft: #E9ECF1;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1219; --surface: #161C26; --fg: #E5E9F0; --muted: #9BA5B6; --rule: #2B3342;
+  --coarse: #F0A63C; --coarse-soft: #3B2A12; --fine: #43C7C8; --fine-soft: #0E3132;
+  --ours: #9296FF; --ours-soft: #25274B; --think: #D79BEA; --think-soft: #3A2242;
+  --bad: #FF8A80; --good: #72D690; --mask: #232A36; --base: #8E97A8; --base-soft: #232A36; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0E1219; --surface: #161C26; --fg: #E5E9F0; --muted: #9BA5B6; --rule: #2B3342;
+  --coarse: #F0A63C; --coarse-soft: #3B2A12; --fine: #43C7C8; --fine-soft: #0E3132;
+  --ours: #9296FF; --ours-soft: #25274B; --think: #D79BEA; --think-soft: #3A2242;
+  --bad: #FF8A80; --good: #72D690; --mask: #232A36; --base: #8E97A8; --base-soft: #232A36; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.6 var(--body); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.col { max-width: 46rem; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; font-weight: 600; }
+h3 { font-size: 1.08rem; font-weight: 600; }
+p { margin: 0; }
+ul { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.stack-lg { display: flex; flex-direction: column; gap: 3.25rem; }
+.eyebrow { font: 500 0.75rem/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.15rem; max-width: 44rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+.mono { font-family: var(--mono); font-size: 0.86em; }
+a { color: var(--ours); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+.c { color: var(--coarse); font-weight: 600; } .f { color: var(--fine); font-weight: 600; } .o { color: var(--ours); font-weight: 600; } .t { color: var(--think); font-weight: 600; }
+.part-head { display: flex; flex-direction: column; gap: 0.4rem; padding-top: 1rem; border-top: 2px solid var(--fg); }
+
+.rule3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+.rule3 > div { background: var(--surface); padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.rule3 b { font-family: var(--display); font-size: 1.02rem; }
+
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 1.1rem; display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 0.6rem 0.9rem; align-items: center; }
+button { font: 500 0.85rem var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: 4px; padding: 0.4rem 0.8rem; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--ours-soft); border-color: var(--ours); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--rule); background: var(--surface); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ours-soft); color: var(--fg); font-weight: 600; }
+.lbl { font: 500 0.75rem var(--mono); color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+
+.pipe { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.2rem; align-items: start; }
+@media (max-width: 760px) { .pipe { grid-template-columns: 1fr; } }
+.diagram { overflow-x: auto; min-width: 0; }
+.diagram svg { display: block; width: 100%; max-width: 340px; height: auto; }
+.node { cursor: pointer; }
+.node rect.box { stroke-width: 1.5; }
+.node.sel rect.box { stroke-width: 3; }
+.detail { min-width: 0; display: flex; flex-direction: column; gap: 0.8rem; }
+.pill { display: inline-block; font: 600 0.72rem/1 var(--mono); padding: 0.28rem 0.5rem; border-radius: 999px; letter-spacing: 0.03em; text-transform: uppercase; border: 1px solid currentColor; }
+.p-new { color: var(--ours); background: var(--ours-soft); }
+.p-think { color: var(--think); background: var(--think-soft); }
+.p-same { color: var(--good); }
+.p-base { color: var(--base); background: var(--base-soft); }
+.p-off { color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 0.9rem; font-size: 0.92rem; }
+.kv dt { color: var(--muted); font-family: var(--mono); font-size: 0.8rem; padding-top: 0.15rem; }
+.kv dd { margin: 0; min-width: 0; }
+.survive { border-left: 3px solid var(--fine); padding: 0.5rem 0.8rem; background: var(--fine-soft); border-radius: 0 4px 4px 0; font-size: 0.93rem; }
+
+.tablewrap { overflow-x: auto; min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 600 0.78rem var(--mono); color: var(--muted); letter-spacing: 0.03em; text-transform: uppercase; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tr.hl td { background: var(--ours-soft); }
+
+.far svg { display: block; width: 100%; height: auto; }
+.far-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.85rem; color: var(--muted); }
+.sw { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; vertical-align: -0.1rem; margin-right: 0.35rem; }
+.note { font-size: 0.85rem; color: var(--muted); }
+
+.budget-row { display: grid; grid-template-columns: minmax(150px, 15rem) 1fr; gap: 0.3rem 1rem; align-items: center; }
+.bar { height: 1.15rem; border-radius: 3px; min-width: 2px; }
+.budget { display: flex; flex-direction: column; gap: 0.55rem; }
+@media (max-width: 560px) { .budget-row { grid-template-columns: 1fr; } }
+
+.masks { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 1.2rem; align-items: start; }
+@media (max-width: 760px) { .masks { grid-template-columns: 1fr; } }
+.masks svg { display: block; width: 100%; max-width: 420px; height: auto; }
+
+.check { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.crow { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 0.4rem 0.8rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--rule); }
+.crow:last-child { border-bottom: 0; }
+.crow .n { font: 600 0.85rem var(--mono); color: var(--muted); padding-top: 0.1rem; }
+.crow .body { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.crow .opts { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.88rem; }
+.crow input[type="text"] { width: 100%; font: 400 0.88rem var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: 4px; padding: 0.35rem 0.55rem; }
+textarea { width: 100%; min-height: 12rem; font: 400 0.82rem/1.5 var(--mono); color: var(--fg); background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 0.7rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap stack-lg">
+
+<header class="stack col">
+  <div class="eyebrow">E42 · alignment page · draft of 2026-12-19, nothing paid launched</div>
+  <h1>The 0.5B Concept Tree</h1>
+  <p class="lede">A model of about half a billion weights, trained from scratch, that reads its far past through a tree of learned summaries like the 141.5M concept tree, but is deeper and thinner, buys more depth with two loops (one rereads the memory, one thinks in the upper layers), and sees worked reasoning traces from its first training step.</p>
+  <p class="muted">Check each part says what you mean; the last section turns your answers into text to paste back into the chat. Shapes are at the proposed size unless a toggle says otherwise. Toy pictures are hand-built and labelled so.</p>
+</header>
+
+<section class="stack">
+  <div class="rule3">
+    <div><span class="eyebrow">Short skill</span><b>Depth from loops and shape</b><span class="small muted">40 layers of width 1,024 instead of 13 of 896; an upper block of 8 layers run 1–3 times. Target: 7 core tasks ≥ 55 % (ours 48.1, SmolLM2-135M 53.5, Qwen3-0.6B 60.5).</span></div>
+    <div><span class="eyebrow">Far context</span><b>A memory loop trained to hold a place</b><span class="small muted">Four reading passes; each later pass also reads, with gradient, the places earlier passes opened. Target: 4M ≥ 48 of 56 later digits, 10M ≥ 21 of 28, no test-time switch.</span></div>
+    <div><span class="eyebrow">Reasoning</span><b>Traces in the trunk from step 0</b><span class="small muted">15 % of the 150B-token trunk is question, worked reasoning, answer (Apache / CC BY sets). In the long stage, long solutions are read through the summaries.</span></div>
+  </div>
+</section>
+
+<!-- PART 1: the model stage by stage -->
+<section class="stack" id="model">
+  <div class="part-head col"><div class="eyebrow">Part 1</div><h2>The model, stage by stage</h2>
+    <p>Click a stage or step through. The toggle swaps the whole model: the proposal, the two fall-backs the screen can pick, and the 141.5M interim model as built today.</p></div>
+  <div class="panel">
+    <div class="controls">
+      <span class="lbl">Model</span>
+      <div class="seg" role="group" aria-label="Model to show" id="armseg">
+        <button type="button" data-arm="proposed" aria-pressed="true">Proposed</button>
+        <button type="button" data-arm="nothink" aria-pressed="false">No thinking loop</button>
+        <button type="button" data-arm="wide" aria-pressed="false">Ours scaled up</button>
+        <button type="button" data-arm="interim" aria-pressed="false">141.5M as built</button>
+      </div>
+    </div>
+    <div class="pipe">
+      <div class="diagram" id="pipesvg" aria-label="Pipeline diagram"></div>
+      <div class="detail" id="detail" aria-live="polite"></div>
+    </div>
+    <div class="controls">
+      <button type="button" id="prev">← Previous stage</button>
+      <button type="button" id="next" class="primary">Next stage →</button>
+      <span class="small muted" id="stepinfo"></span>
+    </div>
+  </div>
+</section>
+
+<!-- PART 2: one far read -->
+<section class="stack" id="far">
+  <div class="part-head col"><div class="eyebrow">Part 2</div><h2>One far read at 4M tokens, pass by pass</h2>
+    <p>A 7-digit number planted about 2.6M tokens back; the question at the end. What each of the four reading passes opens, for the answer's later digits. <b>Illustrative, hand-built</b>: the pattern is what the 2026-12-19 diagnostics measured (the first passes find the place, later passes drift to look-alikes), the dots are not model output.</p></div>
+  <div class="panel far">
+    <div class="controls">
+      <span class="lbl">Carry</span>
+      <div class="seg" role="group" aria-label="Carry mode" id="carryseg">
+        <button type="button" data-carry="none" aria-pressed="false">None (interim, 29 of 56)</button>
+        <button type="button" data-carry="test" aria-pressed="false">Test-time switch (48 of 56)</button>
+        <button type="button" data-carry="trained" aria-pressed="true">Trained (E42)</button>
+      </div>
+      <span class="lbl">Pass</span>
+      <div class="seg" role="group" aria-label="Reading pass" id="passseg">
+        <button type="button" data-pass="1" aria-pressed="false">1</button>
+        <button type="button" data-pass="2" aria-pressed="false">2</button>
+        <button type="button" data-pass="3" aria-pressed="false">3</button>
+        <button type="button" data-pass="4" aria-pressed="true">4</button>
+      </div>
+    </div>
+    <div id="farsvg"></div>
+    <div class="far-legend">
+      <span><span class="sw" style="background:var(--fine)"></span>tokens opened word for word (512 a pass)</span>
+      <span><span class="sw" style="background:var(--ours)"></span>carried from an earlier pass (64 each)</span>
+      <span><span class="sw" style="background:var(--coarse)"></span>the planted number</span>
+      <span><span class="sw" style="background:var(--bad)"></span>a look-alike number</span>
+    </div>
+    <p id="fartext" class="small"></p>
+  </div>
+</section>
+
+<!-- PART 3: information budget -->
+<section class="stack" id="budget">
+  <div class="part-head col"><div class="eyebrow">Part 3</div><h2>The information budget along the path</h2>
+    <p>For one query at 4M tokens of context, what is available at each stage against what the answer needs. Bars are on a log scale (one decade per step).</p></div>
+  <div class="panel">
+    <div class="budget" id="budgetbars"></div>
+    <p class="note">Where it can break: the routing step. Picking the right ~0.1 % of concepts is about 19 bits of choice out of 500k candidates, and it is discrete (no gradient). The trained carry does not train the choice; it trains the later passes to keep a place the choice already found. Training the choice itself is protocol N8 (RL on the read), not this run.</p>
+  </div>
+</section>
+
+<!-- PART 4: masks -->
+<section class="stack" id="masks">
+  <div class="part-head col"><div class="eyebrow">Part 4</div><h2>Who may read what</h2>
+    <p>A toy row of 32 tokens, two documents packed, blocks of 8 (the model's blocks are 512, local windows 128). Rows are queries, columns keys. Pick a read.</p></div>
+  <div class="panel">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Read shown" id="maskseg">
+        <button type="button" data-mask="local" aria-pressed="false">Local layer</button>
+        <button type="button" data-mask="normal" aria-pressed="true">Reading layer, normal row</button>
+        <button type="button" data-mask="sumonly" aria-pressed="false">Summaries-only row (2 in 5)</button>
+        <button type="button" data-mask="carry" aria-pressed="false">Pass 2 with the carry</button>
+      </div>
+    </div>
+    <div class="masks">
+      <div id="masksvg"></div>
+      <div class="stack small" id="masktext"></div>
+    </div>
+  </div>
+</section>
+
+<!-- PART 5: training and money -->
+<section class="stack" id="training">
+  <div class="part-head col"><div class="eyebrow">Part 5</div><h2>Training, in order, with the money</h2>
+    <p>Nothing paid starts before your go-ahead and a cap. Pre-flight P1–P3 gate the trunk; P4–P5 run at home while the trunk runs and gate only the last stages.</p></div>
+  <div class="panel tablewrap">
+    <table>
+      <thead><tr><th>step</th><th>what</th><th>rows</th><th class="num">tokens</th><th>where</th><th class="num">cost</th></tr></thead>
+      <tbody>
+        <tr><td>P1</td><td>Shape and thinking-loop screen at 141.5M size: ours (13 × 896) · deep-and-thin (32 × 576) · deep-and-thin with the thinking loop</td><td>4k</td><td class="num">0.6B each</td><td>Odra, 2 cards</td><td class="num">free, ≈ 2 days</td></tr>
+        <tr><td>P2</td><td>Timing on one H100 and three learning rates at 0.5B</td><td>4k</td><td class="num">3 × 0.2B</td><td>AWS, 1 H100</td><td class="num">≈ $25</td></tr>
+        <tr><td>P3</td><td>Ceilings on our tests: SmolLM2-360M, Olmicro-275M / 450M</td><td>—</td><td class="num">—</td><td>Odra</td><td class="num">free</td></tr>
+        <tr class="hl"><td>Trunk</td><td>v5 trunk sources 85 % + reasoning traces 15 %, constant rate after warm-up; checkpoint every 10B, core probe each</td><td>4k</td><td class="num">150B</td><td>8 × H100 spot</td><td class="num">$1,400 – 2,600</td></tr>
+        <tr><td>P4</td><td>The trained carry on the interim model (gate for the last stages)</td><td>128k</td><td class="num">300 rows</td><td>Odra</td><td class="num">free</td></tr>
+        <tr><td>P5</td><td>Rows past 256k on the interim model (gate for the last slice)</td><td>1M – 4M</td><td class="num">—</td><td>Odra + one 48 GB card</td><td class="num">≈ $60</td></tr>
+        <tr class="hl"><td>Decay</td><td>Half short text in every row, two fifths summaries-only, rate to a tenth</td><td>16k, 64k</td><td class="num">6B + 1B</td><td>8 × H100</td><td class="num">$140 – 330</td></tr>
+        <tr class="hl"><td>Long</td><td>One stage: three quarters long documents, a quarter short web text, 10 % long worked solutions; two fifths summaries-only; nothing short after</td><td>256k (+ 1M–4M if P5 passes)</td><td class="num">1B</td><td>8 × H100</td><td class="num">$100 – 175</td></tr>
+        <tr><td>Rest</td><td>Data builds, 10M reads, spot reclaims (15 %)</td><td>—</td><td class="num">—</td><td>AWS</td><td class="num">$420 – 640</td></tr>
+        <tr><td><b>Total</b></td><td><b>≈ 158B tokens, ≈ 85 – 125 node-hours</b></td><td></td><td class="num"></td><td></td><td class="num"><b>$2,050 – 3,750</b></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Range: our code has never run on an H100; the estimate assumes 15 – 25 % of its bf16 peak (the 141.5M reaches about 16 % on L40S). P2 replaces the range with a measured price before the trunk starts. Extension if the raw trunk's core still rises ≥ 0.5 points per 20B at 140B: trunk to 200B, + $900 – 1,700.</p>
+  </div>
+</section>
+
+<!-- PART 6: tokenizer -->
+<section class="stack" id="tok">
+  <div class="part-head col"><div class="eyebrow">Part 6</div><h2>Tokenizer: SmolLM2's 49,152 stays</h2>
+    <p>Measured on 1.5 MB per source (our own shards decoded, and three public trace sets). Tokens needed for the same text, SmolLM2 = 1.00; lower is better.</p></div>
+  <div class="panel tablewrap">
+    <table>
+      <thead><tr><th>tokenizer</th><th class="num">entries</th><th class="num">trunk</th><th class="num">traces</th><th class="num">long sources</th><th>digits</th><th>licence</th></tr></thead>
+      <tbody>
+        <tr class="hl"><td>SmolLM2</td><td class="num">49,152</td><td class="num">1.000</td><td class="num">1.000</td><td class="num">1.000</td><td>one a token</td><td>Apache-2.0</td></tr>
+        <tr><td>LFM2</td><td class="num">65,536</td><td class="num">0.966</td><td class="num">0.946</td><td class="num">0.956</td><td>up to three</td><td>LFM v1.0 (commercial under $10M revenue)</td></tr>
+        <tr><td>Baguettotron</td><td class="num">65,536</td><td class="num">1.000</td><td class="num">0.970</td><td class="num">1.017</td><td>up to three</td><td>Apache-2.0</td></tr>
+        <tr><td>Comma v0.1</td><td class="num">64,256</td><td class="num">1.050</td><td class="num">0.961</td><td class="num">1.005</td><td>up to three</td><td>Apache-2.0</td></tr>
+        <tr><td>MiniCPM4</td><td class="num">73,448</td><td class="num">1.053</td><td class="num">1.060</td><td class="num">1.086</td><td>one a token</td><td>Apache-2.0</td></tr>
+        <tr><td>Olmo 3 / Olmicro (over the cap)</td><td class="num">100,352</td><td class="num">0.928</td><td class="num">0.900</td><td class="num">0.912</td><td>up to three</td><td>Apache-2.0</td></tr>
+        <tr><td>SmolLM3 / Llama 3.2 (over the cap)</td><td class="num">128,256</td><td class="num">0.926</td><td class="num">0.896</td><td class="num">0.911</td><td>up to three</td><td>Apache-2.0 / Llama</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The best under the cap saves 3.4 % of trunk tokens and would mean rebuilding every set we have (107B trunk tokens, long pools, recall and lookup rows, test rows), digits read in threes (our far-read tests score digit by digit), and a licence with a revenue limit. SmolLM3's table alone would be 131M weights at width 1,024.</p>
+  </div>
+</section>
+
+<!-- PART 7: checklist -->
+<section class="stack" id="checklist">
+  <div class="part-head col"><div class="eyebrow">Part 7</div><h2>Alignment checklist</h2>
+    <p>One row per decision in the spec. Mark each, add a note where you want a change, then collect and paste the text into the chat.</p></div>
+  <div class="check" id="checkrows"></div>
+  <div class="controls">
+    <button type="button" class="primary" id="collect">Collect my answers</button>
+    <button type="button" id="copy">Copy text</button>
+    <span class="small muted" id="copymsg" aria-live="polite"></span>
+  </div>
+  <textarea id="out" aria-label="Collected answers" readonly placeholder="Your answers appear here after Collect."></textarea>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NS = 'http://www.w3.org/2000/svg';
+  function svgEl(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function el(name, attrs, html) {
+    var e = document.createElement(name);
+    for (var k in (attrs || {})) e.setAttribute(k, attrs[k]);
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  /* ---------- Part 1: arms and stages ---------- */
+  var ARMS = {
+    proposed: { label: 'Proposed: deep and thin, both loops', L: 40, d: 1024, h: 16, ffn: 2816, pre: 4, mem: [4, 5], mid: [6, 29], think: [30, 37], coda: [38, 39],
+      table: '49,152 × 1,024, tied to the head', params: '489.8M', carry: 'trained', T: '1, 2 or 3, drawn per step (same on every card); 1 – 4 at test time', eff: '54 with T = 2' },
+    nothink: { label: 'Deep and thin, memory loop only', L: 40, d: 1024, h: 16, ffn: 2816, pre: 4, mem: [4, 5], mid: [6, 37], think: null, coda: [38, 39],
+      table: '49,152 × 1,024, tied to the head', params: '489.8M', carry: 'trained', T: '—', eff: '46' },
+    wide: { label: 'Ours scaled up: 18 layers of 1,536', L: 18, d: 1536, h: 24, ffn: 4096, pre: 3, mem: [3, 4], mid: [5, 12], think: [13, 16], coda: [17, 17],
+      table: '49,152 × 1,536, tied to the head', params: '≈ 505M', carry: 'trained', T: '1, 2 or 3, drawn per step', eff: '28 with T = 2' },
+    interim: { label: 'The 141.5M interim model, as built', L: 13, d: 896, h: 14, ffn: 2816, pre: 3, mem: [3, 4], mid: [5, 12], think: null, coda: null,
+      table: '49,152 × 384, factorised, tied (342 usable directions)', params: '141.5M', carry: 'test time only (switch past 512k)', T: '—', eff: '19' }
+  };
+  var STAGES = ['ids', 'embed', 'prelude', 'mem', 'mid', 'think', 'coda', 'head', 'loss'];
+  var cur = { arm: 'proposed', stage: 3 };
+
+  function rng(a) { return a ? (a[0] === a[1] ? 'layer ' + a[0] : 'layers ' + a[0] + ' – ' + a[1]) : ''; }
+  function nl(a) { return a ? a[1] - a[0] + 1 : 0; }
+  function stageInfo(id, A, arm) {
+    var base = arm === 'interim';
+    var S = 'B rows × 4,096 tokens (trunk)';
+    switch (id) {
+      case 'ids': return { title: 'Token ids', st: 'same', tag: 'unchanged',
+        what: 'Text cut by the SmolLM2 tokenizer (49,152 entries, one digit a token). Trunk rows of 4,096 tokens; decay rows of 16k and 64k; the long stage 262,144 (and 1M – 4M if P5 passes). Several documents packed per row, each starting with the end-of-text id.',
+        shape: '[B, S] integers; S = 4,096 in the trunk', survives: 'Everything: the text itself.' };
+      case 'embed': return { title: 'Token table', st: base ? 'base' : 'new', tag: base ? 'baseline' : 'new',
+        what: base ? 'A 384-wide table, up-projected to 896; the head reuses it, so the next-token distribution comes from a 384-wide vector.' : 'A full-width table, ' + A.table + '. The head reuses it at full width (no 384 factorisation, which capped the 141.5M head at 342 usable directions).',
+        shape: '[B, S] → [B, S, ' + A.d.toLocaleString('en-US') + ']; table ' + A.table, survives: 'Each token as a ' + A.d.toLocaleString('en-US') + '-number vector; no context yet.' };
+      case 'prelude': return { title: 'Prelude', st: 'same', tag: 'unchanged',
+        what: rng([0, A.pre - 1]) + ': local attention over the last 128 tokens (RoPE), SwiGLU ' + A.ffn.toLocaleString('en-US') + '. Builds the keys the reading layer will file into the tree.',
+        shape: '[B, S, ' + A.d + '] in and out; ' + A.h + ' query heads of 64, one key/value head of 64', survives: 'Local context: each token knows its last 128 tokens.' };
+      case 'mem': return { title: 'Memory loop: the reading layer × 4', st: base ? 'base' : 'new', tag: base ? 'baseline' : 'new: carry trained',
+        what: rng(A.mem) + ', four passes with tied weights (a zero-started pass marker before each). The reading layer files every closed block of 512 tokens into 64 concepts (≈ 8 tokens each: mean key, mean value), groups concepts into a tree (containers of 4k → 32k → 256k → 2M tokens), and each query walks it top-down: follows the best 64 nodes per level, scans every concept, re-ranks the best 512 by their best member token, opens 512 tokens word for word, and reads every node it did not follow as one summary entry. One softmax over window ‖ sinks ‖ opened tokens ‖ summaries. Each query block scores only its own documents\' roots.' +
+          (base ? ' Carry: ' + A.carry + '.' : ' <b class="o">New:</b> every later pass also reads the first 64 tokens each earlier pass opened for the same query, and the gradient reaches their keys and values, so later passes learn to keep a place instead of drifting off it. The choice of places stays discrete, as today. Two in five rows of the decay and long stages read through the summaries only.'),
+        shape: 'per query per pass: 128 window + 4 sinks + 512 opened + up to 3 × 64 carried + ≈ 1,500 summaries (at 4M); tree: 1 concept per 8 tokens, 8 nodes per container', survives: 'The far past, by two routes: exact tokens where the choice points, summaries (ochre) everywhere else. Every past token is represented once.' };
+      case 'mid': return { title: 'Middle stack', st: 'same', tag: 'unchanged kind',
+        what: rng(A.mid) + ' (' + nl(A.mid) + ' local layers, 128-token windows; every 4th without RoPE; U-net skips from the lower half). In the 141.5M these are the last 8 layers before the head.',
+        shape: '[B, S, ' + A.d + ']', survives: 'The token stream now holds what the reading passes brought in.' };
+      case 'think': if (!A.think) return { title: 'Thinking loop', st: 'off', tag: 'not in this model',
+          what: arm === 'interim' ? 'The 141.5M has no loop over its upper layers.' : 'This fall-back keeps the stack plain: if the screen finds the thinking loop does not pay at equal compute, the run trains without it.', shape: '—', survives: '—' };
+        return { title: 'Thinking loop: upper block × T', st: 'think', tag: 'new',
+          what: rng(A.think) + ' (' + nl(A.think) + ' local layers) run T times with the same weights; T: ' + A.T + '. Before each pass a learned pass marker is added, and the block\'s own input is added back through a gate that starts at zero (input injection, as Huginn and Ouro). The U-net skips are re-read each pass. T = 1 is the plain stack, so step 0 equals the model without the loop. At decode, T trades speed for depth.',
+          shape: '[B, S, ' + A.d + '] per pass; each pass keeps its own 128-token caches at decode', survives: 'The same stream, refined T times; no new information enters (the loop does not reread memory).' };
+      case 'coda': if (!A.coda) return { title: 'Coda', st: 'off', tag: 'not separate', what: 'In the 141.5M the middle stack runs straight into the head.', shape: '—', survives: '—' };
+        return { title: 'Coda', st: 'same', tag: 'unchanged kind', what: rng(A.coda) + ': local layers after the loop, so the head reads a state the loop handed on rather than a pass marker.', shape: '[B, S, ' + A.d + ']', survives: 'The final state per token.' };
+      case 'head': return { title: 'Final norm and tied head', st: base ? 'base' : 'new', tag: base ? 'baseline' : 'new: full width',
+        what: base ? 'Norm, a 896 → 384 projection, then the 384-wide table transposed.' : 'Norm, then the ' + A.d.toLocaleString('en-US') + '-wide table transposed (logit soft-cap 30, z-loss 1e-4, as today).',
+        shape: '[B, S, ' + A.d + '] → [B, S, 49,152]', survives: 'A distribution over the next token.' };
+      case 'loss': return { title: 'Loss', st: 'same', tag: 'unchanged',
+        what: 'Next-token cross-entropy on every token. No extra losses (the E41 reasoner, plan and next-concept losses are not in the interim recipe and stay out). What changes is the data: traces in the trunk, half short text in the decay rows, long worked solutions in the long stage, and the summaries-only rows (two in five) in every long phase.',
+        shape: 'one number per step', survives: '—' };
+    }
+  }
+  function drawPipe() {
+    var A = ARMS[cur.arm], box = $('pipesvg');
+    box.textContent = '';
+    var W = 340, x0 = 66, bw = 200, y = 8, gap = 8;
+    var parts = [
+      { id: 'ids', h: 26, n: 'Token ids' },
+      { id: 'embed', h: 26, n: 'Token table' },
+      { id: 'prelude', h: Math.max(26, A.pre * 7), n: 'Prelude · ' + A.pre + ' layers' },
+      { id: 'mem', h: 46, n: 'Reading layer + 1', loop: '× 4' },
+      { id: 'mid', h: Math.max(30, nl(A.mid) * 4.2), n: 'Middle · ' + nl(A.mid) + ' layers' },
+      { id: 'think', h: A.think ? Math.max(34, nl(A.think) * 6) : 22, n: A.think ? 'Upper block · ' + nl(A.think) + ' layers' : 'no thinking loop', loop: A.think ? '× T' : null },
+      { id: 'coda', h: A.coda ? 26 : 18, n: A.coda ? 'Coda · ' + nl(A.coda) : 'no coda' },
+      { id: 'head', h: 26, n: 'Norm + tied head' },
+      { id: 'loss', h: 24, n: 'Next-token loss' }
+    ];
+    var total = parts.reduce(function (s, p) { return s + p.h + gap; }, 8);
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + total, role: 'img', 'aria-label': 'Stages of ' + A.label });
+    parts.forEach(function (p, i) {
+      var info = stageInfo(p.id, A, cur.arm);
+      var col = { 'new': ['--ours', '--ours-soft'], think: ['--think', '--think-soft'], same: ['--muted', '--surface'], base: ['--base', '--base-soft'], off: ['--rule', '--bg'] }[info.st];
+      var g = svgEl('g', { 'class': 'node' + (STAGES[cur.stage] === p.id ? ' sel' : ''), tabindex: '0', role: 'button', 'aria-label': p.n });
+      g.appendChild(svgEl('rect', { 'class': 'box', x: x0, y: y, width: bw, height: p.h, rx: 4, fill: css(col[1]), stroke: css(col[0]), 'stroke-dasharray': info.st === 'off' ? '4 3' : '' }));
+      g.appendChild(svgEl('text', { x: x0 + bw / 2, y: y + p.h / 2 + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-family': 'Inter, sans-serif', fill: css(info.st === 'off' ? '--muted' : '--fg') }, p.n));
+      if (p.loop) {
+        var lx = x0 + bw + 10, c = css(p.id === 'think' ? '--think' : '--ours');
+        g.appendChild(svgEl('path', { d: 'M' + (x0 + bw) + ' ' + (y + p.h - 6) + ' h14 v' + (-(p.h - 12)) + ' h-14', fill: 'none', stroke: c, 'stroke-width': 1.6, 'marker-end': 'url(#arr' + p.id + ')' }));
+        var m = svgEl('marker', { id: 'arr' + p.id, viewBox: '0 0 8 8', refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' });
+        m.appendChild(svgEl('path', { d: 'M0 0 L8 4 L0 8 z', fill: c }));
+        svg.appendChild(m);
+        g.appendChild(svgEl('text', { x: lx + 10, y: y + p.h / 2 + 4, 'font-size': 12, 'font-family': 'JetBrains Mono, monospace', fill: c }, p.loop));
+      }
+      var layerTxt = '';
+      if (p.id === 'prelude') layerTxt = '0–' + (A.pre - 1);
+      if (p.id === 'mem') layerTxt = A.mem[0] + '–' + A.mem[1];
+      if (p.id === 'mid') layerTxt = A.mid[0] + '–' + A.mid[1];
+      if (p.id === 'think' && A.think) layerTxt = A.think[0] + '–' + A.think[1];
+      if (p.id === 'coda' && A.coda) layerTxt = A.coda[0] === A.coda[1] ? '' + A.coda[0] : A.coda[0] + '–' + A.coda[1];
+      if (layerTxt) g.appendChild(svgEl('text', { x: x0 - 8, y: y + p.h / 2 + 4, 'text-anchor': 'end', 'font-size': 10.5, 'font-family': 'JetBrains Mono, monospace', fill: css('--muted') }, layerTxt));
+      g.addEventListener('click', function () { cur.stage = STAGES.indexOf(p.id); render(); });
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cur.stage = STAGES.indexOf(p.id); render(); } });
+      svg.appendChild(g);
+      if (i < parts.length - 1) svg.appendChild(svgEl('line', { x1: x0 + bw / 2, y1: y + p.h, x2: x0 + bw / 2, y2: y + p.h + gap, stroke: css('--rule'), 'stroke-width': 1.5 }));
+      y += p.h + gap;
+    });
+    box.appendChild(svg);
+  }
+  function drawDetail() {
+    var A = ARMS[cur.arm], id = STAGES[cur.stage], s = stageInfo(id, A, cur.arm), d = $('detail');
+    var pill = { 'new': 'p-new', think: 'p-think', same: 'p-same', base: 'p-base', off: 'p-off' }[s.st];
+    d.innerHTML = '';
+    d.appendChild(el('div', { 'class': 'controls' }, '<h3>' + s.title + '</h3><span class="pill ' + pill + '">' + s.tag + '</span>'));
+    d.appendChild(el('p', null, s.what));
+    var kv = el('dl', { 'class': 'kv' });
+    kv.innerHTML = '<dt>shape</dt><dd class="mono">' + s.shape + '</dd><dt>model</dt><dd>' + A.label + ' · ' + A.params + ' weights · ' + A.L + ' layers of width ' + A.d.toLocaleString('en-US') + ' · layer passes per token: ' + A.eff + '</dd>';
+    d.appendChild(kv);
+    d.appendChild(el('div', { 'class': 'survive' }, '<b>What survives this stage:</b> ' + s.survives));
+    $('stepinfo').textContent = 'Stage ' + (cur.stage + 1) + ' of ' + STAGES.length;
+    $('prev').disabled = cur.stage === 0;
+    $('next').disabled = cur.stage === STAGES.length - 1;
+  }
+  function render() { drawPipe(); drawDetail(); }
+  Array.prototype.forEach.call(document.querySelectorAll('#armseg button'), function (b) {
+    b.addEventListener('click', function () {
+      cur.arm = b.getAttribute('data-arm');
+      Array.prototype.forEach.call(document.querySelectorAll('#armseg button'), function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+      render();
+    });
+  });
+  $('prev').addEventListener('click', function () { if (cur.stage > 0) { cur.stage--; render(); } });
+  $('next').addEventListener('click', function () { if (cur.stage < STAGES.length - 1) { cur.stage++; render(); } });
+
+  /* ---------- Part 2: one far read ---------- */
+  var far = { carry: 'trained', pass: 4 };
+  // positions in millions of tokens (0 .. 4.19); the planted number at 2.61M; look-alikes elsewhere
+  var PLANT = 2.61, LOOK = [0.74, 1.93, 3.42];
+  // hand-built: which places each pass opens (besides scattered filler) for the answer's later digits
+  var OWN = { 1: [PLANT, 1.2, 3.9], 2: [LOOK[1], 0.4, 3.1], 3: [LOOK[2], LOOK[0], 2.0], 4: [LOOK[0], LOOK[2], 3.7] };
+  var OWN_TRAINED = { 1: [PLANT, 1.2, 3.9], 2: [PLANT + 0.0009, 3.1, LOOK[1]], 3: [PLANT + 0.0018, 2.0, 0.9], 4: [PLANT + 0.0027, 3.7, 1.5] };
+  function drawFar() {
+    var box = $('farsvg'); box.textContent = '';
+    var W = 900, H = 200, x0 = 40, x1 = W - 20, N = 4.194;
+    var X = function (m) { return x0 + (x1 - x0) * m / N; };
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Places opened by each reading pass' });
+    svg.appendChild(svgEl('rect', { x: x0, y: 30, width: x1 - x0, height: 16, rx: 3, fill: css('--coarse-soft') }));
+    svg.appendChild(svgEl('text', { x: x0, y: 22, 'font-size': 12, fill: css('--muted'), 'font-family': 'Inter, sans-serif' }, 'the document, 4.19M tokens; every block is in the tree as summaries (ochre)'));
+    [0, 1, 2, 3, 4].forEach(function (m) {
+      svg.appendChild(svgEl('line', { x1: X(m), y1: 46, x2: X(m), y2: 52, stroke: css('--muted') }));
+      svg.appendChild(svgEl('text', { x: X(m), y: 64, 'text-anchor': 'middle', 'font-size': 11, fill: css('--muted'), 'font-family': 'JetBrains Mono, monospace' }, m + 'M'));
+    });
+    svg.appendChild(svgEl('rect', { x: X(PLANT) - 3, y: 26, width: 6, height: 24, fill: css('--coarse') }));
+    LOOK.forEach(function (m) { svg.appendChild(svgEl('rect', { x: X(m) - 2, y: 28, width: 4, height: 20, fill: css('--bad') })); });
+    svg.appendChild(svgEl('text', { x: X(N) - 2, y: 22, 'text-anchor': 'end', 'font-size': 12, fill: css('--fg'), 'font-family': 'Inter, sans-serif' }, 'question ▸'));
+    var hits = 0;
+    for (var p = 1; p <= 4; p++) {
+      var yy = 78 + (p - 1) * 28, active = p <= far.pass;
+      svg.appendChild(svgEl('text', { x: x0 - 8, y: yy + 5, 'text-anchor': 'end', 'font-size': 11, fill: css(active ? '--fg' : '--rule'), 'font-family': 'JetBrains Mono, monospace' }, 'p' + p));
+      svg.appendChild(svgEl('line', { x1: x0, y1: yy, x2: x1, y2: yy, stroke: css('--rule'), 'stroke-dasharray': '2 4' }));
+      if (!active) continue;
+      var own = far.carry === 'trained' ? OWN_TRAINED[p] : OWN[p];
+      own.forEach(function (m) { svg.appendChild(svgEl('circle', { cx: X(m), cy: yy, r: 5, fill: css('--fine') })); });
+      var onPlace = own.some(function (m) { return Math.abs(m - PLANT) < 0.01; });
+      if (far.carry !== 'none' && p > 1) {
+        // carried: the first pass's place (and earlier passes' best) read again
+        var carriedPlace = far.carry === 'trained' ? true : (p <= 3);
+        svg.appendChild(svgEl('circle', { cx: X(PLANT), cy: yy, r: 7, fill: 'none', stroke: css('--ours'), 'stroke-width': 2.5 }));
+        if (carriedPlace) onPlace = true;
+      }
+      if (onPlace) hits++;
+      svg.appendChild(svgEl('text', { x: x1, y: yy + 4, 'text-anchor': 'end', 'font-size': 11, fill: css(onPlace ? '--good' : '--bad'), 'font-family': 'Inter, sans-serif' }, onPlace ? 'reads the number' : 'drifted'));
+    }
+    box.appendChild(svg);
+    var t = {
+      none: 'No carry: pass 1 opens the planted number; passes 2–4 choose from scratch and their queries drift to look-alike numbers, so the later digits come out wrong. Measured on the interim model at 4M: 29 of 56 later digits, the first digit right on all 8 texts.',
+      test: 'Test-time carry: every later pass also reads the 64 best places each earlier pass opened, so the number stays in view, but the later passes were never trained to use a carried place beside their own drifting choice. Measured: 48 of 56 at 4M (+19); at 10M on the published model it did nothing.',
+      trained: 'Trained carry (E42): the same read in training, with gradient through the carried keys and values. The later passes learn to keep the found place and to look next to it for the following digits (the indigo ring is the carried place; the teal dot beside it is the pass\'s own choice moving along the number). The bet: this is what reaches 10M, where the test-time switch did not.'
+    }[far.carry];
+    $('fartext').textContent = t + ' Passes shown: ' + far.pass + '; on the number: ' + hits + ' of ' + far.pass + '.';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#carryseg button'), function (b) {
+    b.addEventListener('click', function () { far.carry = b.getAttribute('data-carry');
+      Array.prototype.forEach.call(document.querySelectorAll('#carryseg button'), function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); }); drawFar(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#passseg button'), function (b) {
+    b.addEventListener('click', function () { far.pass = +b.getAttribute('data-pass');
+      Array.prototype.forEach.call(document.querySelectorAll('#passseg button'), function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); }); drawFar(); });
+  });
+
+  /* ---------- Part 3: information budget ---------- */
+  var BUD = [
+    { k: 'Tokens of context', v: 4194304, c: '--fg', s: '4.19M tokens of past' },
+    { k: 'Reading-layer keys + values kept', v: 4194304 * 128, c: '--fine', s: '128 numbers a token (64 key, 64 value): 537M numbers, ≈ 1.07 GB in bf16' },
+    { k: 'Concepts (summaries) in the tree', v: 524288, c: '--coarse', s: 'one per ≈ 8 tokens: 524k, each a mean key and mean value' },
+    { k: 'Upper tree nodes', v: 74898, c: '--coarse', s: '8 per container at 4k / 32k / 256k / 2M tokens' },
+    { k: 'Entries one query reads, one pass', v: 128 + 4 + 512 + 192 + 1500, c: '--ours', s: '128 window + 4 sinks + 512 opened + ≤ 192 carried + ≈ 1,500 summaries ≈ 2,336' },
+    { k: 'Numbers those entries hand over', v: (128 + 4 + 512 + 192 + 1500) * 64, c: '--ours', s: '64 value numbers each: ≈ 150k' },
+    { k: 'What the answer needs', v: 23.3, c: '--good', s: 'a 7-digit number ≈ 23.3 bits (and ≈ 19 bits of routing to find it among 524k concepts)' }
+  ];
+  function drawBudget() {
+    var box = $('budgetbars'); box.textContent = '';
+    var maxL = Math.log10(BUD[1].v);
+    BUD.forEach(function (b) {
+      var row = el('div', { 'class': 'budget-row' });
+      row.appendChild(el('div', { 'class': 'small' }, '<b>' + b.k + '</b><br><span class="muted">' + b.s + '</span>'));
+      var w = Math.max(0.4, 100 * Math.log10(Math.max(b.v, 1.0001)) / maxL);
+      var bar = el('div', { 'class': 'bar', role: 'img', 'aria-label': b.k + ': ' + b.v.toLocaleString('en-US') });
+      bar.style.width = w + '%'; bar.style.background = css(b.c);
+      row.appendChild(bar);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- Part 4: masks ---------- */
+  var mask = 'normal';
+  function cellKind(q, k) {
+    // 32 tokens, doc A = 0..19, doc B = 20..31 (packed), blocks of 8; local window 4; sinks = first token of each doc
+    var docOf = function (i) { return i < 20 ? 0 : 1; };
+    var start = function (i) { return i < 20 ? 0 : 20; };
+    if (k > q) return 'future';
+    if (docOf(k) !== docOf(q)) return 'otherdoc';
+    if (mask === 'local') return (q - k < 4) ? 'window' : 'none';
+    if (q - k < 4) return 'window';
+    if (k === start(q)) return 'sink';
+    // closed blocks of the query's own document: block of k closed before q's window
+    var blkEnd = Math.floor((k - start(q)) / 8) * 8 + start(q) + 7;
+    var closed = blkEnd < q - 3;
+    if (!closed) return 'none';
+    var opened = (q === 27 && (k === 22 || k === 23)) || (q === 17 && (k === 3 || k === 4 || k === 10)) || (q === 31 && (k === 22 || k === 23 || k === 24)) || (q === 19 && (k === 2 || k === 3));
+    var carried = (q === 17 && k === 3) || (q === 31 && k === 22) || (q === 19 && k === 2);
+    if (mask === 'sumonly') return 'summary';
+    if (mask === 'carry' && carried) return 'carried';
+    if (opened && mask !== 'carry') return 'opened';
+    if (mask === 'carry' && opened && !carried) return 'opened';
+    return 'summary';
+  }
+  var MASKCOL = { window: '--fine', sink: '--fine', opened: '--fine', carried: '--ours', summary: '--coarse-soft', none: '--surface', future: '--mask', otherdoc: '--mask' };
+  function drawMask() {
+    var box = $('masksvg'); box.textContent = '';
+    var n = 32, c = 12, pad = 22, W = pad + n * c + 4;
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + W, role: 'img', 'aria-label': 'Attention mask, ' + mask });
+    for (var q = 0; q < n; q++) {
+      for (var k = 0; k < n; k++) {
+        var kind = cellKind(q, k);
+        var r = svgEl('rect', { x: pad + k * c, y: pad + q * c, width: c - 1, height: c - 1, fill: css(MASKCOL[kind]) });
+        if (kind === 'summary') r.setAttribute('stroke', css('--coarse'));
+        if (kind === 'summary') r.setAttribute('stroke-width', '0.4');
+        svg.appendChild(r);
+      }
+    }
+    svg.appendChild(svgEl('text', { x: pad, y: 14, 'font-size': 10, fill: css('--muted'), 'font-family': 'JetBrains Mono, monospace' }, 'keys →   doc A (0–19) | doc B (20–31)'));
+    svg.appendChild(svgEl('line', { x1: pad + 20 * c - 0.5, y1: pad, x2: pad + 20 * c - 0.5, y2: pad + n * c, stroke: css('--fg'), 'stroke-width': 1 }));
+    svg.appendChild(svgEl('line', { x1: pad, y1: pad + 20 * c - 0.5, x2: pad + n * c, y2: pad + 20 * c - 0.5, stroke: css('--fg'), 'stroke-width': 1 }));
+    box.appendChild(svg);
+    var txt = {
+      local: '<p><b>Local layers</b> (38 of 40): each query sees its last 128 tokens (4 in the toy), its own document only, causal. At decode each keeps 128 tokens of cache; each pass of the thinking loop keeps its own.</p>',
+      normal: '<p><b>Reading layer, normal row:</b> the window and sinks (teal), tokens the choice opened word for word (teal, inside closed blocks), and every other closed block of the <i>same document</i> as summaries (ochre outline). Blocks still open are invisible until they close; the other document is masked (packed rows score only their own documents\' roots). No positions on this layer.</p>',
+      sumonly: '<p><b>Summaries-only row</b> (two in five rows of every long phase, decay included): nothing is opened; past the window the query reads only summaries. This is what trains the summaries to carry the document (the interim model\'s summaries carry 55 % of the far past\'s worth at 128k).</p>',
+      carry: '<p><b>Pass 2 with the carry</b> (new: trained). The query reads its own pass\'s opened tokens and, in indigo, the places earlier passes opened for <i>the same query</i>. Nothing leaks: an earlier pass chose only among keys this query may see, so the carried places obey the same causal and document masks. The gradient now reaches the carried keys and values; the choice itself stays without gradient.</p>'
+    }[mask];
+    $('masktext').innerHTML = txt + '<p class="note">Toy: 32 tokens, blocks of 8, window 4; the opened and carried cells are hand-placed for a few queries.</p>';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#maskseg button'), function (b) {
+    b.addEventListener('click', function () { mask = b.getAttribute('data-mask');
+      Array.prototype.forEach.call(document.querySelectorAll('#maskseg button'), function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); }); drawMask(); });
+  });
+
+  /* ---------- Part 7: checklist ---------- */
+  var CHECK = [
+    'Tokenizer: keep SmolLM2\'s 49,152 (LFM2 saves 3.4 % of trunk tokens; Comma, MiniCPM4 and Baguettotron save nothing; SmolLM3 is over the cap).',
+    'Size about 0.49B weights; proposed shape deep and thin (40 layers × 1,024, one key/value head, SwiGLU 2,816); the screen picks between it and ours scaled up (18 × 1,536).',
+    'The shape screen runs free on Odra (≈ 2 days on cards 0 and 2) rather than on AWS (≈ $45, ≈ 8 h).',
+    'Memory loop: four reading passes as today, the carry trained (each later pass reads the 64 places each earlier pass opened, with gradient); the choice stays discrete.',
+    'Thinking loop: the upper 8 layers run T times, T drawn from 1–3 each step, 1–4 at test time; kept only if the screen shows it pays at equal compute.',
+    'No Gated DeltaNet layers in this run (38 of 40 layers are already 128-token windows; the tree covers mid-range); a follow-up if mid-range lookups trail.',
+    'Full-width table tied to the head (no 384-wide factorisation).',
+    'Reasoning traces 15 % of the trunk from step 0: OpenThoughts3 (complete traces only), OpenMathReasoning, Llama-Nemotron R1 rows, OpenCodeReasoning-2, Nemotron post-training v1 STEM; maths / code / science 50 / 25 / 25; plain text, no chat template.',
+    'Trunk 150B tokens (≈ 300 per weight) from the v5 trunk sources built ≈ 30 % larger; extend to 200B only if core still rises ≥ 0.5 per 20B at 140B.',
+    'Decay 7B tokens (16k then 64k rows) with half short text in every row and two fifths summaries-only.',
+    'One 256k long stage: three quarters long documents, a quarter short web text, 10 % long worked solutions; nothing short after it.',
+    'Rows past 256k (1M–4M, streamed windows) only if the home screen on the interim model lifts its 10M read.',
+    'Marks: core ≥ 55 %; planted numbers 4M ≥ 48 of 56 and 10M ≥ 21 of 28 with no test-time switch; RULER 16k ≥ 0.60; decoding at 1M ≥ half the 4k speed.',
+    'Stop rules: at 5B tokens clearly better than the 141.5M screen control; raw-trunk core at 40B ≥ 49.2 % or the trunk stops.',
+    'Money: estimate $2,050 – 3,750 (H100 timing first replaces the range); the cap is yours to set.'
+  ];
+  function drawCheck() {
+    var box = $('checkrows'); box.textContent = '';
+    CHECK.forEach(function (c, i) {
+      var r = el('div', { 'class': 'crow' });
+      r.appendChild(el('div', { 'class': 'n' }, String(i + 1).padStart(2, '0')));
+      var b = el('div', { 'class': 'body' });
+      b.appendChild(el('p', { 'class': 'small' }, c));
+      var o = el('div', { 'class': 'opts', role: 'radiogroup', 'aria-label': 'Decision ' + (i + 1) });
+      ['agree', 'change', 'question'].forEach(function (v) {
+        var id = 'c' + i + v;
+        var lab = el('label', { 'for': id });
+        var inp = el('input', { type: 'radio', name: 'c' + i, id: id, value: v });
+        lab.appendChild(inp); lab.appendChild(document.createTextNode(' ' + v));
+        o.appendChild(lab);
+      });
+      b.appendChild(o);
+      b.appendChild(el('input', { type: 'text', id: 'n' + i, 'aria-label': 'Note for decision ' + (i + 1), placeholder: 'note (optional)' }));
+      r.appendChild(b);
+      box.appendChild(r);
+    });
+  }
+  $('collect').addEventListener('click', function () {
+    var lines = ['E42 alignment answers (0.5B concept tree):'];
+    CHECK.forEach(function (c, i) {
+      var sel = document.querySelector('input[name="c' + i + '"]:checked');
+      var note = $('n' + i).value.trim();
+      lines.push((i + 1) + '. ' + (sel ? sel.value.toUpperCase() : 'no answer') + (note ? ' — ' + note : '') + '  [' + c.slice(0, 70) + (c.length > 70 ? '…' : '') + ']');
+    });
+    $('out').value = lines.join('\n');
+    $('copymsg').textContent = '';
+  });
+  $('copy').addEventListener('click', function () {
+    var t = $('out').value;
+    if (!t) { $('copymsg').textContent = 'Collect first.'; return; }
+    var done = function () { $('copymsg').textContent = 'Copied.'; };
+    var fall = function () { $('out').focus(); $('out').select(); $('copymsg').textContent = 'Selected: press copy on your keyboard.'; };
+    try { navigator.clipboard.writeText(t).then(done, fall); } catch (e) { fall(); }
+  });
+
+  function all() { render(); drawFar(); drawBudget(); drawMask(); }
+  drawCheck();
+  all();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', all);
+  }
+  new MutationObserver(all).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>

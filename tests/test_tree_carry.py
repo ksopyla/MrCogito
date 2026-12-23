@@ -74,9 +74,7 @@ def test_the_carry_refuses_gradients():
 @pytest.mark.parametrize("scan", [False, True])
 def test_the_model_switch(scan):
     """Off is the model; on, a looped model's later passes read more and the result changes; the store is emptied
-    at every forward (two forwards agree); one pass has nothing to carry; the cached decoder refuses it."""
-    from nn.incremental import IncrementalDecoder
-
+    at every forward (two forwards agree); one pass has nothing to carry."""
     m = _model(warm=True, **{**TREE, **SPARSE, "tree_scan": scan})
     assert int(m.config.message_loop_rounds) >= 2
     ids = _ids(S=592, B=2)
@@ -85,8 +83,6 @@ def test_the_model_switch(scan):
         set_tree_carry(m, 8)
         a = m.hidden_states(ids)
         b = m.hidden_states(ids)
-        with pytest.raises(NotImplementedError):
-            IncrementalDecoder(m)
         set_tree_carry(m, 0)
         torch.testing.assert_close(m.hidden_states(ids), ref, atol=0, rtol=0)
         assert m._tree_carry_stores is None
@@ -188,3 +184,40 @@ def test_replace_switch_on_the_model():
     assert float((d > 3e-4).float().mean()) < 2e-3 and float(d.max()) < 0.05, (float(d.max()), int((d > 3e-4).sum()))
     with pytest.raises(ValueError):
         set_tree_carry(m, 8, mode="keep")
+
+
+@pytest.mark.parametrize("scan", [False, True])
+@pytest.mark.parametrize("mode", ["add", "replace"])
+def test_cached_decoding_carries_as_the_forward(scan, mode):
+    """The cached decoder (one query at a time) writes the forward's states with the carry: each memory-loop pass of a
+    position reads the first `keep` tokens the earlier passes opened for it ("add"), or only those of the choosing
+    passes ("replace"); the store is per position, as the forward's is per forward. The carry changes the states."""
+    from nn.incremental import IncrementalDecoder
+
+    from nn.perceiver_ar_lm import PerceiverARLM
+    from tests.test_concept_memory import CONCEPT
+    from tests.test_latent_memory import cfg
+
+    torch.manual_seed(0)  # as `_model(warm=True)`, with three memory-loop passes
+    m = PerceiverARLM(cfg(**{**CONCEPT, **TREE, **SPARSE, "tree_scan": scan, "message_loop_rounds": 3})).eval()
+    for layer in m.layers:
+        layer.attn.wo.weight.data.normal_(0, 0.2)
+        layer.mlp.down.weight.data.normal_(0, 0.2)
+    ids = _ids(S=224, B=2)
+    L0, S = 200, 224
+    buf = torch.zeros(2, S, dtype=torch.long)
+    buf[:, :L0] = ids[:, :L0]
+    doc = torch.full((2, S), -1, dtype=torch.long)
+    doc[:, :L0] = 0
+    with torch.no_grad():
+        plain = m.hidden_states(ids)
+        set_tree_carry(m, 4, mode=mode, upto=2)
+        assert not torch.allclose(m.hidden_states(ids), plain, atol=1e-4)
+        dec = IncrementalDecoder(m)
+        dec.prefill(buf.clone(), doc.clone(), L0)
+        for t in range(L0, S):
+            h = dec.step(ids[:, t])
+            buf[:, t], doc[:, t] = ids[:, t], 0
+            ref = m.hidden_states(buf, doc_ids=doc)[:, t]
+            assert float((h - ref).abs().max()) < 2e-4, t
+        set_tree_carry(m, 0)

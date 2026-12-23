@@ -432,6 +432,104 @@ def test_the_top_down_index_lists_children_and_roots():
                 assert sorted(mine.tolist()) == sorted(order[s0:s0 + n].tolist())
 
 
+def _packed(B, S, seed, lo=6, hi=60):
+    """[B, S] long: each row packed with short documents of lo … hi − 1 tokens (web text in a long row); row 1 ends
+    in padding."""
+    g = torch.Generator().manual_seed(seed)
+    doc = torch.empty(B, S, dtype=torch.long)
+    for b in range(B):
+        p, d = 0, 0
+        while p < S:
+            n = int(torch.randint(lo, hi, (1,), generator=g))
+            doc[b, p:p + n] = d
+            p, d = p + n, d + 1
+    doc[1, -20:] = -1
+    return doc
+
+
+@pytest.mark.parametrize("S", [592, 601])                                  # whole blocks, and a part block at the end
+def test_a_block_of_queries_gets_every_root_its_queries_may_read(S):
+    """`_root_blocks` (2026-12-17): each block of queries' range of the document-sorted roots holds every root any of
+    its queries may follow or read (its document's, readable at its position) and no other document's."""
+    from nn.concept_tree import _root_blocks, sparse_index
+
+    q, k, v, x, doc, sink, ds = _inputs(S=S, seed=3)
+    doc = _packed(*doc.shape, seed=7)
+    sink, ds = _sink(doc)
+    tree = _tree(k, v, None, doc, sink)
+    ix = sparse_index(tree)
+    B, S = doc.shape
+    T = -(-S // BLK)
+    n_all = n_blk = 0
+    for lv in range(1, tree.levels + 1):
+        if ix["roots"][lv] is None:
+            assert ix["doc_roots"][lv] is None
+            continue
+        rid, rok = ix["roots"][lv]
+        n_all += rid.shape[1]
+        if ix["doc_roots"][lv] is None:                                  # only roots no query may read
+            assert not bool((tree.doc.gather(1, rid) >= 0)[rok].any())
+            continue
+        frm = ix["doc_roots"][lv][1]
+        assert bool((frm[:, 1:] >= frm[:, :-1]).all())                   # the range search's order: readable later
+        ids, start, cnt, cmax = _root_blocks(ix["doc_roots"][lv], tree.cidx.groups.doc_start, BLK)
+        assert len(cmax) == T and cmax == cnt.amax(0).tolist()
+        n_blk += max(cmax)
+        for b in range(B):
+            row = rid[b][rok[b]]
+            for t in range(T):
+                mine = ids[b, int(start[b, t]):int(start[b, t]) + int(cnt[b, t])]
+                docs = set(doc[b, t * BLK:(t + 1) * BLK].tolist()) - {-1}
+                assert set(tree.doc[b, mine].tolist()) <= docs                           # its documents' only
+                for p in range(t * BLK, min((t + 1) * BLK, S)):
+                    if doc[b, p] < 0:
+                        continue
+                    need = row[(tree.doc[b, row] == doc[b, p]) & (tree.frm[b, row] <= p)]
+                    assert set(need.tolist()) <= set(mine.tolist())
+    assert n_blk * 3 < n_all                     # a block of queries scores a small share of the row's roots
+
+
+@pytest.mark.parametrize("scan,rerank", [(False, 0), (True, 0), (True, 40)])
+@pytest.mark.parametrize("kind,cap", [("two", 24), ("wide", 24), ("two", 0), ("cut2", 0), ("two", 6)])
+def test_a_packed_row_reads_as_before_with_only_its_documents_roots(monkeypatch, scan, rerank, kind, cap):
+    """A row packed with short documents (2026-12-17): scoring each block of queries against its own documents'
+    roots only gives the read of every root of the row (`ROOTS_BY_DOC = False`, the read before) and the streamed
+    read: the same outputs, for any chunk of queries, and the same gradients."""
+    from nn.concept_tree import sparse_index, tree_read_sparse, tree_read_stream
+
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=31)
+    B, S = doc.shape
+    doc = _packed(B, S, seed=5)
+    sink, ds = _sink(doc)
+    q, k, v = q.requires_grad_(), k.requires_grad_(), v.requires_grad_()
+    tree = _tree(k, v, x, doc, sink)
+    vh = (0.5 * torch.randn(B, tree.n_entries, q.shape[2], q.shape[3])).requires_grad_() if kind == "two" else None
+    tree.val_h = vh
+    reads = _reads(tree, B, kind, cap)
+    dv_tok = 0.3 * torch.randn(B, S, 1, k.shape[-1])
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, dv_tok=dv_tok,
+              scan=scan)
+    out = tree_read_sparse(q, k, v, rerank=rerank, **kw)
+    monkeypatch.setattr(ct, "ROOTS_BY_DOC", False)
+    ref = tree_read_sparse(q, k, v, rerank=rerank, **kw)
+    monkeypatch.setattr(ct, "ROOTS_BY_DOC", True)
+    torch.testing.assert_close(out, ref, atol=2e-5, rtol=1e-4)
+    if rerank == 0:
+        torch.testing.assert_close(out, tree_read_stream(q, k, v, route="descent", **kw), atol=3e-5, rtol=1e-4)
+    for ch in (5, 48, 100):
+        torch.testing.assert_close(tree_read_sparse(q, k, v, rerank=rerank, chunk=ch, **kw), out, atol=2e-5,
+                                   rtol=1e-4)
+    part = tree_read_sparse(q[:, 300:411], k, v, rerank=rerank, q_offset=300, index=sparse_index(tree), **kw)
+    torch.testing.assert_close(part, out[:, 300:411], atol=2e-5, rtol=1e-4)
+    wrt = [q, k, v] + ([vh] if vh is not None else [])
+    g_out = torch.autograd.grad(out.pow(2).sum(), wrt, retain_graph=True, allow_unused=True)
+    g_ref = torch.autograd.grad(ref.pow(2).sum(), wrt, retain_graph=True, allow_unused=True)
+    for a, b in zip(g_out, g_ref):
+        assert (a is None) == (b is None)
+        if a is not None:
+            torch.testing.assert_close(a, b, atol=5e-4, rtol=5e-3)
+
+
 def test_top_down_rows_are_all_bounded_and_by_descent():
     ids = torch.randint(3, 50, (64, 300))
     for step in (None, 7):

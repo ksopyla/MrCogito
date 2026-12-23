@@ -20,6 +20,15 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
+- **2026-12-19 — E42, the 0.5B concept tree from scratch (asked for by the author: "train on AWS the 0.5B model from
+  scratch ... add the reasoning data ... aim high"; spec drafted, waiting for his go-ahead and a budget cap).** About
+  0.49B weights, deeper and thinner than the 141.5M (proposed 40 layers of width 1,024, decided by a free shape screen on
+  Odra), the SmolLM2 tokenizer kept (measured: the best under 80K saves 3.4 % of tokens), two loops (the memory loop's
+  carry trained; a thinking loop over the upper 8 layers run 1–3 times), reasoning traces 15 % of a 150B-token trunk
+  from step 0, then the decay and one 256k stage of the interim recipe. Marks: 7 core tasks ≥ 55 %, planted numbers at
+  4M ≥ 48 of 56 and at 10M ≥ 21 of 28 with no test-time switch. Estimate $2,050 – 3,750 on one 8 × H100 spot node.
+  Spec [E42](../experiments_specs/ahead/E42_concept_tree_05b.md) · alignment page
+  [e42_architecture.html](../3_Evaluations_and_Baselines/e42_architecture.html).
 - **2026-11-26 — E41, the tree concept model (asked for by the author: "Build and train 150M … go all in", AWS up
   to $2,000; in build and checks, first 150M run next).** Concept memory's concepts become the leaves of a tree of
   exact summaries (512 → 4k → 32k … tokens per container); a reader walks it top-down and reads what it does not

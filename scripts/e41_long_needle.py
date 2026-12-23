@@ -130,6 +130,24 @@ def main() -> None:
                     help="(2026-12-09) add: beside each later pass's own choice; replace: the first --carry_upto "
                          "passes choose, every later pass reads only their places")
     ap.add_argument("--carry_upto", type=int, default=2)
+    ap.add_argument("--slice_blocks", type=int, default=0,
+                    help="(2026-12-19) streamed rows: build each window's concepts and member links this many "
+                         "blocks at a time (nn/concept_tree.py set_stream_slice; the same read, a fraction of the "
+                         "peak memory, so 10M fits a 24 GB card). 0: the whole-row build")
+    ap.add_argument("--scan_passes", type=int, default=0,
+                    help="2026-12-22, changes the read: only the first N passes of the reading loop scan every "
+                         "closed concept (nn.concept_tree.set_scan_passes); 0: every pass")
+    ap.add_argument("--no_scan", action="store_true",
+                    help="2026-12-22, changes the read: no pass scans (the walk down the tree alone chooses)")
+    ap.add_argument("--loop_rounds", type=int, default=0,
+                    help="2026-12-22, changes the model's output: run only the first N passes of the reading loop "
+                         "(the model's `_loop_rounds_override`: what a pass costs and what it buys); 0: all")
+    ap.add_argument("--scan_pre", type=int, default=0,
+                    help="2026-12-22: nn.concept_tree.SCAN_PRE (half-precision products choose N x the candidates, "
+                         "fp32 scores decide, an unsafe margin is scanned in fp32); 0: off")
+    ap.add_argument("--first_code", action="store_true",
+                    help="2026-12-22: the streamed read and the scan as first written (every window groups the "
+                         "whole row again, a product per head): the reference of the long-session changes")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
@@ -169,6 +187,24 @@ def main() -> None:
     if a.carry:
         from nn.concept_tree import set_tree_carry
         set_tree_carry(model, a.carry, mode=a.carry_mode, upto=a.carry_upto)
+    if a.slice_blocks:
+        from nn.concept_tree import set_stream_slice
+        set_stream_slice(model, a.slice_blocks)
+    import nn.concept_tree as tree_mod
+    if a.loop_rounds:
+        model._loop_rounds_override = int(a.loop_rounds)
+    if a.scan_passes:
+        tree_mod.set_scan_passes(model, a.scan_passes)
+    if a.no_scan:
+        for mod in model.modules():
+            if isinstance(getattr(mod, "tree", None), dict):
+                mod.tree["scan"] = False
+    if a.scan_pre:
+        tree_mod.SCAN_PRE = a.scan_pre
+    if a.first_code:
+        tree_mod.set_stream_reuse(model, False)
+        tree_mod.SCAN_FAST = False
+        tree_mod.CHUNK_ROOM, tree_mod.SCAN_ELEMS = 0.0, 0
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
@@ -185,7 +221,9 @@ def main() -> None:
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
            "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router,
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
-           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto}
+           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto,
+           "slice_blocks": a.slice_blocks, "scan_passes": a.scan_passes, "no_scan": a.no_scan,
+           "scan_pre": a.scan_pre, "first_code": a.first_code, "loop_rounds": a.loop_rounds}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

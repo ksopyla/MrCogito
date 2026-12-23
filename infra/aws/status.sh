@@ -40,9 +40,15 @@ done
 echo "== spend so far (every node's heartbeat in s3://${MC_BUCKET}/spend/, updated every 5 min)"
 TMP=$(mktemp -d)
 if aws s3 cp --only-show-errors --recursive "s3://${MC_BUCKET}/spend/" "$TMP/" 2>/dev/null; then
-  python3 - "$TMP" "$MC_BUDGET_USD" <<'EOF'
-import json, pathlib, sys
+  MC_SPEND_NAME_PREFIX="${MC_SPEND_NAME_PREFIX:-}" python3 - "$TMP" "$MC_BUDGET_USD" <<'EOF'
+import json, os, pathlib, sys
 recs = [json.loads(p.read_text()) for p in pathlib.Path(sys.argv[1]).glob("*.json")]
+# MC_SPEND_NAME_PREFIX (2026-12-19, E42's own $4,000 cap): only the nodes whose name starts with one of these
+# comma-separated prefixes count (keep_running.sh's guard reads the total line); empty: every node, as before
+pre = tuple(p for p in os.environ.get("MC_SPEND_NAME_PREFIX", "").split(",") if p)
+if pre:
+    recs = [r for r in recs if str(r.get("name", "")).startswith(pre)]
+    print(f"  (only nodes named {', '.join(pre)}...)")
 tot = sum(r["usd"] for r in recs)
 for r in sorted(recs, key=lambda r: r["start"]):
     print(f'  {r["name"]:<28} {r["type"]:<12} {r["hours"]:>7.2f} h  ${r["usd"]:>8.2f}  {r["job"]}')
