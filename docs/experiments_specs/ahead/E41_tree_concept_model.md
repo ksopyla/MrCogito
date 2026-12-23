@@ -5627,6 +5627,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   where the summaries are weakest (a summary's rare report words). N17's held-out read is reported by this split
   too (set now, outside the keep rule: on words used at most four times the share is 41.4 % untrained; 48 % or
   more would say the rows taught the rare words, not only the frequent ones).
+- **2026-12-23 23:31 UTC, the same split on ordinary report text** (`Cache/ops/report_body_tokens.py`,
+  `report_body_source.py`; the control, 23:25:30 – 23:30 UTC, card 0: the last 2,048 tokens of each of 68 held-out
+  reports' own text, 80,777 content tokens; far gain 0.695 nats a token, the summaries alone leave 0.318, a share
+  of 54 %). Words the local window does not hold (none of their uses in the 1,024 tokens before), by their uses
+  further back in the report (share of the tokens / far gain a token / the summaries' share): once 6.4 % / 1.298
+  / **47.7 %**; 2 – 4 times 7.8 % / 1.358 / 54.0 %; 5 – 19 times 6.4 % / 1.663 / 58.1 %; 20 times or more 1.1 % /
+  2.087 / **66.7 %**. The order is the one found on the summaries (rare words carried worse), 19 points wide
+  against 22. Words new in the report: 20.9 % of the tokens, far gain 0.355 (the topic), share 64.1 %. Words the
+  local window does hold: 57.3 % of the tokens, far gain 0.526, share 51.5 %; they hold 43 % of the far gain and
+  46 % of the unrecovered part, so on plain text nearly half of what the summaries alone lose is on words already
+  in the window (the far read sharpens them; the opened tokens do it better than the summaries), and the rare
+  far words are 29 % of it. The rare-word share (once or 2 – 4 times further back, not near: 51.2 % here) is read
+  for every screen from now on, beside the summaries' share.
 
 ## Result
 <Filled in after, by experiment-track.>
