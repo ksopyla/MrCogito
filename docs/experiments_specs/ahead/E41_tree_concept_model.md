@@ -5017,5 +5017,70 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   back without paying the instruction to ignore the filler; under 20 = the two trade in this recipe and the
   composed stage needs a row kind for the second.
 
+- **2026-12-23 16:58 UTC, the RULER 16k replies read against their prompts: three of the low tasks are answered
+  from the wrong place, a long ID just behind the local window is never begun, and our recall rows hold almost
+  no fact that near.** The 13 tasks' documents were rebuilt on Odra's CPU with the runner's own call (lm-eval
+  seeds the draw; a model that answers nothing): all 1,300 references equal the scored runs', so every saved reply
+  of the 37 models can be read against what was asked (`Cache/ops/ruler_prompts.py`; nothing trained, no GPU).
+  *Name chain (the control 2.2, Qwen3.5-0.8B 67.6).* The prompt opens with a worked example (the first 2 % of it:
+  a short text with five 3-letter variables, its question and its answer), then the 16k text with five 5-letter
+  variables (lm-eval's `vt_utils.py`). In the control 95.5 % of the names written are the example's and 76 of 100
+  replies are the example's answer verbatim, in its order; 96 then start the instruction again. Over the 37
+  models 71 – 99 % of the names are the example's. A 5-letter name, when written, is the document's (19 of 19
+  in the control, 124 of 124 in the best model, 13.2). So the reply is an exact copy over 16k tokens of the line
+  that looks most like the question's last words, and the score counts the times the example was not copied.
+  *Common words (33.0).* No example in this prompt. Of the reply's words found in the list, 77 % first occur
+  among its first 20 of about 2,100 entries (37 models: 70 – 95 %): the reply recites the list from its head and
+  scores the common words that happen to stand there.
+  *Keyed long IDs (9).* 93 of 100 replies hold a whole, well-formed ID: 9 the right one, 61 another pair's
+  value, 20 a key, 3 not in the text. Of the 61, 14 are the document's first pair and 22 among its first five of
+  176 (chance 0.6 % and 3 %); by family 23 – 25 % and 36 – 44 % of 516 – 633 wrong copies. The copy is exact; the
+  address by a 35-token key fails and falls to the head of the document.
+  *One long ID (28), by the ID's distance back from the question* (tokens, from character offsets; 27
+  post-trunk models in the three families of the 14:44 entry; documents a column 3 / 7 / 6 / 6 / 6 / 13 / 25 /
+  18 / 8 / 8):
+
+  | found, % | under 0.4k | 0.4 – 1k | 1 – 2k | 2 – 3k | 3 – 4.5k | 4.5 – 7k | 7 – 10k | 10 – 13k | 13 – 15.5k | to the start |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | the eleven checkpoints at 55 – 71 (the 14:44 entry's list) | 97 | 6 | 47 | 35 | 67 | 57 | 71 | 62 | 90 | 85 |
+  | the interim model and its screens (8, 24 – 38) | 100 | 0 | 6 | 4 | 60 | 24 | 22 | 17 | 53 | 58 |
+  | S30 (8, 15 – 27) | 71 | 0 | 0 | 2 | 0 | 5 | 32 | 3 | 44 | 70 |
+
+  The control alone: 3 of 3 under 0.4k, 0 of 7 at 0.4 – 1k, 0 of 12 at 1 – 3k, 25 of 78 beyond; the cooled 50B 3 /
+  0 / 8 / 54. Every miss at 0.4 – 3k (448 of 448 over the 27 models) writes no ID: the reply goes on with the
+  question's own words (" the special magic uuid for zany-impulse. The special magic uuid for z…"), which is
+  what follows "is" in the question. The reading layer's window is the query's block and the one before (512 –
+  1,024 raw tokens, `attend_tree`); the other twelve layers see at most 256 (`lm_window`). An ID 42 tokens back is copied by the local
+  layers; 0.4 – 1k back it lies in the reading layer's window and is begun 0 – 6 % of the time in every family; from
+  the opened far past the cooled models begin it 57 – 90 %. A 7-digit number in the same zone is found (every
+  value of one key, 0.4 – 1k back: 73 / 69 / 92 % by family), so the zone is not blind: it fails for a value of 35
+  tokens whose first token has to beat the local layers' copy of the question.
+  *Several keys at once (63.8).* The missed value is the one planted earliest in the document (33 of 99 against
+  63 / 82 / 74 for the second to fourth; by family 34 – 39 % against 72 – 82 %); the key's place in the question
+  matters less (72 / 66 / 63 / 51).
+  *Where our recall rows put their facts.* N12's 124 rows (the builder's layout, the pool's recall rows share
+  it): the questions are a block in the row's last 976 – 2,453 tokens, and of 4,077 answers the fact lies under
+  256 tokens back for 2, 256 – 1k for 12 (0.3 %), 1 – 4k for 93 (2.3 %), 4 – 16k for 365 (9.0 %), 16 – 64k for 1,424
+  and beyond 64k for 2,158: 88 % beyond 16k. RULER 16k has every fact inside 16k, and the zone where the long
+  ID is never begun holds 0.3 % of our answers.
+  **Reading.** (1) The far read copies exactly; in three low tasks it copies from the place the question's
+  wording or nothing at all points to (the example's answer, the list's head, the first pairs), so these are
+  tasks of *which place*, and two of them have no row of ours behind them: none opens with a worked example,
+  and before N12 no fact was keyed by a long code among look-alike keys. (2) The first token of an answer is
+  the local layers' copy of the question unless the read overrules it; the 256k natural stage weakened the
+  overrule (65 → 29) and nothing trains it from 0.3 – 4k back. (3) Counting (common and frequent words) is not a
+  lookup and no recall row helps it.
+  **For the protocol** (the composed last stage, the candidate after N12): recall rows with (a) the fact's
+  distance spread evenly on a log scale from 256 tokens to the row's length, by questions placed inside the
+  document 0.3 – 16k after their facts and not only in a block at the end; (b) a share of rows that open with a
+  worked example (a short text, its question, its answer) whose answer is wrong for the row; (c) N12's kinds and
+  lists. **N12's rows keep the old layout, so set now, before it runs:** of the 7 documents with the ID 0.4 – 1k
+  back N12 finds at most 2 (the control 0, every family 0 – 6 %); 4 or more = the zone was the long value's
+  novelty and not the distance. Of the 78 beyond 3k it finds 47 or more (60 %; the control 25, the cooled 50B
+  54) if the long values in the rows are what the start of an ID needs.
+  **Running (card 0, beside my own probes, test time only):** the name chain and the common words scored twice
+  on the same 100 documents by the control, as built and with the worked example cut from the prompt
+  (`Cache/ops/ruler_noexample.py`): what the chain scores once the example cannot be copied.
+
 ## Result
 <Filled in after, by experiment-track.>

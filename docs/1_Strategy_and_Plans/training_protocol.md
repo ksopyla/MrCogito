@@ -1081,6 +1081,18 @@ past its window (1M → 10M), and in what a tree of summaries makes possible (ha
   the last long stage should carry a small share of recall rows of every kind to keep (N12 is the first of
   them). Keyed long IDs (at most 17) and the name chain (at most 13) are low everywhere: new row kinds or the
   read. List replies repeat a value or count up from the first one where they should read again.
+  **The replies read against their prompts (E41 log, 2026-12-23 16:58 UTC):** three low tasks are copies from the
+  wrong place, exact over 16k tokens: the name chain's reply is the answer of the worked example the prompt opens
+  with (95 % of the names; 76 of 100 replies verbatim), the common words' reply is the head of the list, a
+  wrong keyed ID is the document's first pair 23 – 25 % of the time. So the name chain is not yet a test of
+  reasoning for us, and it is a row we never trained: no row opens with a worked example. The one long ID is
+  never begun when it sits 0.4 – 1k tokens back (0 – 6 % in every family: the reading layer's window, beyond the
+  other layers' 256 tokens), where a 7-digit number is found; the first token of the answer is the local
+  layers' copy of the question unless the read overrules it. Our recall rows ask from a block at the row's
+  end: 88 % of their facts lie beyond 16k tokens and 0.3 % at 256 – 1k, while RULER 16k has every fact inside
+  16k. For the composed last stage: distances spread evenly on a log scale from 256 tokens up (questions inside
+  the document), a share of rows opening with a worked example whose answer is wrong for the row, N12's kinds
+  and lists; counting tasks are not lookups and get no row.
 - Short replay inside 256k rows: packed short documents, or separate 4k rows in the same stage?
 - How to build document QA for long documents without a large model (programmatic questions over entities and
   numbers, or a small generator on Odra)?
