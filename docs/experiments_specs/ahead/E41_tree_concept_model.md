@@ -5446,6 +5446,107 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   as set at 20:10 UTC. Card 2: free for the three 10M texts when the woven rows' tests end, then **N16, then N13**
   (the waiter `after_job6b.sh` replaced `after_job6.sh` at 21:17:00 UTC): N16 does not depend on N14's verdict, N13
   is N14's ablation and matters only if N14 is kept.
+- **2026-12-23 22:30 UTC, the woven rows (N11): dropped by its mark; a far dependency built into the rows moved nothing the
+  summaries carry.** N11 = the control's recipe with half of the long rows woven from four look-alike documents
+  (08:37 and 11:15 UTC entries); trained 11:10 – 17:41:02 UTC on card 2, release tests done 19:58:23 UTC, the far
+  read last. **RULER 16k**, the 13 tasks paired on the control's prompts: 49.5 against 48.8, **+0.72 [−0.66,
+  +2.12]**: under the +1.0 line = dropped (kept needed +2.5). By task, the control → woven rows: up, the one long ID
+  28 → 43 (replies that open with the question's words 69 → 57 of 100), the keyed long IDs 9 → 14, SQuAD 18.1 →
+  23.1, HotpotQA 14 → 17; down, every value 66.0 → 60.5, several queries 63.8 → 60.2, frequent words 38.0 → 33.7,
+  the two many-key tasks 81 → 79 and 81 → 78; level, both single needles 100, common words 33.0 → 32.9, the name
+  chain 2.2 → 2.0. **The summaries, its secondary marks:** their share on the 64k documents 57.0 % (the control
+  56.9; mark ≥ 60), RULER through the summaries alone 7.7 against 7.7 (+0.1 [−0.6, +0.9]; mark ≥ 10.7), held-out
+  solutions 62.6 % against 62.7 (far gain 0.248 against 0.245 nats a token): nothing moved. **No harm:** two marks
+  missed by a little, the 64k documents +0.0030 [+0.0012, +0.0047] nats (mark +0.002) and the core tasks 47.26
+  against 47.86 (mark within 0.5); inside, summaries-only at 64k +0.0009, the far read's later digits 28 / 26 /
+  27 of 28 at 512k / 1M / 2M (the control 28 / 26 / 26). 128k documents +0.0040, summaries-only +0.0102.
+  **Reading.** The pre-flight had said it (a woven thread has a quarter of the row for its own past: 0.60 – 0.78
+  times a natural row's far gain): these rows ask for less of the far past, not more. What they train is the
+  switch: the gains are on tasks where the reply has to begin at the right place after other text (the long ID's
+  opening, the two reading tasks), the losses on tasks that add up the whole context. The long ID's +15 says its
+  failure can be trained at the opening, which is N14's target, not a reason to keep woven rows. Weaving look-alike
+  documents is closed as a way to train the summaries.
+- **2026-12-23 22:30 UTC, the passage and wording probes across the long stages; the open budget's lower rows.** **(a) The
+  passage probe** of 21:37 UTC (100 SQuAD items of RULER's 16k set, 32 new tokens, any reference in the reply) on
+  the cooled 50B (done 21:42:16 UTC) and on the screens' start model C2rep50 (21:42:16 – 22:02:15 UTC); cooled 50B
+  → C2rep50 → the control: closed book 3.0 → 3.0 → 3.0; the gold passage alone 57.0 → 57.0 → 52.0; the gold passage
+  at the prompt's end after 15k tokens of other passages 43.0 → 44.0 → 40.0; as built 20.0 → 18.0 → 21.0. A fact
+  swapped in the passage (75 items), the swapped-in answer given: alone 25.3 → 18.7 → 20.0, near in the long prompt
+  12.0 → 6.7 → 8.0, as built 2.7 in all three. First lines with the passage alone: a short answer 34 → 22 → 17, the
+  passage's words 33 → 25 → 25, sentences of its own 30 → 48 → 53. So neither the 256k stage with its web-text
+  replay nor the 128k stage changed how much is read near (57 → 52, inside the ±10 of 100 items) or from far (20 →
+  21); they changed the manner (short answers and the passage's words 67 → 42 of 100 first lines) and a few copied
+  facts (25 → 20 %). The reading level was the trunk's: the long stages are not where the gap to Qwen3.5-0.8B (54)
+  opens or closes, and N16's plot rows are the first rows aimed at it.
+  **(b) Wording probe 1 on C2rep50** (21:35:12 – 22:24:03 UTC; 64 reads a cell), the cooled 50B → the 256k stage
+  without the web-text replay (C2c50) → with it (C2rep50) → the control: the uuid in RULER's form begun 70.3 → 51.6 →
+  50.0 → 45.3 % (" the" first in 18 → 29 → 31 → 35 of 64), in our quiz form 92.2 → 78.1 → 73.4 → 75.0, in the
+  fact's own words 92.2 in all four; the code in RULER's form 78.1 → 78.1 → 76.6 → 76.5; the number 98.4 → 93.7 →
+  95.3 → 96.9. The replay changes nothing here (51.6 against 50.0): the long ID's lost openings are the 256k stage's
+  own, twenty points of them, and the 128k stage adds five. The replay's mark is on the reading tasks instead
+  (HotpotQA replies that repeat the question: 19 → 23 → 38). The same probe on the woven-rows model is running.
+  **(c) The open budget at 4-token summaries, lower rows** (64k documents against the trained read, 2.2393): 64
+  opened tokens +0.0118 [+0.0096, +0.0143], 32 opened +0.0228 [+0.0187, +0.0274]; at 8 tokens a summary the same
+  budgets cost +0.0239 and +0.0408. With 256 +0.0006 against +0.0030 and 128 +0.0039 against +0.0106: at every
+  budget the finer summaries halve (or better) what closing the opened tokens costs. The 2-token rows are running.
+- **2026-12-23 22:30 UTC, summaries people wrote after long reports: the pre-flight, the rows built, N17 set before it runs.**
+  **Why.** The line's question is how to train the summaries. Every data screen so far changed which far text a
+  row holds (selection, weaving, solutions); none put into the row text that is *about* its own far past as a
+  whole. A summary written by a document's authors is that text by construction: every token depends on the
+  document, nothing of it can be copied from the local window, and gist is what the concept summaries carry (22
+  Dec). The protocol's v1 listed "hierarchical summary rows" and never ran them; run 11 (30 Nov) used generated
+  section summaries on the concept memory model.
+  **Data, fetched to Odra as data files** (`Cache/e41/qa_raw/govreport/`): `launch/gov_report` on the Hub (CC BY
+  4.0; the texts are US government work). GAO reports with the "Highlights" page GAO writes for each (why the study
+  was done, what was found, what is recommended): 11,005 training reports of 1993 – 2017 (median 7,380 words;
+  highlights 515 words), 612 validation reports (median 10.7k tokens; highlights 807 tokens). CRS reports with
+  their summaries: the validation file (361 reports), a second agency that no row trains on.
+  **Pre-flight on the control, one report a read** (`Cache/ops/gao_use.py`, after the held-out solutions test:
+  title, sections, a "Highlights" heading, the page; 32 validation reports of 8k – 32k tokens; loss on the page's
+  tokens in nats a token; 21:40:32 – 22:02:38 UTC): as trained 1.489, far read off 2.398, through the summaries
+  only 1.850, another report in the far past 2.325. The report is worth **0.909 nats on every token of its own
+  summary** (the far past of the 64k test documents: 0.27; of held-out solutions: 0.245), it is this report's
+  content (a swapped report gives 0.073), and the summaries alone carry **60.3 %** of it. The second agency (CRS,
+  22:07:57 – 22:21 UTC): 1.461 / 2.423 / 1.872 / 2.324, far gain 0.962, share 57.3 % (for three of its 32 reports
+  the swapped report helps by 0.57 – 1.0: other versions of the same report are in that file).
+  **Report rows** (`Cache/ops/build_report_rows.py`, set `reports_128k`, built 22:00:07 – 22:02:19 UTC, token check
+  clean): rows of 131,072 tokens of GAO training reports in a seeded order (2k – 40k tokens, highlights of 200
+  tokens or more; 22 skipped by length), each followed by its highlights: two in three directly under a plain
+  heading (five wordings), one in three after the *next* report and its summary, named by its report's title (four
+  wordings; median 9.7k tokens after the report's end, a tenth over 18.8k). 92 training rows hold 945 reports (602
+  direct, 343 delayed; 10.3 a row; 633k summary tokens, 5.3 % of the rows), 16 held-out rows hold 170 validation
+  reports. A blank line is two newline tokens before text and one at a piece's end in this tokenizer: a summary's
+  span starts after them. **No overlap with the 64k test:** its 30 held-out US GPO documents (hearings, the Federal
+  Register, the Congressional Record, bills, manuals) hold no GAO report; the largest share of a used report's
+  8-word runs found in them is 4.3 %, statute text both quote (`Cache/ops/report_overlap.py`).
+  **Held-out rows on the control** (`Cache/ops/report_eval.py`; 16 rows, 170 summaries, 137k summary tokens;
+  22:03:43 – 22:21 UTC), as trained / far read off / summaries only: 1.513 / 2.468 / 2.004 nats a token, the
+  model's first choice right on 67.0 / 48.5 / 56.5 % of the tokens. Far gain 0.955, the summaries' share **48.6 %**
+  (direct: 1.520 / 2.458 / 1.993, 49.6 %; delayed: 1.498 / 2.492 / 2.029, 46.6 %; no trend with the report's length
+  or the delay). A summary written 10k tokens after its report, across another report, is read as well as one
+  written directly after: the title is address enough. With ten reports in the row the summaries alone carry less
+  than with one (48.6 against 60.3 %): telling reports apart through the summaries is the open part.
+  The size switch on these rows (the control's weights read at 4 tokens a summary) is running as a second
+  baseline.
+  **N17 = the control with a tenth of the long rows as report rows** and nothing else changed (C2rep50, 600 rows
+  of 128k, two fifths summaries-only, seed 42; mix `m21xl128_mixreports_home`: books .405, usgpo .18, doab .135,
+  pdfs .09, code_repos .063, arxiv .027, reports .10, phases checked equal to N16's mix; `Cache/ops/queue_n17.sh`,
+  checkpoint `ckpt_N17reports`; about 60 report rows, some 620 reports, are read). **Marks, set before it runs,
+  against the control.** (1) Held-out report rows: the summaries' share ≥ 54 % (48.6) with the far gain not under
+  0.90 (0.955) = the summaries learned to carry more of a report; under 51 % = they did not (worked solutions, at
+  twice this share of the rows, gave +5 points on their own held-out set). (2) One report a read: GAO share ≥ 65 %
+  (60.3); the second agency, never trained, ≥ 61 % (57.3). (3) Text with no summary in it: the summaries' share on
+  the 64k test documents ≥ 60 % (56.9) or RULER through the summaries alone at 16k ≥ 10.7 (7.7), N11's two
+  secondary marks; held-out solutions reported (62.7). (4) No harm as N14's mark (5), and the RULER 16k mean within
+  1.0 of the control's 48.8. **Kept** = (1) with (2) or (3). **Readings.** (1) and (2) without (3) = a skill of the
+  summary page, not yet of the summaries: the next rows widen the sources (CRS's own training file, story
+  summaries from NarrativeQA, abstracts moved to a paper's end, BillSum) and raise the share before anything is
+  concluded. (1) missed while the plain loss falls = the page's form was learned and the writer did not move: at
+  this budget the writer is not limited by the kind of row, and the summary's size stays the one lever found. The
+  spread of these measures among models that read no report rows (C2rep50, the cooled 50B, the woven-rows model) is
+  being measured and is logged before N17 starts.
+  **Order.** Card 0: N14, then **N17**, then the long natural texts, N12 and the control's second seed (the gate
+  was replaced at 22:22:01 UTC with N17 after N14; nothing else in it changed). Card 2 as set at 21:37 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
