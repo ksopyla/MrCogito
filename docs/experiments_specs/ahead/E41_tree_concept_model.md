@@ -4718,6 +4718,48 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   normal read −0.0035 [−0.0044, −0.0027]. So N7's mark for "the summaries carry the reasoning state" (the answer's
   share ≥ 75 %) is met by the setting with nothing trained, where a fifth of the rows being solutions gave 68 %;
   what training at the size adds is the normal read's 0.002 – 0.004, the same small amount as on the documents.
+- **2026-12-23 10:22 UTC, the missing yardstick: held-out natural documents of 512k – 1M tokens, read window by
+  window; queued behind the 256k row, marks first.** LongDocs-lite's validation shards hold 7 documents of 256k
+  tokens, one of 512k and nothing longer, so the position profile above could go one doubling further and no
+  more. LongBench v2 (the public benchmark the comparison tier already scores; none of it is training data) has
+  more: its prose texts (the single- and multi-document question texts and the user guides; no code, tables,
+  graphs, dialogue logs, many-shot prompts or the translation task's grammar books), each text once, in our
+  tokenizer (`Cache/ops/lbv2_build.py`, on Odra `Cache/e41/room/lbv2/`, CPU, 10:22 UTC): **25 texts of 256k –
+  512k tokens, 12 of 512k – 1M** (4 literary, 2 + 2 academic, 2 + 1 governmental, 1 user guide; 4 of them sets of
+  several documents) **and 3 past 1M** (two user guides, one set of financial filings; 1.17M / 1.68M / 1.94M).
+  A whole forward does not fit a 24 GB card at these lengths (33 GB of states at 1M), so
+  `Cache/ops/doc_stream.py` reads the row as the far read does (`hidden_states_streamed`: windows of 65,536
+  tokens, 8,192 before each as the local layers' left context, the reading layer on the whole row so far
+  through the checkpoint's own top-down read) and takes the loss of every position from the states with the
+  model's own chunked cross-entropy; the local-only read is plain windows with the row's first block in front
+  (its first tokens are the sinks). Same output as the release tests' document test (loss by position bucket for
+  the normal read, the local read, the summaries alone, the opened tokens alone), plus the normal read without
+  the far read's log-length scale (the scale is on for every other mode past 262,144, as in the far read: ×1.056
+  at 512k, ×1.111 at 1M; no carry).
+  **Order on card 0 after slot 2** (`Cache/e41/docs256.sh`, rewritten 10:22 UTC before its gate opened; one lock
+  for the whole slot): the streamed test against the release tests' whole forward on two 128k books (parity) →
+  LongDocs-lite at 262,144 with the release tests' own code, control and the 4-token switch → the 12 texts at
+  524,288, control then the switch → the 3 texts at 1,048,576, the same → LongDocs-lite's one 554k document.
+  About 9 – 10 h by the far read's pace (190 s a streamed read at 512k, 580 s at 1M), so the control's second
+  seed starts about 05:00 UTC on 24 December instead of 21:30 UTC: the yardstick decides where every later
+  screen of the summaries is judged, the second seed tightens a result that already repeated.
+  **Marks.** *Parity (a gate on reading anything else):* on the two books the streamed normal read within 0.003
+  nats a token of the whole forward's in every bucket and each share within 2 points; outside that the streamed
+  numbers are not read until the cause is found. *The trend, 8 tokens a summary, inside the same 15 texts:* what
+  only the summaries carry at 256k – 512k **≥ 1.5 × its value at 64k – 128k, the opened tokens alone under 55 %**
+  = the summaries' own part keeps growing to 512k and a screen of the summaries is judged at 256k – 512k from
+  now on; **≤ 1.15 ×** = it stops growing past 128k and the 128k test stays the yardstick; between = reported,
+  no change. The 512k – 1M bucket is three texts: reported, no mark. *The size:* the normal read at 4 tokens a
+  summary against 8 at 256k – 512k, paired over the 12 texts, **≥ 0.003 nats better with the interval clear of
+  zero** = finer summaries pay in the normal read once 512 opened tokens are a thin sample, and the long
+  stage's leaf size is set by this test; **within ± 0.0015** = by 512k the size is still only a storage and
+  speed dial. *The length scale on plain text:* the normal read with the scale minus without it at 256k – 512k,
+  **worse by ≥ 0.003** = the scale stays a lookup setting and is switched off for plain reading; better or
+  within 0.001 = it stays the default past the training length. Caveats written before the run: these are other
+  kinds of text than the long stage's (filings, guides, sets of papers), so every mark compares buckets or
+  settings inside the same texts; the control was trained on rows of 128k, so everything past that is beyond
+  its trained length; a set of several documents has less to gain from its far past than one long document
+  (the two groups are also reported apart).
 
 ## Result
 <Filled in after, by experiment-track.>
