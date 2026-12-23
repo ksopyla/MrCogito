@@ -4760,6 +4760,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   settings inside the same texts; the control was trained on rows of 128k, so everything past that is beyond
   its trained length; a set of several documents has less to gain from its far past than one long document
   (the two groups are also reported apart).
+  **10:39 UTC, the reader tried on one 128k book (card 0, 2 – 3 GB beside my own far read; windows of 16,384
+  to stay small), on the code the tests run on and on the merged code** (`dev` at 28c22295, the speed work of
+  pull requests 59 and 60; my own checkout `~/dev/MrCogito-treedev` on Odra with treesum's environment). Against
+  the release tests' whole forward on the same book, the largest difference in any position bucket past the
+  first block, nats a token:
+
+  | read | old code, streamed − whole | merged code, streamed − whole |
+  |---|---|---|
+  | normal | 0.0005 | 0.0005 |
+  | local only (windows, first block in front) | 0.0003 | 0.0003 |
+  | opened tokens alone | 0.0015 | 0.0015 |
+  | summaries alone | 0.0018 | 0.0030 |
+
+  What only the summaries carry at 64k – 128k: 48.3 % streamed against 47.5 % whole (48.2 % on the merged code);
+  the summaries alone 62.8 / 63.4 % against 62.9 %. The merged code keeps the grouping of blocks an earlier
+  window grouped, which moves the summaries-only read by up to 0.003 (2 points of share at 32k – 64k on this
+  book) and nothing else. Every mark above is built from the normal, local and opened-only reads, so the
+  streamed runs use the merged code (reported about twice as fast at 1M by the speed and comparison sessions;
+  1.2 times here at 131k under a shared card: 63 s against 75 s for the normal read), the summaries-alone shares
+  are read with a 2-point allowance, and the parity step runs on both codes with the real windows. If the pace
+  holds, the streamed part takes about 5 h instead of 9.
 
 ## Result
 <Filled in after, by experiment-track.>
