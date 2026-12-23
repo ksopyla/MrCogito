@@ -4781,6 +4781,40 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   1.2 times here at 131k under a shared card: 63 s against 75 s for the normal read), the summaries-alone shares
   are read with a 2-point allowance, and the parity step runs on both codes with the real windows. If the pace
   holds, the streamed part takes about 5 h instead of 9.
+- **2026-12-23 11:15 UTC, N11 started (training since 11:10 UTC); its pre-flight is under the mark: a woven row
+  gives the start model 0.6 – 0.8 times a natural row's far gain, not more.** The comparison tier released card
+  2 at 11:01 UTC; the gate opened 11:02:12 UTC, the pre-flight ended 11:10:11 UTC (48 rows, exit 0) and training
+  started at once (1,200 steps of 65,536 tokens from the interim model). The pre-flight (`dep_rows.py`, the
+  start model, the front 61,439 tokens of each row, the normal read against the local-only read; table
+  `Cache/ops/weave_pre.py`), nats a token:
+
+  | rows | n | far gain | normal read | local only |
+  |---|---|---|---|---|
+  | woven | 27 | 0.159 | 2.359 | 2.518 |
+  | natural, the same mix | 21 | 0.370 | 1.683 | 2.052 |
+
+  Woven / natural 0.43 [0.25, 0.75]; the mark was ≥ 1.5 = the rows ask for the far past, under 1.1 = no usable
+  dependency. The 21 natural rows hold every source of the pool (four of them near 1.0), so like with like,
+  against the 1,500 natural candidates N9 scored the same way:
+
+  | source | natural rows, mean / median (n) | woven rows, mean (n) | woven / natural |
+  |---|---|---|---|
+  | books | 0.108 / 0.100 (677) | 0.065 (13) | 0.60 |
+  | US GPO | 0.213 / 0.186 (294) | 0.165 (8) | 0.78 |
+  | DOAB | 0.480 / 0.274 (231) | 0.358 (6) | 0.75 |
+
+  **Reading.** Under the mark in every source. Weaving four documents gives each thread a quarter of the row,
+  so at any position its own past is a quarter as long, and what lies between is look-alike text of other
+  documents; the switches (the first block of a piece has another thread's tail as its local context) do not
+  outweigh that for the start model. So the rows are harder, and by the model's own measure less dependent on
+  the far past than the natural rows they replace. **Expectation written before the result:** N9's
+  dose-response (the least dependent 40 % of rows: RULER 16k −2.0; the most dependent: +2.5) puts N11 at or
+  below the control on RULER 16k, unless training on the switches teaches a skill that the far gain of an
+  untrained read cannot show; that is the question the screen answers. The pre-flight was set as a report, not
+  a gate, so the run goes on (a home card, 7 h of training and 4.5 h of tests; results about 22:30 UTC). If it
+  is flat, the weaving to try next keeps each thread's amount of own past: fewer threads (2), or woven pieces
+  added to a natural row rather than replacing three quarters of it, with look-alikes mined by the tree's own
+  summaries (part 4, Stage 4 of the protocol).
 
 ## Result
 <Filled in after, by experiment-track.>
