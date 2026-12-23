@@ -5329,6 +5329,123 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   rows), not in the recall rows. (1) met and N13 (statements only, to 16k) level with N12 = the question and the
   back-reference were what was missing; N13 meeting (1) as well = any restatement inside the text does it, and the
   simpler rows are kept.
+- **2026-12-23 21:37 UTC, RULER's two reading-comprehension tasks with nothing trained: the answers do not come from what the
+  model knows, half are read when the passage stands alone, and distance and length take the rest.** (The control,
+  RULER 16k; SQuAD 18.1, HotpotQA 14; Qwen3.5-0.8B 53.8 / 37, Qwen3-0.6B 49.4 on SQuAD.)
+  **(a) Where the passage is and what the replies are made of** (`Cache/ops/qa_where.py`, CPU, the saved replies
+  against the rebuilt prompts; the gold passage found by the answer and the question's content words; the reply's
+  first line classed by word 4-grams). RULER puts the gold passage at a near-fixed place: SQuAD 62 items 1 – 4k
+  tokens back, 36 at 4 – 8k, 2 beyond, none inside 1k. SQuAD, the control's 100 first lines: its own words 65 (16.5 %
+  right), under four words 16 (14.6), the gold passage's words 9 (55.6), the question's words 5 (0), another
+  passage's 5 (0). Qwen3.5-0.8B: short 61 (51.1 % right), own 17, gold 14 (76.2), another passage 6, echo 2;
+  Qwen3-0.6B: gold 34 (58.8), own 33, short 18 (74.1), echo 8, other 7. HotpotQA, the control: the question's words
+  37 (8.1 % right), own 26 (26.9), short 18, another passage 13, gold 6; Qwen3.5-0.8B echoes 1 and answers short 79
+  times (38.0 % right); Qwen3-0.6B echoes 15. By checkpoint, HotpotQA echoes / SQuAD own words / SQuAD gold words:
+  the cooled 50B 19 / 44 / 5; the 256k stage without the web-text replay 23 / 52 / 6; with it 38 / 66 / 8; the
+  control 37 / 65 / 9; the woven rows 35 / 68 / 11. A reply made of the passage's words is rare at every checkpoint
+  (5 – 11 of 100; Qwen3-0.6B 34), and the stage that replays short web text doubled the echoes (19 → 38), as it
+  doubled the long ID's wrong openings.
+  **(b) The passage probe with replies** (`Cache/ops/qa_gen_probe.py`, 20:39:25 – 21:05:40 UTC; RULER's 100 SQuAD
+  items through the runner's own generation path, 32 new tokens, a reply right when it holds any reference answer;
+  RULER's fraction-of-references rule in brackets). No passage at all: 3.0 % (2.7). The gold passage alone: 52.0 %
+  (49.4); its first lines: own words 53, the passage's words 25, short 17, echo 5. The gold passage moved to the
+  end of the full 16k prompt, so near after 15k tokens of other passages: 40.0 % (37.4). The prompt as RULER builds
+  it, the passage 1 – 8k back: 21.0 % (19.1); the saved replies give 20 (18.1), 52 of the 100 replies are the same
+  token for token and 20 of the 21 right ones are right in both, which is the bf16 floor of the parity yardstick,
+  not a different read. The summaries-only read: 12.4. By the answer's kind, alone / near in long / as built:
+  numbers 70 / 55 / 40 (20 items), capitalised names 51 / 37 / 16 (57), lower-case phrases 39 / 35 / 17 (23).
+  **The answer swapped in the passage** for another item's of the same kind (75 items where the swapped-in string
+  is nowhere else in the prompt): the reply holds the swapped-in answer 20.0 % of the time with the passage alone
+  (the true answer 48.0 % on the same 75 with the passage unchanged), 8.0 % near in long (34.7), 2.7 % as built
+  (14.7); the original answer 4.0 / 4.0 / 1.3 %. **Reading.** (1) Closed book is 3 %: SQuAD is not answered from
+  memory. (2) With the passage alone the model is level with Qwen3-0.6B's full-prompt score, but under half of that
+  is copying: a fact the passage states against the model's expectation is written one time in five. Near reading
+  of natural text is partly topic recall. (3) 15k tokens of other passages in front cost 12 points with the gold
+  passage still nearest, and the distance of 1 – 8k another 19: both the choice among look-alike passages and the
+  far read lose. (4) No row of ours asks a person's question about natural text: the recall rows ask templates about
+  invented facts, the 2Wiki rows ask templated two-step questions with an evidence line at the row's end.
+- **2026-12-23 21:37 UTC, the cooled 50B and the 256k stage on the wording probes and the cold rows; the open budget at 4-token
+  summaries.** **(c) Wording probe 1** (one fact in held-out natural text, 64 reads a cell; the value begun = value
+  or colon first), the cooled 50B → the 256k stage without the web-text replay (C2c50) → the control: the uuid in
+  RULER's form 70.3 → 51.6 → 45.3 % begun (the question's words first 29.7 → 48.4 → 54.7), in our quiz form 92.2 →
+  78.1 → 75.0, in the fact's own words 92.2 in all three; the code in RULER's form 78.1 → 78.1 → 76.5, quiz 96.9 in
+  all; the number in RULER's form 98.4 → 93.7 → 96.9. In this probe the uuid's fall is the 256k stage's own (70 →
+  52) and the stages after it add 6 points, while on RULER's task itself the wrong openings went 32 → 38 → 69 with
+  the replay: the probe's 64 reads in natural text and RULER's 100 in its filler do not put the step in the same
+  stage, and C2rep50's probe (running) settles which. **Wording probe 2 on the cooled 50B** (three facts; value /
+  colon / other first, 32 reads a cell; the control's in brackets): the uuid in RULER's form 0 / 93.8 / 6.2 (3 / 78
+  / 19), without the four words 0 / 100 / 0, with facts that have no colon 59.4 / 0 / 40.6, after two quiz-solved
+  items 56.2 / 34.4 / 9.4, after one RULER-solved item 75 / 0 / 25, quiz form 93.8 / 0 / 6.2 (59 / 0 / 41); the code
+  in RULER's form 6.2 / 90.6 / 3.1, quiz 93.8; the number 65.6 / 34.4 / 0, quiz 100. The cooled trunk begins a long
+  value more often in every wording, and best in the quiz form: the long stages cost part of an ability the trunk
+  had, which matches RULER's long ID (65 → 55 → 29 → 28). **(d) The cold rows' held-out set on the cooled 50B**
+  (N14's 759 items, whole right; the control in brackets): statement 65.0 (59.9), quiz 75.2 (72.8), asked 48.9
+  (52.5); long values 64.0, keyed 46.7, registers 12.5, short 86.6; with the back-reference 63.5, without 61.6; flat
+  with distance; the end block's questions 82.3, statements 74.5. Level with the control: inside our rows' wording
+  the stages cost nothing, the loss is in other wordings. **(e) The open budget with 4-token summaries** (the
+  control's weights switched; the 55 documents of 64k; against the trained read, 8 tokens and 512 opened, 2.2393):
+  256 opened 2.2400, +0.0006 [+0.0001, +0.0011]; 128 opened 2.2432, +0.0039 [+0.0028, +0.0051]; summaries-only
+  2.3082 (share 74.4 %). At 8 tokens the same budgets cost +0.0030 and +0.0106. **The mark of 22 December, 10:51 UTC (4
+  tokens with 256 opened within 0.002 of the trained read) is met:** finer summaries take the place of half of the
+  opened tokens. The rows with 64 and 32 opened and RULER through summaries at 2 tokens are still running.
+- **2026-12-23 21:37 UTC, two new kinds of rows built, their held-out sets read with nothing trained, and N15 and N16 set before
+  they run.** **Chain rows (N15)** = N14's rows with two to four chains of three to six names a row
+  (`Cache/ops/build_chain_rows.py`, set `recallchain_128k`): a first statement gives one name its value, each later
+  one sets a new name equal to an earlier one (the one before it four times in five), in four families of our own
+  wording (a gauge reads a number, an account holds a sum, a lantern burns a colour, a locker opens with a code);
+  names are invented words, 4- or 6-character codes with a digit, or word-number pairs (never RULER's five capital
+  letters); the names that hold the value are asked as a list in text order, at the row's end (a question or a
+  statement to complete) and for three quarters of the chains once cold after the last link, in N14's three forms.
+  92 training and 32 held-out rows built 20:17:13 – 20:19:03 UTC: 271 chains in the training rows (136 end
+  questions, 135 end statements, 203 cold items: 74 asked, 76 quiz, 53 statements), no answer off its place, a
+  list 21 tokens at the median (39 at most), cold items 2,094 tokens after the last link at the median. **Held out
+  on the control** (20:37:47 – 21:06:49 UTC, teacher-forced; whole list right / first name right / tokens right): a
+  chain asked for the first time, cold 0.0 / 18.1 / 81.1 (72 items; by form: statement 0 / 16, quiz 0 / 29, asked 0
+  / 6) and at the end when it was never asked before 0.0 / 30.4 / 79.8 (23); at the end when the list already
+  stands in the row (the cold item's answer) 70.8 / 83.3 / 98.2 (72); the far read off 0 – 2 % everywhere. The
+  control never resolves a chain and copies a written list seven times in ten: the name chain is the compose step,
+  as the 17:33 UTC entry read it. **Marks, N15 against the control and N14:** (1) RULER's name chain at 16k ≥ 15
+  (the control 2.2; the best checkpoint 13.2). (2) Held-out chains asked for the first time: the whole list right ≥
+  30 % (0 of 95), the first name ≥ 60 % (18 cold, 30 at the end). (3) Against N14: the one long ID within 10, the
+  held-out cold items within 5 points, the RULER mean not more than 1.0 under N14's. (4) No harm against the
+  control as N14's mark (5). **N15 waits for N14's verdict:** its rows are N14's, so it runs if N14 is kept; if N14
+  is dropped the chains go onto N12's rows.
+  **Plot rows (N16)** = natural passages with questions people wrote (`Cache/ops/build_plot_rows.py`, set
+  `plots_128k`): DuoRC SelfRC (`ibm-research/duorc`, MIT licence; Wikipedia film plots, questions written by people
+  who read the plot, short answers), each plot under its title, two to four of its questions asked either cold
+  between two later plots, 256 tokens to 64k after the plot's end on a log scale (six in ten), or in a block at the
+  row's end, as "Question: ...\nAnswer: ..."; half of the questions name their film first ("About <title>: ..."),
+  half are asked as written. Kept: 4,776 of 4,800 plots and 57,990 of 60,721 questions (dropped: 627 with no
+  answer in the plot, 522 answers over 12 words, 1,546 with a string of our tests' needles, 7 by length). A tenth
+  of the plots by a hash of their id feed the held-out rows only (531; 4,245 train). SQuAD, HotpotQA, TriviaQA,
+  BoolQ and MuSiQue are not read: they are our tests'. 92 training and 16 held-out rows of 131,072 built 20:55:11 –
+  20:56:09 UTC, the token check clean: 15,777 plots in the training rows (3.7 passes, a plot comes back with other
+  questions), 503 questions a row, 24,985 cold (3,362 under 1k tokens after the plot's end, 9,686 at 1 – 4k, 6,872
+  at 4 – 16k, 5,046 at 16 – 64k) and 21,255 in end blocks (median 56k back). **Held out on the control**
+  (21:06:49 – 21:21:28 UTC, teacher-forced, the reference answer's every token right / its first token right):
+  cold 12.8 / 18.9 % of 4,344 (under 1k 17.6, 1 – 4k 14.3, 4 – 16k 12.4, 16 – 64k 7.1; with the title 11.0, as
+  written 14.6), the end block 9.6 / 17.2 % of 3,811; with the far read off 1.4 and 0.8 %: these answers are not
+  known, they need the plot. **The ceiling, measured** (`--near`: 4 held-out rows where every question follows its
+  plot directly, 2,051 questions; `Cache/ops/plot_ref.py` scores the same text on Hub models in their own
+  tokenizer and precision): the control 21.0 / 27.5 %, SmolLM2-135M 17.8 / 25.8, Qwen3-0.6B 39.6 / 52.6
+  (Qwen3.5-0.8B does not load in this environment). With the plot right there the control is level with SmolLM2-135M
+  and half of Qwen3-0.6B; from far it keeps six tenths of its own near level.
+  **Marks, N16 against the control, set before it runs** (the control's mix with a tenth of the long rows as plot
+  rows and nothing else changed: C2rep50, 600 rows of 128k, two fifths summaries-only, seed 42; mix
+  `m21xl128_mixplots_home`, `Cache/ops/queue_n16.sh`, which also runs the passage probe on the result). (1) RULER's
+  SQuAD task at 16k ≥ 30 (18.1) = kept; under 22 = these rows do not fix it. HotpotQA is reported (14; its two-step
+  questions are not in these rows). (2) The passage probe: the gold passage alone ≥ 65 % (52), the swapped-in answer
+  ≥ 35 % (20), near after 15k tokens ≥ 50 % (40). (3) Held-out plot questions, whole right: straight after the plot
+  ≥ 30 % (21.0; Qwen3-0.6B 39.6), cold from far ≥ 20 % (12.8), the end block ≥ 15 % (9.6). (4) The other eleven
+  RULER tasks' mean within 1.0 of the control's, and no harm as N14's mark (5). **Readings.** (3) met with (1)
+  missed = the reading is learned on plots and RULER's prompt (ninety look-alike passages, an instruction, one
+  question) is its own obstacle: the next rows are passages in RULER's layout from data that is not SQuAD. (1) met
+  with the swap mark missed = more is answered, still by recall around the passage: the next rows rename the plots'
+  characters so that only copying works.
+  **Order.** Card 0: N14 when tonight's probes end, then the long natural texts, N12 and the control's second seed,
+  as set at 20:10 UTC. Card 2: free for the three 10M texts when the woven rows' tests end, then **N16, then N13**
+  (the waiter `after_job6b.sh` replaced `after_job6.sh` at 21:17:00 UTC): N16 does not depend on N14's verdict, N13
+  is N14's ablation and matters only if N14 is kept.
 
 ## Result
 <Filled in after, by experiment-track.>
