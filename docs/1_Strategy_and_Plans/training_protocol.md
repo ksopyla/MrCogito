@@ -16,7 +16,12 @@
 > has a value longer than 10 characters or a fact keyed by a code. N12 tries the data fix: a tenth of the long
 > rows as recall rows with long identifiers as values and keys (part I, item 6). (4) Rows woven from four
 > look-alike documents (N11, training) ask the start model for less far context than natural rows, 0.6 – 0.8
-> times, so the weave to try next keeps each thread's own past.
+> times, so the weave to try next keeps each thread's own past. (5) The size lever carries to our other
+> model with summaries: the released concept memory's summaries hold 18 → 37 → 68 % of the far gain at 8 → 4 → 2
+> tokens a summary with nothing trained (part F). (6) Read against their prompts, the low RULER tasks are answered
+> from the wrong place, and a long ID a few hundred tokens before the question is never begun; our recall rows
+> hold 0.3 % of their facts that near. N13 restates three quarters of a row's facts 256 – 16k tokens later
+> (section 7, part I's table).
 >
 > **v2.4 (2026-12-22): the summary's size, not the data or the objective, sets what the summaries carry.** Three
 > screens on the interim model (600 rows of 128k each, a home card). Worked solutions as a fifth of the rows raise
@@ -228,6 +233,13 @@ sharpness screen found nothing to gain from training it; part F, R2).
 are, at test time (part I). The released concept memory has the same mean summaries without the tree, so the same
 switch is queued on it (64 / 128 / 256 concepts a block, the 55 documents of 64k): if its share rises as the
 tree's does, the size lever is a property of mean summaries and carries to every model that reads them.
+**Result (2026-12-23 17:19 UTC; E41 log 17:33 UTC).** It does: summaries-only 2.5291 → 2.4755 → 2.3865 nats a token
+at 8 → 4 → 2 tokens a summary, 17.8 → 36.5 → 67.5 % of its far gain (no memory 2.5802, normal 2.2933), every
+source the same way; mark met (+18.7 points at 4 tokens against the 10 asked). The normal read is level to
+slightly better at 4 tokens (−0.0047 [−0.0068, −0.0028]). The concept memory starts lower than the tree (57 %)
+because it never trained a summaries-only row: at its trained size its summaries alone are worse than the last
+1,024 tokens (2.4410). So for every model that reads mean summaries the size is a setting of the read, and the
+trained lever to try on the concept memory is stage S (summaries-only rows), judged against this curve.
 
 **G. What 8–9 December changed (measured; E41 log of those dates).**
 1. **Read with the carry past the training length (test time, no training).** Every message-loop pass after the first
@@ -382,6 +394,7 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N10 | the leaf summary's size: N7's control run again with 4 tokens a summary (128 concepts a block), judged against the same weights switched at test time (74.3 % of the far gain untrained; 56.7 % at 8 tokens). Before it, a test-time probe of uneven summary sizes at the same count (the leaf grouping's equal-share step scaled; 64 and 32 entries a block). **Probe done 2026-12-22 14:47 UTC: the uneven 64 gives +1.9 points of share (58.6 %), under its mark, dropped; the 16 farthest keys stored alone −4.1 points, dropped; the uneven 32 gives 36.9 %, no half-the-entries shortcut; 4 tokens a summary with 16 nodes a block keep 74.4 % while a query reads 512 leaf entries as the control does.** So N10 trains that setting (`concept_per_block=128, tree_probes=16`), judged against the control switched the same way (74.4 %, 2.3082 nats); the 8-node setting only if it leaves no final model. **Done 2026-12-23 11:28 UTC: between its marks, at the kill line** — trained at 4 tokens against the control switched to 4 at test time, 64k documents: summaries-only −0.0026 [−0.0037, −0.0015], normal read −0.0020 [−0.0025, −0.0015], share 75.2 % against 74.7 % (the control at 8 tokens 56.7 %); 128k share 67.6 % against the control's 51.0 %; core 47.67 against 47.86; RULER 16k 48.0 against 48.8 (−0.8 [−1.6, −0.0]), through the summaries alone 12.7 against the switch's 12.5; held-out solutions' share 80.4 % against the switch's 81.0 % (the control at 8 tokens 62.7 %); far read 27 / 26 / 26 later digits of 28 against 28 / 26 / 26, at 1.7 times the time at 2M (twice the stored entries). **The size is a setting of the read: the switch gives the share, training at it adds 0.002 – 0.004 nats and harms nothing.** Whether 4 tokens ships is decided on the long documents (part I, item 5). RULER 16k through the summaries alone, the same switch at test time (22:08 UTC): 12.5 at 4 tokens against 7.7 at 8 (+4.9 [+3.7, +6.1], 3.6 of it the one task with a repeated-sentence haystack) and 43.8 at 1 token, the normal read 48.8: between its two marks, read as gist, so N10 is judged on the documents and the far read | Odra, free | does training at the finer size add to the switch; is the equal size what costs | summaries-only at 64k ≥ 0.010 better than the switch, or a share ≥ 79 %; kill under 0.002; no harm against N7's control: normal read within +0.002, core within 0.5, RULER 16k within 1.5 points, far read within 2 later digits. Probe: the uneven 64 earns a training arm at ≥ +5 points of share, dropped under +2 |
    | N11 | woven rows: the far dependency built into the long rows, not selected. Four look-alike documents (TF-IDF cosine inside books / US GPO / DOAB) cut into pieces of 1,024 – 3,072 tokens and woven into four rows of 131,072 tokens, so continuing any thread needs its own earlier pieces across the others' text; 300 woven and 300 natural rows, N7's control with the mix changed and nothing else (the hard-negative idea of part 4, Stage 4). **Training since 2026-12-23 11:10 UTC on card 2; results about 22:30 UTC.** Pre-flight, reported, no gate: the woven rows' far gain ≥ 1.5 × the natural rows' = they ask for the far past; under 1.1 × = no usable dependency. **Pre-flight 11:10 UTC: under the mark** — against natural rows of the same source the woven rows give the start model 0.60 (books), 0.78 (US GPO) and 0.75 (DOAB) times the far gain: four threads leave each a quarter of the row, so its own past is a quarter as long. Expectation logged before the result: at or below the control on RULER 16k unless the switches teach what an untrained read cannot show | Odra, free | does a built-in far dependency move retrieval more than selection; does it move the summaries | RULER 16k ≥ +2.5 over the control's 48.8, the paired interval clear of zero and above the two control seeds' spread = kept; ≥ +5 = stronger than selection; under +1.0 = dropped. Secondary: the summaries' share at 64k ≥ 60 % (56.7 %) or RULER through the summaries alone ≥ 10.7 (7.7). No harm: 64k normal within +0.002 of 2.2393, summaries-only within +0.002 of 2.3558, core within 0.5 of 47.86, far read within 2 later digits of 28 / 26 / 26 |
    | N12 | long identifiers in the recall rows: a tenth of the long rows are the builder's `recall_128k` rows with three new kinds as 60 % of a row's 24 – 48 single facts: a named thing's code of 16 – 40 characters (the value is long), a fact whose subject is a code (the key is long), and a register of 8 – 40 `code – code` entries with look-alike keys, one asked for (many alike); none of the evals' words, not the UUID's 8-4-4-4-12 shape (`Cache/ops/build_longid_rows.py`; 92 training and 32 held-out rows built 2026-12-23 11:28 UTC). N7's control with the mix changed and nothing else. **Queued, marks in the E41 log (2026-12-23 11:26 UTC)** | Odra, free | are the three RULER tasks that hold over half of the gap to Qwen3.5-0.8B a matter of data the rows never had | RULER 16k ≥ +3.0 over the control's 48.8, the paired interval clear of zero = kept; the one-long-ID task ≥ 60 (28; the screens' range 24 – 38) = the start of a long value is a data matter, under 40 = not fixed at this share; the keyed task ≥ 25 (9; range 6 – 17) = key matching learned in part, under 15 = the read does not address by a long code. No harm: the other ten tasks within 1.5; 64k normal within +0.002 of 2.2393, summaries-only within +0.003 of 2.3558; core within 0.5 of 47.86; far read within 2 later digits of 28 / 26 / 26 |
+   | N13 | near restatements: N12's recall rows with three quarters of a row's single facts restated once inside the document (the statement to complete and the value, at a sentence or paragraph boundary), 256 – 16,384 tokens after the fact, evenly on a log scale; the end block unchanged (`Cache/ops/build_near_rows.py`; 92 training and 32 held-out rows built 2026-12-23 17:07 UTC; 2,902 restated facts, a third each at 256 – 1k, 1 – 4k and 4 – 16k). N12 with the rows changed and nothing else. **Queued on card 2 behind the inference-speed session's 10M texts, marks in the E41 log (2026-12-23 17:33 UTC)** | Odra, free | is the long ID that is never begun from 0.4 – 3k tokens back a matter of the distances our rows hold (0.3 % of N12's facts at 256 – 1k, 88 % beyond 16k) or of the read | against N12 on the same tests: the one long ID's 19 documents with the ID 0.4 – 3k back (the control 0), 6 or more beyond N12 = distances, the composed stage restates; within ± 2 = the read's. RULER 16k ≥ +2.0 over N12, the paired interval clear of zero = kept; under +0.5 = not worth its place. No harm against N12: held-out end block within 3 points, far read within 1 later digit, core within 0.3, 64k within +0.002 / +0.003 |
    | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
    | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
 
@@ -423,7 +436,7 @@ model (600 rows of 128k each) and the test-time probes on the control's weights:
    28 / 26 / 26), the far read at 2M 1.7 times slower with twice the stored entries. Between its marks at the
    kill line: **a summary's size is a dial of the read, and a stage is trained at the size it will be read at
    only because that is free.** Running and queued (marks in the E41 log): the switched control's release tests
-   and far read, the size switch on the released concept memory (part D), the open budget against the size on
+   and far read, the size switch on the released concept memory (done, mark met: part F), the open budget against the size on
    the normal read, RULER 16k through the summaries at 2 tokens, N11 (woven rows, training), the long-document
    test of item 5, N12 (item 6), and the control's second seed for N9.
 5. **By distance into a document, the summaries' own part grows; the 64k test is where they matter least**
@@ -1090,9 +1103,16 @@ past its window (1M → 10M), and in what a tree of summaries makes possible (ha
   other layers' 256 tokens), where a 7-digit number is found; the first token of the answer is the local
   layers' copy of the question unless the read overrules it. Our recall rows ask from a block at the row's
   end: 88 % of their facts lie beyond 16k tokens and 0.3 % at 256 – 1k, while RULER 16k has every fact inside
-  16k. For the composed last stage: distances spread evenly on a log scale from 256 tokens up (questions inside
-  the document), a share of rows opening with a worked example whose answer is wrong for the row, N12's kinds
-  and lists; counting tasks are not lookups and get no row.
+  16k. For the composed last stage: distances spread evenly on a log scale from 256 tokens up (N13: three
+  quarters of a row's facts restated 256 – 16k tokens later), N12's kinds and lists; counting tasks are not
+  lookups and get no row.
+  **The worked example cut from the prompt (E41 log, 2026-12-23 17:33 UTC):** the name chain falls from 2.4 to
+  0.0 on the same 100 documents; every reply then recites the filler's nouns and writes no name. The example was
+  the answer's only format cue, and the model took the content with it. So the name chain is a compose task we
+  never trained (from a value to the name that holds it, to the names set equal to that name, answered as a
+  list), not a matter of a misleading example: a chain kind in the recall rows is the candidate (mark: ≥ 15 at
+  16k; the control 2.2, the best checkpoint 13.2), behind N12 and N13, which decide the single lookups first. A
+  row that opens with a misleading example is dropped as a fix for this task.
 - Short replay inside 256k rows: packed short documents, or separate 4k rows in the same stage?
 - How to build document QA for long documents without a large model (programmatic questions over entities and
   numbers, or a small generator on Odra)?

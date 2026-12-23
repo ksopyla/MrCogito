@@ -5078,9 +5078,86 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   back N12 finds at most 2 (the control 0, every family 0 – 6 %); 4 or more = the zone was the long value's
   novelty and not the distance. Of the 78 beyond 3k it finds 47 or more (60 %; the control 25, the cooled 50B
   54) if the long values in the rows are what the start of an ID needs.
-  **Running (card 0, beside my own probes, test time only):** the name chain and the common words scored twice
-  on the same 100 documents by the control, as built and with the worked example cut from the prompt
-  (`Cache/ops/ruler_noexample.py`): what the chain scores once the example cannot be copied.
+  **Run on card 0, 16:46 – 17:30 UTC (test time only; result in the next entry):** the name chain and the common
+  words scored twice on the same 100 documents by the control, as built and with the worked example cut from the
+  prompt (`Cache/ops/ruler_noexample.py`): what the chain scores once the example cannot be copied.
+- **2026-12-23 17:33 UTC, the worked example cut from the name chain's prompt: 2.4 → 0.0. The example is not what holds the
+  task back; it is the only thing that tells the model what an answer looks like.** The control at 16k, the name
+  chain and the common words, 100 documents each, scored twice in one process (`Cache/ops/ruler_noexample.py`;
+  card 0 beside my own probes, 16:46:52 – 17:30:46 UTC; `Cache/e41/far/noexample_N7ctrl.json`, `_answers.jsonl`):
+  as built, then with the prompt starting at the task's own instruction (the worked example before it removed).
+  Both passes drew the same documents (targets identical 100 of 100 on each task). The common words' prompt holds
+  no example: 0 prompts changed, 100 of 100 replies identical, 33.2 in both passes (the scored run 33.0), so the
+  two passes are a like-for-like pair. **The name chain: 2.4 as built** (the scored run 2.2; 477 names of 3
+  letters and 28 of 5 written, a right name in 10 documents, 96 replies go on to restart the instruction) **and
+  0.0 with the example cut** (paired −2.4 ± 1.6): 100 of 100 replies are the filler's nouns in a loop
+  (" grass, sky, sun, grass, sky, sun, …"), no variable name of either length in any reply.
+  **Reading.** With the example the model knows the answer is a list of names and takes the names from the
+  example; without it, it does not read "the variables assigned the value N" as a lookup at all and recites the
+  text's most frequent nouns, as on the common words. So the 16:58 entry's "(b)" changes: a row that opens with a
+  misleading worked example would teach where to take the content from, but not this task, which needs a skill
+  no row of ours trains: start from a value, find the name that holds it, then the names set equal to that name,
+  and answer with the list (a chain of lookups; the best checkpoint so far, the 30B decay probe at 13.2, writes
+  5-letter names from the document when it writes any). **For the protocol:** the name chain is a compose task
+  (lookups chained through a name), behind the lookups themselves; a chain kind in the recall rows (one thing's
+  value stated, others stated as "the same as" an earlier one, the question asking for every holder) is the
+  candidate, not built, and it waits for N12 and N13, which decide whether single lookups by a long code work
+  first. Its mark when it runs: the name chain at 16k ≥ 15 (the control 2.2, the best checkpoint 13.2).
+- **2026-12-23 17:33 UTC, the summary-size switch on the concept memory (the 10:51 UTC entry of 22 December, probe (a)): its
+  summaries carry 18 → 37 → 68 % of the far gain at 8 → 4 → 2 tokens a summary, nothing trained. Mark met: the
+  size lever is a property of mean summaries, not of the tree.** The release checkpoint of
+  `Meridian21Lab/concept-memory-140m-11.5bt`, the release test's 55 documents of 64k, loss on the last 4,096
+  tokens, the config's concepts a block changed at test time only (`Cache/ops/room_probe_cm.sh`; card 0,
+  16:29:52 – 17:19:26 UTC; `Cache/e41/room/docs64k_cm_<row>.json`). Its own references from its release files:
+  no memory 2.5802, normal read 2.2933 (the far gain 0.2869 nats a token), the last 1,024 tokens alone 2.4410.
+  Differences paired by document, 95 % bootstrap:
+
+  | concepts a block (tokens a summary) | summaries-only | share of the far gain | against the trained size | normal read against trained |
+  |---|---|---|---|---|
+  | 64 (8), as trained | 2.5291 | 17.8 % | — | 2.2933 |
+  | 128 (4) | 2.4755 | 36.5 % | −0.0536 [−0.0643, −0.0437] | −0.0047 [−0.0068, −0.0028] |
+  | 256 (2) | 2.3865 | 67.5 % | −0.1426 [−0.1818, −0.1086] | −0.0009 [−0.0033, +0.0013] |
+
+  Every source moves the same way (summaries-only at 8 / 4 / 2 tokens: arXiv 1.301 / 1.188 / 1.042, DOAB 2.535 /
+  2.464 / 2.309, Gutenberg 3.007 / 2.975 / 2.944, Hansard 2.629 / 2.605 / 2.573, US GPO 2.098 / 2.005 / 1.836).
+  **Against the mark** (the share at 4 tokens ≥ 10 points above its own 8-token share = a property of mean
+  summaries; under 5 = the tree read's): +18.7 points, **met**. The tree model's curve on the same documents is
+  57 → 74 → 85 % (the 22 December probe); the concept memory starts lower because it never trained a
+  summaries-only row (at the trained size its summaries alone are worse than the last 1,024 tokens, 2.5291
+  against 2.4410; at 2 tokens they pass that cut), and its curve is steeper. Its normal read is level to slightly
+  better at 4 tokens (−0.0047, the interval clear of zero) with twice the stored entries. **For the protocol
+  (part D, transfer):** the size of a summary is the first lever that carries to our other models with no
+  training; a stage S on the concept memory (the summaries-only rows it never had) is the trained lever to try
+  next there, judged against this curve.
+- **2026-12-23 17:33 UTC, the near rows are built and N13 is set before it runs: N12's recall rows with three quarters of a
+  row's single facts restated once inside the document, 256 – 16k tokens after the fact.** The 16:58 entry's
+  "(a)" as a data change (`Cache/ops/build_near_rows.py`, importing `build_longid_rows.py` and the builder,
+  changing no file of the repository; set `recallnear_128k`, seed 12, built on the CPU 17:05:47 – 17:07:32 UTC;
+  mix `m21xl128_mixnear_home`, the rows at a tenth of the long phase as N12's). A restatement is the statement to
+  complete that the end block would use ("The ledger code of … is") and the value, planted at a sentence or
+  paragraph boundary; the distance is drawn evenly on a log scale from 256 to 16,384 tokens; revised facts and
+  lists are not restated; the end block still asks for every fact. 92 training and 32 held-out rows, the same
+  books as N12's set; the tokenization check passes on every sampled row (0 mismatched of 6). Of 4,965 planted
+  facts 2,902 are restated, 59 % of them of N12's long kinds (668 long values, 593 keyed by a code, 450 register
+  entries). Tokens from the fact to its restated value: under 256: 23 (0.8 %), 256 – 1k: 943 (32.5 %), 1 – 4k:
+  939 (32.4 %), 4 – 16k: 935 (32.3 %), beyond: 59 (2.0 %); 3 stand before their statement and are not scored. The
+  end block is N12's: 4,263 items, 87 % with the latest mention beyond 16k tokens.
+  **N13** = N12 with these rows in place of its own, nothing else changed (C2rep50, 600 rows of 128k, two fifths
+  summaries-only, seed 42; `Cache/ops/queue_n13.sh`). It runs on card 2 after the inference-speed session's three
+  10M texts (`Cache/ops/after_job6.sh` waits for their "JOB6 DONE" and names no card until then), about 09:00 UTC
+  on 24 December, results about 21:00 UTC. Before training, with nothing trained (running now on card 0,
+  `Cache/ops/near_preflight.sh`, `near_eval.py`): the control and the cooled 50B checkpoint on the 32 held-out
+  rows, the restated values by distance (under 1k, 1 – 4k, 4k and more) and the end block per kind, the normal
+  read against the local-only read.
+  **Marks, N13 against N12 on the same tests, set before either has a result.** (1) The one long ID at 16k, the
+  19 documents with the ID 0.4 – 3k tokens back (the control 0 of 19): N13 finds 6 or more beyond N12's count =
+  the near zone is a matter of the distances the rows hold, and the composed stage restates; within ± 2 of N12 =
+  it is not, and the zone is the read's (the reading layer's window against the opened tokens). (2) RULER 16k,
+  mean of 13: N13 − N12 ≥ +2.0 with the paired interval clear of zero = kept; under +0.5 = the restatements are
+  not worth their place. (3) The held-out rows' restated long values, the start right: the level and the mark are
+  set from the pre-flight before N13 starts. (4) No harm against N12: the held-out end block within 3 points
+  (whole answers), the far read within 1 later digit at each length, core within 0.3, the 64k documents within
+  +0.002 normal and +0.003 summaries-only.
 
 ## Result
 <Filled in after, by experiment-track.>
