@@ -774,3 +774,20 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   `…20261223_165846_e42_m490d_cool`, 2,861 steps: warm-up 86, decay 2,775 to a tenth). First logged loss 2.168 (the
   trunk's last 2.17 – 2.20: it starts from the trunk's weights); checkpoint 286 (17:13 UTC) holds data cursor
   21,558,272 = 21,485,056 + 286 × 256 (only rows the trunk never read) and lr 7.28e-3 at step 340, on the 1−sqrt curve.
+- **2026-12-23 19:30 UTC, the cool-down: core-7 57.39 % (+4.55 over the raw 80B; S1's 55.0 met), held-out 0.6347 bits
+  per byte (−0.078, −11 %).** Trained 16:58 – 18:44 UTC (2,861 steps, 3.0B tokens of the trunk's unread rows, ≈ 2.2 s a
+  step); trainer eval loss 1.688 (trunk end) → 1.662 / 1.600 / 1.555 / 1.514 / 1.503 at steps 200 / 1000 / 1800 / 2600
+  / 2800; last train loss 1.971 (trunk 2.17 – 2.20). Both nodes shut down by the keeper's done at 18:48 UTC; E42 spend
+  **$2,854** (the cool-down ≈ $101; $1,146 of the $4,000 left). Scored on Odra card 1 (18:49 – 19:25 UTC,
+  `Cache/e42/pcool/`, the final folder fetched from S3). **7 core tasks 57.39 %** (raw 80B 52.84): ARC-C 35.6 (+5.2),
+  ARC-E 62.0 (+7.1), HellaSwag 49.5 (+7.8), LAMBADA 44.8 (+5.8), PIQA 68.6 (+0.9), SciQ 85.3 (+1.7), Winogrande 56.0
+  (+3.5); WikiText word perplexity 21.31 (28.62). Held-out bits per byte (the validation shards, never in training):
+  web / code / maths **0.6347** at T = 2, 0.6353 at T = 1 (80B 0.7126 / 0.7129); traces 0.5379 / 0.5384 (0.6163); every
+  source −0.059 (code) to −0.106 (rqa). The 141.5M's 0.35B cool-down gave +1.5 core; here 3B at a higher peak gave
+  +4.55. **Probes, one pass (T = 1) levels:** sums exact 83.4 % (80B 74.3), 0.562 nats an item (1.081);
+  gsm_steps/computed 1.104 nats an item (1.905). **The loop (T = 2) vs one pass:** text −0.0006 bits per byte (a tiny
+  gain, 0.0003 at 80B); sums/all −1.2 SE (a tie, 3.4 SE worse at 80B), mul21 4.3 SE better (0.0006 nats), sub2 1.9 SE
+  better; gsm_steps/final 0.8 SE better (a tie); **gsm_direct/final 7.1 SE worse** (4.9 at 80B). The loop is neutral on
+  text and sums and costs direct GSM8K answers; the release's T stays for the final checkpoint after the long stages.
+  Next (the author's call): the 16k / 64k decay (to start at a tenth, falling to a hundredth; 140M lost 0.9 core in
+  its long decay) and the 256k stage, inside the $1,146 left; this cooled model is the short-context release candidate.
