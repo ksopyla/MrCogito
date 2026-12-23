@@ -34,6 +34,9 @@ checkpoints, far recall at 512k – 4M):**
   drop the unit mean keys;
 - cached decoder (`nn/incremental.py`): `mark` / `rollback` (a question without a copy of the read document),
   `feed_window` (a question in one forward), `grow`, `save_session` / `load_session` (1.04 kB a token, 1.2 s to load);
+  `score_continuations` (2026-12-23, asked for by the comparison tier): the log-probability of each of several
+  candidate continuations after one read (a step per token from a mark, rolled back), so a harness's
+  log-likelihood requests on one document cost one read;
 - Hub wrapper (`nn/perceiver_ar_hub.py`): a cache handed to a later `generate` call over the same document goes back
   to the end of the prompt (`feed_window_from`) instead of reading the document again;
 - block masks at inference: the compiled build stops before the sort of each row's key blocks

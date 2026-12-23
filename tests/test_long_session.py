@@ -203,3 +203,56 @@ def test_generate_writes_a_long_question_in_one_forward_when_asked(monkeypatch):
     windowed = model.generate(input_ids=row, past_key_values=cache, feed_window_from=8, **kw)
     assert fed == [q.shape[1]]
     assert windowed.shape == stepped.shape and torch.equal(windowed[:, :row.shape[1]], row)
+
+
+@pytest.mark.parametrize("arm", ARMS)
+@pytest.mark.parametrize("stream", [True, False])
+def test_continuations_are_scored_after_one_read(arm, stream):
+    """`score_continuations`: several candidate continuations of one read document, each scored a step per token
+    from a mark and rolled back. Read in one forward, each sum is the model's own forward over the row with that
+    continuation written after the prompt; read in windows, it is what a decoder restored from a snapshot and
+    stepped by hand gives. The decoder is left where it was, and the model's own greedy answer scores as greedy."""
+    m = _arm(arm)
+    L0, S, B = 331, 448, 2
+    ids, buf, doc = _row(L0, S)
+    how = (W, OV) if stream else None
+    with torch.no_grad():
+        own = IncrementalDecoder(m).greedy(buf.clone(), doc.clone(), L0, 5, eos=-1)[:, L0:L0 + 5]  # per row
+        conts = [ids[:, 400:401],          # one token: no step at all
+                 ids[:, 380:437],          # 57 tokens, across block ends
+                 ids[0, 100:117],          # one row of ids for both batch rows
+                 own]                      # the model's first choices, a different row each
+        dec = IncrementalDecoder(m)
+        h = dec.prefill(buf.clone(), doc.clone(), L0, stream=how)
+        logp, greedy = dec.score_continuations(h, conts)
+        assert logp.shape == (4, B) and greedy.shape == (4, B) and greedy.dtype == torch.bool
+        assert int(dec.t) == L0 and torch.equal(dec.buf, buf) and bool(greedy[3].all()) and not bool(greedy[1].any())
+        again = dec.score_continuations(h, conts)
+        torch.testing.assert_close(again[0], logp, atol=1e-6, rtol=1e-6)
+        assert torch.equal(again[1], greedy)
+
+        ref = IncrementalDecoder(m)
+        h_ref = ref.prefill(buf.clone(), doc.clone(), L0, stream=how)
+        snap = ref.snapshot()
+        for i, c in enumerate(conts):
+            c = c[None].expand(B, -1) if c.dim() == 1 else c
+            n = c.shape[1]
+            if stream:                     # by hand from a snapshot: restore, step, the forward's head
+                ref.restore(snap)
+                hs = [h_ref] + [ref.step(c[:, j]) for j in range(n - 1)]
+                lg = torch.nn.functional.linear(torch.stack(hs, 1), m.lm_head.weight).float()
+                cap = m.config.logit_softcap
+                lg = cap * torch.tanh(lg / cap) if cap else lg
+            else:                          # the model's forward over prompt + continuation
+                row, d = buf.clone(), doc.clone()
+                row[:, L0:L0 + n], d[:, L0:L0 + n] = c, 0
+                lg = m(row, doc_ids=d).logits[:, L0 - 1:L0 - 1 + n]
+            lsm = torch.log_softmax(lg, -1)
+            want = lsm.gather(2, c[..., None]).squeeze(2).sum(1)
+            torch.testing.assert_close(logp[i], want, atol=2e-4, rtol=2e-4, msg=f"continuation {i}")
+            assert torch.equal(greedy[i], (lsm.argmax(-1) == c).all(1)), f"continuation {i}: greedy"
+        ref.restore(snap)                  # the scored decoder steps on as one that never scored
+        for t in range(L0, L0 + 40):
+            torch.testing.assert_close(dec.step(ids[:, t]), ref.step(ids[:, t]), atol=1e-6, rtol=1e-6, msg=f"t={t}")
+        with pytest.raises(ValueError):
+            dec.score_continuations(h, [ids[0, :S]])      # longer than the row's free slots

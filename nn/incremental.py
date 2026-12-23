@@ -1917,6 +1917,56 @@ class IncrementalDecoder:
         t = self._decode(h, new, eos, check)
         return self.buf[:, t0:t].clone()
 
+    def _logits(self, h: torch.Tensor) -> torch.Tensor:
+        """Next-token logits [B, V] from a final-norm hidden state [B, d], as `_decode` computes them."""
+        logits = F.linear(h, self.m.lm_head.weight).float()
+        cap = self.cfg.logit_softcap
+        return cap * torch.tanh(logits / cap) if cap else logits
+
+    @torch.no_grad()
+    def score_continuations(self, h: torch.Tensor, continuations) -> tuple:
+        """After one read: the log-probability of each of several continuations of the current position, what an
+        evaluation harness's log-likelihood requests ask of one context (multiple choice with long options, several
+        candidate answers on one document). `h`: the hidden state of the position before the current one, as
+        `prefill`, `feed` or `feed_window` returned it; `continuations`: token rows [n] (the same for every batch
+        row) or [B, n], n ≥ 1, of any lengths. Each is written a step per token from a mark (a snapshot where the
+        read has no mark) and the row is rolled back, so the decoder is left at the position it was at and the
+        document is read once for all of them. A continuation of n tokens costs n − 1 steps: its first token is
+        scored from `h`, and its last one is never written. Returns (logp [k, B]: summed natural-log probabilities;
+        greedy [k, B]: whether every token was the model's first choice)."""
+        conts = []
+        for c in continuations:
+            c = torch.as_tensor(c, dtype=torch.long, device=self.buf.device)
+            c = c[None].expand(self.B, -1) if c.dim() == 1 else c
+            if c.dim() != 2 or c.shape[0] != self.B or c.shape[1] == 0:
+                raise ValueError("a continuation is [n] or [B, n] token ids, n ≥ 1")
+            conts.append(c)
+        if not conts:
+            raise ValueError("score_continuations needs at least one continuation")
+        steps = max(c.shape[1] for c in conts) - 1
+        limit = self.max_new_tokens()
+        if limit is not None and steps > limit:
+            _refuse(f"continuations longer than {limit + 1} tokens for this read")
+        if self.t + steps > self.S:
+            raise ValueError(f"the row has {self.S - self.t} free slots; the longest continuation needs {steps}")
+        light = self.kind == "concept" and not self.X
+        here = (self.mark() if light else self.snapshot()) if steps else None
+        first = torch.log_softmax(self._logits(h), -1)
+        first_top = first.argmax(-1)
+        logp, greedy = [], []
+        for c in conts:
+            lp = first.gather(1, c[:, :1]).squeeze(1)
+            gr = first_top == c[:, 0]
+            for j in range(1, c.shape[1]):
+                nxt = torch.log_softmax(self._logits(self.step(c[:, j - 1])), -1)
+                lp = lp + nxt.gather(1, c[:, j:j + 1]).squeeze(1)
+                gr = gr & (nxt.argmax(-1) == c[:, j])
+            if c.shape[1] > 1:
+                self.rollback(here) if light else self.restore(here)
+            logp.append(lp)
+            greedy.append(gr)
+        return torch.stack(logp), torch.stack(greedy)
+
     # ------------------------------------------------------------------ long sessions (2026-12-22)
     def _rings(self) -> dict:
         """Local layers' ring sizes by layer (0: a cache of every position, as the reading layer's)."""
