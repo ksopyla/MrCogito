@@ -4876,6 +4876,43 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   cards 0 and 2 that is free after tonight's queue, the speed session's three 10M texts keeping their window on
   card 2. If it passes, the place for these kinds is the recall recipe of stages 2 – 3 and the long stage's small
   late share, and a plain-recall arm (the old kinds at the same share) separates the rows from the identifiers.
+  **Rows built 11:28 UTC** (Odra CPUs, 102 s; `Cache/e41/longid_rows`, seed 12): 92 training rows (12.06M tokens)
+  and 32 held-out rows from other books, `rows_qa.jsonl` with every question's answer position and kind.
+- **2026-12-23 11:29 UTC, N10's result: trained at 4 tokens a summary against the control switched to 4 at test
+  time — between its marks, at the kill line; nothing harmed. The size is a setting of the read.** N7's control
+  run again with `concept_per_block=128, tree_probes=16` and nothing else changed (22:08 UTC on 22 December to
+  05:32 UTC; release tests, the summaries-only RULER, the held-out solutions and the far read to 11:28 UTC; card
+  0). Paired by document or item, 95 % bootstrap:
+
+  | | control, 8 tokens (as trained) | control switched to 4 tokens at test time | N10, trained at 4 tokens | trained − switched |
+  |---|---|---|---|---|
+  | 64k documents (55), normal read, nats a token | 2.2393 | 2.2406 | 2.2386 | −0.0020 [−0.0025, −0.0015] |
+  | 64k documents, summaries alone | 2.3558 | 2.3082 | 2.3056 | −0.0026 [−0.0037, −0.0015] |
+  | 64k, the summaries' share of the far gain | 56.7 % | 74.7 % | 75.2 % | +0.5 points |
+  | 128k documents (15), the share | 51.0 % | — | 67.6 % | — |
+  | held-out worked solutions (32), the share | 62.7 % | 81.0 % | 80.4 % | −0.8 [−1.6, +0.1] |
+  | held-out solutions, normal read / summaries alone | 0.5527 / 0.6257 | 0.5544 / 0.5913 | 0.5507 / 0.5893 | −0.0035 [−0.0044, −0.0027] / −0.0014 [−0.0033, +0.0004] |
+  | core (7 tasks) | 47.86 | (running) | 47.67 | — |
+  | RULER 16k, normal read | 48.8 | (running) | 48.0 (−0.8 [−1.6, −0.0] against the control) | — |
+  | RULER 16k through the summaries alone | 7.7 | 12.5 | 12.7 | +0.2 |
+  | far read at 512k / 1M / 2M, later digits of 28 (whole numbers of 4) | 28 / 26 / 26 (4 / 2 / 2) | (running) | 27 / 26 / 26 (3 / 2 / 2) | — |
+  | far read, seconds a depth at 2M | 1,054 | — | 1,763 | 1.7 times |
+
+  **Against the marks of 12-22.** Pass needed the summaries-only read at 64k ≥ 0.010 better than the switch or a
+  share ≥ 79 %: 0.0026 and 75.2 %, not met. Kill was under 0.002: not met either, by 0.0006. No harm, all four
+  inside: the normal read 0.0007 better than the control (mark +0.002), core −0.19 (0.5), RULER 16k −0.8 (1.5),
+  the far read one later digit down at 512k and level at 1M and 2M (2). **Verdict: between the marks at the kill
+  line.** Everything the finer summary gives is in the test-time switch (56.7 → 74.7 % at 64k, 62.7 → 81.0 % on
+  the solutions, on 32 of 32 of them); training at the size adds 0.002 – 0.004 nats to both reads and no skill
+  (RULER through the summaries 12.7 against 12.5; the solutions' share 80.4 against 81.0). So the size of a mean
+  summary is a setting of the read, which is also what No Mean Feat reports from the other side (2510.20797),
+  and a long stage is trained at the size it will be read at only because that costs nothing. What the size
+  costs: twice the stored entries, and the far read at 2M 1.7 times slower (its four depths took 1,731 – 1,775 s
+  each, alone on the card but for 8 minutes of two 2 – 3 GB jobs of mine; the 512k and 1M lengths shared the card
+  with another job of mine and are not compared). **Whether 4 tokens ships is not decided here:** at 64k
+  the normal read does not move with the size, and tonight's rows on texts of 256k – 1M (the 10:22 entry's size
+  mark: the normal read at 4 against 8 tokens ≥ 0.003 better at 256k – 512k) are where it can show. The switched
+  control's own release tests and far read (the three "running" cells) end about 15:40 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
