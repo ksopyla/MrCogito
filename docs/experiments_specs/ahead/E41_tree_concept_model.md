@@ -4913,6 +4913,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the normal read does not move with the size, and tonight's rows on texts of 256k – 1M (the 10:22 entry's size
   mark: the normal read at 4 against 8 tokens ≥ 0.003 better at 256k – 512k) are where it can show. The switched
   control's own release tests and far read (the three "running" cells) end about 15:40 UTC.
+- **2026-12-23 11:39 UTC, N12 queued on card 0 behind tonight's long-document test and ahead of the control's
+  second seed; its mix and its held-out scorer checked.** The waiting gate on card 0 was replaced by one with the
+  chain `docs256.sh` → `queue_n12.sh` → `queue_n9s2.sh ctrl` (fires on the probe chain's last line or at 22:00
+  UTC; expected: the long-document test 21:00 – 03:00, N12 about 03:00 – 16:00 on 24 December, the second seed
+  behind it, or on card 2 once the speed session's three 10M texts are done, started by hand: its script refuses
+  a second start). Card 2 is left to those texts after N11 (their waiter takes a card that no queue of ours
+  names). **The mix** (`make_longid_pool.py`, `m21xl128_mixlongid_home`): a dry run of the trainer's command
+  gives 600 steps of one 131,072-token row with `recallid_128k` at 0.10 beside the control's six sources at nine
+  tenths of their weights; a recall row is one document (no end-of-text inside), read whole, so the questions at
+  its end can reach every fact. **The scorer** (`Cache/ops/longid_eval.py`): teacher-forced on the questions and
+  statements at a held-out row's end, per fact kind: the whole answer right (every token the first choice), the
+  share of its tokens right and their loss, for the normal read and for the local-only read (the facts out of
+  reach: the floor); window by window on the merged code, 39 s and 3.7 GB a row. Tried on one held-out row with
+  the control: 21 answers, 9 whole with the normal read, 0 local-only; the five long codes (29 tokens each,
+  up to 118k tokens back) have 97.6 % of their tokens right and 2 of 5 whole; short values 5 of 6 whole. One row
+  is no result; what it says to look for on the 32 rows (the pre-flight, inside the queue): if the control
+  already copies a far long code at about 98 % a token when the tokens before are given, a 35-token ID comes
+  out whole about 0.98^35 ≈ 45 % of the time even when the reply starts right, so the rows have two things to
+  teach, the start of the reply and the last two points of token accuracy, and the held-out token accuracy says
+  which one moved. The first token of a code is right 80 % of the time with the facts out of reach (it is a
+  predictable token), so the first-token column is no evidence on these rows.
 
 ## Result
 <Filled in after, by experiment-track.>
