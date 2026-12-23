@@ -4895,8 +4895,8 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   | core (7 tasks) | 47.86 | 47.86 | 47.67 | −0.19 |
   | RULER 16k, normal read | 48.8 | 48.4 (−0.4 [−1.1, +0.4] against the control) | 48.0 (−0.8 [−1.6, −0.0] against the control) | −0.4 [−1.2, +0.3] |
   | RULER 16k through the summaries alone | 7.7 | 12.5 | 12.7 | +0.2 [−1.0, +1.2] |
-  | far read at 512k / 1M / 2M, later digits of 28 (whole numbers of 4) | 28 / 26 / 26 (4 / 2 / 2) | (running) | 27 / 26 / 26 (3 / 2 / 2) | — |
-  | far read, seconds a depth at 2M | 1,054 | — | 1,763 | 1.7 times |
+  | far read at 512k / 1M / 2M, later digits of 28 (whole numbers of 4) | 28 / 26 / 26 (4 / 2 / 2) | 28 / 26 / 27 (4 / 2 / 3) | 27 / 26 / 26 (3 / 2 / 2) | −1 / 0 / −1 |
+  | far read, seconds a depth at 2M | 1,054 | 1,682 | 1,763 | 1.7 times (against the control at 8 tokens) |
 
   **Against the marks of 12-22.** Pass needed the summaries-only read at 64k ≥ 0.010 better than the switch or a
   share ≥ 79 %: 0.0026 and 75.2 %, not met. Kill was under 0.002: not met either, by 0.0006. No harm, all four
@@ -4915,8 +4915,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   control's own release tests ended 13:50 UTC (cells filled 14:39 UTC): core level with the control as trained
   (47.86), RULER 16k 48.4, −0.4 [−1.1, +0.4] against it; the trained run against the switch −0.4 [−1.2, +0.3] on
   the normal read and +0.2 [−1.0, +1.2] through the summaries alone, so on RULER neither the size nor training at
-  it moves the normal read by an amount clear of zero. Its far read (the last "running" cell) ends about 15:40
-  UTC.
+  it moves the normal read by an amount clear of zero. Its far read ended 16:29 UTC (cell filled 16:32 UTC): 28 / 26 / 27 later
+  digits of 28 at 512k / 1M / 2M (4 / 2 / 3 whole numbers of 4), level with the control at 8 tokens (28 / 26 /
+  26) and one digit above the trained run at 512k and at 2M, inside the no-harm mark of 2 on every length, so the
+  switch costs the far read nothing and training at the size gives it nothing. Its four depths at 2M took
+  1,679 – 1,688 s each, alone on the card: the 1.6 times is the price of twice the stored entries, and the
+  trained run's 1,763 s is the same price.
 - **2026-12-23 11:39 UTC, N12 queued on card 0 behind tonight's long-document test and ahead of the control's
   second seed; its mix and its held-out scorer checked.** The waiting gate on card 0 was replaced by one with the
   chain `docs256.sh` → `queue_n12.sh` → `queue_n9s2.sh ctrl` (fires on the probe chain's last line or at 22:00
