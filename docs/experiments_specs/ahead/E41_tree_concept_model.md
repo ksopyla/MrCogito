@@ -4619,6 +4619,46 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   held-out solutions and the far read, and the same tests for the switched reference. Card 2: the inference-speed
   session got it at 15:22 UTC, when the comparison session's slot ended (its far-context run is on it now, 77 °C);
   the comparison session freed card 0 at 19:57 UTC, three minutes before the agreed time.
+- **2026-12-23 08:37 UTC, N11 queued, marks first: the long rows' far dependency built, not selected (look-alike
+  documents woven into one row).** N9 showed that rows whose far past matters move retrieval (RULER 16k +2.5 and
+  +3.2 points over random rows of the same pool) and leave the summaries where they were; N10's first numbers say
+  the summary's size is a test-time dial (below, when its far read is in). The protocol's design for the paid long
+  stage (N6, part 4 "Data for the read past 2M") takes the next step from NExtLong (arXiv 2501.12766: each piece of
+  a document followed by its most similar corpus pieces; 62.6 against 52.9 for random concatenation at 128k) and
+  has never been run here. N11 is its home screen, free, before any spend.
+  **Data** (`Cache/ops/weave_rows.py`, on Odra `Cache/e41/weave_rows.py`, CPU, seed 11; mix
+  `Cache/e41/m21xl128_mixwoven_home`, source `woven`, `weave.json` with every group): 600 rows of 131,072 from the
+  first 1,500 rows of the control's own dataset, the mix's source shares kept (books 270, usgpo 120, doab 90, pdfs
+  60, code 42, arxiv 18). 300 of them, all from the single-document sources, are 75 groups of 4 rows of
+  **different documents** that look alike (TF-IDF cosine over a row's token counts inside a source; mean inside a
+  group 0.55 / 0.53 / 0.45 for books / usgpo / doab against 0.41 / 0.30 / 0.28 for all pairs, above the pairs' 90th
+  percentile in each), written as 4 rows in which the four texts are woven: pieces of 1,024 – 3,072 tokens, the
+  threads in a random order each round and never the same thread twice running, each thread giving a quarter of
+  its row to each woven row in reading order. Every token of the 300 rows is used once (≤ 32 tokens a row
+  repeated at the joins); a document's leading `<|endoftext|>` is dropped, so a woven row is one document for every
+  mask (0 end-of-text tokens in the 300 woven rows, checked). 66 pieces a woven row; from a piece back to its own
+  thread's previous piece: median 5,609 tokens, 10th – 90th percentile 1,773 – 10,502, always past the local read
+  (own + previous 512-token block) except near a row's end, where one thread is left. The other 300 rows are as they are (books
+  102, usgpo 44, doab 34, pdfs 60, code 42, arxiv 18). One spot check decoded: a woven usgpo row moves between
+  Army appointments, a defence hearing, a statistics hearing and a prisons budget.
+  **Run** (`Cache/ops/queue_n11.sh`, run folder `retro/n11_woven`, checkpoint `ckpt_N11woven`): N7's control exactly
+  (C2rep50, 600 rows of 128k, two fifths summaries-only, Muon 3e-4 / AdamW 2e-5 decaying, seed 42) with the mix
+  changed; then the control's tests (release tests, RULER 16k through the summaries alone, held-out solutions, far
+  read 512k / 1M / 2M with the carry). The control is a random 600 rows of the 4,562 (the trainer's sampler), so
+  the rows differ as well as their arrangement; the control's second seed (its own 600 rows) gives the spread.
+  **Marks.** Retrieval, as N9 was judged in the end: RULER 16k **≥ +2.5 points** over the control's 48.8 with the
+  paired item interval clear of zero and above the two control seeds' spread = kept as the long rows of N6;
+  **≥ +5** = a stronger lever than selection; **under +1.0 = dropped**. The protocol's own hypothesis (look-alike
+  neighbours force the summaries to carry what tells spans apart): the summaries' share at 64k ≥ 60 % (control
+  56.7 %; every data change so far left it at 55 – 59 %) or RULER through the summaries alone ≥ 10.7 (control 7.7).
+  No harm against the control: 64k normal read within +0.002 of 2.2393 and summaries-only within +0.002 of 2.3558,
+  core within 0.5 of 47.86, far read within 2 later digits of 28 / 26 / 26. **Pre-flight, reported, no gate** (the
+  start model on 48 rows of the mix, `dep_rows.py`): the woven rows' far gain ≥ 1.5 times the natural rows' says
+  the rows do ask for the far past; under 1.1 times says the weave builds no dependency the model can use yet.
+  **Cards.** N11 takes card 2 when the comparison session's slot ends (gate on `evalsota_card2_done` or 12:00 UTC,
+  PID 1208286, launched 08:37:12 UTC), in place of the control's second seed, whose gate there (PID 692196) I
+  stopped at 08:37 UTC; that seed now follows the test-time probes on card 0 (`gate_line.sh`, waiting for slot 2's
+  last line or 22:00 UTC, PID 1208367). About 7 h of training and 4.5 h of tests each.
 
 ## Result
 <Filled in after, by experiment-track.>
