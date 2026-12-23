@@ -200,6 +200,24 @@ the long ones (2612.10296).
 **Format:** plain text, one document per problem: `Question:` … `Reasoning:` … `Answer:` …, the `<think>` tags and
 chat templates removed (OLMo 3 removed templates in favour of newlines).
 
+**Cool-down (added 2026-12-23; the author: "Yes, plan it"), first after the trunk:** ≈ 3B tokens in the trunk's
+own rows of 4,096 — the trunk's mix (≈ 62 % high-quality web text and its question-answer rewrites: Nemotron-CC high
+quality 28 % and diverse QA 14 %, DCLM-edu 11 %, FineWeb-edu 9 %; 15 % reasoning traces; the rest code, maths and QA
+rewrites), only rows the trunk never read (it starts at the
+trunk's data cursor, 21,485,056 rows into the same seeded order; `MC_START_CURSOR`, training/rows_progress.py) — the
+learning rate from the peak to a tenth of it (3 % warm-up, then 1−sqrt, the decay's shape), from the trunk's final
+weights with a fresh optimizer, the trunk's read (every row as normal) and the thinking loop as in the trunk. Why: on
+the 141.5M a 0.35B decay lifted core +1.5 (47.86 → 49.34 at 30B), the 3.5B long-data decay took 0.9 off it (48.92 →
+47.98 at 50B; SciQ −5.8, ARC-Easy −1.6), and the data inside a short decay did not move core (N3, 2026-12-10), so the
+lever is a decay on short rows before any long one. 3B is 3.75 % of the 80B trunk: longer cool-downs gain more
+(2405.18392 needs ≈ 20 % to match a cosine schedule), 3B is what the cap leaves room for next to the long stages. Job `infra/aws/jobs/e42_cool.sh` (the trunk job with `E42_STAGE=cool`;
+phase `cool` in `scripts/run_e33n.py`, step in `e33n_run.sh`, marker `cool_done.json`), the pair at 256 rows a step:
+2,861 steps, ≈ 1.7 h of training, ≈ $105 – 130. Read-out on Odra (the trunk's scripts): 7 core tasks, held-out bits
+per byte, reasoning probes at T = 1 – 4, against the raw 80B trunk. **The stages after it start where it ends:** the
+decay below then starts at a tenth of the peak and falls to a hundredth (the long phase's schedule; the decay command
+needs that change before it runs), and it shrinks to the built 3.5B (3B at 16k, 0.5B at 64k) from the planned 7B, so the
+cool-down replaces part of the long decay at about the same cost; the long stage (one, 256k rows) as below.
+
 **Decay (the summary recipe, two fifths of the rows summaries-only):** ≈ 6B tokens at 16k rows, then 1B at 64k,
 learning rate falling to a tenth. **Half of every row is short high-quality text** (QA rewrites, maths, traces,
 Nemotron-CC high quality, DCLM-edu packed in), the other half the long sources: the 141.5M's 3.5B decay with 27 %
@@ -283,6 +301,7 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   | stage | tokens | tokens/s per node (estimate) | hours | $ at $20 – 25/h |
   |---|---|---|---|---|
   | trunk, rows of 4k | 150B | 400k – 600k | 70 – 104 | 1,400 – 2,600 |
+  | cool-down, 4k rows (added 2026-12-23; the pair, 490k tokens/s measured) | 3B | 490k | 1.7 | 105 – 130 |
   | decay, 16k + 64k rows | 7B | 150k – 300k | 7 – 13 | 140 – 330 |
   | long stage, 256k rows (+ N6 slice) | 1B | 40k – 60k | 5 – 7 | 100 – 175 |
   | pre-flight P2, data builds, 10M reads on a 48 GB card | — | — | — | ≈ 150 |
@@ -715,3 +734,27 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   **7 core tasks 53.37 %** (T = 2; 20:08 – 20:13 UTC; 52.75 at 50B): ARC-C 30.7 (+0.8), ARC-E 55.9, HellaSwag 41.9,
   LAMBADA 39.4 (−0.6), PIQA 65.7, **SciQ 86.2 (+4.3)**, Winogrande 53.8 (−0.3); WikiText 28.5 (28.7). Without LAMBADA
   54.60 → 54.88 → 55.70 at 40 / 50 / 60B. Spend $2,198 at 20:15 UTC.
+- **2026-12-23 07:15 UTC, 70B tokens: core-7 flat at 53.28 %; held-out a little lower; the probes swing between
+  checkpoints.** The laptop's AWS login expired 22:24 UTC – 06:31 UTC; training ran on (W&B step 72,800 at 22:27 UTC),
+  only the scoring waited. Checkpoint 77274 (17,095,680 rows = 70.02B tokens trained, 68.0B unique) on Odra card 1
+  (06:34 – 07:10 UTC, `Cache/e42/p70b/`). Held-out bits per byte: web / code / maths **0.7136** at T = 2 (60B 0.7145,
+  −0.0009), 0.7144 at T = 1; traces 0.6170 / 0.6177; per source −0.003 (nemotron_cc_math, trace_stem) to +0.0013.
+  **7 core tasks 53.28 %** (60B 53.37): ARC-C 32.3 (+1.6), ARC-E 55.1 (−0.8), HellaSwag 42.4 (+0.5), LAMBADA 40.8
+  (+1.4), PIQA 67.0 (+1.3), **SciQ 81.0 (−5.2)**, Winogrande 54.4 (+0.6); WikiText 28.6. SciQ 81.9 → 86.2 → 81.0 over
+  50 / 60 / 70B (SE ≈ 1.2): checkpoint-to-checkpoint swings at a constant peak rate; the other six 47.9 → 48.7.
+  **Probes (vs T = 1, positive = the loop worse):** sums/all T2 +0.0044 (2.7 SE worse; 60B 2.6 SE worse); gsm_steps/
+  computed +1.5 SE; **gsm_steps/final T2 −0.150 (28.7 SE better; 60B 9.0 SE worse, 50B 18 SE better)**; gsm_direct/final
+  −0.027 (9.2 SE better; 60B 3.8 SE worse). One-pass levels moved too (sums exact 77.8 → 73.9 %). The paired SE counts
+  only item noise, not the checkpoint's: at a constant peak rate the GSM8K answer probes flip sign between 10B
+  checkpoints, so single trunk checkpoints do not settle T; the cooled model's probes do.
+- **2026-12-23 07:20 UTC, the trunk ended at 80B; the cool-down planned and built (author: "Yes, plan it").** Checkpoint
+  86788 at 06:55 UTC (19,531,264 rows = 80.00B tokens; data cursor 21,485,056 rows), `final/` and `trunk_done.json` in
+  S3; both nodes terminated themselves (none running at 07:15 UTC); E42 spend **$2,752** (of $4,000; $1,248 left). The
+  80B checkpoint is being scored on Odra (07:10 UTC on). The cool-down (plan above): 3B tokens of the trunk's unread
+  4k rows, peak → a tenth, from the final weights. Built: `MC_START_CURSOR` (training/rows_progress.py: a new phase on
+  another run's rows from its data cursor; its checkpoints carry the cursor on), phase `cool` (scripts/run_e33n.py,
+  e33n_run.sh), job `infra/aws/jobs/e42_cool.sh`; 4 new tests (rows order from the cursor, the carried cursor on a
+  relaunch, the checks; the cool command reads the trunk manifest with the decay schedule). Laptop check (tiny model,
+  real trainer): the cool-down's first step on the trunk's final weights scored loss 7.0729, the same as the trunk
+  resumed one step further on its next rows (7.0729), and 7.0562 without the cursor (other rows): it reads exactly the
+  rows the trunk would have read next. Launch waits for the author's go-ahead (≈ $105 – 130, ≈ 2 h on the pair).

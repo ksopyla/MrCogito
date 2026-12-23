@@ -37,6 +37,14 @@ export MC_PROGRESS_LEGACY="21942:3297024:128:5617152"
 # 4,096; training/rows_progress.py MC_ROWS_STOP): same run folder and constant rate, final weights and trunk_done.json
 # at the stop. E42_TRUNK_STOP_ROWS=0 runs to the launch's own budget (1.5e11).
 [ "${E42_TRUNK_STOP_ROWS:-19531250}" = 0 ] || export MC_ROWS_STOP="${E42_TRUNK_STOP_ROWS:-19531250}"
+# E42_STAGE=cool (infra/aws/jobs/e42_cool.sh; author 2026-12-23: "Yes, plan it"): the cool-down after the 80B trunk —
+# E42_COOL_TOKENS (default 3B) of the trunk's own rows of 4,096 from its data cursor (rows it never read), the
+# decay's schedule (3 % warm-up to the peak, then 1-sqrt to a tenth of it), from the trunk's final weights with a
+# fresh optimizer, the trunk's read and rows a step; same run folder, cool_done.json at the end (e33n_run.sh).
+if [ "${E42_STAGE:-trunk}" = cool ]; then
+  export E33N_STOP_AFTER=cool E33N_COOL_TOKENS="${E42_COOL_TOKENS:-3e9}"
+  unset MC_ROWS_STOP MC_PROGRESS_LEGACY
+fi
 ROWS_SET=""; [ "$NODES" -gt 1 ] && ROWS_SET="--rows $((128 * NODES))"
 # On a multi-node launch: time the all-reduce between all cards first (its NCCL_BENCH line in the job log)
 if [ "$NODES" -gt 1 ]; then

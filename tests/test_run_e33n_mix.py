@@ -141,3 +141,19 @@ def test_muon_peak_sets_each_phase(tmp_path):
         assert cmd[cmd.index("--optimizer") + 1] == "muon"
     with pytest.raises(ValueError, match="not both"):
         train_cmd("e37a", "tiny", "trunk", lr=0.02, **kw)
+
+
+def test_cool_phase_reads_the_trunks_rows_with_the_decay_schedule(tmp_path):
+    """E42 cool-down: the trunk's manifest and row length, the decay's schedule from the Muon peak, its own folder."""
+    d = _mix(tmp_path)
+    kw = dict(data=tmp_path, out=tmp_path / "run", mix=str(d), optimizer="muon", muon_peak=0.01)
+    cmd = train_cmd("e37a", "tiny", "cool", init="X", tokens=640, **kw)
+    v = lambda flag: cmd[cmd.index(flag) + 1]
+    assert v("--bin_manifest").endswith("manifest_trunk.json") and v("--max_seq_length") == "32"
+    assert v("--lr_scheduler_type") == "warmup_stable_decay" and float(v("--learning_rate")) == 0.01
+    assert json.loads(v("--lr_scheduler_kwargs"))["min_lr_ratio"] == 0.1
+    assert v("--output_dir") == str(tmp_path / "run" / "cool") and v("--model_name_or_path") == "X"
+    trunk = train_cmd("e37a", "tiny", "trunk", **kw)
+    assert trunk[trunk.index("--per_device_train_batch_size") + 1] == v("--per_device_train_batch_size")
+    with pytest.raises(ValueError, match="--tokens and --init"):
+        train_cmd("e37a", "tiny", "cool", init="X", **kw)

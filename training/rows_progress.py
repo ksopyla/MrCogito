@@ -12,6 +12,10 @@ launch's 8), so each resume skipped to the wrong row and the logged tokens fell 
 * on resume skips to that cursor, logs tokens from the rows trained, and sets max_steps to the step at which the
   phase's rows budget (``max_steps x rows a step``, as the launcher computed it) is reached.
 
+``MC_START_CURSOR=ROWS`` (E42 cool-down, 2026-12-23): a new phase (no checkpoint to resume) on the same rows as an
+earlier run — the same manifest and trainer seed, so the same epoch order — starts at that run's data cursor and so
+reads only rows the earlier run never read; its checkpoints carry the cursor on, so its own resumes need nothing.
+
 A checkpoint without the file takes its numbers from ``MC_PROGRESS_LEGACY="BASE_STEP:ROWS_AT_BASE:ROWS_A_STEP_SINCE
 [:CURSOR]"`` (rows at BASE_STEP, then ROWS_A_STEP_SINCE a step; CURSOR, the row to read next, default the rows
 trained). Unset, every earlier step had today's rows, HF's own assumption: other runs resume exactly as before.
@@ -110,11 +114,35 @@ class RowsProgressMixin:
                 self._set_rows_budget(self.args.max_steps * per, s0, r0, per)
         elif self.args.max_steps > 0 and os.environ.get("MC_ROWS_STOP"):
             self._set_rows_budget(self.args.max_steps * per, s0, r0, per)
+        self._start_skip = 0
+        start = os.environ.get("MC_START_CURSOR")
+        if start and not ck:   # a new phase on another run's rows, from that run's data cursor
+            c = int(start)
+            micro = self.args.per_device_train_batch_size * self.args.world_size
+            n = len(self.train_dataset)
+            if c % micro:
+                raise ValueError(f"MC_START_CURSOR {c} is not a whole number of {micro}-row batches")
+            if self.args.max_steps > 0 and c + self.args.max_steps * per > n:
+                raise NotImplementedError(f"MC_START_CURSOR {c} + {self.args.max_steps} steps of {per} rows passes "
+                                          f"the epoch's {n} rows")
+            self._prog0 = (0, 0, c, per)
+            self._start_skip = c // micro
         try:
             return super().train(resume_from_checkpoint=ck, trial=trial, ignore_keys_for_eval=ignore_keys_for_eval,
                                  **kwargs)
         finally:
             hf.skip_first_batches = orig_skip
+
+    def get_train_dataloader(self):
+        dl = super().get_train_dataloader()
+        k = getattr(self, "_start_skip", 0)
+        if k:
+            from accelerate import skip_first_batches
+
+            logger.warning(f"new phase from data cursor {self._prog0[2]} rows (MC_START_CURSOR): skipping {k} "
+                           f"batches a process")
+            dl = skip_first_batches(dl, k)
+        return dl
 
     def _set_rows_budget(self, budget: int, s0: int, r0: int, per: int) -> None:
         """max_steps -> the step at which ``budget`` rows are trained (MC_ROWS_STOP lowers the budget: the phase ends

@@ -108,3 +108,27 @@ def test_rows_stop_on_an_unchanged_history(tmp_path, order, monkeypatch):
     monkeypatch.setenv("MC_ROWS_STOP", "36")
     t, seen = _run(tmp_path, 4, 20, resume=str(tmp_path / "checkpoint-6"))
     assert seen[0] == order[24:28] and t.state.global_step == 9
+
+
+def test_start_cursor_reads_only_the_earlier_runs_unread_rows(tmp_path, order, monkeypatch):
+    """E42 cool-down: a new phase (another output folder, no checkpoint) on the trunk's rows from its data cursor."""
+    _run(tmp_path / "trunk", 4, 10)   # the trunk read rows order[:40]
+    cur = json.loads((tmp_path / "trunk" / "checkpoint-9" / PROGRESS_NAME).read_text())["data_cursor_rows"] + 4
+    assert cur == 40
+    monkeypatch.setenv("MC_START_CURSOR", str(cur))
+    t, seen = _run(tmp_path / "cool", 8, 5)
+    assert [i for b in seen for i in b] == order[40:80] and t.state.global_step == 5
+    assert json.loads((tmp_path / "cool" / "checkpoint-3" / PROGRESS_NAME).read_text()) == {
+        "global_step": 3, "rows_trained": 24, "data_cursor_rows": 64, "rows_per_step": 8}
+    # a relaunch of the cool-down resumes from its own checkpoint at the carried cursor (the variable still set)
+    t, seen = _run(tmp_path / "cool", 8, 5, resume=str(tmp_path / "cool" / "checkpoint-3"))
+    assert seen[0] == order[64:72] and len(seen) == 2 and t.state.global_step == 5
+
+
+def test_start_cursor_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv("MC_START_CURSOR", "6")
+    with pytest.raises(ValueError, match="whole number"):
+        _run(tmp_path / "a", 4, 5)
+    monkeypatch.setenv("MC_START_CURSOR", "500")   # 500 + 10 x 4 rows passes the 512-row epoch
+    with pytest.raises(NotImplementedError, match="passes the epoch"):
+        _run(tmp_path / "b", 4, 10)

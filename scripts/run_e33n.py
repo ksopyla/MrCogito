@@ -33,6 +33,10 @@ Spec: docs/experiments_specs/done_failed/E33n_lsa_testbed_topk_notes.md · plan:
                  at the rate the decay ended on (10 % of the peak) with a 3 % warmup, then 1−sqrt to 1 % of the peak.
                  Its own row order (manifest seed 2042) and, by default, trainer seed 1 for every arm, so all arms
                  see the same rows. --grad_ckpt recomputes each layer in the backward (24 GB cards at 64k).
+         cool  — E42 (2026-12-23): a short decay on the trunk's own rows (the trunk's manifest and row length), from
+                 the trunk's final weights, fresh optimizer, the decay's schedule (warmup 3 %, then 1−sqrt to 10 % of
+                 the peak); --tokens and --init required. Launched with MC_START_CURSOR at the trunk's data cursor
+                 (training/rows_progress.py) it reads only rows the trunk never read.
          sft   — E37 instruction tuning (docs/experiments_specs/ahead/E37_sft_sensitivity.md): from a decay's final
                  weights, fresh optimizer, the mix of scripts/build_sft_mix.py (--sft_manifest: smol-smoltalk chats
                  packed into 16,384-token rows, loss on the answers, plus 10 % LongDocs-lite replay), 16 rows per step,
@@ -665,12 +669,15 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         # one row per pass at 16k beyond s30 (24 GB home cards); gradient accumulation makes up the 16 rows
         micro = micro or max(1, min(rows_per_step, 2 if size == "s30" else 1))
     else:
+        if phase == "cool" and not (tokens and init):
+            raise ValueError("phase cool needs --tokens and --init (the trunk's final folder)")
+        rp = "trunk" if phase == "cool" else phase  # the phase whose rows (manifest, row length) this one reads
         if mix:  # a built data mix: its tokenizer, sources, row lengths and tokens per phase
             man, mx = mix_manifests(Path(mix), out, lenient=mix_lenient)
-            if phase not in man:
-                raise ValueError(f"mix {mix} has no phase {phase!r}")
+            if rp not in man:
+                raise ValueError(f"mix {mix} has no phase {rp!r}")
             tokenizer = str(Path(mix) / mx.get("tokenizer", "tokenizer"))
-            tokens = tokens or float(mx["phases"][phase]["tokens"])
+            tokens = tokens or float(mx["phases"][rp]["tokens"])
             if z.get("vocab") and int(mx.get("vocab_size", 0)) > int(z["vocab"]):
                 # a leaderboard size is sized for its vocabulary; a larger one would cross the 150M cap
                 raise ValueError(f"size {size} is sized for a {z['vocab']}-token vocabulary; mix {mix} has "
@@ -679,12 +686,13 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
             raise ValueError(f"size {size} trains on a built data mix (--mix): it is sized for its tokenizer")
         else:
             man = manifests(data, out, size)
+        man = {**man, phase: man[rp]}
         seq = json.loads(man[phase].read_text())["seq_len"]
         tokens = tokens or z[phase]
         rows_per_step = z["rows"] * 4096 // seq  # the same tokens per step in every phase
         rows_per_step = max(1, rows_per_step)
-        micro = micro or (1 if phase == "long" else max(1, min(rows_per_step, (16 if phase == "trunk" else 4)
-                                                                 if size == "s30" else (8 if phase == "trunk" else 2))))
+        micro = micro or (1 if phase == "long" else max(1, min(rows_per_step, (16 if rp == "trunk" else 4)
+                                                                 if size == "s30" else (8 if rp == "trunk" else 2))))
     if rows:  # speed checks only: fewer rows per optimizer step, so a short run logs enough steps
         rows_per_step = max(1, int(rows))
         micro = min(micro, rows_per_step)
@@ -798,7 +806,7 @@ def main() -> None:
     c = sub.add_parser("cmd")
     c.add_argument("--arm", required=True, choices=sorted(ARMS))
     c.add_argument("--size", required=True, choices=sorted(SIZES))
-    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "split", "sft"))
+    c.add_argument("--phase", required=True, choices=("trunk", "decay", "long", "split", "sft", "cool"))
     c.add_argument("--data", required=True)
     c.add_argument("--out", required=True)
     c.add_argument("--init")
