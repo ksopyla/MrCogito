@@ -15,6 +15,48 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
+
+**Why:** the author asked for the inference time of the tree models in long sessions (a 1M – 10M-token document read
+once, then many questions), measured before anything was changed; it also sets the cost per item of an evaluation on
+2M – 10M-token documents. The first code cut the far read's queries into pieces smaller than one block from 262k
+tokens on (a fixed budget of 2^28 elements that also counted the scan's products), so an RTX 3090 stood at 41 – 49 %
+use and a read was bound by the host; a question after a read copied the kept state or read the document again.
+
+**What (same output by default: the tests below, the streamed read of 524k tokens in fp32 and bf16 on both real
+checkpoints, far recall at 512k – 4M):**
+- top-down read (`nn/concept_tree.py`): a chunk of queries has 2^30 elements wherever the card has 10.7 GB free and
+  shrinks only below that (`chunk_elems`, `CHUNK_MAX`, `CHUNK_ROOM`); the scan's products are sliced on their own
+  (`SCAN_ELEMS`); the fast scan (`SCAN_FAST`, `scan_top`: the visible prefix only, all heads in one product, a
+  two-step top-k) picks the first scan's concepts bit for bit;
+- streamed read: each block's grouping is kept from window to window (`set_stream_reuse`,
+  `build_concepts_sliced(known=)`), the build runs a chunk of blocks at a time (`set_stream_slice`), session indexes
+  drop the unit mean keys;
+- cached decoder (`nn/incremental.py`): `mark` / `rollback` (a question without a copy of the read document),
+  `feed_window` (a question in one forward), `grow`, `save_session` / `load_session` (1.04 kB a token, 1.2 s to load);
+- Hub wrapper (`nn/perceiver_ar_hub.py`): a cache handed to a later `generate` call over the same document goes back
+  to the end of the prompt (`feed_window_from`) instead of reading the document again;
+- block masks at inference: the compiled build stops before the sort of each row's key blocks
+  (`compiled_block_mask`, `MASK_SORT_EAGER`); the compiler wrote that sort out as one unrolled kernel and sat in the
+  assembler for over 8 minutes on shapes not yet in the cache.
+
+RTX 3090, first code → new. 141.5M, the read: 256k 75 → 28 s, 1M 345 – 402 → 197 – 205 s, 2M 1,013 → 577 s,
+4M 3,440 – 3,490 → 1,980 – 2,035 s, 10M 20,305 → 10,281 s (one text); a question after a 1M read 34 → 6.2 s as one
+window; kept state 4.2 → 2.2 GB per 1M tokens. 0.5B (40B tokens), the read: 1M 374 → 143 – 151 s, 2M 590 → 295 s;
+a question at 1M 11.3 → 2.9 s. Reordered float operations alone move 1.5 – 2 % of greedy next tokens in bf16
+(0.02 – 0.3 % in fp32); the yardstick for "same output" is the first code against itself with half-size chunks
+(`evaluation/check_stream_parity.py`).
+
+**Options that change the output (off by default, measured):** the scan in the first N reading passes only
+(`set_scan_passes`; with two: far recall kept at 512k and 1M, 1.24× faster at 1M, loss on 64k documents +0.008 nats),
+no scan, fewer reading passes (`--loop_rounds`), a half-precision pre-scan (`SCAN_PRE`, not worth it).
+
+**Tools and tests:** `evaluation/bench_long_session.py` (first read, steps, block ends, questions, `--profile`,
+`--dump`), `evaluation/check_stream_parity.py`, `evaluation/bench_hub_generate.py`; `tests/test_long_session.py`,
+`test_scan_fast.py`, `test_stream_reuse.py`, `test_block_mask_build.py`, `test_sliced_build.py`. Open: host-side
+stalls in reads past 2.5M tokens, a 10M session that fits one card, the published Hub export still carries the
+first code. Merged into `dev` together with the 0.5B branch's code it was built on (E42, as of 2026-12-22).
+
 ## [2026-12-21] - Fast generation on consumer GPUs; compiled layers keep flex fused; Muon on TF32
 
 **Why:** the author asked for faster training on H100s and fast inference on consumer cards (RTX 3090 – 5090). The
