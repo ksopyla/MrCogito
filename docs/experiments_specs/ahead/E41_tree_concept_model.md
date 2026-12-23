@@ -5215,6 +5215,120 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   than 512 by ≥ 0.003 = the normal read is not at its ceiling): **not met**, more exact tokens do not pay at 64k
   and the trained number is the best of the three; the remaining rows (128 / 64 / 32 opened, and 4-token
   summaries with fewer opened) follow tonight.
+- **2026-12-23 20:10 UTC, why RULER's one long ID fails, with nothing trained: the reply's first token, and the answer
+  line's wording decides it, not the distance, the value's length or the summary's size; N14 (cold items in three
+  forms, half with a back-reference in the answer line) is built and set before it runs; the open budget's lower
+  rows.** Everything below is the control (N7's control weights) unless said, on Odra card 0 beside the open-budget
+  probes.
+  **(a) The saved replies** (RULER 16k, `ruler_16k_answers.jsonl` of each checkpoint, no GPU). The one long ID
+  (niah_single_3, 100 documents): 69 replies open with the question's own words (" the special magic uuid for ..."),
+  none of them holds the ID; 25 open with the fact's colon (": 02c81d11-...") and all 25 are right; 6 others, 3 right.
+  All 19 documents with the ID 0.4 – 3k tokens back and 50 of the 78 beyond 3k open with the question's words. By
+  checkpoint (question's words / colon / score): the cooled 50B 32 / 61 / 65; the 256k stage without the web-text
+  replay (C2c50) 38 / 52 / 55; with the replay (C2rep50, every screen's start) 69 / 25 / 29; the control 69 / 25 / 28.
+  So the task is decided at the reply's first token, the stage that replays short web text doubled the wrong openings,
+  and no screen since moved them. The keyed long IDs (niah_multikey_3) are a different miss: all 100 replies open with
+  the colon and copy a line, the wrong one 91 times (look-alike keys, the register kind's matter).
+  **(b) Wording probe 1** (`Cache/ops/wording_probe.py`, 18:26:43 – 19:35:32 UTC): 16 held-out natural documents (four
+  each of gutenberg, doab, usgpo, arxiv) cut to 15,500 tokens with ONE fact in RULER's own sentence ("One of the
+  special magic Ts for K is: V."), asked 300 / 700 / 2,000 / 8,000 tokens later in four wordings, teacher-forced; at
+  the value's first token the first choice is the value / the fact's colon (a generated reply ": V" is scored as
+  found) / anything else; 64 reads a cell:
+
+  | value (tokens) | RULER's question and answer line | the answer line alone | our quiz form | the fact's own words |
+  |---|---|---|---|---|
+  | uuid (31 – 35) | 3 / 42 / **55** | 2 / 61 / 38 | 75 / 0 / 25 | 92 / 0 / 8 |
+  | code (25 – 28) | 23 / 53 / 23 | 2 / 75 / 23 | 97 / 0 / 3 | 92 / 0 / 8 |
+  | number (8) | 92 / 5 / 3 | 36 / 30 / 34 | 100 / 0 / 0 | 94 / 0 / 6 |
+
+  No distance in it: the uuid in RULER's form is begun (value or colon first) 44 / 44 / 31 / 63 % of the time at 300 /
+  700 / 2,000 / 8,000 tokens, and at 300 the fact stands inside the reading layer's own window. The text does matter:
+  begun in 2 of 16 reads in gutenberg, 11 doab, 9 usgpo, 7 arxiv. "Anything else" is " the" (the question's words) in
+  RULER's form, a line break after the bare answer line, " The" (a sentence for an answer) in our quiz form. In our
+  quiz form the uuid is written whole 73 % of the time and the code 97 %, at every distance.
+  **(c) Wording probe 2** (`wording_probe2.py`, 18:46:53 – 19:41:31 UTC): the same documents with THREE facts of the
+  kind, the asked one last, 700 or 8,000 tokens before the question; 32 reads a cell, value / colon / anything else:
+
+  | wording | uuid | code | number |
+  |---|---|---|---|
+  | RULER's | 3 / 78 / 19 | 6 / 94 / 0 | 75 / 25 / 0 |
+  | RULER's without "mentioned in the provided text" (the answer line is the fact's sentence) | 0 / 97 / 3 | 0 / 100 / 0 | 34 / 66 / 0 |
+  | RULER's, the facts written without the colon | 50 / 0 / **50** | 81 / 0 / 19 | 100 / 0 / 0 |
+  | RULER's after two other facts solved in our quiz form | 41 / 41 / 19 | 22 / 78 / 0 | 94 / 6 / 0 |
+  | RULER's after one fact solved in RULER's form | 72 / 0 / 28 | 72 / 0 / 28 | 100 / 0 / 0 |
+  | our quiz form | 59 / 0 / 41 | 91 / 0 / 9 | 100 / 0 / 0 |
+
+  **Reading (b) and (c).** The model answers RULER's line by continuing the fact's own sentence, and the continuation
+  is as sure as the answer line is close to that sentence: 97 % when the answer line is the fact's sentence, 81 % with
+  RULER's four words between the key and the verb, 45 % when the document holds one such fact and not three, 50 % when
+  the fact has no colon to copy. Where the continuation does not fire the model writes prose (" the ..."), and from
+  there a reply never reaches the ID. So the miss is neither the distance, nor the value's length (the copy after the
+  first token holds: 91 % whole in the fact's own words), nor a cold question as such: two solved items before the
+  question leave the wrong openings at 19 %. **A correction to my working note of 18:50 UTC:** the first document read
+  as "cold fails, warm answers" because the strict first-token measure counted a colon as a miss; with 16 documents
+  and the colon counted that reading does not hold. What our rows never had is an answer line that is not the fact's
+  sentence and not our quiz cue: the recall rows' end block is "Question: ... Answer:" or the fact's label followed by
+  "is".
+  **(d) Our own rows, nothing trained.** (i) The asked form inside the end block (`build_ask_rows.py`: N12's rows with
+  a third of the end block's items written as the question followed by its answer line; 92 + 32 rows built 18:33:44 –
+  18:35:30 UTC; the control on the 32 held-out rows 18:36:52 – 19:12:11 UTC), whole right on single facts: quiz form
+  72.5 % (258), statement 63.5 (288), asked 65.8 (292). Inside the block the asked form is no harder, so a screen with
+  the asked form in the end block (N14's first draft, `queue_n14.sh`) is dropped before it ran. The block's first
+  item, the only cold one: 70 % (10) / 50 (8) / 12.5 (8). (ii) Cold items (`build_cold_rows.py`: N13's rows where the
+  item inside the document is a statement to complete, the quiz form on a paragraph of its own or the asked form, a
+  third each, 256 tokens to the row's length after the fact; built 18:54:46 – 18:56:45 UTC; the control 19:11:18 –
+  19:40:27 UTC), whole right over 748 items: statement 64.0, quiz 75.2, asked 55.4; asked by kind: long values 58,
+  keyed by a code 32, register entries 6, short values 80 (the quiz form 79 / 62 / 24 / 99); level with distance (66 /
+  68 / 62 / 61 % under 1k / 1 – 4k / 4 – 16k / beyond); the end block of the same rows 82 / 80. In our own wording the
+  asked form costs 20 points against the quiz form when cold and 7 inside the block, and a cold item 7 – 16 points
+  against the block. (iii) The rebuilt rows with the back-reference (below; the control 19:40:30 – 20:09:22 UTC), 759
+  cold items: statement 59.9 % (237), quiz 72.8 (246), asked 52.5 (276); with the back-reference 63.5 / 72.8 / 54.1
+  (104 / 92 / 133), without 57.1 / 72.7 / 51.0; register entries in any form 9.6 (104); the end block 84.1 / 76.5, its
+  first item 56.0 (25) against 81.0 for the later ones (869). In our own wording the back-reference costs the control
+  nothing, unlike RULER's four words in probe 2 (81 against 97 %): it stays in the rows as variety of the answer line,
+  and mark (4) reads it after training.
+  **(e) Half-size summaries on the held-out near rows** (the 18:12 UTC entry's 32 rows, paired by answer, 3,758
+  answers): the control's weights switched to 4 tokens a summary (18:13:00 – 18:31:48 UTC) and the model trained at
+  that size (N10; 18:31:48 – 19:11:18 UTC) leave every cell where it was. Restated in prose, whole right, the control
+  → switched → trained at the size: long values 66.5 → 65.9 → 66.5; keyed by a code 45.2 → 42.5 → 44.5; register
+  entries 1.9 → 0.0 → 0.9; short values 87.5 → 86.3 → 86.9; several values from the end block 18.9 → 19.4 → 20.9.
+  Exact lookups do not depend on the summary's size; the size lever is for what the summaries carry of running text.
+  **(f) The open budget on the normal read, the lower rows** (the 55 documents of 64k, 8 tokens a summary; against the
+  trained 512 opened tokens, 2.2393): 128 opened 2.2500, +0.0106 [+0.0085, +0.0131]; 64 opened 2.2632, +0.0239
+  [+0.0198, +0.0286]; 32 opened 2.2802, +0.0408 [+0.0338, +0.0489]; the summaries-only read is 2.3558 (share 56.7 %)
+  in every row. With 1,024 (+0.0024) and 256 (+0.0030) from 18:12 UTC: 512 is the best of the six, half of it costs
+  0.003, a quarter 0.011. The rows with 4-token summaries and fewer opened are still running.
+  **N14, built and set before it runs** = N12's facts and end block, and three quarters of a row's single facts asked
+  once more inside the document, cold: a statement to complete, our quiz form on a paragraph of its own, or the
+  question followed by its answer line (a third each); 256 tokens to the row's length after the fact, on a log scale
+  (27 % at 256 – 1k, 25 % at 1 – 4k, 26 % at 4 – 16k, 19 % at 16 – 64k, 3 % beyond; N13: one form, to 16k); and half
+  of the items carry a back-reference between the subject and the verb in our own words (", as stated above,", " given
+  earlier in this text", " noted in the text above", ...: ten variants, none of RULER's words), in the question too
+  where it ends with a question mark. `Cache/ops/build_cold2_rows.py`, set `recallcold2_128k`: 92 training and 32
+  held-out rows built 19:36:53 – 19:38:44 UTC; 2,049 cold items in the training rows (716 asked, 351 of them with the
+  back-reference; 661 quiz, 263; 672 statements, 334), no answer off its place. A tenth of the long rows (mix
+  `m21xl128_mixcold2_home`), everything else as N12 and N13 (C2rep50, 600 rows of 128k, two fifths summaries-only,
+  seed 42; `Cache/ops/queue_n14b.sh`, which also runs both wording probes on the result). **It goes first on card 0**,
+  when tonight's probes end (the gate opens on their last line or at 03:00 UTC on 24 December), about 12 h; behind it
+  N12, the long natural texts (docs256) and the control's second seed, in that order. N13 keeps its place on card 2
+  behind the 10M texts. Why first: (a) – (c) name what N14 trains; N12 (long values in the end block) tests a premise
+  the 18:12 UTC entry already weakened, and stays as the comparison row for N13 and N14.
+  **Marks, N14 against the control on the same documents, set before it has a result.** (1) The one long ID at 16k ≥
+  60 of 100 (the control 28, C2c50 55, the cooled 50B 65) with at most 30 replies opening with the question's words
+  (69) = the answer line was the obstacle and practice removes it; under 40 = not fixed by these rows. (2) Wording
+  probe 1 on the result: the uuid in RULER's form begun (value or colon first) in ≥ 80 % of 64 reads (the control 45)
+  and in ≥ 10 of the 16 gutenberg reads (2); the code ≥ 90 % (77). (3) RULER 16k, mean of 13: ≥ +3.0 over the
+  control's 48.8, paired, the interval clear of zero = these rows take the recall rows' place in the last stage; under
+  +1.0 = dropped. The keyed long IDs are reported against N12's mark (≥ 25; the control 9). (4) The held-out cold
+  items, whole right: asked form ≥ 75 % (the control 52.5), statements ≥ 80 (59.9), quiz form ≥ 85 (72.8), the items
+  with the back-reference within 5 points of those without, register entries in any form ≥ 30 (9.6). (5) No harm
+  against the control: core within 0.3, the far read within 1 later digit at each length, the 64k documents within
+  +0.002 normal and +0.003 summaries-only, the held-out end block within 3 points. **Readings.** (2) and (4) met with
+  (1) missed = the form is learned in our words and does not carry to RULER's text: the pull the web-text replay put
+  on the answer line (38 → 69 wrong openings) is then met in the replay rows themselves (answer lines inside short
+  rows), not in the recall rows. (1) met and N13 (statements only, to 16k) level with N12 = the question and the
+  back-reference were what was missing; N13 meeting (1) as well = any restatement inside the text does it, and the
+  simpler rows are kept.
 
 ## Result
 <Filled in after, by experiment-track.>
