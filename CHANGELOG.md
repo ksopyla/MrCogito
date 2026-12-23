@@ -62,6 +62,10 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 - [fixed] `run_longbench2.py` sets `MC_DYNAMO_CACHE_LIMIT=4096` unless the caller set it: our models compile their
   attention once per text length and kept 128 versions, so the 129th text of a process fell back to a dense path
   that asks for hundreds of GiB (57 texts of the 32k-128k bucket failed that way, then scored in a second run).
+- [fixed] `run_longbench2.py` dates a row by its latest text, not by the run that rewrote it (a run for one bucket
+  on 2026-12-23 re-dated two complete buckets scored the day before). Every scored item is stamped with the UTC
+  time and the short commit that scored it; a row's note names the code versions of its texts (two versions of
+  the model code can differ within bf16 rounding). `--rows_only` rebuilds the rows from the saved items on a CPU.
 
 ## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
 

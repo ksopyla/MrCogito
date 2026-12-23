@@ -684,6 +684,7 @@ def test_longbench_runner_buckets_resumes_and_writes_rows(tmp_path, monkeypatch)
     for r in recs:                                             # each record is its own document, whole and timed
         assert r["answer"] == by_id[r["id"]]["answer"] and r["pred"] in "abcdABCD" and r["acc"] in (0.0, 1.0)
         assert r["cut"] == 0 and r["tokens"] == r["read"] > 0 and r["seconds"] is not None
+        assert r["utc"].endswith("Z") and r.get("code", "x")           # stamped: when, and by which code
     first = {r["task"]: r for r in rows}
     partial = [r for r in rows if r["limit"] != ""]
     assert partial and all("questions scored" in r["note"] for r in partial)
@@ -719,3 +720,41 @@ def test_longbench_runner_buckets_resumes_and_writes_rows(tmp_path, monkeypatch)
     lm2_out = tmp_path / "out2"
     lb.run(lm, "tiny", "float32", buckets=["under_32k"], budget_min=-1, **{**kw, "out_dir": lm2_out, "store": None})
     assert not (lm2_out / "longbench2_items.jsonl").exists()
+    # the rows can be rebuilt from the saved items with no model, and stay what they were
+    again = lb.run(None, "tiny", "float32", buckets=[], **kw)
+    assert [(r["task"], r["n"], r["value"], r["date"], r["note"]) for r in again] == \
+        [(r["task"], r["n"], r["value"], r["date"], r["note"]) for r in rows]
+
+
+def test_longbench_rows_are_dated_by_their_texts_and_name_their_code():
+    """A row is dated by its texts, not by the run that rewrote it (on 2026-12-23 a run for one bucket re-dated two
+    complete buckets scored the day before), and its note names the code versions the texts were read on."""
+    from datetime import datetime, timezone
+
+    from evaluation import run_longbench2 as lb
+
+    items = [{"task": "t", "index": i, "bucket": b} for i, b in enumerate(["under_32k"] * 2 + ["32k_128k"] * 2)]
+
+    def rec(i, **kw):
+        return {"task": "t", "index": i, "acc": 1.0, "seconds": 6.0, **kw}
+
+    done = {("t", 0): rec(0), ("t", 1): rec(1),                        # scored before items were stamped
+            ("t", 2): rec(2, utc="2026-12-23T10:06:52Z", code="b35afbfc")}
+    kept = {"longbench2_under_32k": {"n": 2, "date": "2026-12-22"}}
+    rows = {r["task"]: r for r in lb.bucket_rows("m", "bfloat16", "h", items, done, None, kept)}
+    assert set(rows) == {"longbench2_under_32k", "longbench2_32k_128k"}          # no row for the whole set yet
+    assert rows["longbench2_under_32k"]["date"] == "2026-12-22" and rows["longbench2_under_32k"]["note"] == ""
+    part = rows["longbench2_32k_128k"]
+    assert (part["date"], part["limit"], part["note"]) == ("2026-12-23", 1, "1 of 2 questions scored; code b35afbfc")
+    # finished later on another code version: dated by the latest text, both versions in the note
+    done[("t", 3)] = rec(3, utc="2026-12-24T08:00:00Z", code="28c22295")
+    rows = {r["task"]: r for r in lb.bucket_rows("m", "bfloat16", "h", items, done, None, kept)}
+    assert (rows["longbench2_32k_128k"]["date"], rows["longbench2_32k_128k"]["note"]) == \
+        ("2026-12-24", "code 28c22295, b35afbfc")
+    assert rows["longbench2"]["date"] == "2026-12-24" and rows["longbench2"]["note"] == \
+        "code 28c22295, b35afbfc, unrecorded"
+    # unstamped texts whose earlier row had another size (or no earlier row): today's date
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for other in ({"longbench2_under_32k": {"n": 1, "date": "2026-12-22"}}, None):
+        got = {r["task"]: r for r in lb.bucket_rows("m", "bfloat16", "h", items, done, None, other)}
+        assert got["longbench2_under_32k"]["date"] == today

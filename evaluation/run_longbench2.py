@@ -33,12 +33,18 @@ Resumable: every scored item is appended to `<out_dir>/<model>/longbench2_items.
 missing (shortest texts first, `--chunk` items per harness call; `--longest_first` to measure a bucket's cost on its
 longest texts before queueing it). Rows go to the results store per bucket: a bucket that is not complete is
 written with the number of items scored in `limit`, so the table marks it as a subsample.
+
+Every scored item is stamped with the UTC time and the code version (short commit) that scored it. A row is dated
+by its latest text, not by the run that rewrote it, and its note names the code versions its texts were read on
+(two versions of the same model code can differ within bf16 rounding). `--rows_only` rebuilds the rows from the
+saved items on a CPU, with no model.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -111,6 +117,15 @@ def load_done(path: Path) -> dict:
     return done
 
 
+def code_version() -> str:
+    """Short commit of the checkout that scores, or "" outside a git checkout."""
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).resolve().parent,
+                              capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def _first(x):
     while isinstance(x, (list, tuple)) and x:
         x = x[0]
@@ -167,9 +182,16 @@ def score_chunk(lm, chunk: list[dict], *, evaluate, task_manager, seed: int = 12
     return out
 
 
-def bucket_rows(model: str, precision: str, harness: str, items: list[dict], done: dict, window: Optional[int]) -> list[dict]:
-    """One results-store row per bucket that has scored items, and one for the whole set when it is complete."""
+def bucket_rows(model: str, precision: str, harness: str, items: list[dict], done: dict, window: Optional[int],
+                kept: Optional[dict] = None) -> list[dict]:
+    """One results-store row per bucket that has scored items, and one for the whole set when it is complete.
+
+    A row's date is the day its latest text was scored (the items' `utc` stamps). Items scored before they were
+    stamped: the row keeps the date of its earlier row in `kept` (task -> row) while it has the same number of
+    items, else today's. The note names the code versions of the items (`code` stamps), "unrecorded" for items
+    without one, and nothing when no item has one."""
     rows = []
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     groups = [(b, [it for it in items if it["bucket"] == b]) for b, _, _ in BUCKETS] + [("all", items)]
     for b, its in groups:
         recs = [done[(it["task"], it["index"])] for it in its if (it["task"], it["index"]) in done]
@@ -182,14 +204,21 @@ def bucket_rows(model: str, precision: str, harness: str, items: list[dict], don
         note = [f"{cut} of {n} texts cut"] if cut else []
         if n < len(its):
             note.append(f"{n} of {len(its)} questions scored")
+        codes = sorted({r.get("code") or "unrecorded" for r in recs})
+        if codes != ["unrecorded"]:
+            note.append("code " + ", ".join(codes))
+        task = "longbench2" if b == "all" else task_key(b)
+        stamps = [r["utc"] for r in recs if r.get("utc")]
+        before = (kept or {}).get(task) or {}
+        date = max(stamps)[:10] if stamps else before.get("date") if str(before.get("n")) == str(n) else today
         rows.append({
-            "model": model, "task": "longbench2" if b == "all" else task_key(b), "shots": 0,
+            "model": model, "task": task, "shots": 0,
             "limit": "" if n == len(its) else n,
             "protocol": f"0-shot, likelihood of A-D, {read}, texts of ~{BUCKET_LABELS.get(b, 'any length')} "
                         f"(characters / {CHARS_PER_TOKEN})",
             "metric": "acc,none", "value": round(100 * acc, 3),
             "stderr": round(100 * math.sqrt(acc * (1 - acc) / n), 3), "n": n, "guess": 25.0, "harness": harness,
-            "precision": precision, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "precision": precision, "date": date or today,
             "minutes": round(sum(secs) / 60, 1) if secs and b != "all" else "", "note": "; ".join(note),
         })
     return rows
@@ -221,7 +250,7 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
     if limit:
         todo = todo[:limit]
     log(f"{model}: {len(todo)} questions to score in {buckets} ({len(done)} done before)")
-    t0, failed = time.time(), []
+    t0, failed, code = time.time(), [], code_version()
     for a in range(0, len(todo), chunk):
         if budget_min and (time.time() - t0) / 60 > budget_min:
             log(f"time budget of {budget_min:g} min used: {len(todo) - a} questions left for the next run")
@@ -244,8 +273,10 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
             _free_gpu()
             if not recs:
                 continue
+        stamp = {"utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **({"code": code} if code else {})}
         with items_path.open("a") as f:
             for r in recs:
+                r.update(stamp)
                 done[(r["task"], r["index"])] = r
                 f.write(json.dumps(r, default=str) + "\n")
         longest = max(recs, key=lambda r: r.get("tokens") or 0)
@@ -259,7 +290,10 @@ def run(lm, model: str, precision: str, *, out_dir: Path, store: Optional[Path],
                 f.write(json.dumps(it, default=str) + "\n")
     harness = f"lm-eval {lm_eval.__version__}"
     done = load_done(items_path)        # another job of the same model may have scored other buckets meanwhile
-    rows = bucket_rows(model, precision, harness, items, done, window)
+    kept = {}
+    if (out_dir / "longbench2.json").exists():          # the rows of the run before: their dates (see bucket_rows)
+        kept = {r["task"]: r for r in json.loads((out_dir / "longbench2.json").read_text()).get("rows", [])}
+    rows = bucket_rows(model, precision, harness, items, done, window, kept)
     (out_dir / "longbench2.json").write_text(json.dumps({
         "model": model, "harness_task": group, "resumable": True, "rows": rows, "window": window,
         "items_scored": len(done), "items_total": len(items), "failed_this_run": len(failed),
@@ -293,6 +327,8 @@ def main(argv=None) -> int:
     ap.add_argument("--attn_backend", default="flex", help="ours: flex on a GPU (long texts), sdpa on CPU")
     ap.add_argument("--use_hf_token", action="store_true")
     ap.add_argument("--count", action="store_true", help="CPU: print the buckets' sizes and stop")
+    ap.add_argument("--rows_only", action="store_true",
+                    help="CPU, no model: rebuild the rows (result file and store) from the saved items and stop")
     a = ap.parse_args(argv)
     import os
 
@@ -320,6 +356,10 @@ def main(argv=None) -> int:
                  "env": "default", "context": NO_LIMIT}
     ours = entry.get("loader") == "perceiver_ar"
     window = None if ours else int(a.window or entry["context"])
+    if a.rows_only:
+        run(None, a.model, entry["precision"], out_dir=Path(a.out_dir) / a.model,
+            store=Path(a.store) if a.store else results_store.DEFAULT_STORE, buckets=[], window=window)
+        return 0
     try:
         lm = reference_models.build_lm(
             entry, checkpoint=a.checkpoint, device=a.device, batch_size=1, max_length=window or NO_LIMIT,
