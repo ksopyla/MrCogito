@@ -1,0 +1,51 @@
+{
+  "model": "Cache/e41/cpt_ckpt/ckpt_C2rep50",
+  "new_tokens": 60,
+  "start_tokens": [
+    0
+  ],
+  "sample": {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "repetition_penalty": 1.1,
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "beam": {
+    "beams": 4,
+    "no_repeat_ngram": 3
+  },
+  "date_utc": "2026-12-19 17:26 UTC",
+  "prompts": [
+    {
+      "prompt": "The capital of France is",
+      "sample": {
+        "0": " Paris. It is the largest city in France and the capital of France. The capital of France is the largest city in France and the capital of France. The capital of France is the largest city in France and the capital of France.\n\nThe capital of France is the largest city in France and",
+        "1": " Paris. It is the capital of France and its 10th largest city.\n\nThe French capital is a city with a population of around 4.2 million.\n\nThe capital is Paris, the most populous city in France. The capital of France is the country's largest city",
+        "2": " Paris, the most populous city in Europe. The capital is located in the middle of the country, in the heart of the Mediterranean Sea, at the mouth of the estuary of the Seine. Paris is a city of 30 million people and the capital of France.\n\nThe city has"
+      },
+      "beam": " Paris. It is the largest city in the country, with a population of over 100 million people. Paris is known for its rich history, art, and culture. The city is also home to many museums, including the Louvre, the Musée d'Orsay, and"
+    },
+    {
+      "prompt": "In 1905, Albert Einstein published",
+      "sample": {
+        "0": " his famous theory of special relativity, which states that light travels at the speed of light. This was a major breakthrough in physics and revolutionized the way we view the world around us.\n\nIn 1907, Einstein was awarded the Nobel Prize in Physics for his work on special relativity.",
+        "1": " a book called \"The General Theory of Relativity.\" This was the most important discovery in the history of science.\n\n\"The theory of relativity\" was an attempt to explain the nature of the universe by using a theory that could be explained by the laws of physics.\n\nA physicist named Alfred",
+        "2": " his famous book \"On the possibility of gravitation.\" Einstein's theory was based on his discovery that gravity is not the same as the force of attraction, which is a force that attracts objects toward each other.\n\nThis force is not uniform and can vary in strength between objects. Einstein's theory"
+      },
+      "beam": " his famous theory of relativity, which states that the speed of light in a vacuum is proportional to the mass of an object and inversely proportional to its distance from the source. This theory has had a profound impact on our understanding of the universe and the laws of physics.\n\nOne of the most fascinating"
+    },
+    {
+      "prompt": "def fibonacci(n):",
+      "sample": {
+        "0": "\nreturn fibonacci(n-1)+fibonacci(n-2)\n\nHow do I calculate the nth Fibonacci number?\n\nThe nth Fibonacci number is:\nn = 0\nfor i in range(1, n+1):\nn = n",
+        "1": "\nreturn fibonacci(n-1) + fibonacci(n-2)\n\ndef fibonacci(n):\nreturn fibonacci(n-1) + fibonacci(n-2)\n\ndef fibonacci(n):\nreturn fibonacci(n-1) +",
+        "2": "\ndef fibonacci(n):\nreturn fibonacci(n-1) + fibonacci(n-2)\n\nreturn fibonacci(n)\n\ndef fibonacci(n):\n\nreturn fibonacci(n-1) + fibonacci(n-2)\n\n"
+      },
+      "beam": "\nreturn fib(n-1, n-2)\n\nThe Fibonacci sequence is a series of numbers in which each number is the sum of the two preceding ones. It is named after the Italian mathematician Leonardo Fibonacci, who first described it in the 12th century. The"
+    }
+  ]
+}

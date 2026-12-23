@@ -1,0 +1,64 @@
+{
+ "checkpoint": "Meridian21Lab/concept-memory-140m-11.5bt",
+ "lengths": {
+  "65536": {
+   "on": {
+    "all_digits": 0.6875,
+    "first_token": 0.6875,
+    "digits_after_first": 1.0,
+    "said_first_instead": {
+     " _": 2,
+     ":": 3,
+     " '": 2,
+     "\n": 1,
+     " \"": 1,
+     " the": 1
+    },
+    "later_tokens_right": 1.0,
+    "later_tokens": 224,
+    "seconds_per_row": 6.412970408797264,
+    "rows": 32
+   }
+  },
+  "131072": {
+   "on": {
+    "all_digits": 0.5625,
+    "first_token": 0.90625,
+    "digits_after_first": 0.625,
+    "said_first_instead": {
+     ":": 2,
+     "\n": 1
+    },
+    "later_tokens_right": 0.8705357142857143,
+    "later_tokens": 224,
+    "seconds_per_row": 13.95852480083704,
+    "rows": 32
+   }
+  },
+  "262144": {
+   "on": {
+    "all_digits": 0.1875,
+    "first_token": 0.8125,
+    "digits_after_first": 0.21875,
+    "said_first_instead": {
+     " the": 6
+    },
+    "later_tokens_right": 0.6964285714285714,
+    "later_tokens": 224,
+    "seconds_per_row": 53.27746719866991,
+    "rows": 32
+   }
+  }
+ },
+ "modes": [
+  "on"
+ ],
+ "depths": 32,
+ "q_scale": 1.0,
+ "q_scale_log": 0,
+ "per_block": 0,
+ "part": "",
+ "mix": "validation split of the training mix, five sources (428,509 distinct tokens)",
+ "filler_distinct_tokens": 428509,
+ "peak_gpu_gb": 41.817609786987305
+}

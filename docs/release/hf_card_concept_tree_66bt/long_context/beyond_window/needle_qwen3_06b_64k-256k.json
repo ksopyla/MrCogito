@@ -1,0 +1,64 @@
+{
+  "model": "Qwen/Qwen3-0.6B-Base",
+  "window": 32768,
+  "lengths": {
+    "65536": {
+      "window": {
+        "all_digits": 0.1875,
+        "first_token": 0.34375,
+        "digits_after_first": 0.46875,
+        "later_tokens_right": 0.5223214285714286,
+        "later_tokens": 224,
+        "rows": 32,
+        "needle_inside_window": 16,
+        "found_inside_window": 15,
+        "said_first_instead": {
+          " **": 20,
+          ":": 1
+        },
+        "seconds_per_row": 2.8141616731882095
+      }
+    },
+    "131072": {
+      "window": {
+        "all_digits": 0.125,
+        "first_token": 0.5,
+        "digits_after_first": 0.25,
+        "later_tokens_right": 0.26785714285714285,
+        "later_tokens": 224,
+        "rows": 32,
+        "needle_inside_window": 8,
+        "found_inside_window": 8,
+        "said_first_instead": {
+          " \\(": 1,
+          " **": 11,
+          " the": 2,
+          ":": 2
+        },
+        "seconds_per_row": 2.8139420971274376
+      }
+    },
+    "262144": {
+      "window": {
+        "all_digits": 0.0625,
+        "first_token": 0.40625,
+        "digits_after_first": 0.125,
+        "later_tokens_right": 0.14732142857142858,
+        "later_tokens": 224,
+        "rows": 32,
+        "needle_inside_window": 4,
+        "found_inside_window": 4,
+        "said_first_instead": {
+          " **": 18,
+          ":": 1
+        },
+        "seconds_per_row": 2.8185754120349884
+      }
+    }
+  },
+  "depths": 32,
+  "seed": 1234,
+  "mix": "Cache/e40/m21v2_e40",
+  "sources": "books,arxiv,doab,usgpo,hansard",
+  "peak_gpu_gb": 5.446615695953369
+}
