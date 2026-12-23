@@ -758,3 +758,14 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   real trainer): the cool-down's first step on the trunk's final weights scored loss 7.0729, the same as the trunk
   resumed one step further on its next rows (7.0729), and 7.0562 without the cursor (other rows): it reads exactly the
   rows the trunk would have read next. Launch waits for the author's go-ahead (≈ $105 – 130, ≈ 2 h on the pair).
+- **2026-12-23 07:50 UTC, 80B tokens (the trunk's end, raw): core-7 52.84 %; held-out 0.7126; the loop adds nothing at
+  the raw end.** Checkpoint 86788 (80.00B tokens, 78.0B unique) on Odra card 1 (07:10 – 07:45 UTC, `Cache/e42/p80b/`).
+  Held-out bits per byte: web / code / maths **0.7126** at T = 2 (70B 0.7136), **0.7129** at T = 1 — the loop on text
+  0.0003 (0.0008 – 0.0014 at 50 – 70B); traces 0.6163 / 0.6162. **7 core tasks 52.84 %** (70B 53.28, 60B 53.37): ARC-C
+  30.4, ARC-E 54.9, HellaSwag 41.7, LAMBADA 39.0, PIQA 67.7, SciQ 83.6, Winogrande 52.5; WikiText 28.6. Raw-trunk core
+  over 40 / 50 / 60 / 70 / 80B: 51.63 / 52.75 / 53.37 / 53.28 / 52.84 — a plateau near 53 at the constant peak rate (the
+  141.5M's raw trunk was flat from 40B too). **Probes (vs T = 1, positive = the loop worse):** sums/all T2 +0.0050 (3.4
+  SE worse), add3 4.6 SE worse; gsm_steps/computed 2.0 SE worse; gsm_steps/final −0.0017 (0.5 SE, a tie; 70B 28.7 SE
+  better); gsm_direct/final 4.9 SE worse. One-pass levels: sums exact 74.3 %, gsm_steps/computed 1.905 nats per item
+  (70B 1.971). S1 (≥ 55.0 at the end) now needs +2.2 core from the cool-down and the stages after it (the 141.5M's
+  0.35B cool-down gave +1.5); the release's T and the loop's keep are read from the cooled model.
