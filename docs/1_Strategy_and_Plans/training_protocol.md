@@ -643,7 +643,21 @@ the leaf entries stored and scanned, and the normal read gains nothing at 64k. P
 (gist tokens on Llama-3.1-8B, [2412.17483](https://arxiv.org/abs/2412.17483): 46.2 / 40.7 / 34.9 / 31.0 on long
 tasks at 4 / 8 / 16 / 32×, full attention 55.6, recall falling fastest; ICAE: 4× near lossless, 8× "much less
 satisfactory"; ShadowKV's mean-key landmarks lose accuracy past 8 tokens a chunk; Multipole attention's centroid
-read, our read rule, stops improving at 16 – 32 tokens a centroid). What makes a summary richer at the same size:
+read, our read rule, stops improving at 16 – 32 tokens a centroid). Two 2026 studies with trained compressors give
+the same shape and the same division of labour (numbers checked against both papers, 2026-12-23). Plain mean
+pooling of a trained encoder's states beats learned compression tokens at every ratio to 16×, and one model
+trained on six ratios at once is within 2 F1 of a model trained for each ratio (No Mean Feat,
+[2510.20797](https://arxiv.org/abs/2510.20797): Qwen3-8B, F1 74.3 with the whole context and 23.1 with none;
+mean pooling 71.7 / 63.9 / 47.9 at 4 / 16 / 128×, compression tokens 67.0 / 56.2 / 47.5; all ratios minus one
+ratio −1.1 / +0.8 / −2.0; Qwen3-0.6B: 61.2 / 47.6 / 29.9 of 65.4, floor 9.3). That is N10's result from the other
+side: the size of a mean summary is a setting, not something to train for. And with a 0.6B encoder, a 4B decoder
+and ≈ 400B tokens of compressor training, pooled vectors still lose exact strings first (LCLM,
+[2606.09659](https://arxiv.org/abs/2606.09659), RULER 16k: 93.5 uncompressed, 90.9 / 85.8 / 67.0 at 4 / 8 / 16×;
+at 16× the UUID needle 59, the three-key lookup 34 and the common-words count 22 against 100 / 100 / 88), and its
+authors add an on-demand expansion of the compressed chunk for lookups: the summaries find the place and carry
+the gist, exact tokens answer, which is the tree's read. Their encoder must see far around the group it writes
+(16× at RULER 16k: 22.5 when it sees only its own 16 tokens, 50.2 with 256, 56.7 with 1,024), as our states do.
+What makes a summary richer at the same size:
 
 | method | mechanism | effect |
 |---|---|---|
@@ -876,6 +890,20 @@ summaries at 64k (N1). Published recipes that build far dependencies from short 
   long data:** neighbouring spans that look alike force the summaries to carry what tells them apart (the choice,
   part F). Our own twist, free: mine the negatives with the tree's own summary vectors, so the distractors are the
   ones its read confuses.
+- *Which look-alikes, and mined by which model* (PolicyLong, [2604.07809](https://arxiv.org/abs/2604.07809),
+  Qwen2.5-3B, 4B tokens; numbers checked against the paper, 2026-12-23): RULER 64k / 128k 71.1 / 66.0 against
+  EntropyLong's 69.9 / 63.5, NExtLong's 70.2 / 61.7 and the base model's 65.4 / 63.2 (three seeds, spread ≤ 0.16
+  on the 8k – 128k average). By the distractors' source, 8k – 128k average: random pieces 73.8, word-overlap (BM25)
+  look-alikes 74.0, the least similar pieces 75.5, embedding-near ones 76.7, and EntropyLong (no distractors, no
+  re-mining) 74.9, so word-overlap look-alikes were no better than random ones and embedding-near ones are what pays;
+  look-alikes mined once add +0.8 past 32k; re-mining the data with the partly trained model +1.2 after one
+  refresh, +1.7 after three, no more after four. Short tasks unchanged (59.0 against 59.0). No published source
+  varies the share of woven rows, the number of distractors or the piece length, and none trains a model under 1B
+  at 64k or more (scout, 2026-12-23; the scout also reports LongSkywork, 2406.00605, interleaving 2 / 4 / 8
+  documents' chunks 0.514 / 0.494 / 0.492 against 0.338 for concatenation, not checked against the paper). **For
+  our woven-rows screen (N11): its look-alikes are word-overlap ones, the weak source here, and its distractors
+  are the other threads' own text, not added pieces. A flat N11 therefore does not close the idea; the next arm is
+  the one already written above, look-alikes mined with the tree's own summary vectors, re-mined once.**
 - *Shuffled chunks with a backtrace target* (UtK, [2409.04774](https://arxiv.org/html/2409.04774)): documents cut at
   random points, the chunks shuffled with marker tokens and ids, the row ending in the original order; 128k at 7B:
   RULER 75.0 against 54.8 for plain continued training; 30 % of documents treated keeps most of it (73.1); short

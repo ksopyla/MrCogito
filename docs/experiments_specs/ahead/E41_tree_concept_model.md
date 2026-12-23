@@ -4659,6 +4659,65 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   PID 1208286, launched 08:37:12 UTC), in place of the control's second seed, whose gate there (PID 692196) I
   stopped at 08:37 UTC; that seed now follows the test-time probes on card 0 (`gate_line.sh`, waiting for slot 2's
   last line or 22:00 UTC, PID 1208367). About 7 h of training and 4.5 h of tests each.
+- **2026-12-23 09:02 UTC, by position inside a document: what only the summaries carry grows from 3 % to 35 % of the
+  far gain by 128k, and 4-token summaries alone pass the opened tokens alone past 64k. A 256k / 512k row queued,
+  marks first.** No card: the release tests score every mode on the whole span and keep the loss by position
+  bucket (`real_docs_64k.json` / `real_docs_128k.json`, 55 and 15 held-out documents; table
+  `Cache/ops/share_by_pos.py`, 95 % bootstrap over documents). Every result so far used the last 4,096 tokens
+  only. Per bucket: off = own + previous block; on = the normal read; far gain = off − on; the shares are of that
+  gain: the summaries alone (nothing opened), the 512 opened tokens alone (summaries removed), and what is lost
+  when the summaries are taken out of the normal read (only they carry it).
+
+  N7's control (8 tokens a summary), the 15 documents of 128k (the 55 of 64k in the last column):
+
+  | positions | far gain, nats a token | summaries alone | opened tokens alone | only the summaries | only the summaries, 64k documents |
+  |---|---|---|---|---|---|
+  | 2k – 8k | 0.135 | 59.9 % | 96.9 % | 3.1 % [1.6, 5.4] | 3.9 % [2.5, 6.1] |
+  | 8k – 16k | 0.158 | 62.4 % | 91.6 % | 8.4 % [6.0, 11.4] | 8.1 % [5.7, 11.5] |
+  | 16k – 32k | 0.192 | 61.5 % | 85.1 % | 14.9 % [12.3, 18.6] | 13.5 % [10.2, 18.4] |
+  | 32k – 64k | 0.225 | 58.0 % | 77.5 % | 22.5 % [17.5, 28.0] | 20.9 % [16.5, 26.6] |
+  | 64k – 128k | 0.231 | 53.5 % [49.8, 57.6] | 65.0 % | 35.0 % [26.4, 46.1] | — |
+
+  The same documents with 4 tokens a summary (N10's trained model; the switched control is not scored by bucket
+  yet): the summaries alone 79.3 / 79.7 / 79.0 / 75.8 / 71.0 %, the opened tokens alone 96.6 / 91.6 / 85.7 / 78.7 /
+  67.2 %; summaries alone minus opened alone, nats a token: +0.024 / +0.019 / +0.013 / +0.007 / **−0.009** (at 8
+  tokens +0.050 / +0.046 / +0.045 / +0.044 / +0.027). The normal read at 4 tokens against the control's is −0.001
+  in every bucket (−0.0009 / −0.0014 / −0.0010 / −0.0018 / −0.0012): no gain that grows with distance to 128k.
+  The start model and every screen give the control's profile (the interim model 34.8 % at 64k – 128k, N9's
+  selected rows 34.4 and 35.7 %, N7's solutions 37.2 %; all inside one another's intervals).
+  **Reading.** The 512 opened tokens are a fixed sample of a past that keeps growing, so alone they carry less
+  and less of it (97 → 65 % in five doublings, the last step the largest), and what the read loses without the
+  summaries grows with them (3 → 35 %). The summaries alone lose share slowly (62 → 54 %). So the last 4,096
+  tokens of a 64k document, where every screen was judged, are where the summaries matter least among the lengths
+  we care about; on this trend they are the main carrier somewhere past 256k, and 1M – 10M is their regime. It is
+  also why "the normal read does not move with the summary's size at 64k" says little about 1M.
+  **Queued, marks first: the same test at 262,144 (7 held-out documents: 2 books, 2 DOAB, 3 US GPO) and 524,288
+  (one US GPO document)** (`Cache/ops/docs256.sh`, on Odra `Cache/e41/docs256.sh`; nothing trained; the control as
+  trained, switched to 4 tokens with 16 nodes a block and to 2 tokens with 32; card 0 after slot 2, before the
+  control's second seed: gate PID 1217623 launched 09:01:08 UTC in place of PID 1208367, which I stopped; a length
+  that does not fit the card is recorded and skipped). Marks on the 128k – 256k bucket, 8 tokens: **only the
+  summaries ≥ 45 %** (opened tokens alone ≤ 55 %) = the trend holds, and from then on a screen of the summaries is
+  judged at 256k as well, on what only they carry; **≤ 38 %** = it flattens and the 128k tests stay the yardstick;
+  between = seven documents cannot tell. The size: the normal read at 4 tokens **≥ 0.003 better** than at 8 in that
+  bucket (it is 0.001 worse to equal at 64k, switched) = finer summaries pay in the normal read at length, the
+  first place they would; under 0.0015 = not by 256k. Past 512k there are no held-out natural documents: building
+  that set (documents of 1M – 4M tokens) is the yardstick the 10M work lacks.
+- **2026-12-23 09:02 UTC, held-out solutions at 4 tokens a summary: the switch alone lifts the answer's share from
+  63 % to 81 %, training adds nothing to it.** The 32 held-out OpenMathReasoning solutions of 8k – 32k tokens
+  (`trace_use.py`, as for N7), the answer's tokens, nats a token; the switched control scored on card 0 next to
+  N10's far read (ended 09:01:28 UTC; a small job inside my own slot):
+
+  | | off | normal read | summaries alone | summaries' share |
+  |---|---|---|---|---|
+  | N7's control (8 tokens) | 0.7484 | 0.5527 | 0.6257 | 62.7 % |
+  | the control switched to 4 tokens, 16 nodes a block | 0.7484 | 0.5544 | 0.5913 | 81.0 % |
+  | N10, trained at that setting | 0.7479 | 0.5507 | 0.5893 | 80.4 % |
+
+  Switched − control: share +17.8 points [+16.3, +19.4], higher on 32 of 32 solutions; the normal read +0.0017
+  [+0.0010, +0.0023]. Trained − switched: share −0.8 [−1.6, +0.1], summaries alone −0.0014 [−0.0033, +0.0004], the
+  normal read −0.0035 [−0.0044, −0.0027]. So N7's mark for "the summaries carry the reasoning state" (the answer's
+  share ≥ 75 %) is met by the setting with nothing trained, where a fifth of the rows being solutions gave 68 %;
+  what training at the size adds is the normal read's 0.002 – 0.004, the same small amount as on the documents.
 
 ## Result
 <Filled in after, by experiment-track.>
