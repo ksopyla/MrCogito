@@ -4892,9 +4892,9 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   | 128k documents (15), the share | 51.0 % | — | 67.6 % | — |
   | held-out worked solutions (32), the share | 62.7 % | 81.0 % | 80.4 % | −0.8 [−1.6, +0.1] |
   | held-out solutions, normal read / summaries alone | 0.5527 / 0.6257 | 0.5544 / 0.5913 | 0.5507 / 0.5893 | −0.0035 [−0.0044, −0.0027] / −0.0014 [−0.0033, +0.0004] |
-  | core (7 tasks) | 47.86 | (running) | 47.67 | — |
-  | RULER 16k, normal read | 48.8 | (running) | 48.0 (−0.8 [−1.6, −0.0] against the control) | — |
-  | RULER 16k through the summaries alone | 7.7 | 12.5 | 12.7 | +0.2 |
+  | core (7 tasks) | 47.86 | 47.86 | 47.67 | −0.19 |
+  | RULER 16k, normal read | 48.8 | 48.4 (−0.4 [−1.1, +0.4] against the control) | 48.0 (−0.8 [−1.6, −0.0] against the control) | −0.4 [−1.2, +0.3] |
+  | RULER 16k through the summaries alone | 7.7 | 12.5 | 12.7 | +0.2 [−1.0, +1.2] |
   | far read at 512k / 1M / 2M, later digits of 28 (whole numbers of 4) | 28 / 26 / 26 (4 / 2 / 2) | (running) | 27 / 26 / 26 (3 / 2 / 2) | — |
   | far read, seconds a depth at 2M | 1,054 | — | 1,763 | 1.7 times |
 
@@ -4912,7 +4912,11 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   with another job of mine and are not compared). **Whether 4 tokens ships is not decided here:** at 64k
   the normal read does not move with the size, and tonight's rows on texts of 256k – 1M (the 10:22 entry's size
   mark: the normal read at 4 against 8 tokens ≥ 0.003 better at 256k – 512k) are where it can show. The switched
-  control's own release tests and far read (the three "running" cells) end about 15:40 UTC.
+  control's own release tests ended 13:50 UTC (cells filled 14:40 UTC): core level with the control as trained
+  (47.86), RULER 16k 48.4, −0.4 [−1.1, +0.4] against it; the trained run against the switch −0.4 [−1.2, +0.3] on
+  the normal read and +0.2 [−1.0, +1.2] through the summaries alone, so on RULER neither the size nor training at
+  it moves the normal read by an amount clear of zero. Its far read (the last "running" cell) ends about 15:40
+  UTC.
 - **2026-12-23 11:39 UTC, N12 queued on card 0 behind tonight's long-document test and ahead of the control's
   second seed; its mix and its held-out scorer checked.** The waiting gate on card 0 was replaced by one with the
   chain `docs256.sh` → `queue_n12.sh` → `queue_n9s2.sh ctrl` (fires on the probe chain's last line or at 22:00
