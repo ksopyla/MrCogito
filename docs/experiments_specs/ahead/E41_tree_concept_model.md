@@ -4932,8 +4932,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   already copies a far long code at about 98 % a token when the tokens before are given, a 35-token ID comes
   out whole about 0.98^35 ≈ 45 % of the time even when the reply starts right, so the rows have two things to
   teach, the start of the reply and the last two points of token accuracy, and the held-out token accuracy says
-  which one moved. The first token of a code is right 80 % of the time with the facts out of reach (it is a
-  predictable token), so the first-token column is no evidence on these rows.
+  which one moved. The first token of a code is right 80 % of the time with the facts out of reach: a code that
+  begins with a digit starts with a bare space token in our tokenizer. **Fixed 12:22 UTC, before any result:** the
+  scorer's start column is the answer's first token that is not white space. Two held-out rows with the control
+  on the fixed scorer (55 answers; 18 s a row): with the facts out of reach the start is right for 0 of 27
+  answers of the new kinds; with the normal read, long codes 6 of 13 whole, the start right for 7 of 13, 97.4 %
+  of tokens; keyed 5 of 10 whole (92.3 % of tokens); short values of the old kinds 17 of 19 whole. So in the
+  rows' own format too, the control begins a far long code about half the time and a short value nearly always.
+  The name-chain task's saved replies (64k, the released model): five three-letter strings, then the prompt's
+  first line again, with no name of the answer in 96 of 100; the task is not attempted, which is reasoning over
+  the read facts and not this screen's subject.
 
 ## Result
 <Filled in after, by experiment-track.>
