@@ -5611,6 +5611,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   88.3), the normal read 2.2416, +0.0023 [+0.0015, +0.0030] against the trained read. Each halving of the summary
   adds 12 – 18 points with nothing trained. RULER through the summaries at 2 tokens is running (mark ≥ 30; under
   20).
+- **2026-12-23 23:24 UTC, the words the summaries miss are the report's own rare words** (`Cache/ops/report_token_source.py`,
+  CPU; the same 90 held-out summaries, their 43,780 content tokens: plain content words, names, numbers and their
+  pieces; far gain 1.255 nats a token, 0.636 left unrecovered through the summaries alone). 91.6 % of these tokens
+  are words the report itself used. By how often the report uses the word (share of the tokens / far gain a
+  token / the summaries' share / share of the unrecovered part): not in the report 8.4 % / 0.201 / 32 % / 1.8 %;
+  once 7.6 % / 1.931 / **38.6 %** / 14.3 %; 2 – 4 times 15.9 % / 1.824 / 42.8 % / 26.1 %; 5 – 19 times 33.2 % /
+  1.405 / 48.9 % / 37.5 %; 20 times or more 34.9 % / 0.956 / **61.1 %** / 20.4 %. The far past is worth most on the
+  words a report uses once or a few times (twice the gain of its frequent words), and that is where the summaries
+  deliver least: they carry what a block is about better than what it says once. Words used at most four times
+  are 23.5 % of the content tokens, 35 % of the far gain and 40 % of the unrecovered part. Where the word last
+  stood matters little (within 2k tokens of the report's end 51.5 %, 2k – 8k back 46.7, further 42.6). At 4 tokens
+  a summary the same split reads 60.9 / 63.8 / 68.8 / 77.3 % (once → 20 or more): the finer size helps the rare
+  words most (+22 points against +16) and keeps the order. For N17 this says the rows put the training signal
+  where the summaries are weakest (a summary's rare report words). N17's held-out read is reported by this split
+  too (set now, outside the keep rule: on words used at most four times the share is 41.4 % untrained; 48 % or
+  more would say the rows taught the rare words, not only the frequent ones).
 
 ## Result
 <Filled in after, by experiment-track.>

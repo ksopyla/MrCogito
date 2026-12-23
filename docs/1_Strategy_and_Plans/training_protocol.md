@@ -49,6 +49,8 @@
 > not numbers and names (11 %); at 4 tokens a summary every kind rises alike (48 → 68 %). On the 64k
 > documents the summaries alone carry 57 / 74 / 86 % of the far gain at 8 / 4 / 2 tokens with nothing trained.
 > The 256k stage raised what they carry of a report from 36 to 50 %; the 128k stages added nothing.
+> The words they miss are the report's own rare words: 39 % of the far gain carried on a word the report uses
+> once, 61 % on one it uses 20 times or more; the far past is worth twice as much on the rare ones.
 >
 > **v2.4 (2026-12-22): the summary's size, not the data or the objective, sets what the summaries carry.** Three
 > screens on the interim model (600 rows of 128k each, a home card). Worked solutions as a fifth of the rows raise
