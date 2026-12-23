@@ -5000,6 +5000,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   per-task table says whether a tenth of the rows brings the long ID back to 60 without losing the frequent
   words (38), and its held-out "several values" group whether lists move with it. A composed last stage is the
   candidate after it; keyed IDs and chains need new row kinds or a change to the read.
+- **2026-12-23 14:45 UTC, N12: two more readings set before it runs (it starts about 04:00 UTC on 24 December).** The
+  rows built for it already hold lists: of the 4,077 answers in its 124 rows, 778 (19 %, about six a row) ask
+  for several values (`multi` 365, `list_numbers` 155, `list_codes` 130, `list_things` 128), each answered once
+  and then ended, so N12 is a first composed recall share and its per-task table reads more than the two ID
+  tasks. Set now from the table above, as readings and not pass marks: (a) *lists*: every value of one key ≥ 76
+  or several keys at once ≥ 72 (the control 66.0 and 63.8; this lineage's ranges 57 – 72 and 55 – 69; the 30B
+  lineage 80 – 90 and 67 – 76) = the list rows carry over to RULER's wording at a tenth of the rows; under 70 and
+  67 = they do not at this share; with the replies' repeats counted (the control: 67 and 88 of 100 replies
+  repeat a value). (b) *What the long ID costs*: the frequent-words task ≥ 30 (the control 38.0; the home
+  screens 29 – 43; 0 – 12 wherever the long ID was at 60 – 71 except P50 and C2c50) = the start of an ID comes
+  back without paying the instruction to ignore the filler; under 20 = the two trade in this recipe and the
+  composed stage needs a row kind for the second.
 
 ## Result
 <Filled in after, by experiment-track.>
