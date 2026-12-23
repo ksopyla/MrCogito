@@ -4815,6 +4815,67 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   is flat, the weaving to try next keeps each thread's amount of own past: fewer threads (2), or woven pieces
   added to a natural row rather than replacing three quarters of it, with look-alikes mined by the tree's own
   summaries (part 4, Stage 4 of the protocol).
+- **2026-12-23 11:26 UTC, where the RULER gap to Qwen3.5-0.8B sits, task by task: over half of it is three tasks
+  about long identifiers and name chains, which no training row of ours contains; N12 queued with its marks.**
+  The comparison tier (branch `claude/musing-cori-96b423` at bbd75997, its `results.csv` checked) gives the first
+  like-for-like 64k number: the released model 44.4 ± 1.4 on the 13 tasks against Qwen3.5-0.8B-Base 68.8 (16k:
+  48.9 against 79.0). By task, % of items right (ours at 16k = N7's control, release tests; ours at 64k = the
+  comparison tier's files for `concept-tree-140m-66.1bt`, read only; Qwen from `Cache/e41/compare150m/ruler_tasks.json`,
+  whose means 79.0 and 68.8 equal the tier's):
+
+  | task | ours 16k | ours 64k | Qwen 16k | Qwen 64k | gap 16k | gap 64k |
+  |---|---|---|---|---|---|---|
+  | one long ID (36 characters) to copy (`niah_single_3`) | 28.0 | 27.0 | 100.0 | 99.0 | 72.0 | 72.0 |
+  | long IDs looked up by long IDs (`niah_multikey_3`) | 9.0 | 9.0 | 92.0 | 74.0 | 83.0 | 65.0 |
+  | a chain of names with one value (`ruler_vt`) | 2.2 | 1.0 | 67.6 | 65.6 | 65.4 | 64.6 |
+  | every value of one key | 66.0 | 54.0 | 83.5 | 88.0 | 17.5 | 34.0 |
+  | most frequent words | 38.0 | 32.7 | 80.3 | 60.0 | 42.3 | 27.3 |
+  | question across passages / on one passage | 14.0 / 18.1 | 12.0 / 19.4 | 37.0 / 53.8 | 32.0 / 38.3 | 23.0 / 35.7 | 20.0 / 18.9 |
+  | several keys at once | 63.7 | 58.0 | 92.5 | 75.8 | 28.8 | 17.8 |
+  | one key among distractors / one pair among many alike | 81.0 / 81.0 | 83.0 / 70.0 | 95.0 / 99.0 | 94.0 / 62.0 | 14.0 / 18.0 | 11.0 / −8.0 |
+  | one number (two haystacks) | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 | 0 | 0 |
+  | most common words | 33.0 | 11.0 | 26.4 | 5.1 | −6.6 | −5.9 |
+  | **mean of 13** | **48.8** | **44.4** | **79.0** | **68.8** | **30.2** | **24.4** |
+
+  The first three rows are 56 % of the gap at 16k (220 of 393 task-points) and 64 % at 64k (202 of 317).
+  **What the replies say** (the released model at 64k, the tier's saved replies, 100 a task): one long ID: 27
+  right, 73 prose with no value at all (" the special magic uuid for devilish-charm. …"); long IDs keyed by long
+  IDs: 9 right, 71 begin with another pair's well-formed ID, 17 with a number, 3 prose; the name chain: 97 begin
+  with three-letter strings where the names have five letters. With the 11-28 findings (once the first token of a
+  long value is given, 99.7 % of its later tokens are right; a reply that starts with the colon holds the right ID
+  in every case) the first task is not memory: the value is held and the reply does not begin it. Across the six
+  screens from the interim model the one-long-ID task moves 24 – 38 and the keyed one 6 – 17 with nothing aimed at
+  them (the cooled 75B: 68), so the behaviour is there to be trained.
+  **What the training data holds** (`scripts/build_reasoning_rows.py`): the recall rows' longest value is a
+  6 – 10 character identifier, no fact is keyed by a code, and the long stage of every home screen is natural
+  documents only (the pool's `recall_128k`, `lookup_64k` and `multihop_64k` shards are not in its long phase).
+  **N12, one change against N7's control: a tenth of the long rows are recall rows with long identifiers.** The
+  builder's `recall_128k` rows (joined public-domain books, invented facts at sentence and paragraph boundaries, a
+  block of questions and statements-to-complete at the end) with three new kinds as 60 % of a row's 24 – 48 single
+  facts (`Cache/ops/build_longid_rows.py`: imports the builder from the training checkout, changes no file of
+  it): a named thing's code of 16 – 40 characters (the value is long); a fact whose subject is a code (the key is
+  long), its value a code, a short identifier, a number or a name; and a register of 8 – 40 `code – code` entries
+  with look-alike keys, one entry asked for (many alike). Shapes: 32 or 40 hex digits, hex in groups of six,
+  base-32 groups, mixed letters and digits, groups of four digits; not the 8-4-4-4-12 shape of a UUID and none of
+  the evals' words (the builder's banned list applies), so RULER's ID tasks stay a transfer test. Mix: the
+  control's sources at nine tenths and these rows at one tenth (60 of the 600 rows, about 1,300 facts of the new
+  kinds), everything else the control (the interim model, 1,200 steps of 65,536, two fifths summaries-only, seed
+  42). No name chains in this run: the state rows taught a chain's answer form and not the tracking (12-07), so
+  that is a separate question.
+  **Marks, set before the rows are built.** Against the control (48.8; paired by item, `ruler_items.py`):
+  *kept* = RULER 16k ≥ +3.0 with the interval clear of zero; *the start of a long value is a data matter* = the
+  one-long-ID task ≥ 60 (28; the screens' range 24 – 38), under 40 = not fixed at this share; *long keys* = the
+  keyed task ≥ 25 (9; range 6 – 17) = key matching is learned in part, under 15 = the read does not address by a
+  long code at this share (then a mechanism question: one 64-number key has to carry a 35-token string's
+  identity). The name chain: reported, no mark. *No harm:* the other ten tasks' mean within 1.5 of the control's;
+  64k normal within +0.002 of 2.2393; summaries-only within +0.003 of 2.3558 (two fifths of the new rows are read
+  through the summaries alone, which part B of the protocol warns about: the watch item); core within 0.5 of
+  47.86; far read within 2 later digits of 28 / 26 / 26. *Held-out rows of the same kinds* (the set's own val
+  rows, other books): whole-answer accuracy per kind, the normal read against the local-only read, for the
+  control before and for N12 after (reported; the control's numbers are the pre-flight). Card: the first of
+  cards 0 and 2 that is free after tonight's queue, the speed session's three 10M texts keeping their window on
+  card 2. If it passes, the place for these kinds is the recall recipe of stages 2 – 3 and the long stage's small
+  late share, and a plain-recall arm (the old kinds at the same share) separates the rows from the identifiers.
 
 ## Result
 <Filled in after, by experiment-track.>
