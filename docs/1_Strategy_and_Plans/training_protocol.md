@@ -45,6 +45,10 @@
 > named by title; at a tenth the summaries would be 0.5 % of what is read) and runs after N14.
 > The reading level on RULER's passages was set by the trunk (57 % with the passage alone at the cooled 50B, 52
 > after both long stages); the long ID's lost openings are the 256k stage's own, with or without the replay.
+> (10) What the summaries miss on a report's summary is ordinary content words (65 % of the unrecovered loss),
+> not numbers and names (11 %); at 4 tokens a summary every kind rises alike (48 → 68 %). On the 64k
+> documents the summaries alone carry 57 / 74 / 86 % of the far gain at 8 / 4 / 2 tokens with nothing trained.
+> The 256k stage raised what they carry of a report from 36 to 50 %; the 128k stages added nothing.
 >
 > **v2.4 (2026-12-22): the summary's size, not the data or the objective, sets what the summaries carry.** Three
 > screens on the interim model (600 rows of 128k each, a home card). Worked solutions as a fifth of the rows raise

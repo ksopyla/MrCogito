@@ -5582,6 +5582,35 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   a read: GAO ≥ 66 % (60.3), the second agency ≥ 62 % (57.3). (3) and (4) as set at 22:30 UTC; with a quarter of
   the rows changed the 64k documents are also read per source (US GPO first). Kept = (1) with (2) or (3). N17 is
   also read at 4 tokens a summary on the same rows (68.7 % untrained).
+- **2026-12-23 23:21 UTC, what the summaries miss on a report's summary, by kind of token; the cooled 50B on the report
+  rows; the woven-rows model on the wording probe; 2 tokens a summary on the 64k documents.**
+  **(a) By kind of token** (`Cache/ops/report_tokens.py`, `report_token_kinds.py`; the control on 8 held-out report
+  rows, 90 summaries, 72,584 tokens: far gain 0.949 nats a token, of which the summaries alone leave 0.493
+  unrecovered). Share of the tokens / far gain a token / the summaries' share of it / share of the unrecovered
+  part: plain content words 39.3 % / 1.575 / 48.0 % / **65.2 %** (those new to the summary 21.6 % / 2.091 / 49.3 % /
+  46.4 %; the first choice right on 53 % of them as trained, 18 % with the far read off, 32 % through the
+  summaries); function words 27.0 % / 0.620 / 43.8 % / 19.1 %; names (a capital inside a sentence) 7.3 % / 1.187 /
+  55.0 % / 7.9 % (new ones 2.070 / 61.5 %); numbers 5.8 % / 0.594 / 51.0 % / 3.4 %; word pieces and marks the
+  rest. What the summaries fail to deliver is not the numbers and the names (11 % of the unrecovered loss, and
+  carried a little better than plain words) but which ordinary content words the report used. At 4 tokens a
+  summary (the same rows, the control's weights) every kind rises alike: numbers 51 → 69 %, names 55 → 74, content
+  words 48 → 68, function words 44 → 66; the unrecovered part falls 0.493 → 0.306 with the same make-up (65.6 % on
+  content words). The limit is resolution for ordinary content, the same for every kind of token: the headroom
+  report rows can train on, and the headroom the size switch buys with nothing trained.
+  **(b) The cooled 50B on the held-out report rows** (22:56:58 – 23:15:37 UTC): 1.540 / 2.490 / 2.149, share
+  **35.9 %** (direct 37.7, delayed 32.3). Models with no report rows: 35.9 (the trunk) → 50.5 (after the 256k
+  stage) → 48.6 and 48.0 (after a 128k stage). The 256k stage raised what the summaries carry of a report by 15
+  points; the 128k stages, summaries-only rows included, added nothing. N17's marks stand (≥ 56 %; under 52 = not
+  learned).
+  **(c) Wording probe 1 on the woven-rows model** (22:24:03 – 23:19:37 UTC): the uuid in RULER's form begun 64.0 %
+  (the control 45.3, the cooled 50B 70.3), the code 90.6 (76.5), the number 98.5 (96.9); in our quiz form the uuid
+  73.4 (75.0). Weaving gives back most of the long ID's lost openings in RULER's wording, which is where its +15
+  on that task came from: a switch skill, and N14 trains it directly.
+  **(d) 2 tokens a summary on the 64k documents** (the control's weights switched, `n256p32`; done 23:16:19 UTC):
+  through the summaries alone 2.2769, **86.0 %** of the far gain (8 tokens 56.7, 4 tokens 74.4; by source 84.7 –
+  88.3), the normal read 2.2416, +0.0023 [+0.0015, +0.0030] against the trained read. Each halving of the summary
+  adds 12 – 18 points with nothing trained. RULER through the summaries at 2 tokens is running (mark ≥ 30; under
+  20).
 
 ## Result
 <Filled in after, by experiment-track.>
