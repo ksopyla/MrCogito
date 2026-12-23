@@ -1073,7 +1073,14 @@ past its window (1M → 10M), and in what a tree of summaries makes possible (ha
 - Which RULER tasks are data, and which are the read? The one-long-ID task looks like data (the value is held,
   the reply does not begin it); looking long IDs up by long IDs may be the read (one 64-number key has to carry
   a 35-token string's identity); the name chain is reasoning over read facts. N12 separates the first two (part
-  I, item 6).
+  I, item 6). **Across the 36 tested checkpoints (E41 log, 2026-12-23 14:44 UTC):** the skills are held by small doses
+  of rows and traded by whichever stage ran last. The one-long-ID task is 55 – 71 in eleven checkpoints and
+  24 – 38 in the home screens (a reply that begins an ID has the right one); every value of one key is 80 – 90 in
+  the 30B lineage and 57 – 72 after; the frequent words are 0 – 12 or 29 – 43. Each task's repeatedly reached
+  level adds up to 58.5 on the mean of 13 against the control's 48.8 and the best single checkpoint's 52.0, so
+  the last long stage should carry a small share of recall rows of every kind to keep (N12 is the first of
+  them). Keyed long IDs (at most 17) and the name chain (at most 13) are low everywhere: new row kinds or the
+  read. List replies repeat a value or count up from the first one where they should read again.
 - Short replay inside 256k rows: packed short documents, or separate 4k rows in the same stage?
 - How to build document QA for long documents without a large model (programmatic questions over entities and
   numbers, or a small generator on Odra)?

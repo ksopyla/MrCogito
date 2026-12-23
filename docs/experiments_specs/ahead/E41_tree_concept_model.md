@@ -4912,7 +4912,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   with another job of mine and are not compared). **Whether 4 tokens ships is not decided here:** at 64k
   the normal read does not move with the size, and tonight's rows on texts of 256k – 1M (the 10:22 entry's size
   mark: the normal read at 4 against 8 tokens ≥ 0.003 better at 256k – 512k) are where it can show. The switched
-  control's own release tests ended 13:50 UTC (cells filled 14:40 UTC): core level with the control as trained
+  control's own release tests ended 13:50 UTC (cells filled 14:39 UTC): core level with the control as trained
   (47.86), RULER 16k 48.4, −0.4 [−1.1, +0.4] against it; the trained run against the switch −0.4 [−1.2, +0.3] on
   the normal read and +0.2 [−1.0, +1.2] through the summaries alone, so on RULER neither the size nor training at
   it moves the normal read by an amount clear of zero. Its far read (the last "running" cell) ends about 15:40
@@ -4946,6 +4946,60 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   The name-chain task's saved replies (64k, the released model): five three-letter strings, then the prompt's
   first line again, with no name of the answer in 96 of 100; the task is not attempted, which is reasoning over
   the read facts and not this screen's subject.
+- **2026-12-23 14:44 UTC, RULER 16k across the 37 tested models of this architecture (36 checkpoints and the control read at 4
+  tokens a summary): each recipe holds a different set of skills, and no checkpoint holds them together. Each task's repeatedly reached level adds up to 58.5 against
+  the control's 48.8 and the best single checkpoint's 52.0.** Read-only, on the release tests' saved replies
+  (`Cache/e41/release_pull/cpt_*/ruler/ruler_16k_answers.jsonl`; 100 items a task, the same prompts in every
+  one; the five raw trunk checkpoints 40B – 75B included). % of items right:
+
+  | task | min | median | median of the top five | max (where) | N7's control |
+  |---|---|---|---|---|---|
+  | one long ID to copy (`niah_single_3`) | 0 | 28.0 | 66.0 | 71 (C3c75rep) | 28.0 |
+  | every value of one key (`niah_multivalue`) | 5.2 | 66.5 | 87.8 | 89.8 (S30x2rep) | 66.0 |
+  | several keys at once (`niah_multiquery`) | 3.0 | 64.2 | 73.5 | 75.5 (S30a) | 63.8 |
+  | one key among distractors (`niah_multikey_1`) | 18 | 85.0 | 96.0 | 98 (probe30Bdecay) | 81.0 |
+  | one pair among many alike (`niah_multikey_2`) | 0 | 69.0 | 85.0 | 92 (N9s2sel) | 81.0 |
+  | most frequent words (`ruler_fwe`) | 0 | 13.3 | 42.0 | 43.0 (N9s2sel) | 38.0 |
+  | most common words (`ruler_cwe`) | 5.7 | 27.5 | 38.4 | 40.1 (N7trace) | 33.0 |
+  | question across passages / on one passage | 11 / 2.7 | 17.0 / 18.1 | 23.0 / 24.1 | 24 (S30b) / 36.1 (probe30Banneal) | 14.0 / 18.1 |
+  | long IDs looked up by long IDs (`niah_multikey_3`) | 0 | 4.0 | 14.0 | 17 (N7trace) | 9.0 |
+  | a chain of names (`ruler_vt`) | 0.4 | 3.2 | 10.2 | 13.2 (probe30Bdecay) | 2.2 |
+  | one number (two haystacks) | 100 / 13 | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+  | **mean of 13** | | | **58.5** | **61.5** (each task's own best) | **48.8** |
+
+  **What moves, by tens of points, with nothing aimed at it.** (1) *One long ID*: 55 – 71 in eleven checkpoints
+  (both cool-downs 65 and 68, the 30B probes 60 and 66, the C3 stages 65 and 71, C2c50 55, C2C3c50 57, P50 57
+  and 62, R60c2c3c50 62), 24 – 38 in the interim model and the six home screens from it, 15 – 27 in the eight S30
+  checkpoints. In every checkpoint the score and the replies holding no ID at all add to 99 – 100: a reply that
+  begins an ID has the right one, so the task is the decision to begin. The 256k natural-document stage that
+  made the interim model took it from 65 (the cooled 50B) to 29 and took the frequent-words task from 3.7 to
+  37.7. (2) *Most frequent words*: 0 – 12 where 70 – 100 of the replies are the filler dots the prompt says to
+  ignore (both cool-downs, the 30B probes, S30, the 75B's two stages), 29 – 43 in C2c50, C2rep50, P50 and every
+  home screen.
+  (3) *Every value of one key*: 80 – 90 in the twelve checkpoints of the 30B lineage (S30, the probes), 57 – 72
+  in the 50B and 75B lineage; several keys at once 67 – 76 against 55 – 69. Cooled checkpoints: 86.5 at 30B (the
+  probe), 69.2 at 50B, 71.8 at 75B; the raw trunk 45.5 / 24.2 / 5.2 / 17.2 / 28.8 at 40B – 75B. So the trunk
+  loses it as it runs and a cool-down brings back about 70, not 87. Both the long ID and the frequent words are high together in P50s42 (62 and 37.7) and C2c50 (55
+  and 35.7), so they do not exclude each other. (4) *Low in every checkpoint*: long IDs keyed by long IDs (at
+  most 17), the name chain (at most 13.2), the two question tasks (at most 24 and 36).
+  **How the list replies fail** (N7's control): all four values in 34 of 100 replies (every value of one key)
+  and 15 of 100 (several keys at once); 67 and 88 replies repeat a value already written, 42 and 18 hold a
+  number that is not among the asked values (the released model at 64k counts up from the first value: "3832732,
+  3832733, 3832734, …"). After the first value the reply follows a local pattern, repeating or counting, where
+  it should read again. Frequent words: 23 replies are dots only, all three words in 6; common words: 75 replies
+  repeat words.
+  **Reading.** These are behaviours held by small doses of rows and traded by whichever stage ran last; the
+  mean stays at 43 – 52 in all 32 post-trunk models because each recipe wins some and loses others. The
+  top-five median flatters (a selection over 37 models, a task's standard error 4 – 5 points), but the three
+  large pieces are group differences of 20 – 40 points over 8 – 12 checkpoints each. Held together at those levels
+  the long ID (+38), every value of one key (+22) and several keys (+10) are +5.4 on the mean of 13, about 54
+  against Qwen3.5-0.8B's 79.0; the rest of that gap is the keyed IDs, the name chain, the two question tasks and
+  the frequency tasks, which no recipe of ours has reached. **For the protocol:** the last long stage carries a
+  small share of recall rows of every kind the model is to keep (long values begun at once, lists with each
+  value once and then an end, an instruction with an exception), which is N12's design made general; N12's
+  per-task table says whether a tenth of the rows brings the long ID back to 60 without losing the frequent
+  words (38), and its held-out "several values" group whether lists move with it. A composed last stage is the
+  candidate after it; keyed IDs and chains need new row kinds or a change to the read.
 
 ## Result
 <Filled in after, by experiment-track.>
