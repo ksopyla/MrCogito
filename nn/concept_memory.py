@@ -50,7 +50,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from nn.exact_read import GroupIndex, OpenTable, _split_queries, choose, doc_starts, groups_from_spans
+from nn.exact_read import (GroupIndex, OpenTable, _split_queries, choose, doc_starts, groups_from_spans,
+                           groups_from_spans_sliced)
 
 
 # ------------------------------------------------------------------------------------------------ encoder
@@ -204,6 +205,92 @@ def build_concepts(k: torch.Tensor, v: torch.Tensor, x: Optional[torch.Tensor], 
     return ConceptIndex(groups=gi, centroid=F.normalize(mu_k.detach(), dim=-1), n=n_flat,
                         mu_k=mu_k, var=var.reshape(B, nb * per_block), mu_v=mu_v.reshape(B, nb * per_block, d),
                         z=z, block_of=block_of, c_doc=c_doc, labels=labels, block=block, per_block=per_block)
+
+
+@torch.no_grad()
+def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, *, block: int,
+                          per_block: int, iters: int = 3, tau: float = 0.05, chunk: int = 256,
+                          known: Optional[torch.Tensor] = None, centroid: bool = True) -> Optional[ConceptIndex]:
+    """`build_concepts` (no x, no given labels) computed `chunk` blocks at a time (2026-12-19, evaluation only).
+
+    `known` [B, n, block] (any integer type; 2026-12-22, long sessions): the grouping of the row's first n blocks,
+    kept from an earlier build of the same row when it was shorter (the streamed read's previous window, the cached
+    decoder's last block end). A block's grouping depends only on its own keys and on which of them are valid, and
+    neither changes when tokens are appended, so those blocks are not grouped again (the grouping is most of a
+    build's time); their statistics and member links are computed from the kept labels as for every other block.
+    `centroid` False: the unit mean keys are left out (an empty tensor): no read uses them (4 bytes a token and
+    dimension, per pass, in a session that keeps every pass's index).
+
+    Each block's grouping (farthest-point start, Sinkhorn rounds) and statistics depend only on that block's keys,
+    and `groups_from_spans_sliced` gives the same member links, so the result is the whole-row build's, field for
+    field (up to kernel-order rounding in the grouping's matmuls; tests/test_sliced_build.py). What changes is the
+    peak memory of the streamed read past 4M: the whole-row build holds fp32 copies of every key and value, the unit
+    keys, the [B, nb, block, K] one-hots and the grouping's [N, L, K] logits at once (with the group links ≈ 3.8 KB
+    a token, ≈ 40 GB at 10M); sliced, those exist for one chunk of blocks."""
+    B, S = doc.shape
+    d = k.shape[-1]
+    nb = (S - 1) // block - 1
+    if nb <= 0:
+        return None
+    L = nb * block
+    valid_all = ((doc >= 0) & ~sink)[:, :L]
+    labels_l, n_l, muk_l, var_l, muv_l = [], [], [], [], []
+    ar = torch.arange(per_block, device=k.device)
+    n_known = 0
+    if known is not None:
+        if known.dim() != 3 or known.shape[0] != B or known.shape[2] != block:
+            raise ValueError(f"known labels must be [B, n, {block}], got {tuple(known.shape)}")
+        n_known = min(int(known.shape[1]), nb)
+    cuts = list(range(0, n_known, chunk)) + list(range(n_known, nb, chunk)) + [nb]   # no chunk straddles n_known
+    for b0, b1 in zip(cuts[:-1], cuts[1:]):
+        n_c = b1 - b0
+        kk = k[:, b0 * block:b1 * block, 0].float()
+        vv = v[:, b0 * block:b1 * block, 0].float()
+        if b1 <= n_known:
+            labels = known[:, b0:b1].long()
+        else:
+            valid = valid_all[:, b0 * block:b1 * block]
+            unit = F.normalize(kk, dim=-1).reshape(B * n_c, block, d)
+            labels = concept_labels(unit, valid.reshape(B * n_c, block), per_block, iters=iters,
+                                    tau=tau).view(B, n_c, block)
+            del unit
+        onehot = (labels[..., None] == ar).float()
+        n = onehot.sum(2)
+        inv = 1.0 / n.clamp_min(1.0)
+        kb = kk.reshape(B, n_c, block, d)
+        mu_k = torch.einsum("bnlk,bnld->bnkd", onehot, kb) * inv[..., None]
+        sq = torch.einsum("bnlk,bnl->bnk", onehot, (kb ** 2).sum(-1)) * inv
+        var = (sq - (mu_k ** 2).sum(-1)).clamp_min(0.0) / d
+        mu_v = torch.einsum("bnlk,bnld->bnkd", onehot, vv.reshape(B, n_c, block, d)) * inv[..., None]
+        labels_l.append(labels)
+        n_l.append(n)
+        muk_l.append(mu_k)
+        var_l.append(var)
+        muv_l.append(mu_v)
+        del kk, vv, onehot, kb, sq
+    labels = torch.cat(labels_l, 1)
+    n = torch.cat(n_l, 1)
+    mu_k = torch.cat(muk_l, 1)
+    var = torch.cat(var_l, 1)
+    mu_v = torch.cat(muv_l, 1)
+    del labels_l, n_l, muk_l, var_l, muv_l
+    db = doc[:, :L].reshape(B, nb, block)
+    one_doc = (db == db[..., :1]).all(-1) & (db[..., 0] >= 0)
+    blk_doc = torch.where(one_doc, db[..., 0], torch.full_like(db[..., 0], -1))
+    c_doc = blk_doc.repeat_interleave(per_block, dim=1)
+    n_flat = n.reshape(B, nb * per_block)
+    c_doc = torch.where(n_flat > 0, c_doc, torch.full_like(c_doc, -1))
+    block_of = torch.arange(nb, device=k.device).repeat_interleave(per_block)
+    ds = doc_starts(doc)
+    g_close = ((block_of + 2) * block)[None].expand(B, -1).contiguous()
+    gi = groups_from_spans_sliced(labels, [b * block for b in range(nb)], S=S, per_span=per_block, doc_start=ds,
+                                  g_close=g_close, g_doc=torch.zeros_like(g_close), any_doc=True, sink=sink,
+                                  chunk=chunk)
+    mu_k = mu_k.reshape(B, nb * per_block, d)
+    return ConceptIndex(groups=gi, centroid=F.normalize(mu_k, dim=-1) if centroid else mu_k.new_zeros((B, 0, d)),
+                        n=n_flat, mu_k=mu_k,
+                        var=var.reshape(B, nb * per_block), mu_v=mu_v.reshape(B, nb * per_block, d), z=None,
+                        block_of=block_of, c_doc=c_doc, labels=labels, block=block, per_block=per_block)
 
 
 def token_update(cidx: ConceptIndex, dv: torch.Tensor, S: int) -> torch.Tensor:
@@ -445,9 +532,9 @@ def _attend_concepts_flex(q, k, v, *, K, V, cidx, use_sum, two, doc32, sk, ds, n
     LSA arm (E37 stage 0, 2026-11-07): it gathers its buffers for every raw entry too. Exact: the merge is the
     single softmax over both. The length scale (`logrho` [B, S], one value per query) enters at the merge: adding
     log ρ to the summary call's log-sum-exp equals adding it to every summary logit."""
-    from torch.nn.attention.flex_attention import AuxRequest, create_block_mask
+    from torch.nn.attention.flex_attention import AuxRequest
 
-    from nn.perceiver_ar_lm import _chunked_block_mask, _CHUNKED_MASK_PAIRS, _get_flex
+    from nn.perceiver_ar_lm import _chunked_block_mask, _CHUNKED_MASK_PAIRS, _get_flex, compiled_block_mask
 
     B, S, h, d = q.shape
     g = k.shape[2]
@@ -473,8 +560,7 @@ def _attend_concepts_flex(q, k, v, *, K, V, cidx, use_sum, two, doc32, sk, ds, n
     if S * C > _CHUNKED_MASK_PAIRS:
         bm2 = _chunked_block_mask(spred, B=B, Q_LEN=S, KV_LEN=C, device=q.device)
     else:
-        bm2 = create_block_mask(spred, B=B, H=None, Q_LEN=S, KV_LEN=C, device=q.device,
-                                _compile=torch.cuda.is_available())
+        bm2 = compiled_block_mask(spred, B=B, Q_LEN=S, KV_LEN=C, device=q.device)
     o2, aux2 = flex(qt, Ks.transpose(1, 2).contiguous(), Vs.transpose(1, 2).contiguous(), block_mask=bm2,
                     score_mod=smod, enable_gqa=(g != h), return_aux=AuxRequest(lse=True))
     return merge_calls(o1, l1, o2, aux2.lse, logrho, q.dtype).transpose(1, 2)

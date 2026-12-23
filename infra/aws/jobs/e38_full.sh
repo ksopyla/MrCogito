@@ -40,7 +40,7 @@ unset E33N_FLOW
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # plain names for the W&B board (author 2026-11-14: models named plainly on dashboards, codes as a secondary label)
-case "$SIZE" in m120t) SZP="150M";; m100) SZP="100M";; s30) SZP="30M";; *) SZP="$SIZE";; esac
+case "$SIZE" in m120t) SZP="150M";; m100) SZP="100M";; s30) SZP="30M";; m490d) SZP="0.5B";; *) SZP="$SIZE";; esac
 case "$OPT" in adam) OPTP="AdamW";; *) OPTP="Muon";; esac
 for ARM in "$@"; do
   RUN="e33n_${SIZE}_${ARM}${TAG:+_$TAG}_tok${TT}_seed${SEED}"
@@ -59,6 +59,7 @@ for ARM in "$@"; do
     tree_xl_scan) ARMP="tree concept model, top-down summaries, every concept scored for opening";;
     tree_xl_scan_rr_open) ARMP="tree concept model, re-ranked opening, every row a bounded read";;
     tree_xl_learn) ARMP="tree concept model, learned summaries and next-concept loss";;
+    e42) ARMP="concept tree with a thinking loop and a trained carry";;
     *) ARMP="$ARM";; esac
   export E33N_PLAIN="$SZP $ARMP${E38_PLAIN_NOTE:+ $E38_PLAIN_NOTE}, $OPTP"
   export MC_WANDB_TAGS="$EXPT,$SIZE,$MIX,$ARM,opt-$OPT,seed$SEED${E38_BOARD:+,leaderboard}"

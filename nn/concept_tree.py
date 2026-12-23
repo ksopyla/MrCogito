@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Optional
+from typing import NamedTuple, Optional
 
 import torch
 import torch.nn as nn
@@ -578,10 +578,10 @@ def _attend_tree_flex(q, k, v, v1, *, tree: TreeIndex, X, opened, doc, sink, ds,
                       two, logrho):
     """The flex path: the raw-token call of the concept read, and one call over the summary entries of every level
     with the visibility rule in mask_mod and the bias in score_mod; merged by their log-sum-exp (exact)."""
-    from torch.nn.attention.flex_attention import AuxRequest, create_block_mask
+    from torch.nn.attention.flex_attention import AuxRequest
 
     from nn.concept_memory import _chosen_lookup, flex_raw_call, merge_calls
-    from nn.perceiver_ar_lm import _CHUNKED_MASK_PAIRS, _chunked_block_mask, _get_flex
+    from nn.perceiver_ar_lm import _CHUNKED_MASK_PAIRS, _chunked_block_mask, _get_flex, compiled_block_mask
 
     B, S, h, d = q.shape
     g = k.shape[2]
@@ -634,8 +634,7 @@ def _attend_tree_flex(q, k, v, v1, *, tree: TreeIndex, X, opened, doc, sink, ds,
     if S * n_e > _CHUNKED_MASK_PAIRS:
         bm = _chunked_block_mask(spred, B=B, Q_LEN=S, KV_LEN=n_e, device=q.device)
     else:
-        bm = create_block_mask(spred, B=B, H=None, Q_LEN=S, KV_LEN=n_e, device=q.device,
-                               _compile=torch.cuda.is_available())
+        bm = compiled_block_mask(spred, B=B, Q_LEN=S, KV_LEN=n_e, device=q.device)
     o2, aux2 = _get_flex()(q.transpose(1, 2).contiguous(), Ks.transpose(1, 2).contiguous(),
                            Vs.transpose(1, 2).contiguous(), block_mask=bm, score_mod=smod, enable_gqa=(gs != h),
                            return_aux=AuxRequest(lse=True))
@@ -833,19 +832,33 @@ def sparse_index(tree: TreeIndex) -> dict:
     count [B, n_{ℓ+1}] long): the entries of level ℓ sorted by parent, and where each node of level ℓ + 1 finds its
     children in that order (a node has 8 children on average and up to 64: packed, not padded). `roots[ℓ]` = (ids
     [B, R] long, ok [B, R] bool): the level's nodes that never get a parent (the top level, a document's last
-    containers, the children of a container that holds two documents), or None when the level has none."""
+    containers, the children of a container that holds two documents), or None when the level has none.
+    `doc_roots[ℓ]` = (ids [B, R'] long, frm [B, R'] long, off int) or None (2026-12-17): the roots of a document
+    (doc ≥ 0, the only ones a query may follow or read as a summary) in entry order, their first readable positions
+    (BIG where a row has fewer) and the level's distance from a container's first position to its first readable
+    one. In entry order both a root's container start and its first readable position only grow (containers follow
+    the row; documents are contiguous), so a block of queries finds its documents' roots as one range of them
+    (`_root_blocks`): a row packed with hundreds of short documents has hundreds of times the roots of a row of one
+    book, and a query may read only its own document's."""
     B = tree.n.shape[0]
     dev = tree.n.device
-    kids, roots = {}, {}
+    kids, roots, doc_roots = {}, {}, {}
     for lv in range(1, tree.levels + 1):
         lo, hi = tree.span(lv)
         frm, pfrm = tree.frm[:, lo:hi], tree.pfrm[:, lo:hi]
         fr = (frm < BIG) & (pfrm >= BIG)
         R = int(fr.sum(1).max()) if hi > lo else 0
-        roots[lv] = None
+        roots[lv] = doc_roots[lv] = None
         if R:
             idx = fr.to(torch.int8).argsort(dim=1, descending=True, stable=True)[:, :R]
             roots[lv] = (idx + lo, fr.gather(1, idx))
+            fd = fr & (tree.doc[:, lo:hi] >= 0)
+            Rd = int(fd.sum(1).max())
+            if Rd:
+                di = fd.to(torch.int8).argsort(dim=1, descending=True, stable=True)[:, :Rd]
+                cb = 1 if lv <= 2 else tree.fan ** (lv - 2)                     # blocks a container of the level spans
+                doc_roots[lv] = (di + lo, torch.where(fd.gather(1, di), frm.gather(1, di), torch.full_like(di, BIG)),
+                                 (cb + 1) * tree.cidx.block)
         if lv == tree.levels:
             break
         plo, phi = tree.span(lv + 1)
@@ -856,7 +869,32 @@ def sparse_index(tree: TreeIndex) -> dict:
         cnt = torch.zeros(B, n_par + 1, dtype=torch.long, device=dev).scatter_add_(1, key, torch.ones_like(key))
         start = cnt.cumsum(1) - cnt
         kids[lv] = (order + lo, start[:, :n_par], cnt[:, :n_par])
-    return {"kids": kids, "roots": roots}
+    return {"kids": kids, "roots": roots, "doc_roots": doc_roots}
+
+
+# The top-down read scores, per block of queries, only the roots of the block's documents (`_root_blocks`). False:
+# every query scores every root of the row, as before 2026-12-17 (the reference of tests/test_concept_tree.py).
+ROOTS_BY_DOC = True
+
+
+@torch.no_grad()
+def _root_blocks(doc_roots: tuple, doc_start: torch.Tensor, blk: int) -> tuple:
+    """Each block of queries' range of one level's roots of a document (`sparse_index` `doc_roots`): the roots whose
+    container starts at or after the start of the document at the block's first position (the block's documents
+    and none before them), readable by the block's last position. That holds every root any of the block's queries
+    may follow or read (its own document's, readable at its position); the read's masks stay as they are. Positions
+    only, no sort and no document ids: values below 2²⁴ for rows up to 16M (MPS sorts int64 through fp32).
+    doc_start [B, S] (each position's document start) → (ids [B, R'], start [B, T], count [B, T], the largest count
+    of each block over the rows: a list of T ints), T = ⌈S / blk⌉."""
+    ids, frm, off = doc_roots
+    B, S = doc_start.shape
+    T = -(-S // blk)
+    first = torch.arange(T, device=frm.device) * blk
+    last = (first + blk).clamp(max=S) - 1
+    start = torch.searchsorted(frm, (doc_start[:, first] + off).contiguous())
+    end = torch.searchsorted(frm, last[None].expand(B, T).contiguous(), right=True)
+    cnt = (end - start).clamp_min(0)
+    return ids, start, cnt, cnt.amax(0).tolist()
 
 
 def set_tree_carry(model, keep: int, mode: str = "add", upto: int = 2) -> None:
@@ -881,6 +919,136 @@ def set_tree_carry(model, keep: int, mode: str = "add", upto: int = 2) -> None:
     model._tree_carry_stores = stores or None
 
 
+def set_stream_slice(model, chunk: int) -> int:
+    """Evaluation (2026-12-19): the streamed read (`PerceiverARLM.hidden_states_streamed`) builds each window's
+    concepts and member links `chunk` blocks at a time (`nn.concept_memory.build_concepts_sliced`): the same index,
+    a fraction of the peak memory, so a 10M row fits a 24 GB card. 0 switches it off (the whole-row build). Only
+    the streamed read looks at it. Returns the tree reads changed."""
+    n = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["stream_slice"] = max(0, int(chunk))
+            n += 1
+    return n
+
+
+# The scan of every closed concept (`tree_read_sparse`'s `scan_concepts`), 2026-12-22: `SCAN_FAST` False is the scan
+# as first written (a product and a running maximum per head, a mask per chunk, one top-k over the row), the
+# reference of tests/test_scan_fast.py. `SCAN_HEADS`: heads per product in the fast scan (0 = all in one).
+# `SCAN_GROUP`: the group size of the two-step top-k (0 = one top-k over the row).
+SCAN_FAST = True
+SCAN_HEADS = 0
+SCAN_GROUP = 64
+# `SCAN_PRE` n > 1 (off by default; rows of `SCAN_PRE_FROM` concepts or more): the scan's products are made in half
+# precision, which only pick n × the wanted number of candidates per query; the candidates' scores are then computed
+# in fp32 as before and decide. A query's choice is the full fp32 scan's unless a concept outside its candidates
+# was misjudged by more than the margin checked for it: the fp32 score of its last chosen concept must exceed the
+# half-precision score of its last candidate by twice the largest half-precision error seen on its candidates, and
+# by `SCAN_PRE_GAMMA` × |q| × the largest concept key norm; a query that fails the check is scanned in fp32.
+# `SCAN_STATS` counts the queries scanned this way and those scanned again.
+SCAN_PRE = 0
+SCAN_PRE_FROM = 1 << 16
+SCAN_PRE_GAMMA = 0.01
+SCAN_PRE_DTYPE = torch.float16
+SCAN_STATS = {"queries": 0, "again": 0}
+# The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
+# a chunk's working memory stays near a number of elements (`per` a query: the candidates' logits, keys and values).
+# Every chunk carries a fixed cost of 15-25 ms on the host (the walk down, the gathers and the masks are a few
+# thousand small kernels), so small chunks leave the card idle: at the first size, 2^28, a 141.5M model's chunk is
+# one 512-token block up to 262k tokens, half a block from there (a fifth level in the tree: every block then
+# takes two chunks, +12 s per 65k-token window on a 3090, card utilisation 41-49 %), a seventh of a block at 10M.
+# Two things make the chunks larger without changing what is computed (a query's read does not depend on its
+# chunk; the results differ by float rounding, as with any other chunk size):
+#   * the fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product), so a query's row
+#     over every concept (2 × the concepts: most of `per` past 1M) no longer counts in the chunk's size;
+#   * without a graph on a CUDA card a chunk is `CHUNK_MAX` elements (2^30: three to four blocks of a 141.5M
+#     model's queries, about 3 GB of working memory), as long as that is within the share `CHUNK_ROOM` of the
+#     memory the card has free when the read starts (at `CHUNK_BYTES` bytes an element: with 0.4 and 4, from
+#     10.7 GB free). With less free it shrinks with the free memory, never below `CHUNK_ELEMS`. A fixed size
+#     wherever memory allows, so that two runs of one document cut their queries alike (the float rounding of a
+#     read depends on its chunks). `CHUNK_ROOM` 0: `CHUNK_ELEMS` whatever is free (the read as first written).
+CHUNK_ELEMS = 1 << 28
+CHUNK_ROOM = 0.4
+CHUNK_MAX = 1 << 30
+CHUNK_BYTES = 4
+SCAN_ELEMS = 1 << 28
+
+
+def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None) -> int:
+    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`): `CHUNK_MAX`
+    when the card's free memory allows it, less when it does not, `CHUNK_ELEMS` under a gradient, off a CUDA card
+    and at least. `free`: the free bytes, for the tests (else read from the card)."""
+    if grad or CHUNK_ROOM <= 0 or (dev.type != "cuda" and free is None):
+        return CHUNK_ELEMS
+    if free is None:
+        free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
+    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES)))
+
+
+class _Top(NamedTuple):
+    values: torch.Tensor
+    indices: torch.Tensor
+
+
+def _top_grouped(score: torch.Tensor, m: int) -> tuple:
+    """`score.topk(m, -1)` for wide rows, in two steps: the largest of each run of `SCAN_GROUP` entries, the best
+    `m` runs, then the best `m` entries of those runs (and of the row's last, incomplete run). The row's best m
+    entries lie in its best m runs (a run that holds one of them has a maximum no smaller than it, and fewer than
+    m runs can have a larger one), so the result is the direct top-k's wherever the scores differ; entries of
+    equal score at the cut, and the −inf entries of a row with fewer than m real ones, may come out as other ids
+    of the same score. score [B, c, n] fp32 → (values, ids) [B, c, m], best first."""
+    n = score.shape[-1]
+    g = int(SCAN_GROUP)
+    if g <= 1 or n < 8 * g * m:
+        top = score.topk(m, dim=-1)
+        return top.values, top.indices
+    B, c = score.shape[:2]
+    ng = n // g
+    body = score[..., :ng * g].view(B, c, ng, g)
+    runs = body.amax(-1).topk(m, dim=-1).indices                                         # [B, c, m]
+    cand = body.gather(2, runs[..., None].expand(B, c, m, g)).flatten(2)                 # [B, c, m · g]
+    ids = (runs[..., None] * g + torch.arange(g, device=score.device)).flatten(2)
+    if ng * g < n:
+        cand = torch.cat([cand, score[..., ng * g:]], -1)
+        ids = torch.cat([ids, torch.arange(ng * g, n, device=score.device).expand(B, c, -1)], -1)
+    top = cand.topk(m, dim=-1)
+    return top.values, ids.gather(2, top.indices)
+
+
+def scan_on(t: dict, i: int) -> bool:
+    """Whether pass `i` of a looped reading layer scans every closed concept: the tree's `scan`, and with
+    `scan_passes` n > 0 (off by default, `set_scan_passes`) only on its first n passes."""
+    n = int(t.get("scan_passes", 0) or 0)
+    return bool(t.get("scan")) and (n <= 0 or int(i) < n)
+
+
+def set_scan_passes(model, n: int) -> int:
+    """Test time (2026-12-22), an option that changes the read: only the first `n` passes of a looped reading layer
+    scan every closed concept; the later passes choose by the walk down the tree alone (what a model trained without
+    the scan does on every pass). The scan is the part of a long read whose time grows with the number of concepts
+    per query. 0: every pass scans (the default). Returns the tree reads changed."""
+    k = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["scan_passes"] = max(0, int(n))
+            k += 1
+    return k
+
+
+def set_stream_reuse(model, on: bool = True) -> int:
+    """Long sessions (2026-12-22): the streamed read keeps each block's grouping from one window to the next
+    (`Attention._tree_read_window`, `build_concepts_sliced`'s `known`) instead of grouping every block of the row
+    again in every window and pass. On by default: the same concepts (a block's grouping depends on its own keys
+    alone; tests/test_stream_reuse.py); `False` is the earlier whole-row build, the reference. Returns the tree
+    reads changed."""
+    n = 0
+    for mod in model.modules():
+        if isinstance(getattr(mod, "tree", None), dict):
+            mod.tree["stream_reuse"] = bool(on)
+            n += 1
+    return n
+
+
 def reads_top_down(reads: RowReads, route: str) -> bool:
     """A read the top-down path can make: a bound at every level, every row choosing by a node's own estimate."""
     own = bool(reads.descent.all()) if reads.descent is not None else route != "lookahead"
@@ -898,6 +1066,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     (the reason no row was longer than 65,536 tokens). Here a query scores, level by level from the top, only the
     nodes it may reach: the children of the nodes it followed one level up, and the level's roots (nodes whose
     parent is not closed yet, or never will be). Its cost is `follow` × children per level whatever the row's length.
+    A container that holds two documents is never built, so its children stay roots: a row packed with hundreds of
+    short documents has hundreds of times the roots of a row of one book. Each block of queries scores only the roots
+    of its own documents (2026-12-17, `_root_blocks`), so the cost does not grow with the documents in a row either.
 
     The same read as `tree_read_stream` for rows that choose by a node's own estimate (`descent`) with a bound at
     every level (`reads_top_down`): the same followed nodes, opened tokens and readable summaries, one fp32 softmax
@@ -938,8 +1109,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     choose, every later pass reads only their places (the union of their first n each) instead of its own."""
     from nn.exact_read import ChoiceList, counts
 
-    if carry is not None and torch.is_grad_enabled() and q.requires_grad:
-        raise ValueError("tree_carry is a test-time read (no gradient through the carried places)")
+    if carry is not None and carry.get("pass") is None and torch.is_grad_enabled() and q.requires_grad:
+        raise ValueError("tree_carry without a pass index is a test-time read (no gradient through the carried places)")
     B, Q, h, d = q.shape
     S = int(k.shape[1])
     q0 = int(q_offset)
@@ -973,17 +1144,40 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     rr = int(rerank) if (scan and opens) else 0
     if rr > 0:
         members[0] = member_table(gi)
+    # the roots a block of queries scores (2026-12-17): its documents' share of the level's roots (`_root_blocks`),
+    # whatever the row's number of documents; every root of the row only where the walk down opens the tokens (level
+    # 1 without the scan: a concept of another document may take one of a query's `width` places there, as in the
+    # streamed and table reads, so the read must score them all to stay that read)
+    rblk = {}
+    if ROOTS_BY_DOC and "doc_roots" in ix:
+        for lv in range(1, L + 1):
+            if ix["roots"][lv] is not None and not (lv == 1 and opens and not scan):
+                dr = ix["doc_roots"][lv]
+                rblk[lv] = None if dr is None else _root_blocks(dr, gi.doc_start, blk)
+
+    def n_roots(lv: int) -> int:
+        if lv in rblk:
+            return max(rblk[lv][3]) if rblk[lv] is not None else 0
+        return ix["roots"][lv][0].shape[1] if ix["roots"][lv] is not None else 0
+
     # a query's own candidates: about 8 children per followed node (the chunk size's estimate, with a margin)
     n_own = sum(max(kmax[lv + 1], 1) * 12 + 8 for lv in range(1, L))
-    n_sh = sum((ix["roots"][lv][0].shape[1] if ix["roots"][lv] is not None else 0) + (2 * fan + 1) * P
-               for lv in range(1, L + 1))
+    n_sh = sum(n_roots(lv) + (2 * fan + 1) * P for lv in range(1, L + 1))
     per = (2 * blk + n_sh) * h + (n_sinks + top_k + n_own) * (h + 2 * d) + (n_own * h * d if wide else 0)
     C1 = tree.n_concepts
-    if scan:
-        per += 2 * C1                                                                    # a query's row of the scan
     grad = torch.is_grad_enabled() and (q.requires_grad or any(needs))
+    if scan:  # a query's row of the scan; the fast scan slices its products by their own budget (`SCAN_ELEMS`)
+        own_slices = SCAN_FAST and WATCH is None and SCAN_ELEMS > 0 and not grad
+        per += 4 * min(max(int(width), int(rerank)), C1) if own_slices else 2 * C1
     acc: dict = {}                                                                       # slot → the gradient so far
     scan_keys: list = []                                                                 # the scan's key matrix, once
+    # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
+    # on the tree between calls without a gradient, for as long as the tree holds the same tensors
+    scan_sig = (bool(variance), str(q.dtype), id(tree.key), id(tree.route_key), id(tree.var), id(tree.n),
+                id(tree.route_bias), id(gi.g_close))
+    kept_scan = getattr(tree, "_scan_cache", None)
+    if scan and SCAN_FAST and WATCH is None and not grad and kept_scan is not None and kept_scan[0] == scan_sig:
+        scan_keys.extend(kept_scan[1:3])
 
     def accumulate(leaves: list, grads) -> None:
         for (slot, where, _), g in zip(leaves, grads):
@@ -998,6 +1192,107 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 idx = where.reshape(B, -1)
                 gg = g.reshape(B, idx.shape[1], *a.shape[2:]).float()
                 a.scatter_add_(1, idx.reshape(B, -1, *([1] * (a.dim() - 2))).expand_as(gg), gg)
+
+    @torch.no_grad()
+    def scan_top(qa, qp, m_top):
+        """The scan's best `m_top` concepts per query, (scores, ids) [B, ch, m_top] (2026-12-22, `SCAN_FAST`): the
+        same scores as the head-by-head scan below, with less work around the products. (1) A concept is readable
+        from a fixed position on and the concepts are in the order of the row, so a chunk of queries sees a prefix
+        of them: only that prefix is multiplied (half the work of a single forward over a whole row), and only the
+        few concepts that some of the chunk's queries see and others do not are masked. (2) What does not depend on
+        the query (log n, empty concepts, a row without a cap) is one bias row, made once per call. (3) The heads
+        go through one product and one maximum (`SCAN_HEADS` at a time), the queries in slices so the products
+        stay the size the head-by-head scan held. (4) The best of several hundred thousand concepts are found
+        group by group (`_top_grouped`)."""
+        if len(scan_keys) < 2:
+            bias = torch.where(tree.n[:, :C1] > 0, logn[:, :C1], torch.full_like(logn[:, :C1], NEG))
+            if tree.route_bias is not None:
+                bias = bias + tree.route_bias[:, :C1].detach().float()
+            if not bool((gi.g_close[:, 1:] >= gi.g_close[:, :-1]).all()) or not bool(
+                    (gi.g_close == gi.g_close[:1]).all()):
+                raise ValueError("the fast scan needs the concepts in the order they become readable")
+            scan_keys.append((bias, gi.g_close[0].contiguous(), torch.arange(C1, device=dev)))
+            if not grad:  # a tree read again and again (the cached decoder: once per token and pass) keeps them
+                object.__setattr__(tree, "_scan_cache", (scan_sig, scan_keys[0], scan_keys[1]))
+        bias, close, ar_c = scan_keys[1]
+        no_cap = None if (B == 1 or bool((reads.cap > 0).all())) else ~(reads.cap > 0)   # rows that open nothing
+        ch, D = qa.shape[1], qa.shape[-1]
+        nv = torch.searchsorted(close, qp, right=True)                                   # [ch] concepts each sees
+        n_lo, n_hi = int(nv.min()), min(C1, max(int(nv.max()), m_top))
+        keys = scan_keys[0][:, :, :n_hi]
+        g = h if SCAN_HEADS <= 0 else min(h, int(SCAN_HEADS))
+
+        def mask(best, nv_):  # what a query may not open: concepts closing after it, rows without a cap
+            if n_lo < n_hi:  # the concepts that close inside the chunk's positions (and the padding to m_top)
+                best[:, :, n_lo:].masked_fill_(ar_c[None, None, n_lo:n_hi] >= nv_[None, :, None], NEG)
+            if no_cap is not None:
+                best.masked_fill_(no_cap[:, None, None], NEG)
+
+        def exact(qs, nv_):  # the fp32 scan of a slice of the chunk's queries
+            c_ = qs.shape[1]
+            best = None
+            for h0 in range(0, h, g):
+                hs = qs[:, :, h0:h0 + g]
+                sh = torch.bmm(hs.reshape(B, c_ * hs.shape[2], D), keys)                 # [B, c · heads, n_hi]
+                if hs.shape[2] > 1:
+                    sh = sh.view(B, c_, hs.shape[2], n_hi).amax(2)
+                best = sh if best is None else torch.maximum(best, sh, out=best)
+            best += bias[:, None, :n_hi]
+            mask(best, nv_)
+            return _top_grouped(best, m_top)
+
+        pre = int(SCAN_PRE)
+        pool = pre * m_top
+        if pre > 1 and C1 >= int(SCAN_PRE_FROM) and n_hi >= 4 * pool and ch >= 32:  # not a decoder's one query
+            if len(scan_keys) < 3:  # the half-precision copies and the norm bound, once per tree
+                k16 = scan_keys[0].to(SCAN_PRE_DTYPE).contiguous()
+                scan_keys.append((k16, bias.to(SCAN_PRE_DTYPE), scan_keys[0].transpose(1, 2),
+                                  float(scan_keys[0].norm(dim=1).max())))
+            k16, b16, base, a_max = scan_keys[2]
+            # half the bytes per product: twice the queries per slice
+            step = (max(1, (2 * SCAN_ELEMS) // max(B * (h + 1) * n_hi, 1)) if SCAN_ELEMS > 0 and not grad
+                    else max(1, (4 * ch) // (h + 1)))
+            bi = torch.arange(B, device=dev)[:, None, None]
+            vals, idxs = [], []
+            with torch.autocast(device_type=qa.device.type, enabled=False):
+                for a in range(0, ch, step):
+                    qs, nv_ = qa[:, a:a + step], nv[a:a + step]
+                    c_ = qs.shape[1]
+                    sh = torch.bmm(qs.to(SCAN_PRE_DTYPE).reshape(B, c_ * h, D), k16[:, :, :n_hi])
+                    sh = sh.view(B, c_, h, n_hi).amax(2)
+                    sh += b16[:, None, :n_hi]
+                    mask(sh, nv_)
+                    av, ai = _top_grouped(sh, pool)                                      # the candidates, by fp16
+                    del sh
+                    ex = torch.matmul(qs, base[bi, ai].transpose(2, 3)).amax(2)          # their fp32 scores
+                    ex = (ex + bias.gather(1, ai.flatten(1)).view_as(ex)).masked_fill(av == NEG, NEG)
+                    top = ex.topk(m_top, dim=-1)
+                    tv, ti = top.values, ai.gather(2, top.indices)
+                    # the check: no concept outside the candidates can be among the best m_top
+                    af = av.float()
+                    seen = torch.where(af > NEG, (ex - af).abs(), torch.zeros_like(ex)).amax(-1)
+                    eps = torch.maximum(2 * seen, SCAN_PRE_GAMMA * a_max * qs.norm(dim=-1).amax(-1)) + 1e-3
+                    safe = (af[..., -1] == NEG) | (af[..., -1] + eps < tv[..., -1])
+                    bad = (~safe).any(0).nonzero()[:, 0]
+                    SCAN_STATS["queries"] += B * c_
+                    if bad.numel():
+                        SCAN_STATS["again"] += B * int(bad.numel())
+                        rv, ri = exact(qs[:, bad], nv_[bad])
+                        tv[:, bad], ti[:, bad] = rv, ri
+                    vals.append(tv)
+                    idxs.append(ti)
+            return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
+        if SCAN_ELEMS > 0 and not grad:  # a product of `SCAN_ELEMS` elements, whatever the chunk's size
+            step = max(1, SCAN_ELEMS // max(B * (g + 1) * n_hi, 1))
+        else:
+            step = max(1, (2 * ch) // (g + 1)) if g > 1 else ch
+        vals, idxs = [], []
+        with torch.autocast(device_type=qa.device.type, enabled=False):
+            for a in range(0, ch, step):
+                tv, ti = exact(qa[:, a:a + step], nv[a:a + step])
+                vals.append(tv)
+                idxs.append(ti)
+        return (vals[0], idxs[0]) if len(vals) == 1 else (torch.cat(vals, 1), torch.cat(idxs, 1))
 
     @torch.no_grad()
     def scan_concepts(qw, qq, qp):
@@ -1015,18 +1310,22 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                              else k1.transpose(1, 2))                                    # [B, d (+1), C1]
         qf = qw.float()
         qa = torch.cat([qf, qq], -1) if variance else qf                                 # [B, ch, h, d (+1)]
-        best = None
-        with torch.autocast(device_type=qa.device.type, enabled=False):
-            for hh in range(h):
-                sh = torch.bmm(qa[:, :, hh], scan_keys[0])                               # [B, ch, C1]
-                best = sh if best is None else torch.maximum(best, sh)
-        may = ((gi.g_close[:, None, :] <= qp[None, :, None]) & (tree.n[:, None, :C1] > 0)
-               & (reads.cap > 0)[:, None, None])
-        score = best.float() + logn[:, None, :C1]
-        if tree.route_bias is not None:
-            score = score + tree.route_bias[:, None, :C1].detach().float()
-        score = score.masked_fill(~may, NEG)
-        top = score.topk(min(max(int(width), rr), C1), dim=-1)
+        m_top = min(max(int(width), rr), C1)
+        if SCAN_FAST and WATCH is None:
+            top = _Top(*scan_top(qa, qp, m_top))
+        else:
+            best = None
+            with torch.autocast(device_type=qa.device.type, enabled=False):
+                for hh in range(h):
+                    sh = torch.bmm(qa[:, :, hh], scan_keys[0])                           # [B, ch, C1]
+                    best = sh if best is None else torch.maximum(best, sh)
+            may = ((gi.g_close[:, None, :] <= qp[None, :, None]) & (tree.n[:, None, :C1] > 0)
+                   & (reads.cap > 0)[:, None, None])
+            score = best.float() + logn[:, None, :C1]
+            if tree.route_bias is not None:
+                score = score + tree.route_bias[:, None, :C1].detach().float()
+            score = score.masked_fill(~may, NEG)
+            top = score.topk(m_top, dim=-1)
         if WATCH is not None and "rank" in WATCH:
             sel = qp >= WATCH["q0"]
             if bool(sel.any()):
@@ -1100,12 +1399,37 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     def carried(pk, okp, qp, okq, s0, s1):
         """`carry`: this pass's opened tokens [B, ch, P] and the first `keep` tokens every earlier pass of this
         forward opened for the same queries (each position once). "add": read both; "replace": the first `upto`
-        passes read their own choice, every later pass reads only the earlier passes' (their first `keep` each)."""
+        passes read their own choice, every later pass reads only the earlier passes' (their first `keep` each).
+        With a pass index (`carry["pass"]`, E42 2026-12-19) the store keeps each pass's picks under its index and a
+        pass reads only the passes below it: a recomputation (layer checkpoint, `_SparseChunk` backward) sees what
+        the forward saw, so the carry trains."""
         if carry is None:
             return pk, okp
         keep, store, key = int(carry["keep"]), carry["store"], (int(s0), int(s1))
         replace = carry.get("mode", "add") == "replace"
         top_p, top_ok = pk[..., :keep], okp[..., :keep]
+        if carry.get("pass") is not None:
+            r, upto = int(carry["pass"]), int(carry.get("upto", 2))
+            ent = store.setdefault(("pass",) + key, {})
+            if r not in ent:
+                ent[r] = (top_p, top_ok)
+            earlier = [ent[j] for j in sorted(ent) if j < (min(r, upto) if replace else r)]
+            if not earlier:
+                return pk, okp
+            cp, cok = earlier[0]
+            for p_, o_ in earlier[1:]:
+                again = ((p_[..., :, None] == cp[..., None, :]) & cok[..., None, :]).any(-1)  # in an earlier pass
+                cp, cok = torch.cat([cp, p_], -1), torch.cat([cok, o_ & ~again], -1)
+            if replace:
+                if r < upto:
+                    return pk, okp
+                pk, okp = cp, cok & okq
+                relog(pk, okp, qp)
+                return pk, okp
+            dup = ((cp[..., :, None] == pk[..., None, :]) & okp[..., None, :]).any(-1)   # opened again this pass
+            pk, okp = torch.cat([pk, cp], -1), torch.cat([okp, cok & ~dup & okq], -1)
+            relog(pk, okp, qp)
+            return pk, okp
         prev = store.get(key)
         if prev is None:
             store[key] = (top_p, top_ok, 1)
@@ -1251,9 +1575,28 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         f_ids, f_ok = None, None                                                         # followed one level up
         for lv in range(L, 0, -1):
             lo, hi = tree.span(lv)
-            # roots every query of the row shares: nodes that never get a parent
-            rid, nr, r_root, r_cand, r_lg = None, 0, None, None, None
-            if ix["roots"][lv] is not None:
+            # roots: nodes that never get a parent. Each block of queries its documents' (`rblk`), or every query
+            # of the row all of them
+            rid, nr, r_root, r_cand, r_lg, r_blk = None, 0, None, None, None, lv in rblk
+            if r_blk:
+                if rblk[lv] is not None:
+                    ids_d, st_d, cnt_d, cmax = rblk[lv]
+                    nr = max(cmax[t0:t0 + nbk])
+                if nr:
+                    jr = torch.arange(nr, device=dev)
+                    at_r = (st_d[:, tb, None] + jr).clamp(max=ids_d.shape[1] - 1)          # [B, nbk, nr]
+                    rid = ids_d.gather(1, at_r.view(B, -1)).view(B, nbk, nr)
+                    rok = jr < cnt_d[:, tb, None]
+                    r_root = (rok[:, :, None, :] & (_pick(tree.frm, rid)[:, :, None, :] <= qpb[None, :, :, None])
+                              ).reshape(B, ch, nr)
+                    r_cand = r_root & (_pick(tree.doc, rid)[:, :, None, :] == qd.view(B, nbk, blen)[..., None]
+                                       ).reshape(B, ch, nr) & okq
+                    r_lg = torch.einsum("bnqhd,bnkd->bnqhk", qw.view(B, nbk, blen, h, d), big(KEY, rid)).float() \
+                        * sc + _pick(logn, rid)[:, :, None, None, :]
+                    if variance:
+                        r_lg = r_lg + qq.view(B, nbk, blen, h, 1) * _pick(var, rid)[:, :, None, None, :]
+                    r_lg = r_lg.reshape(B, ch, h, nr)
+            elif ix["roots"][lv] is not None:
                 rid, rok = ix["roots"][lv]
                 nr = rid.shape[1]
                 r_root = rok[:, None, :] & (_pick(tree.frm, rid)[:, None, :] <= qp[None, :, None])
@@ -1315,8 +1658,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 amax = lambda x: None if x is None else x.detach().amax(2)
                 cand = cat(r_cand, t_cand, o_cand)
                 score = cat(amax(r_lg), amax(t_lg), amax(o_lg))                          # [B, ch, N]
-                ids_all = cat(None if rid is None else rid[:, None, :].expand(B, ch, nr),
-                              None if tid is None else tid[:, :, None, :].expand(B, nbk, blen, nt).reshape(B, ch, nt),
+                per_q = lambda x, n_: (x[:, :, None, :].expand(B, nbk, blen, n_).reshape(B, ch, n_)  # [B, nbk, n]
+                                       if x.dim() == 3 else x[:, None, :].expand(B, ch, n_))       # or [B, n]
+                ids_all = cat(None if rid is None else per_q(rid, nr),
+                              None if tid is None else per_q(tid, nt),
                               oid)
                 N = cand.shape[-1]
                 taken = torch.zeros(B, ch, N, dtype=torch.bool, device=dev)              # followed / opened
@@ -1338,7 +1683,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     opened = carried(pk, okp, qp, okq, s0, s1)
                 elif opens:
                     # the tokens: the best concepts a query may open, until the row's cap
-                    may = cat(None if rid is None else r_root & (_pick(gi.g_close, rid)[:, None, :] <= qp[None, :, None]),
+                    may = cat(None if rid is None else r_root & (per_q(_pick(gi.g_close, rid), nr) <= qp[None, :, None]),
                               None if oid is None else o_cand & (_pick(gi.g_close, oid) <= qp[None, :, None]))
                     may = may & (reads.cap > 0)[:, None, None]
                     top = score.masked_fill(~may, NEG).topk(min(int(width), N), dim=-1)
@@ -1355,8 +1700,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if summaries:
                 if rid is not None:
                     logits.append((r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
-                    vals.append(("heads", big(VAL, rid)[:, :, None] + big(VALH, rid)) if wide
-                                else ("shared", big(VAL, rid)))
+                    if r_blk:
+                        vals.append(("blockheads", big(VAL, rid)[:, :, :, None] + big(VALH, rid)) if wide
+                                    else ("block", big(VAL, rid)))
+                    else:
+                        vals.append(("heads", big(VAL, rid)[:, :, None] + big(VALH, rid)) if wide
+                                    else ("shared", big(VAL, rid)))
                 if tid is not None:
                     logits.append((t_lg + rho).masked_fill(~vis[:, :, None, nr:nr + nt], NEG))
                     vals.append(("blockheads", big(VAL, tid)[:, :, :, None] + big(VALH, tid)) if wide
@@ -1373,7 +1722,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     s0 = q0
     run = _ChunkRun(one, accumulate, wd)
     anchor = _SparseAnchor.apply(acc, *orig) if grad else None
-    budget = max(8, (1 << 28) // max(B * per, 1))                                        # queries per chunk
+    budget = max(8, CHUNK_ELEMS // max(B * per, 1))                                      # queries per chunk
+    if not chunk and Q > budget:
+        budget = max(8, chunk_elems(dev, grad) // max(B * per, 1))
     while s0 < q0 + Q:
         tau = s0 // blk
         cs = chunk or budget

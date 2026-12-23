@@ -468,7 +468,7 @@ def _plain_loop_kwargs(model_args) -> dict:
                           "tree_reasoner_loops", "tree_plan", "tree_token_update", "tree_next_concept",
                           "tree_codes_coarse", "tree_codes_fine", "tree_code_dim", "tree_route_loss",
                           "tree_route_queries", "tree_sum_distill", "tree_kl_distill", "tree_kl_positions", "tree_kl_split",
-                          "tree_closed_read"):
+                          "tree_closed_read", "tree_carry", "tree_carry_mode", "tree_carry_upto"):
                     out[k] = getattr(model_args, k)
         if str(model_args.par_global_read) == "living":  # E39: its own fields plus the concept read's shared ones
             for k in ("concept_sinks", "concept_top_k", "concept_summaries", "concept_variance", "concept_sum_len",
@@ -476,6 +476,12 @@ def _plain_loop_kwargs(model_args) -> dict:
                       "living_found_target", "living_keep", "living_width", "living_levels", "living_search",
                       "living_score", "living_servo", "living_theta", "living_lam", "living_servo_step"):
                 out[k] = getattr(model_args, k)
+    if bool(getattr(model_args, "norm_cast_weight", False)):  # E42 speed: the fused RMS norm under autocast
+        out["norm_cast_weight"] = True
+    if int(getattr(model_args, "think_loop_layers", 0) or 0) > 0:  # E42: the thinking loop over the upper block
+        for k in ("think_loop_layers", "think_loop_start", "think_loop_rounds", "think_loop_draw",
+                  "think_loop_eval_rounds"):
+            out[k] = getattr(model_args, k)
     if str(getattr(model_args, "par_depth_mix", "none") or "none") != "none":  # E40
         out["par_depth_mix"] = str(model_args.par_depth_mix)
     if int(getattr(model_args, "par_cut_gap_max", 0) or 0) > 0:  # E37c: cut rows in training
