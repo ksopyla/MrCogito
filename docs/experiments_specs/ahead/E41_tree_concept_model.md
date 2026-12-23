@@ -5547,6 +5547,41 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   being measured and is logged before N17 starts.
   **Order.** Card 0: N14, then **N17**, then the long natural texts, N12 and the control's second seed (the gate
   was replaced at 22:22:01 UTC with N17 after N14; nothing else in it changed). Card 2 as set at 21:37 UTC.
+- **2026-12-23 22:59 UTC, N17 before it runs: a quarter of the long rows, not a tenth; the public files' broken characters
+  repaired; the size switch and the models with no report rows on the held-out rows.**
+  **Dose.** Summaries are 5.3 % of a report row's tokens: at a tenth of the long rows they are 0.5 % of what the
+  screen reads (some 620 summaries, 0.4M tokens), at a quarter 1.3 % (some 1,550 summaries, 1.0M tokens). The other
+  row screens (N12 – N16) teach a form with 1 – 2 % answer tokens in their rows; this one has to move the writer,
+  and a first test belongs at a dose where an effect can show (the selection screens changed every long row). N17
+  runs at a quarter: mix `m21xl128_mixreports25_home` (books .3375, usgpo .15, doab .1125, pdfs .075, code_repos
+  .0525, arxiv .0225, reports .25; every other field of the phases equal to the control's mix),
+  `Cache/ops/queue_n17b.sh`, in the card-0 gate since 22:54:00 UTC in place of `queue_n17.sh`. If it is kept, the
+  tenth is the next screen (the share a composed stage can afford); if a quarter moves nothing, the idea is closed
+  at the dose that could have shown it.
+  **Characters.** The builder's token check flagged one of seven sampled rows of a 160-row build: a GAO report with
+  a survey form in a broken font encoding. 529 of the 11,005 training reports and one validation report carry
+  leftovers of their PDFs: Windows-1252 bytes for apostrophes, dashes and quotes (0x92 3,109 times, 0x97 856),
+  form checkboxes as 0x00 (1,212), symbol-font characters, and 17 paragraphs that are garbled outright.
+  `--fix_chars` maps the bytes to their characters, removes the stray ones and drops a paragraph that is over 5 %
+  control characters. The training rows were rebuilt with it (`report_rows160c`, 22:47:47 – 22:52 UTC): 160 rows,
+  1,662 reports (1,067 direct, 595 delayed), 1.11M summary tokens (5.3 %), the token check clean, no control, C1
+  or private-use character left (the first build's 92 rows held 984). The held-out rows stay the measured ones
+  (`report_rows`: 84 such characters in 2.1M tokens; 14 of the 16 rows are identical in the repaired build).
+  **The size switch on the held-out rows** (the control's weights read at 4 tokens a summary; 22:21:43 – 22:43:35
+  UTC): as trained 1.513, far read off 2.468, summaries only 1.812: the summaries' share **68.7 %** against 48.6
+  at 8 tokens (direct 69.5, delayed 67.1), the first choice right on 60.5 % of the tokens through the summaries
+  alone (56.5 at 8 tokens; 67.0 as trained). The size moves on reports what it moved on the 64k documents (56.7 →
+  74.4 %), with nothing trained.
+  **Models that read no report rows** (as trained / far read off / summaries only, share): the control 1.513 /
+  2.468 / 2.004, 48.6 %; its start model C2rep50 1.509 / 2.464 / 1.982, 50.5 % (direct 51.2, delayed 48.8);
+  the woven-rows model 1.517 / 2.471 / 2.013, 48.0 % (direct 48.8, delayed 46.2); the cooled 50B is running.
+  These span 48.0 – 50.5 %: the 128k stage, with two fifths of its rows read through the
+  summaries only, left the share on reports where the start model had it (50.5 → 48.6).
+  **Marks restated for the quarter, before it runs.** (1) Held-out report rows: the summaries' share ≥ 56 % (the
+  control 48.6, the start model 50.5) with the far gain not under 0.90 = learned; under 52 % = not. (2) One report
+  a read: GAO ≥ 66 % (60.3), the second agency ≥ 62 % (57.3). (3) and (4) as set at 22:30 UTC; with a quarter of
+  the rows changed the 64k documents are also read per source (US GPO first). Kept = (1) with (2) or (3). N17 is
+  also read at 4 tokens a summary on the same rows (68.7 % untrained).
 
 ## Result
 <Filled in after, by experiment-track.>
