@@ -172,7 +172,8 @@ def test_the_gather_kernels_are_the_einsums(dtype):
     out = st.gathered_scores(q, tab, ids, sc, add=add, qq=qq, var=var)
     step = 0.13 if dtype == torch.bfloat16 else 1e-4                      # one bf16 step where sums round apart
     assert float((out - ref).abs().max()) <= step
-    assert float((out != ref).float().mean()) < (0.01 if dtype == torch.bfloat16 else 1.0)
+    # beyond float rounding of the added terms (the kernel may fuse a multiply and an add): under 1 % of entries
+    assert float(((out - ref).abs() > 1e-5 * (ref.abs() + 1)).float().mean()) < 0.01
     w = torch.softmax(torch.randn(B, ch, h, W, device="cuda", generator=g), -1).to(dtype)
     refv = torch.einsum("bqhp,bqpd->bqhd", w, _pick(tab, ids))
     outv = st.gathered_wsum(w, tab, ids)
