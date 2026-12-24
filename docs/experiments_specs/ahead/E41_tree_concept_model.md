@@ -5825,6 +5825,45 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   card 0 as the comparison row. N15 (chains of names on N14's rows) runs since N14 is kept: queued on card 2
   after N13 (`gate_line.sh` at 12:00:09 UTC on the line "N13: done", or 26 December 18:00 UTC). N17 (report rows)
   took card 0 at 11:54:10 UTC.
+- **2026-12-24 21:41 UTC, N16 (film plots with questions people wrote) kept: RULER's SQuAD at 16k 18.1 → 30.4, HotpotQA 14 → 27,
+  the three passage-probe marks met, held-out plot questions from far 12.8 → 29.5 % whole right; the one long ID
+  falls 28 → 15.** Marks of 2026-12-23 21:37 UTC, against the control on the same documents (RULER's prompts
+  identical: 100 of 100 targets in each of the 13 tasks; release tests `release/cpt_N16plots`, pulled to
+  `Cache/e41/release_pull/cpt_N16plots`). Trained 08:32:33 – 15:02:11 UTC on card 2, tests to 21:37:13 UTC.
+  **(1)** RULER's SQuAD at 16k 30.4 (mark ≥ 30; the control 18.1): met by 0.4, paired +12.3 [+4.3, +21.3] (100
+  items, 4,000 draws). HotpotQA 14 → 27, +13.0 [+4.0, +22.0], though no row has its two-step questions.
+  **(2)** The passage probe (`qa_gen_probe.py`, RULER's SQuAD items): the gold passage alone 70 % of 100 (≥ 65; 52),
+  the swapped-in answer copied in 42.7 % of 75 (≥ 35; 20), the passage nearest after 15k tokens 56 % (≥ 50; 40):
+  all met. As RULER builds it 36 % (21), closed book 4 (3), the swap near after 15k 17.3 (8.0). The replies are
+  short: the first line's median 2 words (10).
+  **(3)** Held-out plot questions (16 rows, teacher-forced, every token of the reference answer right): from far
+  29.5 % of 4,344 (≥ 20; 12.8), the end block 22.7 % of 3,811 (≥ 15; 9.6), straight after the plot
+  (`Cache/ops/plot_near.sh`, 4 rows, 2,040 questions, 21:31 – 21:33 UTC) 33.0 % (≥ 30; the control 21.0,
+  SmolLM2-135M 17.8, Qwen3-0.6B 39.6): all met. With the far read off 2.3 and 1.2 % (1.4, 0.8): the answers come
+  from the plots, not from what the model knows of the films. By distance after the plot's end: under 1k 31.7,
+  1 – 4k 30.3, 4 – 16k 31.3, 16 – 64k 24.0 (17.6 / 14.3 / 12.4 / 7.1): from far the model keeps nine tenths of
+  its near level (the control six tenths). N14 on the same rows: 14.7 from far, 9.1 in the end block, 22.5 near.
+  **(4)** The other eleven RULER tasks: mean 56.1 against 54.7 (+1.4): met. Inside it the one long ID 28 → 15
+  (−13.0 [−21.0, −6.0]): replies opening with the question's words 69 → 84 of 100 (N14 31); keyed long IDs 9 → 13,
+  several keys 81 → 91 and 81 → 87, several values 66.0 → 66.8, several queries 63.7 → 68.2, common words
+  33.0 → 40.8, frequent words 38.0 → 34.7, the name chain 2.2 → 0.6, single needles 100 / 100. Mean of 13: 51.9
+  against 48.8, +3.11 paired [+1.54, +4.74]. Wording probe 1: the uuid in RULER's form begun with the value or the
+  colon in 43.8 % of 64 reads (45.3; N14 73.4); 36 of the 64 begin " the". No harm: core 50.67 against 47.86
+  (+2.8: SciQ 71.1 → 86.4, ARC-Easy 49.6 → 52.9, ARC-Challenge 27.4 → 28.9, the other four within 0.4); the far
+  read 28 / 26 / 26 later digits of 28 at 512k / 1M / 2M (28 / 26 / 26); the 64k documents +0.0004 [−0.0013,
+  +0.0022] normal and +0.0010 [−0.0010, +0.0030] summaries-only (a tie): met. Also reported: RULER 16k through the
+  summaries alone 7.64 (7.67), held-out worked solutions 0.9011 against 0.9003 nats on the tail, the summaries'
+  share 62.0 % (62.7).
+  **Reading.** The rows teach reading, not recall around the topic: a swapped-in fact is copied twice as often
+  (20 → 43 %), near and far plot questions gain alike, and the gain carries to RULER's prompts (ninety look-alike
+  passages; SQuAD and HotpotQA) and to SciQ, whose items are a passage followed by "Question: … Answer:" as in
+  these rows (a format match as well as reading). The cost is the answer line: short human answers teach a short
+  reply and the long ID's wrong openings rise 69 → 84, the habit N14's rows remove. Neither reading of 21:37 UTC
+  applies: the rows fix SQuAD and the swap mark is met. The summaries are not what these rows train (summaries-only
+  7.6 for both). **For the protocol:** the plot rows join N14's cold items in the composed last stage. A screen of
+  the two together is owed before the one-page recipe is rewritten: it checks that N14's rows hold the long ID
+  while the plot rows hold the passage tasks. **Next.** N13 (statements only, to 16k) took card 2 at 21:37:13 UTC;
+  N17's tests run on card 0.
 
 ## Result
 <Filled in after, by experiment-track.>
