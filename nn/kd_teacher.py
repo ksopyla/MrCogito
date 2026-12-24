@@ -15,65 +15,91 @@ Mirzadeh et al., arXiv 1902.03393, and Busbridge et al., arXiv 2502.08606).
 
 The teacher is loaded once per process on the student's device, in bfloat16, in evaluation mode, with no gradient,
 and kept outside the student's module tree, so it is neither trained nor saved with the student's checkpoints.
-Ouro's modelling code comes from its Hub repository (trust_remote_code). Only code that was read may run: a repo
-listed in REVIEWED_REMOTE_CODE is fetched at the commit that was read and its code files are checked against the
-hashes taken then; a local folder runs its code only if its code files carry the hashes of a listed repo. Any other
-teacher loads with trust_remote_code off (a plain transformers model). Ouro's code was read on 2026-12-24: plain
-PyTorch and transformers, no network, process or file calls.
+Ouro's modelling code comes from its Hub repository (trust_remote_code). Only code that was read may run. A repo
+listed in REVIEWED_REMOTE_CODE is fetched at the commit that was read; a local folder must hold exactly a listed
+repo's code files. Either way the teacher is loaded from a fresh folder holding only: those code files, copied and
+then checked against the hashes taken at review; config.json, whose auto_map must equal the reviewed one; and the
+safetensors weights. Nothing else in the source folder (an adapter_config.json, other code, nested files, pickled
+weights) can reach the loader. Any other teacher loads with trust_remote_code off and safetensors only. Ouro's code
+was read on 2026-12-24: plain PyTorch and transformers, no network, process or file calls.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 from typing import Optional
 
 import torch
 
-# repo -> the commit whose code was read, and the sha256 of each of its code files at that commit
+# repo -> the commit whose code was read, the sha256 of each code file at that commit, and its config's auto_map
 REVIEWED_REMOTE_CODE = {
     "ByteDance/Ouro-1.4B": {
         "revision": "574fa66cb8bf5abdc979642d01cf2b79b16bfab1",
         "files": {"modeling_ouro.py": "c5c68fbb368ce2909c257ae2afc50719be8c91539333d3295e19312c4316f413",
                   "configuration_ouro.py": "950443e32929047aa08d02abad2e1888bc1914b3db988d3d675f70787f65dafb"},
+        "auto_map": {"AutoConfig": "configuration_ouro.OuroConfig", "AutoModel": "modeling_ouro.OuroModel",
+                     "AutoModelForCausalLM": "modeling_ouro.OuroForCausalLM"},
     },
 }
+_WEIGHT_FILES = ("*.safetensors", "model.safetensors.index.json", "generation_config.json")
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def check_teacher_code(folder) -> bool:
-    """Whether the teacher folder's own code may run. No code files: False (a plain model). Code files with the
-    hashes of a reviewed repo, and a config whose auto_map names no other repo: True. Anything else: refused."""
+def reviewed_spec(folder) -> Optional[dict]:
+    """The REVIEWED_REMOTE_CODE entry whose code files the folder holds (names only; hashes are checked on copy),
+    None for a folder with no code (a plain model). Code of no reviewed repo, an adapter_config.json or a config
+    auto_map for a folder without reviewed code is refused."""
     folder = Path(folder)
-    code = {f.name for f in folder.glob("*.py")}
-    if not code:
-        return False
+    if (folder / "adapter_config.json").exists():
+        raise ValueError(f"{folder}: adapter_config.json would redirect the loader; not allowed for a teacher")
+    code = {str(f.relative_to(folder)) for f in folder.rglob("*.py")}
     cfg_path = folder / "config.json"
-    auto_map = json.loads(cfg_path.read_text()).get("auto_map", {}) if cfg_path.exists() else {}
-    refs = [v for v in auto_map.values() for v in (v if isinstance(v, list) else [v]) if v]
-    if any("--" in r for r in refs):
-        raise ValueError(f"{folder}: config.json auto_map loads code from another repo ({refs}); not allowed")
-    for repo, spec in REVIEWED_REMOTE_CODE.items():
-        if code == set(spec["files"]) and all(_sha256(folder / f) == h for f, h in spec["files"].items()):
-            return True
-    raise ValueError(f"{folder}: its model code ({', '.join(sorted(code))}) matches no reviewed teacher in "
-                     f"nn/kd_teacher.py REVIEWED_REMOTE_CODE; read the code, then add its commit and hashes there")
+    auto_map = json.loads(cfg_path.read_text()).get("auto_map") if cfg_path.exists() else None
+    if not code and not auto_map:
+        return None
+    for spec in REVIEWED_REMOTE_CODE.values():
+        if code == set(spec["files"]):
+            return spec
+    raise ValueError(f"{folder}: its model code ({', '.join(sorted(code)) or 'an auto_map'}) matches no reviewed "
+                     f"teacher in nn/kd_teacher.py REVIEWED_REMOTE_CODE; read the code, then add its commit, hashes "
+                     f"and auto_map there")
+
+
+def clean_teacher_dir(folder, spec: dict) -> str:
+    """A fresh folder with only the reviewed code (copied, then hashed: the bytes checked are the bytes loaded),
+    config.json (its auto_map must equal the reviewed one) and the safetensors weights (linked)."""
+    folder = Path(folder)
+    out = Path(tempfile.mkdtemp(prefix="kd_teacher_"))
+    for name, digest in spec["files"].items():
+        data = (folder / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"{folder / name}: differs from the reviewed file (sha256 {digest[:12]}...)")
+        (out / name).write_bytes(data)
+    cfg = json.loads((folder / "config.json").read_text())
+    if cfg.get("auto_map") != spec["auto_map"]:
+        raise ValueError(f"{folder}: config.json auto_map {cfg.get('auto_map')} is not the reviewed {spec['auto_map']}")
+    (out / "config.json").write_text(json.dumps(cfg, indent=1))
+    for pattern in _WEIGHT_FILES:
+        for w in folder.glob(pattern):
+            (out / w.name).symlink_to(w.resolve())
+    return str(out)
 
 
 def resolve_teacher(name_or_path: str) -> tuple[str, bool]:
-    """(folder or Hub id to load, trust_remote_code). A reviewed repo is fetched at its reviewed commit."""
+    """(folder or Hub id to load, trust_remote_code)."""
     if Path(name_or_path).is_dir():
-        return str(name_or_path), check_teacher_code(name_or_path)
+        spec = reviewed_spec(name_or_path)
+        return (clean_teacher_dir(name_or_path, spec), True) if spec else (str(name_or_path), False)
     spec = REVIEWED_REMOTE_CODE.get(name_or_path)
     if spec is None:
         return name_or_path, False
     from huggingface_hub import snapshot_download
 
     folder = snapshot_download(name_or_path, revision=spec["revision"])
-    return folder, check_teacher_code(folder)
+    if reviewed_spec(folder) is not spec:
+        raise ValueError(f"{name_or_path}@{spec['revision']}: its code files are not the reviewed ones")
+    return clean_teacher_dir(folder, spec), True
 
 
 def load_kd_teacher(name_or_path: str, device, loops: int = 0, dtype=torch.bfloat16):
@@ -87,7 +113,8 @@ def load_kd_teacher(name_or_path: str, device, loops: int = 0, dtype=torch.bfloa
         if not hasattr(cfg, "total_ut_steps"):
             raise ValueError(f"kd_teacher_loops={loops}, but {name_or_path} is not a looped model (no total_ut_steps)")
         cfg.total_ut_steps = int(loops)
-    m = AutoModelForCausalLM.from_pretrained(src, config=cfg, torch_dtype=dtype, trust_remote_code=trust)
+    m = AutoModelForCausalLM.from_pretrained(src, config=cfg, torch_dtype=dtype, trust_remote_code=trust,
+                                             use_safetensors=True)
     return m.to(device).eval().requires_grad_(False)
 
 

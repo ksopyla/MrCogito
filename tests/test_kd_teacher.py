@@ -174,32 +174,53 @@ def test_a_longer_teacher_vocabulary_is_refused():
 
 
 def test_only_reviewed_teacher_code_may_run(tmp_path, monkeypatch):
-    """Security review of d5d2f168 (2026-12-24): a teacher folder runs its own code only when the code files carry
-    the hashes of a reviewed repo; other code, or an auto_map naming another repo, is refused; no code = a plain
-    model (trust_remote_code off)."""
+    """Security reviews of d5d2f168 and a488ad83 (2026-12-24): a teacher folder's own code runs only from a fresh
+    folder holding the reviewed code files (hashes checked on the copied bytes), a config with the reviewed auto_map
+    and the safetensors weights; other code, nested code, a foreign auto_map or an adapter_config.json is refused;
+    no code = a plain model (trust_remote_code off)."""
     import hashlib
     import json
+    from pathlib import Path
 
     import nn.kd_teacher as kt
 
     plain = tmp_path / "plain"
     plain.mkdir()
     (plain / "config.json").write_text(json.dumps({"model_type": "llama"}))
-    assert kt.check_teacher_code(plain) is False
+    assert kt.reviewed_spec(plain) is None and kt.resolve_teacher(str(plain)) == (str(plain), False)
+    amap = {"AutoModelForCausalLM": "modeling_x.M"}
+    spec = {"revision": "a" * 40, "files": {"modeling_x.py": hashlib.sha256(b"X = 1\n").hexdigest()}, "auto_map": amap}
+    monkeypatch.setattr(kt, "REVIEWED_REMOTE_CODE", {"t/x": spec})
     good = tmp_path / "good"
     good.mkdir()
     (good / "modeling_x.py").write_text("X = 1\n")
-    (good / "config.json").write_text(json.dumps({"auto_map": {"AutoModelForCausalLM": "modeling_x.M"}}))
-    h = hashlib.sha256(b"X = 1\n").hexdigest()
-    monkeypatch.setattr(kt, "REVIEWED_REMOTE_CODE", {"t/x": {"revision": "a" * 40, "files": {"modeling_x.py": h}}})
-    assert kt.check_teacher_code(good) is True
-    assert kt.resolve_teacher(str(good)) == (str(good), True)
-    (good / "modeling_x.py").write_text("X = 2\n")                       # changed after review
-    with pytest.raises(ValueError, match="matches no reviewed teacher"):
-        kt.check_teacher_code(good)
+    (good / "config.json").write_text(json.dumps({"auto_map": amap, "total_ut_steps": 4}))
+    (good / "model.safetensors").write_bytes(b"w")
+    (good / "pytorch_model.bin").write_bytes(b"pickle")
+    (good / "README.md").write_text("x")
+    src, trust = kt.resolve_teacher(str(good))
+    assert trust and Path(src) != good
+    assert sorted(p.name for p in Path(src).iterdir()) == ["config.json", "model.safetensors", "modeling_x.py"]
+    assert json.loads((Path(src) / "config.json").read_text())["total_ut_steps"] == 4
+    (good / "modeling_x.py").write_text("X = 2\n")                                 # changed after review
+    with pytest.raises(ValueError, match="differs from the reviewed file"):
+        kt.resolve_teacher(str(good))
     (good / "modeling_x.py").write_text("X = 1\n")
-    (good / "config.json").write_text(json.dumps({"auto_map": {"AutoModelForCausalLM": "evil/repo--modeling_x.M"}}))
-    with pytest.raises(ValueError, match="another repo"):
-        kt.check_teacher_code(good)
+    for bad_map in ({"AutoModelForCausalLM": "evil/repo--modeling_x.M"}, {"AutoModelForCausalLM": "other.M"}):
+        (good / "config.json").write_text(json.dumps({"auto_map": bad_map}))
+        with pytest.raises(ValueError, match="auto_map"):
+            kt.resolve_teacher(str(good))
+    (good / "config.json").write_text(json.dumps({"auto_map": amap}))
+    (good / "sub").mkdir()
+    (good / "sub" / "other.py").write_text("Y = 1\n")                                # nested code
+    with pytest.raises(ValueError, match="matches no reviewed teacher"):
+        kt.resolve_teacher(str(good))
+    (good / "sub" / "other.py").unlink()
+    (good / "adapter_config.json").write_text("{}")
+    with pytest.raises(ValueError, match="adapter_config"):
+        kt.resolve_teacher(str(good))
+    (good / "adapter_config.json").unlink()
+    (plain / "config.json").write_text(json.dumps({"auto_map": amap}))             # auto_map with no code beside it
+    with pytest.raises(ValueError, match="matches no reviewed teacher"):
+        kt.resolve_teacher(str(plain))
     assert kt.resolve_teacher("HuggingFaceTB/SmolLM2-135M") == ("HuggingFaceTB/SmolLM2-135M", False)
-    assert set(kt.REVIEWED_REMOTE_CODE) == {"t/x"}
