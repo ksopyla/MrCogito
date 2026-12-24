@@ -93,8 +93,8 @@ def main() -> None:
             g = torch.Generator(device=dev).manual_seed(0)
             r = -(-a.concepts // keys.shape[1])
             fin = torch.isfinite(bias)
-            keys = keys.repeat(1, r)[:, :a.concepts]
-            keys = keys + 0.01 * keys.std() * torch.randn(keys.shape, device=dev, generator=g)
+            kt = keys.t().repeat(r, 1)[:a.concepts]                    # [n, D]: the read's layout (concept-major)
+            keys = (kt + 0.01 * kt.std() * torch.randn(kt.shape, device=dev, generator=g)).t()
             bias = bias.repeat(r)[:a.concepts]
             nv = torch.full_like(nv, a.concepts)
             del fin
