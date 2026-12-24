@@ -73,7 +73,7 @@ if triton is not None:
 
 
 def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 64,
-                prec: str = "ieee", bq: int = 64, bn: int = 128, warps: int = 4, stages: int = 2,
+                prec: str = "ieee", bq: int = 32, bn: int = 128, warps: int = 4, stages: int = 3,
                 write_scores: bool = True):
     """qa [c, h, D (+1)] fp32, keys [D (+1), n] fp32, bias [n] fp32 (−inf: never chosen), nv [c] (a query sees the
     first nv concepts) → scores [c, ng · group] fp32 (−inf past n and where masked) and group maxima [c, ng]."""
