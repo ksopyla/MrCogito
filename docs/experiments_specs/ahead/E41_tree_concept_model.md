@@ -5640,6 +5640,51 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   in the window (the far read sharpens them; the opened tokens do it better than the summaries), and the rare
   far words are 29 % of it. The rare-word share (once or 2 – 4 times further back, not near: 51.2 % here) is read
   for every screen from now on, beside the summaries' share.
+- **2026-12-24 00:04 UTC, what a leaf summary holds of its own tokens: the common ones; a rare token is lost in the mean.**
+  A summary's value is the mean of its group's values, 64 numbers; the reading layer writes a block four times in
+  a forward (four calls, each with its own grouping of the 512 tokens into 64 groups; 8.02 tokens a group, 1 to
+  24). Read-back probes with nothing of the model trained (`Cache/ops/sum_capture.py`, `sum_capture4.py`,
+  `sum_probe.py`, `sum_probe4.py`; the control on the 16 held-out report rows, each read as two 64k documents,
+  card 0, 23:34 – 23:57 UTC): a learned map (linear, or two layers 2,048 wide) in front of the model's own output
+  table (frozen), trained on 12 rows (183,657 summaries; 387k tokens for the per-token probes), tested on the
+  other 4. Tokens are banded by their count in the probe's training rows (1.5M tokens): rare ≤ 10, mid 11 – 100,
+  common 101 – 1,000, very common above.
+  **(1) One summary names its group** (share of the group's tokens among the probe's first n choices, n the
+  group's size): the most common tokens alone 21.9 %; another block's summary 22.4 % (the topic adds nothing);
+  linear **52.4 %** (rare 5.0, mid 16.6, common 34.2, very common 73.5; content words 29.6, names 32.5, numbers
+  91.6, function words 67.0); two layers **60.5 %** (rare 14.5, mid 30.1, common 46.4, very common 78.4; content
+  words 41.0, and by band 10.1 / 25.4 / 42.5 / 63.1). By group size (linear / two layers): one token 89.8 / 98.0,
+  2 – 3 tokens 51.0 / 65.0, 4 – 7 47.6 / 56.9, 8 – 15 53.7 / 61.4.
+  **(2) A token named from the four summaries it is in** (256 numbers; the four groups share little but the
+  token): the probe's first choice, linear 48.6 %, two layers **54.9 %** (rare 22.9, mid 40.5, common 51.4, very
+  common 62.0; content words 47.4); among its first 8, 83.0 / **88.5 %** (two layers: rare 51.1, mid 75.0, common
+  86.0, very common 95.5; content words 82.1). From one summary: first choice 24.5 %, among 8 51.0 % (rare 0.9,
+  content words 23.7). From the four summaries of the block before: 9.2 / 25.7 % (the most common tokens 6.1 /
+  24.7).
+  **(3) A token named from its own values** (what an opened token hands the reader): one call, 64 numbers: first
+  choice 87.1 % (rare 18.2, mid 66.8, common 90.6, very common 95.3), among 8 96.2 % (rare 46.8); the four calls:
+  **98.7 %** (rare 80.8), among 8 99.9 % (rare 98.2).
+  **(4) A yardstick**, a fixed random code of the same width in place of the model's values, the same groups
+  (`sum_probe_rand.py`; its decoder started too sharp and had not settled, so a lower bound): 64 numbers name
+  56.7 % of a group's tokens, rare ones 36.2 %; 128 numbers: rare 60.0; 256: rare 78.3. A rerun with a settled
+  decoder is owed (three minutes on a card; the CPU run was stopped at 00:03 UTC, too slow beside the queue).
+  **Reading.** What a summary holds of its tokens is its own (another block's says nothing), and it is ordered by
+  how common the token is: the mean of eight values keeps the common tokens and loses the rare ones, the split
+  the far gain showed on a report's rare words (38.6 % carried against 61.1). Jointly the four groupings hold a
+  rare token as first choice a fifth of the time and among the first 8 half the time, where the opened token's
+  values give 81 and 98 %. Rare tokens are weakly coded before any averaging (18 % from one call's value): the
+  values are shaped only by what the reader's loss sends back, and a token seen ten times has sent little. A
+  frequency-blind random code of the same width keeps at least 36 % of the rare tokens where the model's values
+  keep 5 – 15: at 8 tokens a summary the width is not what loses them, the code is.
+  **What follows.** A training signal the summaries have never had: each summary names its own tokens (the
+  cross-entropy of the group's tokens through the output table, from the summary's value, by a training-only
+  head; nothing changes in the read). The original plan deferred it (the bag-of-words target) and no run used
+  it. It differs from what was closed: the wide writer added room without an objective of its own, the
+  distillation screens trained the read to imitate, the writer-only screens had only the reader's loss. To build
+  on the code branch and screen as N18 after N17 (label unused on `dev`, `tree-concept`, `tree-stream-lowmem`
+  and both session branches); its marks are set when it is built, with these probes as its first read (rare
+  tokens from one summary 5.0 / 14.5 %, from the four 22.9 / 51.1 %). Also owed: the same probes at 4 and 2 tokens
+  a summary.
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -51,6 +51,11 @@
 > The 256k stage raised what they carry of a report from 36 to 50 %; the 128k stages added nothing.
 > The words they miss are the report's own rare words: 39 % of the far gain carried on a word the report uses
 > once, 61 % on one it uses 20 times or more; the far past is worth twice as much on the rare ones.
+> (11) Read-back probes (nothing trained): a summary is the mean of 8 token values, 64 numbers; one summary
+> names 52 – 60 % of its tokens but 5 – 15 % of the rare ones; the four groupings a token is in name it among
+> the first 8 choices 88 % of the time (rare 51), the opened token's values 99.9 % (rare 98). A random code of
+> the same width keeps at least 36 % of rare tokens. Next: a read-back loss (each summary names its tokens),
+> screen N18 after N17.
 >
 > **v2.4 (2026-12-22): the summary's size, not the data or the objective, sets what the summaries carry.** Three
 > screens on the interim model (600 rows of 128k each, a home card). Worked solutions as a fifth of the rows raise
