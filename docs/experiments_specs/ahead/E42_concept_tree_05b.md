@@ -901,3 +901,11 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   GSM8K and MATH-500 at one pass queued after the tier. The second cool-down is the short-context release candidate and
   the recipe for any final cool-down. The rest of the comparison tier runs to ≈ 21:15 UTC (tag e42-0.5b-cool6-86b,
   Odra `Cache/e42tier/store.csv`).
+- **2026-12-24 21:20 UTC, the second cool-down's full comparison tier** (Odra card 1, 19:24–21:11 UTC; tag
+  e42-0.5b-cool6-86b; first cool-down in brackets): MMLU **31.9** (29.1; ±0.4, the first clear knowledge gain),
+  MATH full set **12.9** (7.8; math_verify 15.2 against 11.3), BBH 31.0 (29.3), MMLU-Pro 11.1 (9.6, n 280),
+  BBH chain of thought 31.1 (31.3), TriviaQA 12.9 (12.8, flat: facts did not grow), WinoGrande 58.0 (56.6), ARC-E 66.2
+  (66.9), BoolQ 64.5 (64.6), PIQA 69.3 (69.3), HellaSwag 39.1 (38.6); HumanEval still 0 (empty replies: the harness
+  issue already flagged, not the model). **Test-time loop, one pass against two:** GSM8K 7.5 against 7.2 (4 of 1,319
+  items), MATH-500 10.8 against 12.0 (6 of 500): both inside noise, so the probe's likelihood penalty on final answers
+  does not reach generated answers; the default stays at two passes.
