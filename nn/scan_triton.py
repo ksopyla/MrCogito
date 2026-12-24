@@ -432,7 +432,7 @@ def _pow2(x: int, lo: int = 16) -> int:
 
 
 def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc: float, add=None, qq=None,
-                    var=None, bw: int = 64) -> torch.Tensor:
+                    var=None, bw: int = 64, warps: int = 4) -> torch.Tensor:
     """einsum("bqhd,bqnd->bqhn", q, table[ids]).float() · sc (+ add[ids]) (+ qq · var[ids]) without the gathered
     copy: q [B, ch, h, d] (bf16 or fp32), table [B, E, d], ids [B, ch, W] (clamped to the table), add / var [B, E]
     fp32, qq [B, ch, h] fp32 → [B, ch, h, W] fp32."""
@@ -458,7 +458,7 @@ def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc:
                                 qq.stride(0) if qq is not None else 0, qq.stride(1) if qq is not None else 0,
                                 out.stride(0), out.stride(1), out.stride(2),
                                 HP=_pow2(h), D=d, BW=bw, HAS_ADD=add is not None, HAS_VAR=var is not None,
-                                BF16=q.dtype == torch.bfloat16, num_warps=4)
+                                BF16=q.dtype == torch.bfloat16, num_warps=warps)
     return out
 
 
@@ -596,7 +596,7 @@ def _mix_args(x, rho, keep):
                           kp.stride(2) if keep is not None else 0))
 
 
-def mix_stats(x: torch.Tensor, rho=None, keep=None, bn: int = 128) -> tuple:
+def mix_stats(x: torch.Tensor, rho=None, keep=None, bn: int = 128, warps: int = 4) -> tuple:
     """A part's rows: (largest logit, sum of exp(logit − largest)) [B, ch, h] fp32 (−inf and 0 when all masked)."""
     B, ch, h, n = x.shape
     M = torch.empty(B, ch, h, device=x.device, dtype=torch.float32)
@@ -605,7 +605,7 @@ def mix_stats(x: torch.Tensor, rho=None, keep=None, bn: int = 128) -> tuple:
         return M, L
     (xp, rp, kp), st = _mix_args(x, rho, keep)
     _mix_stats_kernel[(ch, B)](xp, rp, kp, M, L, h, n, *st, M.stride(0), M.stride(1), HP=_pow2(h), BN=bn,
-                               HAS_RHO=rho is not None, HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=4)
+                               HAS_RHO=rho is not None, HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=warps)
     return M, L
 
 
@@ -623,7 +623,8 @@ def mix_weights(x, rho, keep, M, L, dtype, bn: int = 128) -> torch.Tensor:
     return out
 
 
-def gathered_wsum_logits(x, rho, keep, M, L, table: torch.Tensor, ids: torch.Tensor, bp: int = 32) -> torch.Tensor:
+def gathered_wsum_logits(x, rho, keep, M, L, table: torch.Tensor, ids: torch.Tensor, bp: int = 32,
+                         warps: int = 4, stages: int = 0) -> torch.Tensor:
     """`gathered_wsum` of the part's softmax weights, made from its logits in the kernel: each weight rounded to
     the values' precision before its product, as `softmax(...).to(dtype)` then the einsum."""
     B, ch, h, P = x.shape
@@ -641,7 +642,8 @@ def gathered_wsum_logits(x, rho, keep, M, L, table: torch.Tensor, ids: torch.Ten
                                  M.stride(1), table.stride(0), table.stride(1), ids.stride(0), ids.stride(1),
                                  out.stride(0), out.stride(1), out.stride(2), HP=_pow2(h), DV=dv, BP=bp,
                                  BF16=table.dtype == torch.bfloat16, HAS_RHO=rho is not None,
-                                 HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=4)
+                                 HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=warps,
+                                 **({"num_stages": stages} if stages else {}))
     return out
 
 
