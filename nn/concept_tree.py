@@ -1056,15 +1056,80 @@ CHUNK_BYTES = 4
 SCAN_ELEMS = 1 << 28
 
 
-def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None) -> int:
+# The top-down read's chunks on several host threads (2026-12-24, evaluation only). A chunk is a few thousand small
+# kernels and a dozen waits for the card (sizes that depend on what was chosen: the children of the followed nodes,
+# the concepts a chunk sees, the queries the fast scan could not prove); at each wait the card empties, then idles
+# while the host issues the next kernels: past 1M a 65k-token window on an L40S kept the card busy 62 % of its time.
+# With `READ_THREADS` n > 1 the chunks are dealt to n threads, each issuing its share in order on its own CUDA stream:
+# while one thread waits, another's kernels run (torch lets the interpreter go during an operation and a wait). Each
+# chunk is computed as before, by the same operations on the same inputs, so the result is the one-thread read's
+# bit for bit (the chunks are cut alike as long as the card's memory allows `CHUNK_MAX` for each of the n chunks in
+# flight; else each takes 1 / n of `CHUNK_ROOM`). Not under a gradient, the recorder or the scan dump.
+READ_THREADS = 1
+_READ_STREAMS: dict = {}
+
+
+def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None, share: int = 1) -> int:
     """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`): `CHUNK_MAX`
     when the card's free memory allows it, less when it does not, `CHUNK_ELEMS` under a gradient, off a CUDA card
-    and at least. `free`: the free bytes, for the tests (else read from the card)."""
+    and at least. `free`: the free bytes, for the tests (else read from the card). `share` n: n chunks are in
+    flight at once (`READ_THREADS`), each within 1 / n of the room."""
     if grad or CHUNK_ROOM <= 0 or (dev.type != "cuda" and free is None):
         return CHUNK_ELEMS
     if free is None:
         free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
-    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES)))
+    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES / max(int(share), 1))))
+
+
+def _chunks_threaded(one, q: torch.Tensor, q0: int, cuts: list, n: int, wd, first: int) -> torch.Tensor:
+    """`READ_THREADS`: the chunks `cuts` [(s0, s1)] of a read without a gradient; the chunks before `first` and
+    `first` itself on this thread (the first that walks the tree makes what every later chunk shares: the scan's
+    key matrix and bias row, the member table, the fp16 key copy, the kernels), the rest dealt to n threads in
+    turn, each on its own stream. Returns the chunks' outputs joined in order, as the one-thread loop."""
+    import threading
+
+    dev = q.device
+    out: list = [None] * len(cuts)
+    for i in range(min(first + 1, len(cuts))):
+        s0, s1 = cuts[i]
+        out[i] = one(s0, s1, q[:, s0 - q0:s1 - q0]).to(wd)
+    rest = list(range(first + 1, len(cuts)))
+    if rest:
+        main = torch.cuda.current_stream(dev)
+        sts = _READ_STREAMS.setdefault(dev, [])
+        while len(sts) < n:
+            sts.append(torch.cuda.Stream(dev))
+        # what a thread inherits from this one: the precision (autocast), no gradient, inference mode, the device
+        ac = torch.is_autocast_enabled("cuda")
+        ac_dt = torch.get_autocast_dtype("cuda")
+        inf = torch.is_inference_mode_enabled()
+        errs: list = []
+
+        def work(j: int) -> None:
+            try:
+                torch.cuda.set_device(dev)
+                with torch.inference_mode(inf), torch.no_grad(), torch.autocast("cuda", dtype=ac_dt, enabled=ac), \
+                        torch.cuda.stream(sts[j]):
+                    for i in rest[j::n]:
+                        s0, s1 = cuts[i]
+                        out[i] = one(s0, s1, q[:, s0 - q0:s1 - q0]).to(wd)
+            except BaseException as e:  # noqa: BLE001 — raised again on the calling thread
+                errs.append(e)
+
+        for st in sts[:n]:
+            st.wait_stream(main)  # the inputs, made on the calling thread's stream
+        ths = [threading.Thread(target=work, args=(j,), daemon=True) for j in range(n)]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        if errs:
+            raise errs[0]
+        for st in sts[:n]:
+            main.wait_stream(st)
+        for i in rest:
+            out[i].record_stream(main)  # made on a thread's stream, read on this one
+    return torch.cat(out, dim=1)
 
 
 class _Top(NamedTuple):
@@ -1891,9 +1956,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     s0 = q0
     run = _ChunkRun(one, accumulate, wd)
     anchor = _SparseAnchor.apply(acc, *orig) if grad else None
+    threads = int(READ_THREADS) if not grad and dev.type == "cuda" and WATCH is None and SCAN_DUMP is None else 1
     budget = max(8, CHUNK_ELEMS // max(B * per, 1))                                      # queries per chunk
     if not chunk and Q > budget:
-        budget = max(8, chunk_elems(dev, grad) // max(B * per, 1))
+        budget = max(8, chunk_elems(dev, grad, share=threads) // max(B * per, 1))
+    cuts = []
     while s0 < q0 + Q:
         tau = s0 // blk
         cs = chunk or budget
@@ -1902,13 +1969,18 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             s1 = s0 + nb * blk
         else:
             s1 = min(q0 + Q, (tau + 1) * blk, s0 + cs)
+        cuts.append((s0, s1))
+        s0 = s1
+    first = next((i for i, (a_, _) in enumerate(cuts) if a_ // blk >= 2), len(cuts))  # the first that walks the tree
+    if threads > 1 and len(cuts) - first > 2:
+        return _chunks_threaded(one, q, q0, cuts, threads, wd, first)
+    for s0, s1 in cuts:
         qc = q[:, s0 - q0:s1 - q0]
         if grad:
             out.append(_SparseChunk.apply(run, s0, s1, qc, anchor,
                                           None if reuse is None else reuse[:, s0 - q0:s1 - q0]))
         else:
             out.append(one(s0, s1, qc).to(wd))
-        s0 = s1
     return torch.cat(out, dim=1)
 
 

@@ -19,6 +19,7 @@ The 65th coordinate (the |q|² var term) is added as an fp32 rank-one update in 
 from __future__ import annotations
 
 import math
+import threading
 
 import torch
 
@@ -36,6 +37,12 @@ except ImportError:  # CPU-only machines: the module imports, the kernel is unav
 
 NEG = float("-inf")
 STATS = {"queries": 0, "wider": 0, "again": 0}
+_STATS_LOCK = threading.Lock()  # the read's chunks may run on several threads (nn/concept_tree.py READ_THREADS)
+
+
+def _count(name: str, n: int) -> None:
+    with _STATS_LOCK:
+        STATS[name] = STATS.get(name, 0) + n
 RESCORE_KERNEL = True  # the fp16 path's pool rescored in fp32 by one gathering kernel (False: torch einsum)
 S16 = True  # the fp16 path stores its scores in fp16 (half the memory traffic; the proof adds their rounding)
 
@@ -127,13 +134,29 @@ def _keys_lowp(keys: torch.Tensor, D: int) -> tuple:
     return _key_part(keys, D, "k16"), _key_part(keys, D, "ke")
 
 
+_WARPS: dict = {}
+
+
+def _scan_warps(dev: torch.device, lowp: bool) -> int:
+    """The fp16 scan's warps per program by card (tile sweep 2026-12-24, 32 × 128 tiles, 3 stages, real keys of a
+    1M read and 1.25M concepts): 2 on an L40S (Ada: 6.04 against 7.09 ms at 1.25M concepts, 1.91 against 2.02 at
+    131k), 4 on an A10G (Ampere: 18.0 against 18.5 ms) and elsewhere."""
+    if not lowp:
+        return 4
+    if dev not in _WARPS:
+        _WARPS[dev] = 2 if torch.cuda.get_device_capability(dev) == (8, 9) else 4
+    return _WARPS[dev]
+
+
 def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 16,
-                prec: str = "ieee", bq: int = 32, bn: int = 128, warps: int = 4, stages: int = 3,
+                prec: str = "ieee", bq: int = 32, bn: int = 128, warps: int = 0, stages: int = 3,
                 write_scores: bool = True, n: int = 0):
     """qa [c, h, D (+1)] fp32, keys [D (+1), n] fp32, bias [n] fp32 (−inf: never chosen), nv [c] (a query sees the
     first nv concepts) → scores [c, ng · group] fp32 (−inf past n and where masked) and group maxima [c, ng]. With
-    prec "fp16" the queries and keys go in as fp16 copies (the keys' copy is kept while the same tensor is passed)."""
+    prec "fp16" the queries and keys go in as fp16 copies (the keys' copy is kept while the same tensor is passed).
+    `warps` 0: the card's (`_scan_warps`)."""
     c, h, De = qa.shape
+    warps = int(warps) or _scan_warps(qa.device, prec == "fp16")
     n = int(n) or keys.shape[1]
     D = 64 if De in (64, 65) else De
     extra = De == D + 1
@@ -272,15 +295,15 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
     a_max = _key_part(keys, 64 if qa.shape[-1] in (64, 65) else qa.shape[-1], "a_max")    # over every column
     eps = max(2.0 ** -10, gamma) * a_max * qa.norm(dim=-1).amax(-1) * 1.01 + 1e-6        # [c]
     tv, ti, safe = _pool_choice(qa, keys, bias, S, GM, m, min(max(int(pool * m), m + 1), n), group, eps)
-    STATS["queries"] += qa.shape[0]
+    _count("queries", qa.shape[0])
     bad = (~safe).nonzero()[:, 0]
     if bad.numel() and 4 * m < n and pool < 4:
-        STATS["wider"] = STATS.get("wider", 0) + int(bad.numel())
+        _count("wider", int(bad.numel()))
         v2, i2, ok2 = _pool_choice(qa[bad], keys, bias, S, GM, m, 4 * m, group, eps[bad], rows=bad)
         tv[bad], ti[bad] = v2, i2
         bad = bad[~ok2]
     if bad.numel():
-        STATS["again"] += int(bad.numel())
+        _count("again", int(bad.numel()))
         rv, ri = fused_scan_top(qa[bad], keys, bias, nv[bad], m, group, "ieee", **kw)
         tv[bad], ti[bad] = rv, ri
     return tv, ti

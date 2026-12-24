@@ -347,3 +347,40 @@ def test_new_keys_at_a_freed_tensors_address_are_not_mistaken_for_it():
         del kt, keys, v, i
     assert len(ptrs) == 3
 
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("kernels", [False, True])
+def test_the_read_on_several_threads_is_the_read_on_one(dtype, kernels):
+    """READ_THREADS: the chunks dealt to threads, each on its own stream, give the one-thread read to the bit (the
+    same chunks, the same operations), with and without the kernels, under autocast too."""
+    from nn.concept_tree import RowReads
+    from nn.exact_read import doc_starts
+    from tests.test_concept_tree import _inputs, _tree
+    q, k, v, x, doc, sink, ds = _inputs(B=1, S=8192, d=64, h=4, seed=7)
+    q, k, v, x, doc = (t.cuda() for t in (q, k, v, x, doc))
+    q, k, v = q.to(dtype), k.to(dtype), v.to(dtype)
+    ds = doc_starts(doc)
+    sink = (torch.arange(doc.shape[1], device="cuda")[None] - ds < 2) & (doc >= 0)
+    tree = _tree(k.float(), v.float(), x, doc, sink)
+    reads = RowReads(follow=torch.full((1, tree.levels + 1), 2, dtype=torch.long, device="cuda"),
+                     cap=torch.full((1,), 24, dtype=torch.long, device="cuda"),
+                     descent=torch.ones(1, dtype=torch.bool, device="cuda"))
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=True,
+              rerank=16, chunk=256)                                                  # 32 chunks
+    names = ("READ_THREADS", "SCAN_KERNEL", "MEMBER_KERNEL", "GATHER_KERNEL", "MIX_KERNEL", "OPEN_KERNEL")
+    saved = {n: getattr(ctm, n) for n in names}
+    try:
+        if kernels:
+            ctm.SCAN_KERNEL, ctm.MEMBER_KERNEL, ctm.GATHER_KERNEL, ctm.MIX_KERNEL, ctm.OPEN_KERNEL = (
+                "fp16", True, True, True, True)
+        with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=dtype == torch.bfloat16):
+            ctm.READ_THREADS = 1
+            ref = ctm.tree_read_sparse(q, k, v, **kw)
+            for n in (2, 3):
+                ctm.READ_THREADS = n
+                for _ in range(2):
+                    assert torch.equal(ctm.tree_read_sparse(q, k, v, **kw), ref), n
+    finally:
+        for n_, v_ in saved.items():
+            setattr(ctm, n_, v_)
