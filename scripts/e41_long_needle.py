@@ -50,6 +50,28 @@ def planted(rng, word: str, kind: str) -> tuple[str, str, str]:
             f"The special magic {noun} for {word} mentioned in the provided text is", f" {value}")
 
 
+def token_margins(logits: torch.Tensor, want: list[int], cap: float | None) -> list[dict]:
+    """How sure the model was at each answer position (2026-12-24): `logits` [n, V] before the cap, as the scorer
+    takes its argmax; `want` the answer's n tokens. Per position: `said` (the argmax, the scored prediction), `gap`
+    (the right token's logit minus the best other token's, after the cap as the model's forward gives them:
+    positive = right by that much, negative = wrong by that much; the units of check_stream_parity's top-2 gap,
+    where reordered float ops alone flip tokens with gaps of 0.03-0.06 in bf16), `rank` of the right token (0 =
+    the first choice), and the natural-log probabilities of the right token and of the one said."""
+    lg = logits.float()
+    said = lg.argmax(-1)
+    lg = cap * torch.tanh(lg / cap) if cap else lg
+    lp = torch.log_softmax(lg, -1)
+    out = []
+    for i, w in enumerate(want):
+        row = lg[i]
+        others = row.clone()
+        others[w] = float("-inf")
+        out.append({"want": int(w), "said": int(said[i]), "gap": round(float(row[w] - others.max()), 4),
+                    "rank": int((row > row[w]).sum()), "logp_want": round(float(lp[i, w]), 4),
+                    "logp_said": round(float(lp[i, said[i]]), 4)})
+    return out
+
+
 def filler(mix: Path, sources: list[str], need: int, eot: int) -> np.ndarray:
     """`need` tokens of held-out text: the sources' val shards in turn, document marks dropped."""
     parts, have = [], 0
@@ -259,7 +281,7 @@ def main() -> None:
                     norm.weight.copy_(w0 * f)
             print(f"L={S}: queries x{f:.4f} (log length scale, ref {a.q_scale_log})", flush=True)
         res = {m: {"all": 0, "first": 0, "rest": 0, "said": {}, "seconds": 0.0, "n": 0, "tok": 0, "toks": 0,
-                   "gen": 0, "gen_first": 0, "gen_seconds": 0.0, "replies": []} for m in out["modes"]}
+                   "gen": 0, "gen_first": 0, "gen_seconds": 0.0, "replies": [], "margins": []} for m in out["modes"]}
         for d in range(a.depths):
             word = rng.choice(WORDS)
             needle_t, ask_t, ans_t = planted(rng, word, a.value)
@@ -295,7 +317,9 @@ def main() -> None:
                             upto = [s for s in grid_starts(S, a.window, a.overlap) if s <= S - n][-1]
                             pre = StreamedPrefix(model, x, upto, window=a.window, overlap=a.overlap)
                         h = states()
-                        pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
+                        logits = torch.nn.functional.linear(h.float(), model.lm_head.weight.float())
+                        pred = logits.argmax(-1).tolist()
+                        margins = token_margins(logits, ans, model.config.logit_softcap)
                         torch.cuda.synchronize()
                         t1 = time.time()
                         if a.generate:
@@ -325,6 +349,8 @@ def main() -> None:
                     r["said"][w] = r["said"].get(w, 0) + 1
                 r["seconds"] += time.time() - t0
                 r["n"] += 1
+                r["margins"].append({"depth": d, "number": value, "tokens": [
+                    {**t, "want_text": tok.decode([t["want"]]), "said_text": tok.decode([t["said"]])} for t in margins]})
             print(f"L={S} depth {d + 1}/{a.depths}: " + "  ".join(
                 f"{m} {res[m]['all']}/{res[m]['n']} ({res[m]['seconds'] / res[m]['n']:.0f}s)" for m in out["modes"])
                 + "   after the first: " + " ".join(f"{res[m]['rest']}" for m in out["modes"])
@@ -337,6 +363,7 @@ def main() -> None:
                                       "digits_after_first": r["rest"] / max(r["n"], 1), "said_first_instead": r["said"],
                                       "later_tokens_right": r["tok"] / max(r["toks"], 1), "later_tokens": r["toks"],
                                       "seconds_per_row": r["seconds"] / max(r["n"], 1), "rows": r["n"],
+                                      "per_token": r["margins"],
                                       **({"said_the_number": r["gen"] / max(r["n"], 1),
                                           "said_first_is_the_teacher_forced_first": r["gen_first"] / max(r["n"], 1),
                                           "decode_seconds_per_row": r["gen_seconds"] / max(r["n"], 1),
