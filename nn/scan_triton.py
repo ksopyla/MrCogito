@@ -31,6 +31,7 @@ except ImportError:  # CPU-only machines: the module imports, the kernel is unav
 
 NEG = float("-inf")
 STATS = {"queries": 0, "wider": 0, "again": 0}
+RESCORE_KERNEL = True  # the fp16 path's pool rescored in fp32 by one gathering kernel (False: torch einsum)
 
 
 if triton is not None:
@@ -94,6 +95,8 @@ def _key_part(keys: torch.Tensor, D: int, part: str):
             c[part] = keys[:D].to(torch.float16).contiguous()
         elif part == "k32":
             c[part] = keys[:D] if keys.stride(1) == 1 else keys[:D].contiguous()
+        elif part == "kt32":
+            c[part] = keys.t().contiguous()
         elif part == "ke":
             c[part] = keys[D].contiguous() if keys.shape[0] > D else None
         else:
@@ -155,12 +158,66 @@ def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int) -> tu
     return top.values, ids.gather(1, top.indices)
 
 
+if triton is not None:
+    @triton.jit
+    def _rescore_kernel(Q, KT, BIAS, IDS, AV, OUT, h, P, n_keys, sq_c, sq_h, sk_n, si_c, so_c,
+                        HP: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BP: tl.constexpr):
+        # one query, BP of its candidates: their key rows gathered from the concept-major matrix KT [n, D (+1)]
+        pc = tl.program_id(0)
+        pp = tl.program_id(1)
+        rh = tl.arange(0, HP)
+        rd = tl.arange(0, D)
+        hm = rh < h
+        q = tl.load(Q + pc * sq_c + rh[:, None] * sq_h + rd[None, :], mask=hm[:, None], other=0.0)   # [HP, D]
+        rp = pp * BP + tl.arange(0, BP)
+        pm = rp < P
+        ids = tl.load(IDS + pc * si_c + rp, mask=pm, other=0)
+        ids = tl.minimum(tl.maximum(ids, 0), n_keys - 1)
+        k = tl.load(KT + ids[:, None] * sk_n + rd[None, :], mask=pm[:, None], other=0.0)          # [BP, D]
+        s = tl.dot(q, tl.trans(k), input_precision="ieee", out_dtype=tl.float32)                 # [HP, BP]
+        if EXTRA:
+            qe = tl.load(Q + pc * sq_c + rh * sq_h + D, mask=hm, other=0.0)
+            ke = tl.load(KT + ids * sk_n + D, mask=pm, other=0.0)
+            s += qe[:, None] * ke[None, :]
+        s = tl.where(hm[:, None], s, float("-inf"))
+        best = tl.max(s, axis=0) + tl.load(BIAS + ids, mask=pm, other=float("-inf"))
+        av = tl.load(AV + pc * si_c + rp, mask=pm, other=float("-inf"))
+        best = tl.where(av == float("-inf"), float("-inf"), best)
+        tl.store(OUT + pc * so_c + rp, best, mask=pm)
+
+
+def rescore(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, ai: torch.Tensor, av: torch.Tensor,
+            bp: int = 64) -> torch.Tensor:
+    """fp32 scores of each query's candidates: max over heads of qa_h · K[:, ai] + bias[ai], −inf where the fp16
+    score av was −inf (masked or padding). qa [c, h, D (+1)], keys [D (+1), n] (a transposed view of the read's
+    concept-major matrix, or any layout: a concept-major copy is made once), ai / av [c, P] → [c, P]."""
+    c, h, De = qa.shape
+    D = 64 if De in (64, 65) else De
+    kt = keys.t()
+    if kt.stride(1) != 1:
+        kt = _key_part(keys, D, "kt32")
+    q = qa if qa.stride(-1) == 1 else qa.contiguous()
+    ai = ai.contiguous()
+    av = av.contiguous()
+    P = ai.shape[1]
+    out = torch.empty(c, P, device=qa.device, dtype=torch.float32)
+    HP = max(16, 1 << max(0, (h - 1).bit_length()))
+    grid = (c, triton.cdiv(P, bp))
+    _rescore_kernel[grid](q, kt, bias.contiguous(), ai, av, out, h, P, kt.shape[0], q.stride(0), q.stride(1),
+                          kt.stride(0), ai.stride(0), out.stride(0), HP=HP, D=D, EXTRA=De == D + 1, BP=bp,
+                          num_warps=4)
+    return out
+
+
 def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.Tensor) -> tuple:
     """The best m of a pool of P chosen by the fp16 scores S, rescored in fp32: (values, ids, proved) per query."""
     av, ai = top_from_groups(S, GM, P, group)                                            # [c, P] by fp16
-    ac = ai.clamp(max=keys.shape[1] - 1)                                                 # padding: masked below
-    ex = torch.einsum("chd,cpd->chp", qa, keys.t()[ac]).amax(1)                          # fp32 scores [c, P]
-    ex = (ex + bias[ac]).masked_fill(av == NEG, NEG)
+    if RESCORE_KERNEL:
+        ex = rescore(qa, keys, bias, ai, av)                                             # fp32 scores [c, P]
+    else:
+        ac = ai.clamp(max=keys.shape[1] - 1)                                             # padding: masked below
+        ex = torch.einsum("chd,cpd->chp", qa, keys.t()[ac]).amax(1)
+        ex = (ex + bias[ac]).masked_fill(av == NEG, NEG)
     top = ex.topk(m, -1)
     tv, ti = top.values, ai.gather(1, top.indices)
     last = av[:, -1]

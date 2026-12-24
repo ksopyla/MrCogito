@@ -132,3 +132,23 @@ def test_the_fused_re_rank_is_member_best(dtype, kv):
     tol = 0.13 if dtype == torch.bfloat16 else 1e-4      # one bf16 step at these scores, where sums round apart
     assert float((out[fin] - ref[fin]).abs().max()) <= tol
     assert float((out[fin] != ref[fin]).float().mean()) < (0.01 if dtype == torch.bfloat16 else 1.0)
+
+
+@pytest.mark.parametrize("layout", ["concept_major", "row_major"])
+def test_the_rescoring_kernel_is_the_einsum(layout):
+    """nn/scan_triton.py `rescore` against the torch einsum it replaces: candidates with padding past n and −inf."""
+    qa, keys, bias, _ = _data(c=64, n=5003)
+    if layout == "concept_major":
+        keys = keys.t().contiguous().t()                                    # the read's transposed view
+    g = torch.Generator(device="cuda").manual_seed(1)
+    ai = torch.randint(0, 5008, (64, 300), device="cuda", generator=g)
+    av = torch.randn(64, 300, device="cuda", generator=g)
+    av[ai >= 5003] = float("-inf")
+    av[:, 290:] = float("-inf")
+    ac = ai.clamp(max=5002)
+    ref = (torch.einsum("chd,cpd->chp", qa, keys.t()[ac]).amax(1) + bias[ac]).masked_fill(av == float("-inf"),
+                                                                                         float("-inf"))
+    out = st.rescore(qa, keys, bias, ai, av)
+    assert torch.equal(torch.isfinite(out), torch.isfinite(ref))
+    fin = torch.isfinite(ref)
+    torch.testing.assert_close(out[fin], ref[fin], atol=1e-4, rtol=1e-5)
