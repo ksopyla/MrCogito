@@ -149,6 +149,21 @@ def kernel_summary(kp, wall: float, nth: int, out: str) -> None:
     lines = [f"window {nth}: wall {wall:.3f} s, kernel time {busy:.3f} s ({busy / wall:.1%}), kernels {len(ev)}",
              f"{'seconds':>9} {'share':>6} {'calls':>8}  kernel"]
     lines += [f"{t:9.3f} {t / max(busy, 1e-9):6.1%} {n:8d}  {name[:150]}" for name, (n, t) in top]
+    # where the card waits: the gaps between one kernel's end and the next one's start (one stream), by the pair of
+    # kernels around them (a gap after a host wait shows as the kernel before it, then the first one launched after)
+    spans = sorted((e.time_range.start, e.time_range.end, e.name) for e in ev)
+    gaps: dict = {}
+    idle = 0.0
+    for (s0, e0, n0), (s1, e1, n1) in zip(spans[:-1], spans[1:]):
+        gp = (s1 - e0) / 1e6                                              # μs → s
+        if gp > 20e-6:
+            idle += gp
+            k = (n0[:60], n1[:60])
+            c_, t_ = gaps.get(k, (0, 0.0))
+            gaps[k] = (c_ + 1, t_ + gp)
+    lines += ["", f"gaps over 20 us between kernels: {idle:.3f} s in all; the largest by the kernels around them",
+              f"{'seconds':>9} {'count':>8}  before -> after"]
+    lines += [f"{t_:9.3f} {c_:8d}  {a_} -> {b_}" for (a_, b_), (c_, t_) in sorted(gaps.items(), key=lambda kv: -kv[1][1])[:40]]
     Path(out + f".kernels_w{nth}.txt").write_text("\n".join(lines) + "\n")
     print(json.dumps({"kernel_window": nth, "wall_s": round(wall, 3), "kernel_s": round(busy, 3),
                       "gpu_busy": round(busy / wall, 3), "kernels": len(ev),
