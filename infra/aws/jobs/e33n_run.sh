@@ -186,6 +186,8 @@ if [ -n "${E33N_COOL_TOKENS:-}" ]; then
       TCK=$(ls -d "$(dirname "$TRUNK")"/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -n | tail -1 | cut -d' ' -f2)
       CUR=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['data_cursor_rows'])" "$TCK/mc_progress.json" 2>/dev/null)
       [ -n "$CUR" ] || { log "$CN: no data cursor in ${TCK:-the trunk folder}/mc_progress.json"; finish; exit 1; }
+      # the cursor goes into a command line that phase() evals: digits only
+      case "$CUR" in *[!0-9]*) log "$CN: data cursor '$CUR' is not a row count"; finish; exit 1;; esac
       START="MC_START_CURSOR=$CUR "; CX=""
       WHY="the trunk's rows from its data cursor $CUR (${TCK##*/})"
     fi
