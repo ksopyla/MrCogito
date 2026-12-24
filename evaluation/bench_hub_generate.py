@@ -37,6 +37,9 @@ def main() -> None:
     ap.add_argument("--attn", default="flex")
     ap.add_argument("--feed_window_from", type=int, default=0)
     ap.add_argument("--fast_read", action="store_true", help="the tree read's fast settings (config.fast_read)")
+    ap.add_argument("--chunk_max_div", type=int, default=0,
+                    help="the read's largest chunk the card's divided by this (the yardstick: the same read with "
+                         "other chunks, which moves only the order of float operations)")
     ap.add_argument("--tag", default="")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -44,6 +47,9 @@ def main() -> None:
     t0 = time.perf_counter()
     model, _ = load(a.checkpoint, a.hub, a.attn, 0)
     model.config.fast_read = bool(a.fast_read)
+    if a.chunk_max_div:
+        ct = sys.modules[type(model).__module__] if a.hub else __import__("nn.concept_tree", fromlist=["_"])
+        ct.CHUNK_MAX = ct.chunk_max(torch.device("cuda")) // a.chunk_max_div
     torch.cuda.synchronize()
     load_s = time.perf_counter() - t0
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
@@ -67,6 +73,7 @@ def main() -> None:
         out, first_s = timed(input_ids=ids, return_dict_in_generate=True)
         cache = getattr(out, "past_key_values", None) or getattr(out, "cache", None)  # 🤗 4.x / 5.x
         res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub, "fast_read": a.fast_read,
+               "chunk_max_div": a.chunk_max_div,
                "gpu": torch.cuda.get_device_name(0), "length": a.length,
                "first_tokens": out.sequences[0, a.length:].tolist(),
                "load_s": round(load_s, 1), "first_call_s": round(first_s, 1), "answer": a.answer,
