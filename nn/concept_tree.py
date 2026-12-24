@@ -1068,17 +1068,37 @@ SCAN_KERNEL_CFG: dict = {}
 # chunk; the results differ by float rounding, as with any other chunk size):
 #   * the fast scan's products are sliced by their own budget (`SCAN_ELEMS` elements a product), so a query's row
 #     over every concept (2 × the concepts: most of `per` past 1M) no longer counts in the chunk's size;
-#   * without a graph on a CUDA card a chunk is `CHUNK_MAX` elements (2^30: three to four blocks of a 141.5M
-#     model's queries, about 3 GB of working memory), as long as that is within the share `CHUNK_ROOM` of the
-#     memory the card has free when the read starts (at `CHUNK_BYTES` bytes an element: with 0.4 and 4, from
-#     10.7 GB free). With less free it shrinks with the free memory, never below `CHUNK_ELEMS`. A fixed size
-#     wherever memory allows, so that two runs of one document cut their queries alike (the float rounding of a
-#     read depends on its chunks). `CHUNK_ROOM` 0: `CHUNK_ELEMS` whatever is free (the read as first written).
+#   * without a graph on a CUDA card a chunk is `CHUNK_MAX` elements (`chunk_max`: 2^30, three to four blocks of a
+#     141.5M model's queries, on a card under 40 GB; 2^32 on a larger one), as long as that is within the share
+#     `CHUNK_ROOM` of the memory the card has free when the read starts (at `CHUNK_BYTES` bytes an element). With
+#     less free it shrinks with the free memory, never below `CHUNK_ELEMS`. A fixed size wherever memory allows, so
+#     that two runs of one document cut their queries alike (the float rounding of a read depends on its chunks).
+#     `CHUNK_ROOM` 0: `CHUNK_ELEMS` whatever is free (the read as first written).
+# 2026-12-24, the streamed read with the five kernels: an element of `per` takes 0.6-0.7 bytes of the card's memory
+# (2M and 10M on an L40S, peak minus the read's cache and the model; the scan's own slices, `SCAN_ELEMS`, on top),
+# so `CHUNK_BYTES` is 1 (it was 4). Chunks four times larger on the L40S (46 GB): 2M 99.1 → 79.1 s, 10M 874 → 797 s
+# with two threads (each kernel launch and wait a chunk fewer: the card busy 90 % of a 4M window, 62 % before); on
+# the A10G (24 GB, 2M) larger chunks were slower (189 → 200 s): the card was busy already, and a chunk's padded
+# widths (the most children, roots, opened tokens of its queries) grow with its queries.
 CHUNK_ELEMS = 1 << 28
 CHUNK_ROOM = 0.4
-CHUNK_MAX = 1 << 30
-CHUNK_BYTES = 4
+CHUNK_MAX = 0          # 0: by the card (`chunk_max`); else this many elements
+CHUNK_BYTES = 1
 SCAN_ELEMS = 1 << 28
+_CHUNK_MAX_BY_DEV: dict = {}
+
+
+def chunk_max(dev: torch.device) -> int:
+    """`CHUNK_MAX`, or with 0 the card's: 2^32 elements on a card of 40 GB or more, 2^30 below (and off CUDA)."""
+    if CHUNK_MAX > 0:
+        return int(CHUNK_MAX)
+    if dev.type != "cuda":
+        return 1 << 30
+    key = dev.index if dev.index is not None else torch.cuda.current_device()
+    if key not in _CHUNK_MAX_BY_DEV:
+        big_card = torch.cuda.get_device_properties(key).total_memory >= 40 * (1 << 30)
+        _CHUNK_MAX_BY_DEV[key] = 1 << 32 if big_card else 1 << 30
+    return _CHUNK_MAX_BY_DEV[key]
 
 
 # The top-down read's chunks on several host threads (2026-12-24, evaluation only). A chunk is a few thousand small
@@ -1088,7 +1108,7 @@ SCAN_ELEMS = 1 << 28
 # With `READ_THREADS` n > 1 the chunks are dealt to n threads, each issuing its share in order on its own CUDA stream:
 # while one thread waits, another's kernels run (torch lets the interpreter go during an operation and a wait). Each
 # chunk is computed as before, by the same operations on the same inputs, so the result is the one-thread read's
-# bit for bit (the chunks are cut alike as long as the card's memory allows `CHUNK_MAX` for each of the n chunks in
+# bit for bit (the chunks are cut alike as long as the card's memory allows `chunk_max` for each of the n chunks in
 # flight; else each takes 1 / n of `CHUNK_ROOM`). Not under a gradient, the recorder or the scan dump.
 READ_THREADS = 1
 _READ_STREAMS: dict = {}
@@ -1119,7 +1139,7 @@ class _Clock:
 
 
 def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None, share: int = 1) -> int:
-    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`): `CHUNK_MAX`
+    """The elements of working memory one chunk of a top-down read's queries may take (see `CHUNK_ROOM`): `chunk_max`
     when the card's free memory allows it, less when it does not, `CHUNK_ELEMS` under a gradient, off a CUDA card
     and at least. `free`: the free bytes, for the tests (else read from the card). `share` n: n chunks are in
     flight at once (`READ_THREADS`), each within 1 / n of the room."""
@@ -1127,7 +1147,7 @@ def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None, share
         return CHUNK_ELEMS
     if free is None:
         free = torch.cuda.mem_get_info(dev)[0] + torch.cuda.memory_reserved(dev) - torch.cuda.memory_allocated(dev)
-    return int(max(CHUNK_ELEMS, min(CHUNK_MAX, CHUNK_ROOM * free / CHUNK_BYTES / max(int(share), 1))))
+    return int(max(CHUNK_ELEMS, min(chunk_max(dev), CHUNK_ROOM * free / CHUNK_BYTES / max(int(share), 1))))
 
 
 def _chunks_threaded(one, q: torch.Tensor, q0: int, cuts: list, n: int, wd, first: int) -> torch.Tensor:

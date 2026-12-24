@@ -184,7 +184,7 @@ def test_a_chunk_takes_the_cards_free_memory_only_without_a_graph(knobs):
     if torch.cuda.is_available():
         dev = torch.device("cuda")
         assert ctm.chunk_elems(dev, True) == ctm.CHUNK_ELEMS
-        assert ctm.CHUNK_ELEMS <= ctm.chunk_elems(dev, False) <= ctm.CHUNK_MAX
+        assert ctm.CHUNK_ELEMS <= ctm.chunk_elems(dev, False) <= ctm.chunk_max(dev)
         ctm.CHUNK_ROOM = 0
         assert ctm.chunk_elems(dev, False) == ctm.CHUNK_ELEMS
 
@@ -201,3 +201,17 @@ def test_a_chunk_has_one_size_wherever_memory_allows(knobs):
     assert ctm.chunk_elems(cpu, True, free=48 * gb) == 1 << 28          # under a gradient: as first written
     ctm.CHUNK_ROOM = 0
     assert ctm.chunk_elems(cpu, False, free=48 * gb) == 1 << 28
+
+
+def test_the_largest_chunk_is_the_cards_unless_set(knobs):
+    """`CHUNK_MAX` 0: 2^30 elements off CUDA and on a card under 40 GB, 2^32 on a larger one; a number: that."""
+    ctm.CHUNK_MAX = 0
+    assert ctm.chunk_max(torch.device("cpu")) == 1 << 30
+    if torch.cuda.is_available():
+        dev = torch.device("cuda")
+        big_card = torch.cuda.get_device_properties(dev).total_memory >= 40 * (1 << 30)
+        assert ctm.chunk_max(dev) == (1 << 32 if big_card else 1 << 30)
+    ctm.CHUNK_MAX = 1 << 29
+    assert ctm.chunk_max(torch.device("cpu")) == 1 << 29
+    ctm.CHUNK_ROOM, ctm.CHUNK_BYTES = 0.4, 1
+    assert ctm.chunk_elems(torch.device("cpu"), False, free=48 * (1 << 30)) == 1 << 29

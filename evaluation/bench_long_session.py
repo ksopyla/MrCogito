@@ -722,7 +722,9 @@ def main() -> None:
                    kernel_stats=_kernel_stats(),
                    stream_times=({k_: round(v_, 2) for k_, v_ in ct.STREAM_TIMES.items()}
                                  if getattr(ct, "STREAM_TIMES", None) is not None else None),
-                   chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "CHUNK_ROOM", "SCAN_ELEMS", "CHUNK_MAX", "READ_THREADS")],
+                   chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "CHUNK_ROOM", "SCAN_ELEMS")]
+                   + [ct.chunk_max(torch.device("cuda")) if torch.cuda.is_available() else ct.CHUNK_MAX,
+                      ct.READ_THREADS, ct.CHUNK_BYTES],
                    tree_scan=a.tree_scan,
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
                    utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
