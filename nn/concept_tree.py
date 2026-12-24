@@ -41,6 +41,7 @@ containers): 120; level 4 (32k): 8; q [B, S, 14, 64], k / v [B, S, 1, 64], z [B,
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import NamedTuple, Optional
 
@@ -1067,6 +1068,27 @@ SCAN_ELEMS = 1 << 28
 # flight; else each takes 1 / n of `CHUNK_ROOM`). Not under a gradient, the recorder or the scan dump.
 READ_THREADS = 1
 _READ_STREAMS: dict = {}
+# The streamed read's time by part (analysis only, `evaluation/bench_long_session.py --stream_times`): name →
+# seconds, each part closed by a wait for the card (which slows the read a little). None: off.
+STREAM_TIMES: Optional[dict] = None
+
+
+class _Clock:
+    """Calling it with a name closes the running part (its time added to `STREAM_TIMES`) and starts that one;
+    with None it only closes. Does nothing while `STREAM_TIMES` is None."""
+
+    def __init__(self):
+        self.on = STREAM_TIMES is not None
+        self.name, self.t = None, 0.0
+
+    def __call__(self, name: Optional[str]) -> None:
+        if not self.on:
+            return
+        torch.cuda.synchronize()
+        now = time.perf_counter()
+        if self.name is not None:
+            STREAM_TIMES[self.name] = STREAM_TIMES.get(self.name, 0.0) + now - self.t
+        self.name, self.t = name, now
 
 
 def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None, share: int = 1) -> int:
@@ -1265,6 +1287,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     choose, every later pass reads only their places (the union of their first n each) instead of its own."""
     from nn.exact_read import ChoiceList, counts
 
+    clk = _Clock() if q.is_cuda else None
+    if clk is not None:
+        clk("sparse_setup")
     if carry is not None and carry.get("pass") is None and torch.is_grad_enabled() and q.requires_grad:
         raise ValueError("tree_carry without a pass index is a test-time read (no gradient through the carried places)")
     B, Q, h, d = q.shape
@@ -1972,16 +1997,22 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         cuts.append((s0, s1))
         s0 = s1
     first = next((i for i, (a_, _) in enumerate(cuts) if a_ // blk >= 2), len(cuts))  # the first that walks the tree
+    if clk is not None:
+        clk("sparse_chunks")
     if threads > 1 and len(cuts) - first > 2:
-        return _chunks_threaded(one, q, q0, cuts, threads, wd, first)
-    for s0, s1 in cuts:
-        qc = q[:, s0 - q0:s1 - q0]
-        if grad:
-            out.append(_SparseChunk.apply(run, s0, s1, qc, anchor,
-                                          None if reuse is None else reuse[:, s0 - q0:s1 - q0]))
-        else:
-            out.append(one(s0, s1, qc).to(wd))
-    return torch.cat(out, dim=1)
+        o = _chunks_threaded(one, q, q0, cuts, threads, wd, first)
+    else:
+        for s0, s1 in cuts:
+            qc = q[:, s0 - q0:s1 - q0]
+            if grad:
+                out.append(_SparseChunk.apply(run, s0, s1, qc, anchor,
+                                              None if reuse is None else reuse[:, s0 - q0:s1 - q0]))
+            else:
+                out.append(one(s0, s1, qc).to(wd))
+        o = torch.cat(out, dim=1)
+    if clk is not None:
+        clk(None)
+    return o
 
 
 class _ChunkRun:

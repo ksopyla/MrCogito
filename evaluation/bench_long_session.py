@@ -617,6 +617,9 @@ def main() -> None:
                     "chunk of queries may take (0: the fixed size, as first written)")
     ap.add_argument("--chunk_elems", type=int, default=-1, help="CHUNK_ELEMS (log2): the fixed size")
     ap.add_argument("--chunk_max", type=int, default=-1, help="CHUNK_MAX (log2): the size used when memory allows")
+    ap.add_argument("--stream_times", action="store_true", help="the streamed read's time by part (joining the "
+                    "memory, document starts, concepts, tree, the read's setup and its chunks), each part closed by "
+                    "a wait for the card")
     ap.add_argument("--read_threads", type=int, default=-1, help="READ_THREADS: the top-down read's chunks on n "
                     "host threads, each on its own CUDA stream (the same result)")
     ap.add_argument("--scan_elems", type=int, default=-1, help="SCAN_ELEMS (log2; 0: the scan sliced with its chunk)")
@@ -673,6 +676,8 @@ def main() -> None:
         ct.CHUNK_MAX = 1 << a.chunk_max
     if a.read_threads >= 0:
         ct.READ_THREADS = a.read_threads
+    if a.stream_times:
+        ct.STREAM_TIMES = {}
     if a.scan_elems >= 0:
         ct.SCAN_ELEMS = (1 << a.scan_elems) if a.scan_elems else 0
     if a.scan_passes >= 0:
@@ -705,6 +710,8 @@ def main() -> None:
                                                                          "SCAN_PRE")],
                    scan_stats=dict(getattr(ct, "SCAN_STATS", {})), scan_passes=a.scan_passes,
                    kernel_stats=_kernel_stats(),
+                   stream_times=({k_: round(v_, 2) for k_, v_ in ct.STREAM_TIMES.items()}
+                                 if getattr(ct, "STREAM_TIMES", None) is not None else None),
                    chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "CHUNK_ROOM", "SCAN_ELEMS", "CHUNK_MAX", "READ_THREADS")],
                    tree_scan=a.tree_scan,
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),

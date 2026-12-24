@@ -3630,9 +3630,12 @@ class Attention(nn.Module):
         are used). The read is the top-down read of the whole row for this call's queries; the memory then holds
         the row up to this call's end."""
         from nn.concept_memory import attend_concepts, build_concepts
-        from nn.concept_tree import build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
+        from nn.concept_tree import _Clock, build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
         from nn.exact_read import doc_starts
 
+        clk = _Clock() if q.is_cuda else None
+        if clk is not None:
+            clk("win_join")
         st, c, t = self.stream, self.concept, self.tree
         i = st["pass"]
         st["pass"] += 1
@@ -3649,9 +3652,13 @@ class Attention(nn.Module):
             st["mem"].append((k_all, v_all))
         st["doc_new"] = doc_all
         B, S_all = doc_all.shape
+        if clk is not None:
+            clk("win_doc_starts")
         ds = doc_starts(doc_all)
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
+        if clk is not None:
+            clk("win_concepts")
         sliced = int(t.get("stream_slice", 0) or 0)  # set_stream_slice: the same concepts, built a chunk at a time
         reuse = bool(t.get("stream_reuse", True))    # set_stream_reuse: blocks grouped by an earlier window are kept
         if not self.concept_off and (sliced > 0 or reuse):
@@ -3679,9 +3686,13 @@ class Attention(nn.Module):
             return attend_concepts(q, k, v, cidx=None, dv=None, doc=doc, key_valid=None, backend=self.backend,
                                    opened=None, sink=sink, ds=ds, n_sinks=c["sinks"], summaries=False,
                                    variance=c["variance"], block=c["block"])
+        if clk is not None:
+            clk("win_tree")
         tree = build_tree(cidx, probes=t["probes"], fan=t["fan"], iters=c["iters"], tau=c["tau"])
         reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                             cut=int(t.get("cut", 0)))
+        if clk is not None:
+            clk(None)
         if not reads_top_down(reads, t["route"]):
             raise ValueError("streamed reading needs a bounded read by a node's own estimate "
                              "(tree_follow > 0, tree_route descent)")
