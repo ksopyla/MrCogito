@@ -791,3 +791,25 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   text and sums and costs direct GSM8K answers; the release's T stays for the final checkpoint after the long stages.
   Next (the author's call): the 16k / 64k decay (to start at a tenth, falling to a hundredth; 140M lost 0.9 core in
   its long decay) and the 256k stage, inside the $1,146 left; this cooled model is the short-context release candidate.
+- **2026-12-24 09:30 UTC, the cooled model (83B tokens, T = 2) on the comparison tier: the first of our models above
+  guessing on MMLU (29.1 %) and on step-by-step BIG-Bench Hard (31.3 %); ahead of SmolLM2-135M and Gemma 3 270M on
+  maths and the classic tasks, behind them on closed-book trivia; far behind Qwen3-0.6B-Base (36T tokens) on
+  knowledge, maths and code.** Tier code: branch `claude/musing-cori-96b423` at `bbd75997` (the comparison tier, not
+  merged; its model code is dev's of 2026-12-23 08:15), a detached worktree on Odra card 1 under its lock, 07:25:13 –
+  09:17:53 UTC (113 card-minutes; smoke 07:21 – 07:23), the 140M's task groups and subsamples, results in the run's own
+  store (`Cache/e42tier/store.csv` on Odra, copy in `Cache/e42/tier/`), not the committed one. % correct ± one SE
+  (public numbers: the tier's own measurements of 2026-12-22/23, 140M = concept-tree-140m-66.1bt):
+  MMLU 5-shot **29.1 ± 0.4** (guess 25; 140M 25.8, SmolLM2-135M 25.1, Gemma 3 270M 26.6, Qwen3-0.6B 52.5, Qwen3.5-0.8B
+  48.3); GSM8K 8-shot **5.3 ± 0.6**, last number 6.8 (1.0 / 1.8 / 1.2 / 55.3 / 36.4); MATH 4-shot, all 5,000 **7.8 ±
+  0.4**, math_verify 11.3 (140M 1.7, Qwen3 25.7); MATH-500 **8.6 ± 1.3**, math_verify 11.6 (2.6 / 0.2 / 0.4 / 26.2 /
+  17.2); MBPP 3-shot **4.4 ± 0.9** (1.2 / 3.8 / 1.2 / 39.4 / 24.8); HumanEval **0 of 164** (0 / 0 / 2.4 / 28.7 / 21.3;
+  152 of our 164 replies are empty, 144 for the 140M: the prompt's last "\n" in this tokenizer, which SmolLM2 shares,
+  so the row says little); TriviaQA 5-shot, first 3,000 **12.8 ± 0.6** (7.2 / 14.3 / 14.7 / 19.7 / 19.6); BBH answer
+  only, 2,700 **29.3 ± 0.9** (guess 26.1; 28.7 / 29.3 / 25.3 / 34.0); BBH step by step, 540 **31.3 ± 1.8** (140M 20.6,
+  Qwen3 42.0): writing the reasoning out now helps (+2.0 over answer only; the 140M lost 8.1); MMLU-Pro, 280 **9.6 ±
+  1.8** (guess 11.1; 140M 11.1, Qwen3 23.2). Classic 0-shot (cards print the length-normalised score of HellaSwag / ARC
+  / PIQA): HellaSwag 38.6, normalised **49.6** (36.1 / 43.2 / 41.4 / 53.8); PIQA **69.3** (63.9 / 68.1 / 67.6 / 69.8);
+  WinoGrande **56.6** (50.9 / 53.4 / 53.2 / 59.5); ARC-Easy **66.9**, normalised 62.0 (53.8 / 64.4 / 59.2 / 65.4); ARC-
+  Challenge 33.6, normalised **35.1** (28.2 / 29.4 / 28.1 / 38.4); BoolQ **64.6** (52.8 / 60.4 / 58.0 / 69.5). Reading:
+  the cool-down's gain is broad (every classic row above both small public models; level with Qwen3-0.6B on PIQA and
+  ARC-Easy); knowledge recall (TriviaQA, MMLU) and code are where tokens count, as expected at 83B against 2T – 36T.
