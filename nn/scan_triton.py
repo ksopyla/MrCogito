@@ -32,17 +32,22 @@ except ImportError:  # CPU-only machines: the module imports, the kernel is unav
 NEG = float("-inf")
 STATS = {"queries": 0, "wider": 0, "again": 0}
 RESCORE_KERNEL = True  # the fp16 path's pool rescored in fp32 by one gathering kernel (False: torch einsum)
+S16 = True  # the fp16 path stores its scores in fp16 (half the memory traffic; the proof adds their rounding)
 
 
 if triton is not None:
     @triton.jit
-    def _scan_kernel(Q, QE, K, KE, BIAS, NV, S, GM, ch, n, ng, width, sq_c, sq_h, sqe_c, sqe_h, sk_d, ss_c, sg_c,
-                     H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr, BN: tl.constexpr,
-                     G: tl.constexpr, PREC: tl.constexpr, LOWP: tl.constexpr, WRITE_S: tl.constexpr):
+    def _scan_kernel(Q, QE, K, KE, BIAS, NV, S, GM, ch, n, ng, width, nq, sq_c, sq_h, sqe_c, sqe_h, sk_d, ss_c,
+                     sg_c, H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr,
+                     BN: tl.constexpr, G: tl.constexpr, PREC: tl.constexpr, LOWP: tl.constexpr,
+                     WRITE_S: tl.constexpr, S16: tl.constexpr):
         # Q [ch, h, D] and K [D, n] in the product's precision (fp16 for LOWP, made once outside), QE [ch, h] and
-        # KE [n] the 65th coordinate in fp32 (EXTRA)
-        pid_n = tl.program_id(0)
-        pid_q = tl.program_id(1)
+        # KE [n] the 65th coordinate in fp32 (EXTRA). One program per (query tile, concept tile), the query tiles
+        # of a concept tile next to each other in launch order: a key tile is read from memory once and reused
+        # from L2 by every query tile. S16: the scores stored in fp16 (the group maxima are of the stored values).
+        pid = tl.program_id(0)
+        pid_q = pid % nq
+        pid_n = pid // nq
         rq = pid_q * BQ + tl.arange(0, BQ)
         rn = pid_n * BN + tl.arange(0, BN)
         rd = tl.arange(0, D)
@@ -66,7 +71,12 @@ if triton is not None:
         nv = tl.load(NV + rq, mask=qm, other=0)
         best = best + b[None, :]
         best = tl.where(rn[None, :] < nv[:, None], best, float("-inf"))
-        if WRITE_S:
+        if S16:
+            best16 = best.to(tl.float16)
+            best = best16.to(tl.float32)
+            if WRITE_S:
+                tl.store(S + rq[:, None] * ss_c + rn[None, :], best16, mask=qm[:, None] & (rn[None, :] < width))
+        elif WRITE_S:
             tl.store(S + rq[:, None] * ss_c + rn[None, :], best, mask=qm[:, None] & (rn[None, :] < width))
         gm = tl.max(tl.reshape(best, (BQ, BN // G, G)), axis=2)
         rg = pid_n * (BN // G) + tl.arange(0, BN // G)
@@ -131,15 +141,18 @@ def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: to
         k, ke = _key_part(keys, D, "k32"), _key_part(keys, D, "ke")
     qe = qa[..., D] if extra else qa[..., 0]                                             # fp32, by strides
     ke = ke if ke is not None else bias
-    S = (torch.empty(c, width, device=qa.device, dtype=torch.float32) if write_scores
-         else torch.empty(1, device=qa.device, dtype=torch.float32))
+    s16 = lowp and S16
+    sdt = torch.float16 if s16 else torch.float32
+    S = (torch.empty(c, width, device=qa.device, dtype=sdt) if write_scores
+         else torch.empty(1, device=qa.device, dtype=sdt))
     GM = torch.empty(c, ng, device=qa.device, dtype=torch.float32)
-    grid = (triton.cdiv(width, bn), triton.cdiv(c, bq))
+    nq = triton.cdiv(c, bq)
+    grid = (nq * triton.cdiv(width, bn),)
     _scan_kernel[grid](q, qe, k, ke, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng, width,
-                       q.stride(0), q.stride(1), qe.stride(0), qe.stride(1), k.stride(0),
+                       nq, q.stride(0), q.stride(1), qe.stride(0), qe.stride(1), k.stride(0),
                        S.stride(0) if write_scores else 0, GM.stride(0),
                        H=h, D=D, EXTRA=extra, BQ=bq, BN=bn, G=group, PREC="ieee" if lowp else prec, LOWP=lowp,
-                       WRITE_S=write_scores, num_warps=warps, num_stages=stages)
+                       WRITE_S=write_scores, S16=s16, num_warps=warps, num_stages=stages)
     return S, GM
 
 
@@ -220,7 +233,9 @@ def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.T
         ex = (ex + bias[ac]).masked_fill(av == NEG, NEG)
     top = ex.topk(m, -1)
     tv, ti = top.values, ai.gather(1, top.indices)
-    last = av[:, -1]
+    last = av[:, -1].float()
+    if av.dtype == torch.float16:  # the stored fp16 score is within half a step (2⁻¹¹ relative) of the product's
+        eps = eps + (last.abs() + 1.0) * 2.0 ** -11 * 1.01
     return tv, ti, (last == NEG) | (last + 2 * eps < tv[:, -1])
 
 
@@ -238,7 +253,8 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
     fp32 (STATS "again")."""
     if not certify:
         S, GM = scan_scores(qa, keys, bias, nv, group, prec, **kw)
-        return top_from_groups(S, GM, m, group)
+        v, i = top_from_groups(S, GM, m, group)
+        return v.float(), i
     n = int(kw.get("n", 0)) or keys.shape[1]
     S, GM = scan_scores(qa, keys, bias, nv, group, "fp16", **kw)
     a_max = _key_part(keys, 64 if qa.shape[-1] in (64, 65) else qa.shape[-1], "a_max")    # over every column
