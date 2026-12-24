@@ -63,11 +63,14 @@ def farthest_points(keys: torch.Tensor, valid: torch.Tensor, n: int) -> torch.Te
     big = 2.0
     first = valid.float().argmax(1)                                                    # first valid key
     idx = [first]
-    maxsim = torch.einsum("nld,nd->nl", keys, keys[torch.arange(N), first]).masked_fill(~valid, big)
+    # the row numbers on the keys' device: a host tensor among the indices is copied to the card at every pick, and
+    # each copy waits for the card (64 waits a call; 2026-12-24)
+    rows = torch.arange(N, device=keys.device)
+    maxsim = torch.einsum("nld,nd->nl", keys, keys[rows, first]).masked_fill(~valid, big)
     for _ in range(n - 1):
         nxt = maxsim.argmin(1)
         idx.append(nxt)
-        maxsim = torch.maximum(maxsim, torch.einsum("nld,nd->nl", keys, keys[torch.arange(N), nxt]))
+        maxsim = torch.maximum(maxsim, torch.einsum("nld,nd->nl", keys, keys[rows, nxt]))
     pick = torch.stack(idx, 1)                                                         # [N, n]
     return keys.gather(1, pick[..., None].expand(N, n, d))
 
