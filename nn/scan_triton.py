@@ -639,3 +639,48 @@ def gathered_wsum_logits(x, rho, keep, M, L, table: torch.Tensor, ids: torch.Ten
                                  BF16=table.dtype == torch.bfloat16, HAS_RHO=rho is not None,
                                  HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=4)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The opened tokens of a chunk of queries (nn/concept_tree.py `OPEN_KERNEL`): each chosen concept's first n
+# in-document members (ranks r0 … r0 + n − 1 of its member table) written straight to their places off … off + n − 1,
+# the offsets being the running sum of the counts before it, instead of laying out every member of every chosen
+# concept and compacting the real ones.
+
+if triton is not None:
+    @triton.jit
+    def _open_tokens_kernel(GIDS, OFF, NN, R0, MEM, PK, mm, Fm, Pn, si_b, si_c, sm_b, sm_g, sp_b, sp_c,
+                            BM: tl.constexpr, BF: tl.constexpr):
+        pc = tl.program_id(0)
+        bb = tl.program_id(1)
+        for i0 in range(0, mm, BM):
+            ri = i0 + tl.arange(0, BM)
+            im = ri < mm
+            base = bb * si_b + pc * si_c + ri
+            n = tl.load(NN + base, mask=im, other=0)
+            off = tl.load(OFF + base, mask=im, other=0)
+            g = tl.load(GIDS + base, mask=im, other=0)
+            r0 = tl.load(R0 + base, mask=im, other=0)
+            for f0 in range(0, Fm, BF):
+                rf = f0 + tl.arange(0, BF)
+                msk = im[:, None] & (rf[None, :] < n[:, None])
+                pos = tl.load(MEM + bb * sm_b + g[:, None] * sm_g + r0[:, None] + rf[None, :], mask=msk, other=0)
+                dst = off[:, None] + rf[None, :]
+                tl.store(PK + bb * sp_b + pc * sp_c + dst, pos, mask=msk & (dst < Pn))
+
+
+def open_tokens(gids: torch.Tensor, off: torch.Tensor, n: torch.Tensor, r0: torch.Tensor, mem: torch.Tensor,
+                Pn: int, bm: int = 32, bf: int = 16) -> torch.Tensor:
+    """gids, off, n, r0 [B, ch, m] (the chosen concepts, best first; the place of each one's first token; how many
+    it opens; the rank of its first member in the document), mem [B, G, F] long (each concept's member positions,
+    oldest first) → pk [B, ch, Pn] long: pk[off + r] = mem[gid, r0 + r] for r < n, 0 elsewhere."""
+    B, ch, m = gids.shape
+    pk = torch.zeros(B, ch, Pn, device=gids.device, dtype=torch.long)
+    if ch == 0 or m == 0 or Pn == 0:
+        return pk
+    gids, off, n, r0 = (t.long().contiguous() for t in (gids, off, n, r0))
+    mem = mem if mem.stride(-1) == 1 else mem.contiguous()
+    _open_tokens_kernel[(ch, B)](gids, off, n, r0, mem, pk, m, mem.shape[2], Pn, gids.stride(0), gids.stride(1),
+                                 mem.stride(0), mem.stride(1), pk.stride(0), pk.stride(1), BM=bm, BF=bf,
+                                 num_warps=4)
+    return pk

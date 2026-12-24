@@ -800,6 +800,11 @@ GATHER_KERNEL = False
 # nn/scan_triton.py reads it twice (the rows' maximum and sum, then the weights, or the weighted values of a
 # query's own rows) instead of masking, adding, joining, normalising and cleaning it in separate passes.
 MIX_KERNEL = False
+# `OPEN_KERNEL` (2026-12-24, off by default; CUDA with Triton): the opened tokens of a chunk of queries written
+# straight to their places (nn/scan_triton.py `open_tokens`), each chosen concept's first in-document members at
+# the running sum of the counts before it, instead of every member of every chosen concept laid out and compacted.
+# The same positions; read without the token runs (`span` 0).
+OPEN_KERNEL = False
 
 
 class _Logits:
@@ -1549,14 +1554,25 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         off = cnt.cumsum(-1) - cnt
         off = torch.where(valid & (off < top_k), off, torch.full_like(off, top_k))
         off = torch.where(off.long() < reads.cap[:, None, None], off, torch.full_like(off, top_k))
-        cl = ChoiceList(gi, B, ch, cap=top_k, m=mm, row0=s0, members=members[0])
-        cl.add(s0, gids, off.to(torch.int32))
-        pos, okp = cl.opened(s0, s1, blk)
-        members[0] = cl.members()
-        Pn = int(min(top_k, pos.shape[-1]))
-        dest = torch.where(okp, okp.long().cumsum(-1) - 1, torch.full_like(pos, Pn)).clamp(max=Pn)
-        pk = torch.zeros(B, ch, Pn + 1, dtype=torch.long, device=dev).scatter_(2, dest, pos)[..., :Pn]
-        okp = (torch.arange(Pn, device=dev) < okp.sum(-1, keepdim=True)) & okq
+        if OPEN_KERNEL and span == 0 and dev.type == "cuda" and _scan_kernel_ok():
+            from nn import scan_triton
+            cl = ChoiceList(gi, B, 1, cap=top_k, m=1, row0=s0, members=members[0])
+            mem = members[0] = cl.members()                                              # [B, G, F]
+            live = off < top_k
+            n_op = torch.where(live, torch.minimum(cnt.long(), top_k - off.long()), torch.zeros_like(off.long()))
+            r0 = counts(gi, gids, torch.zeros_like(lo_), lo_ - 1)                       # members before the document
+            Pn = int(min(top_k, mm * mem.shape[2]))
+            pk = scan_triton.open_tokens(gids, off, n_op.clamp_min(0), r0, mem, Pn)
+            okp = (torch.arange(Pn, device=dev) < n_op.clamp_min(0).sum(-1, keepdim=True)) & okq
+        else:
+            cl = ChoiceList(gi, B, ch, cap=top_k, m=mm, row0=s0, members=members[0])
+            cl.add(s0, gids, off.to(torch.int32))
+            pos, okp = cl.opened(s0, s1, blk)
+            members[0] = cl.members()
+            Pn = int(min(top_k, pos.shape[-1]))
+            dest = torch.where(okp, okp.long().cumsum(-1) - 1, torch.full_like(pos, Pn)).clamp(max=Pn)
+            pk = torch.zeros(B, ch, Pn + 1, dtype=torch.long, device=dev).scatter_(2, dest, pos)[..., :Pn]
+            okp = (torch.arange(Pn, device=dev) < okp.sum(-1, keepdim=True)) & okq
         if key_valid is not None:
             okp = okp & _take(key_valid.bool(), pk)
         if span > 0 and Pn > 0:

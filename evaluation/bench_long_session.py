@@ -548,6 +548,7 @@ def main() -> None:
     ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
     ap.add_argument("--gather_kernel", action="store_true", help="GATHER_KERNEL: the read's per-query gathers fused")
     ap.add_argument("--mix_kernel", action="store_true", help="MIX_KERNEL: the read's softmax with its parts kept apart")
+    ap.add_argument("--open_kernel", action="store_true", help="OPEN_KERNEL: the opened tokens placed by one kernel")
     ap.add_argument("--kprof_stack", action="store_true", help="with --kprof_window: also the GPU time by source "
                     "line of nn/ (<out>.lines_w<N>.txt; the profiler's stacks slow the host)")
     ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
@@ -611,6 +612,8 @@ def main() -> None:
         ct.GATHER_KERNEL = True
     if a.mix_kernel:
         ct.MIX_KERNEL = True
+    if a.open_kernel:
+        ct.OPEN_KERNEL = True
     if a.chunk_room >= 0:
         ct.CHUNK_ROOM = a.chunk_room
     if a.chunk_elems >= 0:

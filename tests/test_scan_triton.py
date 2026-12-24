@@ -295,3 +295,33 @@ def test_the_read_with_the_mixing_kernel_is_the_read_without(dtype):
     else:
         assert float((out.float() - ref.float()).abs().max()) < 0.05
         assert float((out.float() - ref.float()).abs().mean()) < 2e-3
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("top_k", [24, 7])
+def test_the_opened_tokens_kernel_gives_the_same_read(dtype, top_k):
+    """OPEN_KERNEL places the same positions: the read is the same to the bit."""
+    from nn.concept_tree import RowReads
+    from nn.exact_read import doc_starts
+    from tests.test_concept_tree import _inputs, _tree
+    q, k, v, x, doc, sink, ds = _inputs(B=1, S=4096, d=64, h=4, seed=5)
+    q, k, v, x, doc = (t.cuda() for t in (q, k, v, x, doc))
+    q, k, v = q.to(dtype), k.to(dtype), v.to(dtype)
+    ds = doc_starts(doc)
+    sink = (torch.arange(doc.shape[1], device="cuda")[None] - ds < 2) & (doc >= 0)
+    tree = _tree(k.float(), v.float(), x, doc, sink)
+    reads = RowReads(follow=torch.full((1, tree.levels + 1), 2, dtype=torch.long, device="cuda"),
+                     cap=torch.full((1,), top_k, dtype=torch.long, device="cuda"),
+                     descent=torch.ones(1, dtype=torch.bool, device="cuda"))
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=top_k, width=12, scan=True,
+              rerank=16)
+    saved = ctm.OPEN_KERNEL
+    try:
+        with torch.no_grad():
+            ctm.OPEN_KERNEL = False
+            ref = ctm.tree_read_sparse(q, k, v, **kw)
+            ctm.OPEN_KERNEL = True
+            out = ctm.tree_read_sparse(q, k, v, **kw)
+    finally:
+        ctm.OPEN_KERNEL = saved
+    assert torch.equal(out, ref)
