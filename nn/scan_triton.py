@@ -35,7 +35,7 @@ STATS = {"queries": 0, "again": 0}
 
 if triton is not None:
     @triton.jit
-    def _scan_kernel(Q, K, BIAS, NV, S, GM, ch, n, ng, sq_c, sq_h, sk_d, ss_c, sg_c,
+    def _scan_kernel(Q, K, BIAS, NV, S, GM, ch, n, ng, width, sq_c, sq_h, sk_d, ss_c, sg_c,
                      H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr, BN: tl.constexpr,
                      G: tl.constexpr, PREC: tl.constexpr, LOWP: tl.constexpr, WRITE_S: tl.constexpr):
         pid_n = tl.program_id(0)
@@ -66,7 +66,7 @@ if triton is not None:
         best = best + b[None, :]
         best = tl.where(rn[None, :] < nv[:, None], best, float("-inf"))
         if WRITE_S:
-            tl.store(S + rq[:, None] * ss_c + rn[None, :], best, mask=qm[:, None])
+            tl.store(S + rq[:, None] * ss_c + rn[None, :], best, mask=qm[:, None] & (rn[None, :] < width))
         gm = tl.max(tl.reshape(best, (BQ, BN // G, G)), axis=2)
         rg = pid_n * (BN // G) + tl.arange(0, BN // G)
         tl.store(GM + rq[:, None] * sg_c + rg[None, :], gm, mask=qm[:, None] & (rg[None, :] < ng))
@@ -92,7 +92,7 @@ def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: to
     GM = torch.empty(c, ng, device=qa.device, dtype=torch.float32)
     lowp = prec == "fp16"
     grid = (triton.cdiv(width, bn), triton.cdiv(c, bq))
-    _scan_kernel[grid](qa, keys, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng,
+    _scan_kernel[grid](qa, keys, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng, width,
                        qa.stride(0), qa.stride(1), keys.stride(0), S.stride(0) if write_scores else 0, GM.stride(0),
                        H=h, D=D, EXTRA=extra, BQ=bq, BN=bn, G=group, PREC="ieee" if lowp else prec, LOWP=lowp,
                        WRITE_S=write_scores, num_warps=warps, num_stages=stages)
