@@ -71,7 +71,9 @@ def main() -> None:
     ap.add_argument("--m", type=int, default=512)
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--ways", default="torch,ieee,tf32x3,fp16c")
-    ap.add_argument("--configs", default="32x128w4s3,64x64w4s2,r4x128w4s2,r8x64w4s2,r8x128w8s2,r8x128w4s3,r16x64w8s2")
+    ap.add_argument("--configs", default="32x128w4s3,64x64w4s3,64x128w8s2,32x64w4s3")
+    ap.add_argument("--group", type=int, default=16, help="concepts per group maximum (the read's SCAN_KERNEL_GROUP)")
+    ap.add_argument("--pool", type=float, default=1.25, help="fp16c: the pool rescored in fp32, x m")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     dev = torch.device("cuda")
@@ -118,9 +120,7 @@ def main() -> None:
         for cfg in cfgs:
             kw = {}
             if cfg:
-                if cfg.startswith("r"):  # the rows layout: r<queries>x<concepts>w<warps>s<stages>
-                    kw["layout"] = "rows"
-                bq, rest = cfg.lstrip("r").split("x")
+                bq, rest = cfg.split("x")  # <queries>x<concepts>w<warps>s<stages>
                 bn, rest = rest.split("w")
                 w, s = rest.split("s")
                 kw.update(bq=int(bq), bn=int(bn), warps=int(w), stages=int(s))
@@ -132,13 +132,14 @@ def main() -> None:
                         vs, is_ = [], []
                         for s0 in range(0, c, 1024):
                             v, i = st.fused_scan_top(qa[s0:s0 + 1024], keys, bias, nv[s0:s0 + 1024], a.m,
-                                                     prec="fp16", certify=True, **kw)
+                                                     a.group, prec="fp16", certify=True, pool=a.pool, **kw)
                             vs.append(v)
                             is_.append(i)
                         return torch.cat(vs), torch.cat(is_)
                 else:
-                    fn = lambda kw=kw, way=way: st.fused_scan_top(qa, keys, bias, nv, a.m, prec=way, **kw)  # noqa: E731
-                st.STATS.update(queries=0, again=0)
+                    fn = lambda kw=kw, way=way: st.fused_scan_top(qa, keys, bias, nv, a.m, a.group, prec=way,  # noqa: E731
+                                                                  **kw)
+                st.STATS.update(queries=0, wider=0, again=0)
                 ms, (v, i) = timed(fn, a.reps)
             except Exception as e:  # a config the compiler or the card refuses
                 r = {"way": way, "cfg": cfg, "error": repr(e)[:300]}
@@ -148,6 +149,7 @@ def main() -> None:
             r = {"way": way, "cfg": cfg, "ms": round(ms, 2), "tflops": round(flops / ms / 1e9, 2)}
             if way == "fp16c":
                 r["again"] = st.STATS["again"] / max(st.STATS["queries"], 1)
+                r["wider"] = st.STATS["wider"] / max(st.STATS["queries"], 1)
             if ref is None:
                 ref = (v, i)
             else:
