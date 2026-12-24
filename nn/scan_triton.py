@@ -126,7 +126,7 @@ def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: to
     else:
         q = qa if qa.stride(-1) == 1 else qa.contiguous()
         k, ke = _key_part(keys, D, "k32"), _key_part(keys, D, "ke")
-    qe = q[..., D] if extra else q[..., 0]
+    qe = qa[..., D] if extra else qa[..., 0]                                             # fp32, by strides
     ke = ke if ke is not None else bias
     S = (torch.empty(c, width, device=qa.device, dtype=torch.float32) if write_scores
          else torch.empty(1, device=qa.device, dtype=torch.float32))
