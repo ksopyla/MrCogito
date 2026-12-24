@@ -951,6 +951,10 @@ SCAN_PRE_FROM = 1 << 16
 SCAN_PRE_GAMMA = 0.01
 SCAN_PRE_DTYPE = torch.float16
 SCAN_STATS = {"queries": 0, "again": 0}
+# `SCAN_DUMP` (2026-12-24, analysis only, off by default): a callable given every fast scan's inputs and choice
+# (queries ‖ |q|²-terms qa [B, ch, h, d + 1], positions qp, key matrix [B, d + 1, C1], bias row, closing positions,
+# m_top, the chosen values and ids); evaluation/scan_dump.py saves them to study other ways to the same choice.
+SCAN_DUMP = None
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
 # a chunk's working memory stays near a number of elements (`per` a query: the candidates' logits, keys and values).
 # Every chunk carries a fixed cost of 15-25 ms on the host (the walk down, the gathers and the masks are a few
@@ -1313,6 +1317,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         m_top = min(max(int(width), rr), C1)
         if SCAN_FAST and WATCH is None:
             top = _Top(*scan_top(qa, qp, m_top))
+            if SCAN_DUMP is not None:  # an analysis hook (evaluation/scan_dump.py): the scan's inputs and choice
+                SCAN_DUMP(qa=qa, qp=qp, keys=scan_keys[0], bias=scan_keys[1][0], close=scan_keys[1][1],
+                          m_top=m_top, values=top.values, ids=top.indices, cap=reads.cap)
         else:
             best = None
             with torch.autocast(device_type=qa.device.type, enabled=False):
