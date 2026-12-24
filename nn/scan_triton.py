@@ -165,17 +165,19 @@ def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: to
     return S, GM
 
 
-def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int) -> tuple:
+def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int, rows=None) -> tuple:
     """The best m of each row of S from its group maxima (nn/concept_tree.py `_top_grouped`'s two steps): the best
-    m groups hold the best m entries. (values, ids) [c, m], best first."""
-    c, width = S.shape
+    m groups hold the best m entries. (values, ids) [c, m], best first. `rows`: only these rows of S and GM (S is not
+    copied: only the candidates' entries are read)."""
+    if rows is not None:
+        GM = GM[rows]
     ng = GM.shape[1]
     if ng <= m:
-        top = S.topk(m, -1)
+        top = (S if rows is None else S[rows]).topk(m, -1)
         return top.values, top.indices
     runs = GM.topk(m, -1).indices                                                        # [c, m]
     ids = (runs[..., None] * group + torch.arange(group, device=S.device)).flatten(1)     # [c, m · group]
-    cand = S.gather(1, ids)
+    cand = S.gather(1, ids) if rows is None else S[rows[:, None], ids]
     top = cand.topk(m, -1)
     return top.values, ids.gather(1, top.indices)
 
@@ -231,9 +233,10 @@ def rescore(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, ai: torch.
     return out
 
 
-def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.Tensor) -> tuple:
-    """The best m of a pool of P chosen by the fp16 scores S, rescored in fp32: (values, ids, proved) per query."""
-    av, ai = top_from_groups(S, GM, P, group)                                            # [c, P] by fp16
+def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.Tensor, rows=None) -> tuple:
+    """The best m of a pool of P chosen by the fp16 scores S, rescored in fp32: (values, ids, proved) per query
+    (of the rows `rows` of S and GM, whose queries qa and bounds eps are)."""
+    av, ai = top_from_groups(S, GM, P, group, rows)                                      # [c, P] by fp16
     if RESCORE_KERNEL:
         ex = rescore(qa, keys, bias, ai, av)                                             # fp32 scores [c, P]
     else:
@@ -273,7 +276,7 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
     bad = (~safe).nonzero()[:, 0]
     if bad.numel() and 4 * m < n and pool < 4:
         STATS["wider"] = STATS.get("wider", 0) + int(bad.numel())
-        v2, i2, ok2 = _pool_choice(qa[bad], keys, bias, S[bad], GM[bad], m, 4 * m, group, eps[bad])
+        v2, i2, ok2 = _pool_choice(qa[bad], keys, bias, S, GM, m, 4 * m, group, eps[bad], rows=bad)
         tv[bad], ti[bad] = v2, i2
         bad = bad[~ok2]
     if bad.numel():

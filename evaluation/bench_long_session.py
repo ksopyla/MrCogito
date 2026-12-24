@@ -180,6 +180,13 @@ def line_summary(kp, nth: int, out: str) -> None:
     Path(out + f".lines_w{nth}.txt").write_text("\n".join(lines) + "\n")
 
 
+def _kernel_stats():
+    """The scan kernel's counts (queries, those needing the wider pool, those scanned again in fp32), if it ran."""
+    import sys as _sys
+    st_ = _sys.modules.get("nn.scan_triton")
+    return dict(st_.STATS) if st_ is not None else None
+
+
 def parts_summary(kp, nth: int, out: str) -> None:
     """The same window's GPU time by part of the chunks' read (`--kprof_parts`, nn/concept_tree.py `PROF_PARTS`): the
     kernels launched inside each named range, summed over the window's chunks and calls. Written as
@@ -678,6 +685,7 @@ def main() -> None:
                    reuse=a.reuse, scan=[getattr(ct, n, None) for n in ("SCAN_FAST", "SCAN_HEADS", "SCAN_GROUP",
                                                                          "SCAN_PRE")],
                    scan_stats=dict(getattr(ct, "SCAN_STATS", {})), scan_passes=a.scan_passes,
+                   kernel_stats=_kernel_stats(),
                    chunks=[getattr(ct, n, None) for n in ("CHUNK_ELEMS", "CHUNK_ROOM", "SCAN_ELEMS", "CHUNK_MAX")],
                    tree_scan=a.tree_scan,
                    profile=a.profile, gpu=torch.cuda.get_device_name(0),
