@@ -154,6 +154,28 @@ def kernel_summary(kp, wall: float, nth: int, out: str) -> None:
                       "top": [[name[:80], n, round(t, 3)] for name, (n, t) in top[:12]]}), flush=True)
 
 
+def line_summary(kp, nth: int, out: str) -> None:
+    """The same window's GPU time by the source line of nn/ that launched it (`--kprof_stack`): each operator's own
+    kernels, charged to the innermost frame in nn/ on its Python stack. Written as <out>.lines_w<nth>.txt."""
+    by: dict = {}
+    for e in kp.key_averages(group_by_stack_n=12):
+        t = getattr(e, "self_device_time_total", 0.0) or 0.0
+        if t <= 0:
+            continue
+        frames = [f for f in (e.stack or []) if "/nn/" in f]
+        where = frames[0].split("/nn/")[-1] if frames else "(outside nn/)"
+        n0, t0, ops = by.get(where, (0, 0.0, {}))
+        ops[e.key] = ops.get(e.key, 0.0) + t / 1e6
+        by[where] = (n0 + e.count, t0 + t / 1e6, ops)
+    total = sum(v[1] for v in by.values())
+    lines = [f"window {nth}: GPU time by source line (total {total:.3f} s)",
+             f"{'seconds':>9} {'share':>6} {'calls':>8}  line: its top operators"]
+    for where, (n, t, ops) in sorted(by.items(), key=lambda kv: -kv[1][1])[:60]:
+        top = ", ".join(f"{k} {v:.3f}" for k, v in sorted(ops.items(), key=lambda kv: -kv[1])[:4])
+        lines.append(f"{t:9.3f} {t / max(total, 1e-9):6.1%} {n:8d}  {where}: {top}")
+    Path(out + f".lines_w{nth}.txt").write_text("\n".join(lines) + "\n")
+
+
 def install_profile(prof: Prof) -> None:
     """Wrap the reading layer's parts (module attributes, looked up at call time by the code that uses them)."""
     import nn.concept_memory as cm
@@ -284,7 +306,7 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
         kp = None
         if nth == a.kprof_window:  # one window under the kernel profiler (the GPU's own times, launches)
             from torch.profiler import ProfilerActivity, profile
-            kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA])
+            kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], with_stack=a.kprof_stack)
             kp.__enter__()
         if nth == a.nsys_window:  # one window for nsys / ncu (--capture-range=cudaProfilerApi)
             torch.cuda.cudart().cudaProfilerStart()
@@ -297,6 +319,8 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
             wall = time.perf_counter() - t0
             kp.__exit__(None, None, None)
             kernel_summary(kp, wall, nth, a.out)
+            if a.kprof_stack:
+                line_summary(kp, nth, a.out)
         wins.append((int(x.shape[1]), round(time.perf_counter() - t0, 3),
                      round(torch.cuda.max_memory_allocated() / 2**30, 2)))
         if prof is not None:  # the sections' seconds so far, after each window
@@ -516,6 +540,8 @@ def main() -> None:
                     help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
     ap.add_argument("--scan_kernel_pool", type=float, default=1.25)
     ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
+    ap.add_argument("--kprof_stack", action="store_true", help="with --kprof_window: also the GPU time by source "
+                    "line of nn/ (<out>.lines_w<N>.txt; the profiler's stacks slow the host)")
     ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
                     "torch.profiler: GPU busy share, kernel launches, the top kernels (<out>.kernels_w<N>.txt)")
     ap.add_argument("--nsys_window", type=int, default=-1, help="cudaProfilerStart/Stop around this window, for "
