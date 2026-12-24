@@ -890,3 +890,14 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   passes at test time change nothing on the cooled model (GSM8K 5.08 / 5.3 / 5.31 at 1 / 2 / 3 passes, each ± 0.6;
   MATH-500 8.2 / 8.6 at 1 / 2); Ouro on our harness and the teacher check queued on card 1. Laptop build only
   (commits d5d2f168, 8a8d37c6, a488ad83, d4781f9c); no spend until the author's OK.
+- **2026-12-24 19:45 UTC, the second cool-down done and scored: it replaces the first (rule set before the run).**
+  Finished 18:46 UTC (5,722 steps; the pair shut down; ≈ $190; E42 spend $3,043 of $6,000). Odra card 1 from 18:48:
+  7 core tasks **57.80** (first 57.39; ARC-C 35.2, ARC-E 60.9, HellaSwag 49.5, LAMBADA 45.1, PIQA 69.0, SciQ 87.0,
+  WinoGrande 57.8); the rule's three: GSM8K 8-shot **7.2** (5.3; last number 11.7 against 6.8), MATH-500 **12.0** (8.6),
+  MBPP **10.0** (4.4), mean **9.7** (6.1; the bar 7.6). Held-out bits per byte at T = 2: web/code/maths **0.6112**
+  (0.6347), traces 0.5086 (0.5379), better on every source including web text (Nemotron-CC high quality 0.892 against
+  0.898, DCLM-edu 0.891 against 0.898). Probes: bare sums exact 88.6 % (83.4); the second loop pass hurts the final
+  answer after worked steps (+0.059 nats, 16.4 SE; the first cool-down −0.004) and the direct answer (+0.014, 4.3 SE):
+  GSM8K and MATH-500 at one pass queued after the tier. The second cool-down is the short-context release candidate and
+  the recipe for any final cool-down. The rest of the comparison tier runs to ≈ 21:15 UTC (tag e42-0.5b-cool6-86b,
+  Odra `Cache/e42tier/store.csv`).
