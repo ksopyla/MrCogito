@@ -346,3 +346,34 @@ def test_new_keys_at_a_freed_tensors_address_are_not_mistaken_for_it():
         assert float(same) > 0.97, (trial, float(same))
         del kt, keys, v, i
     assert len(ptrs) == 3
+
+
+@pytest.mark.parametrize("ties", [False, True])
+def test_choosing_by_tiles_first_keeps_the_choice(ties):
+    """Long rows: candidates chosen among the best tiles' groups (TILE_SELECT) are the ones chosen among every
+    group: the same values, the same concepts (up to ties)."""
+    g = torch.Generator(device="cuda").manual_seed(5)
+    c, h, n, m = 48, 14, 120_000, 128
+    qa = torch.randn(c, h, 65, device="cuda", generator=g)
+    kt = torch.randn(n, 65, device="cuda", generator=g)
+    if ties:  # whole tiles repeated: many equal scores at every level
+        kt = kt[:n // 8].repeat(8, 1)
+    keys = kt.t()
+    bias = torch.zeros(n, device="cuda")
+    nv = torch.randint(n // 2, n + 1, (c,), device="cuda", generator=g)
+    old = st.TILE_SELECT
+    try:
+        st.TILE_SELECT = False
+        v0, i0 = st.fused_scan_top(qa, keys, bias, nv, m, prec="fp16", certify=True)
+        st.TILE_SELECT = True
+        v1, i1 = st.fused_scan_top(qa, keys, bias, nv, m, prec="fp16", certify=True)
+    finally:
+        st.TILE_SELECT = old
+    if ties:  # a tied candidate may be another copy, rescored by another kernel's order of sums
+        assert torch.allclose(v0, v1, atol=1e-5, rtol=1e-6)
+    else:
+        assert torch.equal(v0, v1)
+        assert torch.equal(torch.sort(i0, -1).values, torch.sort(i1, -1).values)
+    ex = torch.einsum("chd,dn->chn", qa, keys).amax(1).masked_fill(
+        torch.arange(n, device="cuda")[None] >= nv[:, None], float("-inf")).topk(m, -1).values
+    assert torch.allclose(v1, ex, atol=1e-4, rtol=1e-5)

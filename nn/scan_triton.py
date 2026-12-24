@@ -38,18 +38,20 @@ NEG = float("-inf")
 STATS = {"queries": 0, "wider": 0, "again": 0}
 RESCORE_KERNEL = True  # the fp16 path's pool rescored in fp32 by one gathering kernel (False: torch einsum)
 S16 = True  # the fp16 path stores its scores in fp16 (half the memory traffic; the proof adds their rounding)
+TILE_SELECT = True  # long rows: the candidates chosen tile by tile (each concept tile's best score), then by group
 
 
 if triton is not None:
     @triton.jit
-    def _scan_kernel(Q, QE, K, KE, BIAS, NV, S, GM, ch, n, ng, width, nq, sq_c, sq_h, sqe_c, sqe_h, sk_d, ss_c,
-                     sg_c, H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr,
+    def _scan_kernel(Q, QE, K, KE, BIAS, NV, S, GM, TM, ch, n, ng, width, nq, sq_c, sq_h, sqe_c, sqe_h, sk_d,
+                     ss_c, sg_c, st_c, H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr,
                      BN: tl.constexpr, G: tl.constexpr, PREC: tl.constexpr, LOWP: tl.constexpr,
-                     WRITE_S: tl.constexpr, S16: tl.constexpr):
+                     WRITE_S: tl.constexpr, S16: tl.constexpr, WRITE_T: tl.constexpr):
         # Q [ch, h, D] and K [D, n] in the product's precision (fp16 for LOWP, made once outside), QE [ch, h] and
         # KE [n] the 65th coordinate in fp32 (EXTRA). One program per (query tile, concept tile), the query tiles
         # of a concept tile next to each other in launch order: a key tile is read from memory once and reused
-        # from L2 by every query tile. S16: the scores stored in fp16 (the group maxima are of the stored values).
+        # from L2 by every query tile. S16: the scores stored in fp16 (the group maxima are of the stored values,
+        # stored in GM's precision). WRITE_T: each query's best score of the tile too (TM [ch, tiles]).
         pid = tl.program_id(0)
         pid_q = pid % nq
         pid_n = pid // nq
@@ -85,7 +87,9 @@ if triton is not None:
             tl.store(S + rq[:, None] * ss_c + rn[None, :], best, mask=qm[:, None] & (rn[None, :] < width))
         gm = tl.max(tl.reshape(best, (BQ, BN // G, G)), axis=2)
         rg = pid_n * (BN // G) + tl.arange(0, BN // G)
-        tl.store(GM + rq[:, None] * sg_c + rg[None, :], gm, mask=qm[:, None] & (rg[None, :] < ng))
+        tl.store(GM + rq[:, None] * sg_c + rg[None, :], gm.to(GM.dtype.element_ty), mask=qm[:, None] & (rg[None, :] < ng))
+        if WRITE_T:
+            tl.store(TM + rq * st_c + pid_n, tl.max(gm, axis=1).to(TM.dtype.element_ty), mask=qm)
 
 
 _KEYS16: dict = {}
@@ -128,10 +132,12 @@ def _keys_lowp(keys: torch.Tensor, D: int) -> tuple:
 
 def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 16,
                 prec: str = "ieee", bq: int = 32, bn: int = 128, warps: int = 4, stages: int = 3,
-                write_scores: bool = True, n: int = 0):
+                write_scores: bool = True, n: int = 0, tile_max: bool = False):
     """qa [c, h, D (+1)] fp32, keys [D (+1), n] fp32, bias [n] fp32 (−inf: never chosen), nv [c] (a query sees the
     first nv concepts) → scores [c, ng · group] fp32 (−inf past n and where masked) and group maxima [c, ng]. With
-    prec "fp16" the queries and keys go in as fp16 copies (the keys' copy is kept while the same tensor is passed)."""
+    prec "fp16" the queries and keys go in as fp16 copies (the keys' copy is kept while the same tensor is passed),
+    and the scores and group maxima are stored in fp16 (`S16`). With tile_max, a third output: each query's best score
+    of each tile of `bn` concepts [c, tiles] (`top_from_groups` chooses by it first)."""
     c, h, De = qa.shape
     n = int(n) or keys.shape[1]
     D = 64 if De in (64, 65) else De
@@ -153,26 +159,41 @@ def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: to
     sdt = torch.float16 if s16 else torch.float32
     S = (torch.empty(c, width, device=qa.device, dtype=sdt) if write_scores
          else torch.empty(1, device=qa.device, dtype=sdt))
-    GM = torch.empty(c, ng, device=qa.device, dtype=torch.float32)
+    GM = torch.empty(c, ng, device=qa.device, dtype=sdt)
     nq = triton.cdiv(c, bq)
-    grid = (nq * triton.cdiv(width, bn),)
-    _scan_kernel[grid](q, qe, k, ke, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng, width,
-                       nq, q.stride(0), q.stride(1), qe.stride(0), qe.stride(1), k.stride(0),
-                       S.stride(0) if write_scores else 0, GM.stride(0),
+    nt = triton.cdiv(width, bn)
+    TM = torch.empty(c, nt, device=qa.device, dtype=sdt) if tile_max else GM
+    grid = (nq * nt,)
+    _scan_kernel[grid](q, qe, k, ke, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, TM, c, n, ng,
+                       width, nq, q.stride(0), q.stride(1), qe.stride(0), qe.stride(1), k.stride(0),
+                       S.stride(0) if write_scores else 0, GM.stride(0), TM.stride(0),
                        H=h, D=D, EXTRA=extra, BQ=bq, BN=bn, G=group, PREC="ieee" if lowp else prec, LOWP=lowp,
-                       WRITE_S=write_scores, S16=s16, num_warps=warps, num_stages=stages)
+                       WRITE_S=write_scores, S16=s16, WRITE_T=tile_max, num_warps=warps, num_stages=stages)
+    if tile_max:
+        TM.tile = bn // group  # groups per tile, for `top_from_groups`
+        return S, GM, TM
     return S, GM
 
 
-def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int) -> tuple:
+def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int, TM: torch.Tensor = None) -> tuple:
     """The best m of each row of S from its group maxima (nn/concept_tree.py `_top_grouped`'s two steps): the best
-    m groups hold the best m entries. (values, ids) [c, m], best first."""
+    m groups hold the best m entries. (values, ids) [c, m], best first. With the tile maxima TM (`scan_scores`
+    tile_max) and many more tiles than m, the groups are chosen among the best m tiles' (the same argument one level
+    up: the best m tiles hold the best m groups; a tile whose best group ties the m-th group may be left out, as
+    a tied group may be now, which changes no value): a top-m of tiles · m groups instead of every group."""
     c, width = S.shape
     ng = GM.shape[1]
     if ng <= m:
         top = S.topk(m, -1)
         return top.values, top.indices
-    runs = GM.topk(m, -1).indices                                                        # [c, m]
+    tg = getattr(TM, "tile", 0) if TM is not None else 0
+    if tg > 1 and TM.shape[1] >= 4 * m:
+        tiles = TM.topk(m, -1).indices                                                   # [c, m]
+        gid = (tiles[..., None] * tg + torch.arange(tg, device=S.device)).flatten(1)       # [c, m · tg]
+        gv = GM.gather(1, gid.clamp(max=ng - 1)).masked_fill(gid >= ng, NEG)
+        runs = gid.gather(1, gv.topk(m, -1).indices)                                     # [c, m]
+    else:
+        runs = GM.topk(m, -1).indices                                                    # [c, m]
     ids = (runs[..., None] * group + torch.arange(group, device=S.device)).flatten(1)     # [c, m · group]
     cand = S.gather(1, ids)
     top = cand.topk(m, -1)
@@ -230,9 +251,9 @@ def rescore(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, ai: torch.
     return out
 
 
-def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.Tensor) -> tuple:
+def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.Tensor, TM=None) -> tuple:
     """The best m of a pool of P chosen by the fp16 scores S, rescored in fp32: (values, ids, proved) per query."""
-    av, ai = top_from_groups(S, GM, P, group)                                            # [c, P] by fp16
+    av, ai = top_from_groups(S, GM, P, group, TM)                                        # [c, P] by fp16
     if RESCORE_KERNEL:
         ex = rescore(qa, keys, bias, ai, av)                                             # fp32 scores [c, P]
     else:
@@ -264,15 +285,22 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
         v, i = top_from_groups(S, GM, m, group)
         return v.float(), i
     n = int(kw.get("n", 0)) or keys.shape[1]
-    S, GM = scan_scores(qa, keys, bias, nv, group, "fp16", **kw)
+    P = min(max(int(pool * m), m + 1), n)
+    tm = TILE_SELECT and n >= 4 * P * kw.get("bn", 128)                                  # many more tiles than P
+    out = scan_scores(qa, keys, bias, nv, group, "fp16", tile_max=tm, **kw)
+    S, GM, TM = out if tm else (*out, None)
     a_max = _key_part(keys, 64 if qa.shape[-1] in (64, 65) else qa.shape[-1], "a_max")    # over every column
     eps = max(2.0 ** -10, gamma) * a_max * qa.norm(dim=-1).amax(-1) * 1.01 + 1e-6        # [c]
-    tv, ti, safe = _pool_choice(qa, keys, bias, S, GM, m, min(max(int(pool * m), m + 1), n), group, eps)
+    tv, ti, safe = _pool_choice(qa, keys, bias, S, GM, m, P, group, eps, TM)
     STATS["queries"] += qa.shape[0]
     bad = (~safe).nonzero()[:, 0]
     if bad.numel() and 4 * m < n and pool < 4:
         STATS["wider"] = STATS.get("wider", 0) + int(bad.numel())
-        v2, i2, ok2 = _pool_choice(qa[bad], keys, bias, S[bad], GM[bad], m, 4 * m, group, eps[bad])
+        TMb = None
+        if TM is not None:
+            TMb = TM[bad]
+            TMb.tile = TM.tile
+        v2, i2, ok2 = _pool_choice(qa[bad], keys, bias, S[bad], GM[bad], m, 4 * m, group, eps[bad], TMb)
         tv[bad], ti[bad] = v2, i2
         bad = bad[~ok2]
     if bad.numel():
