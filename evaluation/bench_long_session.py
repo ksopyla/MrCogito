@@ -138,7 +138,8 @@ def kernel_summary(kp, wall: float, nth: int, out: str) -> None:
     """One window under torch.profiler: how much of its wall time the GPU was busy with kernels (the rest is the
     host launching them, or waiting), how many kernels it launched, and the kernels that took the most GPU time.
     Written next to `--out` as <out>.kernels_w<nth>.txt and one JSON line on stdout."""
-    ev = [e for e in kp.events() if e.device_type is not None and str(e.device_type).endswith("CUDA")]
+    ev = [e for e in kp.events() if e.device_type is not None and str(e.device_type).endswith("CUDA")
+          and not e.name.startswith("part:")]                             # (--kprof_parts: GPU ranges, not kernels)
     busy = sum(e.device_time for e in ev) / 1e6 if ev else 0.0       # μs → s (overlapping streams count twice)
     by: dict = {}
     for e in ev:
@@ -177,6 +178,24 @@ def line_summary(kp, nth: int, out: str) -> None:
         top = ", ".join(f"{k} {v:.3f}" for k, v in sorted(ops.items(), key=lambda kv: -kv[1])[:4])
         lines.append(f"{t:9.3f} {t / max(total, 1e-9):6.1%} {n:8d}  {where}: {top}")
     Path(out + f".lines_w{nth}.txt").write_text("\n".join(lines) + "\n")
+
+
+def parts_summary(kp, nth: int, out: str) -> None:
+    """The same window's GPU time by part of the chunks' read (`--kprof_parts`, nn/concept_tree.py `PROF_PARTS`): the
+    kernels launched inside each named range, summed over the window's chunks and calls. Written as
+    <out>.parts_w<nth>.txt."""
+    rows = []
+    for e in kp.key_averages():
+        if not e.key.startswith("part:") or (e.device_type is not None and str(e.device_type).endswith("CUDA")):
+            continue
+        t = (getattr(e, "device_time_total", None) or getattr(e, "cuda_time_total", 0.0) or 0.0) / 1e6
+        rows.append((t, e.count, e.key[5:], e.cpu_time_total / 1e6))
+    rows.sort(key=lambda r: -r[0])
+    total = sum(r[0] for r in rows)
+    lines = [f"window {nth}: GPU time by part of the read (total {total:.3f} s)",
+             f"{'seconds':>9} {'share':>6} {'calls':>8} {'host s':>8}  part"]
+    lines += [f"{t:9.3f} {t / max(total, 1e-9):6.1%} {n:8d} {c:8.3f}  {k}" for t, n, k, c in rows]
+    Path(out + f".parts_w{nth}.txt").write_text("\n".join(lines) + "\n")
 
 
 def install_profile(prof: Prof) -> None:
@@ -313,6 +332,9 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
             if a.kprof_stack:  # without the verbose setting the events carry no Python frames
                 extra["experimental_config"] = torch._C._profiler._ExperimentalConfig(verbose=True)
             kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], with_stack=a.kprof_stack, **extra)
+            if a.kprof_parts:
+                import nn.concept_tree as ct_
+                ct_.PROF_PARTS = True
             kp.__enter__()
         if nth == a.nsys_window:  # one window for nsys / ncu (--capture-range=cudaProfilerApi)
             torch.cuda.cudart().cudaProfilerStart()
@@ -327,6 +349,9 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
             kernel_summary(kp, wall, nth, a.out)
             if a.kprof_stack:
                 line_summary(kp, nth, a.out)
+            if a.kprof_parts:
+                ct_.PROF_PARTS = False
+                parts_summary(kp, nth, a.out)
         wins.append((int(x.shape[1]), round(time.perf_counter() - t0, 3),
                      round(torch.cuda.max_memory_allocated() / 2**30, 2)))
         if prof is not None:  # the sections' seconds so far, after each window
@@ -551,6 +576,8 @@ def main() -> None:
     ap.add_argument("--open_kernel", action="store_true", help="OPEN_KERNEL: the opened tokens placed by one kernel")
     ap.add_argument("--kprof_stack", action="store_true", help="with --kprof_window: also the GPU time by source "
                     "line of nn/ (<out>.lines_w<N>.txt; the profiler's stacks slow the host)")
+    ap.add_argument("--kprof_parts", action="store_true", help="with --kprof_window: also the GPU time by part of the "
+                    "read (the window, each level's roots, the choice, the opened tokens, the mix; <out>.parts_w<N>.txt)")
     ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
                     "torch.profiler: GPU busy share, kernel launches, the top kernels (<out>.kernels_w<N>.txt)")
     ap.add_argument("--nsys_window", type=int, default=-1, help="cudaProfilerStart/Stop around this window, for "

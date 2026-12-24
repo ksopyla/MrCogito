@@ -805,6 +805,26 @@ MIX_KERNEL = False
 # the running sum of the counts before it, instead of every member of every chosen concept laid out and compacted.
 # The same positions; read without the token runs (`span` 0).
 OPEN_KERNEL = False
+# Profiling only (evaluation/bench_long_session.py --kprof_parts): each part of a chunk's read (the window, the sinks,
+# each level's roots, last nodes, own candidates, choice, opened tokens, summaries, the mix) as a named profiler range,
+# so a window's GPU time can be read by part.
+PROF_PARTS = False
+
+
+class _Parts:
+    """The current part of a chunk's read as a profiler range (`PROF_PARTS`): calling it ends the last and starts the
+    next (None: ends it). Costs a test when profiling is off."""
+
+    def __init__(self):
+        self.r = None
+
+    def __call__(self, name) -> None:
+        if self.r is not None:
+            self.r.__exit__(None, None, None)
+            self.r = None
+        if name is not None and PROF_PARTS:
+            self.r = torch.profiler.record_function("part:" + name)
+            self.r.__enter__()
 
 
 class _Logits:
@@ -1638,6 +1658,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
 
         ch = s1 - s0
         t0 = s0 // blk
+        mark = _Parts()
+        mark("window")
         # several whole blocks (each read against its own window and its own last nodes), or part of one block
         multi = t0 >= 2 and s0 % blk == 0 and ch % blk == 0
         nbk, blen = (ch // blk, blk) if multi else (1, ch)
@@ -1685,6 +1707,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 vals.append(("shared", torch.where((jw < own_lo)[None, :, None], big(VU, slice(j0, s1)),
                                                    big(VT, slice(j0, s1)))))
         # the document's sinks outside the window
+        mark("sinks")
         j0q = ((qp // blk - 1) * blk).clamp_min(0)                                       # [ch] each window's start
         if n_sinks and t0 + nbk - 2 > 0:
             sp = ds[:, s0:s1][..., None] + torch.arange(n_sinks, device=dev)
@@ -1696,7 +1719,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             logits.append(_Logits(ls, None, ok) if fmix else ls.masked_fill(~ok[:, :, None, :], NEG))
             vals.append(("own", big(VU, spc)))
         if t0 < 2:
-            return _mix(logits, vals)
+            mark("mix")
+            o = _mix(logits, vals)
+            mark(None)
+            return o
         n_fixed, opens_at = len(logits), []                                              # for the recorder only
         qq = (qc.detach() ** 2).sum(-1, keepdim=True) / (2 * d) if variance else None     # [B, ch, h, 1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
@@ -1706,6 +1732,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             lo, hi = tree.span(lv)
             # roots: nodes that never get a parent. Each block of queries its documents' (`rblk`), or every query
             # of the row all of them
+            mark(f"roots{lv}")
             rid, nr, r_root, r_cand, r_lg, r_blk = None, 0, None, None, None, lv in rblk
             if r_blk:
                 if rblk[lv] is not None:
@@ -1735,6 +1762,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 if variance:
                     r_lg = r_lg + qq * _pick(var, rid)[:, None, None, :]
             # roots the queries of a block share: its last nodes, whose parent is not closed yet
+            mark(f"lastnodes{lv}")
             tid, nt, t_cand, t_lg = None, 0, None, None
             if 2 <= lv < L:
                 u = torch.div(tb - 1, fan ** (lv - 2), rounding_mode="floor")            # [nbk]
@@ -1755,6 +1783,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     t_lg = t_lg + qq.view(B, nbk, blen, h, 1) * _pick(var, tid)[:, :, None, None, :]
                 t_lg = t_lg.reshape(B, ch, h, nt)
             # each query's own candidates: the children of the nodes it followed one level up
+            mark(f"own{lv}")
             oid, o_cand, o_lg = None, None, None
             if lv < L and f_ids is not None:
                 order, start, count = ix["kids"][lv]
@@ -1773,6 +1802,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if rid is None and tid is None and oid is None:
                 f_ids, f_ok = None, None
                 if lv == 1 and scan and opens:  # nothing to summarise, but the scan still opens tokens
+                    mark(f"scan_open{lv}")
                     pk, okp, _ = open_from(*scan_concepts(qw, qq, qp), qp, okq, s0, s1)
                     pk, okp = carried(pk, okp, qp, okq, s0, s1)
                     lo_t = own_logits(KT, pk, False)
@@ -1780,6 +1810,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     logits.append(_Logits(lo_t, None, okp) if fmix else lo_t.masked_fill(~okp[:, :, None, :], NEG))
                     vals.append(("own", own_rows(VU, pk)))
                 continue
+            mark(f"choose{lv}")
             with torch.no_grad():
                 amax = lambda x: None if x is None else x.detach().amax(2)
                 cand = cat(r_cand, t_cand, o_cand)
@@ -1802,6 +1833,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 elif opens and scan:
                     # the tokens: the best concepts of the whole row; those among this query's summaries are read
                     # as tokens instead
+                    mark(f"scan_open{lv}")
                     gids, valid = scan_concepts(qw, qq, qp)
                     pk, okp, off = open_from(gids, valid, qp, okq, s0, s1)
                     # which of the query's summaries are among its opened concepts: looked up in its own sorted
@@ -1821,12 +1853,14 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     opened = carried(pk, okp, qp, okq, s0, s1)
                 vis = cand & ~taken
             if opened is not None:
+                mark(f"opened{lv}")
                 pk, okp = opened
                 lo_t = own_logits(KT, pk, False)
                 opens_at.append((len(logits), pk))
                 logits.append(_Logits(lo_t, None, okp) if fmix else lo_t.masked_fill(~okp[:, :, None, :], NEG))
                 vals.append(("own", own_rows(VU, pk)))
             if summaries:
+                mark(f"summaries{lv}")
                 if rid is not None:
                     logits.append(_Logits(r_lg, rho_q, vis[:, :, :nr]) if fmix
                                   else (r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
@@ -1848,7 +1882,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                                 else ("own", own_rows(VAL, oid)))
         if WATCH is not None and "mass" in WATCH:
             _watch_mass(logits, opens_at, n_fixed, qp)
-        return _mix(logits, vals)
+        mark("mix")
+        o = _mix(logits, vals)
+        mark(None)
+        return o
 
     out = []
     s0 = q0
