@@ -96,22 +96,27 @@ if triton is not None:
         tl.store(GM + rq[:, None] * sg_c + rg[None, :], gm.to(GM.dtype.element_ty), mask=qm[:, None] & (rg[None, :] < ng))
 
 
-_KEYS16: dict = {}
+# Per host thread (2026-12-25). The read's chunks run on several threads, each on its own CUDA stream
+# (nn/concept_tree.py READ_THREADS): a copy made on one stream and read on another can be read before it is written,
+# or freed while the other stream still reads it (a T4 showed it: two rows, whose key matrices took turns in one
+# shared entry, chunks of 97 queries on two threads, and the same read twice differed; with one row the fp32 copy of
+# the exact fallback scan was made lazily inside a thread). Each thread now makes and reads its own copies on its
+# own stream; a read thread's copies go with the thread.
+_KEYS_LOCAL = threading.local()
 
 
 def _keys_cached(keys: torch.Tensor, D: int) -> dict:
     """What a key matrix gives once, kept while the same tensor is passed (a read passes its row's whole matrix
     and a count of the concepts in use, and its matrix is a transposed view): its first D rows as fp16 ("k16") or
     as fp32 laid out by concept ("k32"), its last row in fp32 ("ke"), its largest column norm ("a_max", for the
-    fp16 error bound). Each is made the first time it is asked for."""
+    fp16 error bound). Each is made the first time it is asked for, by and for the calling thread."""
     sig = (keys.data_ptr(), tuple(keys.shape), keys.stride(), keys._version)
-    if _KEYS16.get("sig") != sig or _KEYS16.get("ref") is None:
-        _KEYS16.clear()
-        _KEYS16["sig"] = sig
+    c = getattr(_KEYS_LOCAL, "c", None)
+    if c is None or c.get("sig") != sig or c.get("ref") is None:
         # the tensor itself, held while its copies are: its memory cannot be handed to another tensor of the same
         # shape (a later pass's keys at the same address would otherwise find this pass's copies, 2026-12-24)
-        _KEYS16["ref"] = keys
-    return _KEYS16
+        c = _KEYS_LOCAL.c = {"sig": sig, "ref": keys}
+    return c
 
 
 def _key_part(keys: torch.Tensor, D: int, part: str):
@@ -135,6 +140,18 @@ def _keys_lowp(keys: torch.Tensor, D: int) -> tuple:
 
 
 _WARPS: dict = {}
+
+
+_SMEM: dict = {}
+
+
+def _smem(dev: torch.device) -> int:
+    """The shared memory one program may use on this card, in bytes (64 KB on a T4, about 99 KB on Ampere and Ada,
+    227 KB on Hopper; 48 KB where torch does not say)."""
+    if dev not in _SMEM:
+        p = torch.cuda.get_device_properties(dev)
+        _SMEM[dev] = int(getattr(p, "shared_memory_per_block_optin", 0) or 49152)
+    return _SMEM[dev]
 
 
 def _scan_warps(dev: torch.device, lowp: bool) -> int:
@@ -380,6 +397,10 @@ def member_best_fused(q, kt, mem, gids, valid, lo, hi, key_valid=None, cap: int 
     hi = hi.expand(B, ch) if hi.shape[0] == 1 else hi
     kv = key_valid.to(torch.int8).contiguous() if key_valid is not None else valid
     out = torch.empty(B, ch, m, device=q.device, dtype=torch.float32)
+    # the program's tiles in shared memory, (bc·FP member keys + HP query heads) × d: fp32 with 16 candidates of 16
+    # members is 68 KB, past a T4's 64 KB (2026-12-25); fewer candidates a program where the card has less
+    while bc > 1 and (bc * FP + HP) * d * q.element_size() > _smem(q.device) - 1024:
+        bc //= 2
     grid = (ch, triton.cdiv(m, bc), B)
     _member_best_kernel[grid](q, kt, mem, gids, valid, lo, hi, kv, out, m, F,
                               q.stride(0), q.stride(1), q.stride(2), kt.stride(0), kt.stride(1),

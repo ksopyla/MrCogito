@@ -29,6 +29,23 @@ def _same_sets(i1, i2, v1):
     return all(set(i1[q][real[q]].tolist()) == set(i2[q][real[q]].tolist()) for q in range(i1.shape[0]))
 
 
+def _same_sets_up_to_ties(i1, ri, rv, wi, wv, tol=2e-4):
+    """The chosen sets are the reference's except for concepts tied with its last chosen one to within `tol`: each
+    concept chosen that the reference left out is among its next best (`wi` / `wv`, a wider reference top) with a
+    score at most `tol` below the reference's cut. A card that adds the products in another order (a T4) breaks such
+    near ties for the other concept; the chosen scores are still the reference's."""
+    real = torch.isfinite(rv)
+    for q in range(i1.shape[0]):
+        extra = set(i1[q][real[q]].tolist()) - set(ri[q][real[q]].tolist())
+        if not extra:
+            continue
+        score = dict(zip(wi[q].tolist(), wv[q].tolist()))
+        cut = float(rv[q][real[q]][-1])
+        if not all(e in score and score[e] >= cut - tol for e in extra):
+            return False
+    return True
+
+
 @pytest.mark.parametrize("prec", ["ieee", "tf32x3"])
 @pytest.mark.parametrize("n,D,m", [(20000, 65, 64), (20011, 65, 64), (5000, 64, 512), (300, 65, 256)])
 def test_fused_scan_chooses_what_the_torch_scan_chooses(prec, n, D, m):
@@ -66,12 +83,13 @@ def test_a_transposed_matrix_with_room_past_the_concepts_in_use():
     bias_all = torch.full((cap,), float("-inf"), device="cuda")
     bias_all[:30011] = bias
     rv, ri = torch_scan(qa, keys, bias, nv, 128)
+    wv, wi = torch_scan(qa, keys, bias, nv, 160)
     for prec, pool in (("ieee", 1.25), ("fp16", 1.25), ("fp16", 1.01)):
         st.STATS.update(queries=0, wider=0, again=0)
         v, i = st.fused_scan_top(qa, kt_view, bias_all, nv, 128, prec=prec, certify=prec == "fp16", pool=pool,
                                  n=30011)
         torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
-        assert _same_sets(i, ri, rv)
+        assert _same_sets_up_to_ties(i, ri, rv, wi, wv), prec
         assert int(i.max()) < 30011
 
 
@@ -328,6 +346,52 @@ def test_the_opened_tokens_kernel_gives_the_same_read(dtype, top_k):
     finally:
         ctm.OPEN_KERNEL = saved
     assert torch.equal(out, ref)
+
+
+def test_each_thread_keeps_its_own_key_copies():
+    """The fp16 key copies are made and read per host thread (each read thread on its own stream): another thread
+    asking for the same matrix makes its own copy and never sees this thread's (2026-12-25)."""
+    import threading
+    keys = torch.randn(65, 5000, device="cuda")
+    mine = st._key_part(keys, 64, "k16")
+    assert st._key_part(keys, 64, "k16") is mine                                # kept on this thread
+    seen = {}
+
+    def other():
+        with torch.cuda.stream(torch.cuda.Stream()):
+            seen["k16"] = st._key_part(keys, 64, "k16")
+            torch.cuda.current_stream().synchronize()
+
+    t = threading.Thread(target=other)
+    t.start()
+    t.join()
+    assert seen["k16"] is not mine and torch.equal(seen["k16"], mine)
+    assert st._key_part(keys, 64, "k16") is mine
+
+
+def test_the_re_rank_fits_the_cards_shared_memory():
+    """fp32 with 16 candidates of 16 members a program needs 68 KB of shared memory; a T4 has 64 KB: the launcher
+    takes fewer candidates a program there (the same result, any card)."""
+    from nn.concept_tree import member_best
+    g = torch.Generator(device="cuda").manual_seed(9)
+    B, ch, h, d, S, G, F, m = 1, 8, 14, 64, 2000, 200, 16, 64
+    q = torch.randn(B, ch, h, d, device="cuda", generator=g)
+    kt = torch.randn(B, S, d, device="cuda", generator=g)
+    mem = torch.randint(0, S, (B, G, F), device="cuda", generator=g)
+    gids = torch.randint(0, G, (B, ch, m), device="cuda", generator=g)
+    valid = torch.ones(B, ch, m, dtype=torch.bool, device="cuda")
+    lo = torch.zeros(B, ch, dtype=torch.long, device="cuda")
+    hi = torch.full((B, ch), S, dtype=torch.long, device="cuda")
+    saved = dict(st._SMEM)
+    try:
+        st._SMEM[q.device] = 65536                                                # a T4's
+        got = st.member_best_fused(q, kt, mem, gids, valid, lo, hi, cap=16)
+    finally:
+        st._SMEM.clear()
+        st._SMEM.update(saved)
+    ref = st.member_best_fused(q, kt, mem, gids, valid, lo, hi, cap=16, bc=1)
+    torch.testing.assert_close(got, ref, atol=1e-5, rtol=1e-6)
+    del member_best
 
 
 def test_new_keys_at_a_freed_tensors_address_are_not_mistaken_for_it():
