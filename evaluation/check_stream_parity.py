@@ -122,6 +122,11 @@ def main() -> None:
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)
+            kstats = None
+            if s.get("kernel"):
+                from nn import scan_triton
+                kstats = scan_triton.STATS
+                kstats.update(queries=0, wider=0, again=0)
             torch.cuda.reset_peak_memory_stats()
             torch.cuda.synchronize()
             t0 = time.perf_counter()
@@ -136,6 +141,7 @@ def main() -> None:
             res = {"setting": name, "length": a.length, "kept": int(h.shape[1]), "seconds": round(sec, 1),
                    "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "dtype": a.dtype,
                    "scan_stats": dict(ct.SCAN_STATS), "checkpoint": a.checkpoint,
+                   "kernel_stats": dict(kstats) if kstats is not None else None,
                    "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             gap = logits.topk(2, -1).values
             gap = (gap[..., 0] - gap[..., 1]).float().flatten()
