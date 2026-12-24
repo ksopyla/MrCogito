@@ -275,7 +275,7 @@ def _pool_choice(qa, keys, bias, S, GM, m: int, P: int, group: int, eps: torch.T
 
 
 def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, m: int,
-                   group: int = 16, prec: str = "ieee", certify: bool = False, pool: float = 1.25,
+                   group: int = 16, prec: str = "ieee", certify: bool = False, pool: float = 1.5,
                    gamma: float = 0.0, **kw) -> tuple:
     """The scan's best m concepts for the queries qa [c, h, D (+1)]: (values, ids) [c, m] fp32, best first.
 

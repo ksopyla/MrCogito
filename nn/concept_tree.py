@@ -1029,9 +1029,12 @@ SCAN_DUMP = None
 # "tf32x3": fp32-accurate tensor-core products; "fp16": fp16 tensor-core products choose a pool of
 # `SCAN_KERNEL_POOL` × the wanted concepts (through the maxima of groups of `SCAN_KERNEL_GROUP` concepts), which
 # are rescored in fp32, with the choice proved per query against the fp16 error bound (queries without a proof are
-# scanned again in fp32; counted in nn.scan_triton.STATS).
+# scanned again in fp32; counted in nn.scan_triton.STATS). The pool, 1.5 × (2026-12-24, real keys at the end of
+# 1M and 8M reads): at 1.25 × the proof failed for 3 % of the queries at 1M and 16-48 % at 8M (a second, 4 × pool
+# from the same scores for those), at 1.5 × for none at 1M and 0-0.6 % at 8M; the whole scan 14 % faster at 1M
+# (A10G) and 10-20 % at 8M (L40S), 2 × slower again. The choice is the same: each is proved the fp32 one.
 SCAN_KERNEL = ""
-SCAN_KERNEL_POOL = 1.25
+SCAN_KERNEL_POOL = 1.5
 SCAN_KERNEL_GROUP = 16
 SCAN_KERNEL_CFG: dict = {}
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so

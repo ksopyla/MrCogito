@@ -591,7 +591,7 @@ def main() -> None:
     ap.add_argument("--profile", action="store_true")
     ap.add_argument("--scan_kernel", default="", choices=["", "ieee", "tf32x3", "fp16"],
                     help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
-    ap.add_argument("--scan_kernel_pool", type=float, default=1.25)
+    ap.add_argument("--scan_kernel_pool", type=float, default=1.5)
     ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
     ap.add_argument("--gather_kernel", action="store_true", help="GATHER_KERNEL: the read's per-query gathers fused")
     ap.add_argument("--mix_kernel", action="store_true", help="MIX_KERNEL: the read's softmax with its parts kept apart")
