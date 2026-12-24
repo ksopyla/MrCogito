@@ -159,11 +159,14 @@ def line_summary(kp, nth: int, out: str) -> None:
     kernels, charged to the innermost frame in nn/ on its Python stack. Written as <out>.lines_w<nth>.txt."""
     by: dict = {}
     for e in kp.key_averages(group_by_stack_n=12):
+        if e.device_type is not None and str(e.device_type).endswith("CUDA"):
+            continue  # a kernel's own row: its time is its operator's
         t = getattr(e, "self_device_time_total", 0.0) or 0.0
         if t <= 0:
             continue
-        frames = [f for f in (e.stack or []) if "/nn/" in f]
-        where = frames[0].split("/nn/")[-1] if frames else "(outside nn/)"
+        frames = [f for f in (e.stack or []) if f.startswith("nn/") or "/nn/" in f]
+        where = ("nn/" + frames[0].split("nn/", 1)[-1]) if frames else "(outside nn/): " + " < ".join(
+            (e.stack or ["?"])[:2])
         n0, t0, ops = by.get(where, (0, 0.0, {}))
         ops[e.key] = ops.get(e.key, 0.0) + t / 1e6
         by[where] = (n0 + e.count, t0 + t / 1e6, ops)
