@@ -152,3 +152,62 @@ def test_the_rescoring_kernel_is_the_einsum(layout):
     assert torch.equal(torch.isfinite(out), torch.isfinite(ref))
     fin = torch.isfinite(ref)
     torch.testing.assert_close(out[fin], ref[fin], atol=1e-4, rtol=1e-5)
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+def test_the_gather_kernels_are_the_einsums(dtype):
+    """nn/scan_triton.py `gathered_scores` / `gathered_wsum` against the gathered copies and einsums they replace."""
+    g = torch.Generator(device="cuda").manual_seed(5)
+    B, ch, h, d, E, W = 2, 37, 14, 64, 900, 75
+    q = torch.randn(B, ch, h, d, device="cuda", generator=g).to(dtype)
+    tab = torch.randn(B, E, d, device="cuda", generator=g).to(dtype)
+    ids = torch.randint(0, E, (B, ch, W), device="cuda", generator=g)
+    add = torch.randn(B, E, device="cuda", generator=g)
+    var = torch.rand(B, E, device="cuda", generator=g)
+    qq = torch.rand(B, ch, h, device="cuda", generator=g)
+    from nn.concept_tree import _pick
+    sc = d ** -0.5
+    ref = torch.einsum("bqhd,bqnd->bqhn", q, _pick(tab, ids)).float() * sc + _pick(add, ids)[:, :, None, :]
+    ref = ref + qq[..., None] * _pick(var, ids)[:, :, None, :]
+    out = st.gathered_scores(q, tab, ids, sc, add=add, qq=qq, var=var)
+    step = 0.13 if dtype == torch.bfloat16 else 1e-4                      # one bf16 step where sums round apart
+    assert float((out - ref).abs().max()) <= step
+    assert float((out != ref).float().mean()) < (0.01 if dtype == torch.bfloat16 else 1.0)
+    w = torch.softmax(torch.randn(B, ch, h, W, device="cuda", generator=g), -1).to(dtype)
+    refv = torch.einsum("bqhp,bqpd->bqhd", w, _pick(tab, ids))
+    outv = st.gathered_wsum(w, tab, ids)
+    assert outv.dtype == refv.dtype
+    torch.testing.assert_close(outv.float(), refv.float(), atol=2e-2 if dtype == torch.bfloat16 else 1e-5,
+                               rtol=2e-2 if dtype == torch.bfloat16 else 1e-5)
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+def test_the_read_with_the_gather_kernels_is_the_read_without(dtype):
+    from nn.concept_tree import RowReads
+    from nn.exact_read import doc_starts
+    from tests.test_concept_tree import _inputs, _tree
+    q, k, v, x, doc, sink, ds = _inputs(B=1, S=4096, d=64, h=4, seed=3)
+    q, k, v, x, doc = (t.cuda() for t in (q, k, v, x, doc))
+    q, k, v = q.to(dtype), k.to(dtype), v.to(dtype)
+    ds = doc_starts(doc)
+    sink = (torch.arange(doc.shape[1], device="cuda")[None] - ds < 2) & (doc >= 0)
+    tree = _tree(k.float(), v.float(), x, doc, sink)
+    reads = RowReads(follow=torch.full((1, tree.levels + 1), 2, dtype=torch.long, device="cuda"),
+                     cap=torch.full((1,), 24, dtype=torch.long, device="cuda"),
+                     descent=torch.ones(1, dtype=torch.bool, device="cuda"))
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=True,
+              rerank=16)
+    saved = ctm.GATHER_KERNEL
+    try:
+        with torch.no_grad():
+            ctm.GATHER_KERNEL = False
+            ref = ctm.tree_read_sparse(q, k, v, **kw)
+            ctm.GATHER_KERNEL = True
+            out = ctm.tree_read_sparse(q, k, v, **kw)
+    finally:
+        ctm.GATHER_KERNEL = saved
+    if dtype == torch.float32:
+        torch.testing.assert_close(out, ref, atol=1e-4, rtol=1e-4)
+    else:  # bf16: the same products, sums in another order
+        assert float((out.float() - ref.float()).abs().max()) < 0.05
+        assert float((out.float() - ref.float()).abs().mean()) < 2e-3

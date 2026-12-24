@@ -790,6 +790,22 @@ MEMBER_CAP = 16  # members of a concept the re-rank scores (concepts average 8; 
 # (nn/scan_triton.py `member_best_fused`): the same products in the same precision, each member key read once,
 # one number written per query and candidate instead of 14 per query and member.
 MEMBER_KERNEL = False
+# `GATHER_KERNEL` (2026-12-24, off by default; CUDA with Triton, no gradient): in the top-down read, a query's own
+# candidates' and opened tokens' logits, and their weighted values, each as one kernel that gathers the rows itself
+# (nn/scan_triton.py `gathered_scores`, `gathered_wsum`) instead of a gathered copy per chunk, a batched product
+# and the passes that scale and add to it. The same products in the same precision.
+GATHER_KERNEL = False
+
+
+class _Rows:
+    """A part's values not gathered yet (`GATHER_KERNEL`): rows `ids` [B, ch, P] of `table` [B, E, d]."""
+
+    def __init__(self, table: torch.Tensor, ids: torch.Tensor):
+        self.table, self.ids = table, ids
+
+    @property
+    def dtype(self):
+        return self.table.dtype
 
 
 def member_table(gi) -> torch.Tensor:
@@ -1564,6 +1580,25 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 leaves.append((slot, where, t))
             return t
 
+        fuse = GATHER_KERNEL and leaves is None and dev.type == "cuda" and d in (16, 32, 64, 128) and _scan_kernel_ok()
+        if fuse:
+            from nn import scan_triton
+
+        def own_rows(slot: int, ids: torch.Tensor):  # a query's own rows of a value tensor, for `_mix`
+            return _Rows(bigs[slot], ids) if fuse else big(slot, ids)
+
+        def own_logits(slot: int, ids: torch.Tensor, nodes: bool):  # [B, ch, h, n] fp32
+            if fuse:
+                return scan_triton.gathered_scores(qw, bigs[slot], ids, sc, add=logn if nodes else None,
+                                                   qq=qq[..., 0] if nodes and variance else None,
+                                                   var=var if nodes and variance else None)
+            lg = torch.einsum("bqhd,bqnd->bqhn", qw, big(slot, ids)).float() * sc
+            if nodes:
+                lg = lg + _pick(logn, ids)[:, :, None, :]
+                if variance:
+                    lg = lg + qq * _pick(var, ids)[:, :, None, :]
+            return lg
+
         ch = s1 - s0
         t0 = s0 // blk
         # several whole blocks (each read against its own window and its own last nodes), or part of one block
@@ -1695,19 +1730,16 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 at = _pick(start, pl).gather(2, slot) + j - (cum - c_f).gather(2, slot)
                 o_cand = j < tot
                 oid = torch.where(o_cand, _pick(order, at.clamp(0, order.shape[1] - 1)), torch.zeros_like(j))
-                o_lg = torch.einsum("bqhd,bqnd->bqhn", qw, big(KEY, oid)).float() * sc \
-                    + _pick(logn, oid)[:, :, None, :]
-                if variance:
-                    o_lg = o_lg + qq * _pick(var, oid)[:, :, None, :]
+                o_lg = own_logits(KEY, oid, True)
             if rid is None and tid is None and oid is None:
                 f_ids, f_ok = None, None
                 if lv == 1 and scan and opens:  # nothing to summarise, but the scan still opens tokens
                     pk, okp, _ = open_from(*scan_concepts(qw, qq, qp), qp, okq, s0, s1)
                     pk, okp = carried(pk, okp, qp, okq, s0, s1)
-                    lo_t = torch.einsum("bqhd,bqpd->bqhp", qw, big(KT, pk)).float() * sc
+                    lo_t = own_logits(KT, pk, False)
                     opens_at.append((len(logits), pk))
                     logits.append(lo_t.masked_fill(~okp[:, :, None, :], NEG))
-                    vals.append(("own", big(VU, pk)))
+                    vals.append(("own", own_rows(VU, pk)))
                 continue
             with torch.no_grad():
                 amax = lambda x: None if x is None else x.detach().amax(2)
@@ -1748,10 +1780,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 vis = cand & ~taken
             if opened is not None:
                 pk, okp = opened
-                lo_t = torch.einsum("bqhd,bqpd->bqhp", qw, big(KT, pk)).float() * sc
+                lo_t = own_logits(KT, pk, False)
                 opens_at.append((len(logits), pk))
                 logits.append(lo_t.masked_fill(~okp[:, :, None, :], NEG))
-                vals.append(("own", big(VU, pk)))
+                vals.append(("own", own_rows(VU, pk)))
             if summaries:
                 if rid is not None:
                     logits.append((r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
@@ -1768,7 +1800,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 if oid is not None:
                     logits.append((o_lg + rho).masked_fill(~vis[:, :, None, nr + nt:], NEG))
                     vals.append(("ownheads", big(VAL, oid)[:, :, :, None] + big(VALH, oid)) if wide
-                                else ("own", big(VAL, oid)))
+                                else ("own", own_rows(VAL, oid)))
         if WATCH is not None and "mass" in WATCH:
             _watch_mass(logits, opens_at, n_fixed, qp)
         return _mix(logits, vals)
@@ -1872,6 +1904,9 @@ def _mix(logits: list, vals: list) -> torch.Tensor:
             wb = wi.reshape(Bq, val.shape[1], ch_ // val.shape[1], h_, n_)
             ob = torch.einsum("bnqhk,bnkd->bnqhd" if kind == "block" else "bnqhk,bnkhd->bnqhd", wb, val)
             o = o + ob.reshape(Bq, ch_, h_, -1)
+        elif isinstance(val, _Rows):
+            from nn import scan_triton
+            o = o + scan_triton.gathered_wsum(wi, val.table, val.ids)
         else:
             o = o + torch.einsum("bqhp,bqpd->bqhd", wi, val)
     return o

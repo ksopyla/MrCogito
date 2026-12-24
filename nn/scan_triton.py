@@ -338,3 +338,122 @@ def member_best_fused(q, kt, mem, gids, valid, lo, hi, key_valid=None, cap: int 
                               H=h, HP=HP, D=d, FP=FP, BC=bc, HAS_KV=key_valid is not None, BF16=bf16,
                               num_warps=warps)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The top-down read's per-query gathers (nn/concept_tree.py `tree_read_sparse`, `GATHER_KERNEL`): the logits of a
+# query's own candidates or opened tokens (their key rows gathered, the 14 heads' products, the scale and the
+# per-row terms) and the weighted sum of their value rows, each in one kernel, without the gathered copies.
+
+if triton is not None:
+    @triton.jit
+    def _gather_scores_kernel(Q, T, IDS, ADD, QQ, VAR, OUT, h, W, n_rows, sc,
+                              sq_b, sq_c, sq_h, st_b, st_s, si_b, si_c, sa_b, sv_b, sqq_b, sqq_c,
+                              so_b, so_c, so_h,
+                              HP: tl.constexpr, D: tl.constexpr, BW: tl.constexpr, HAS_ADD: tl.constexpr,
+                              HAS_VAR: tl.constexpr, BF16: tl.constexpr):
+        pc = tl.program_id(0)
+        pw = tl.program_id(1)
+        bb = tl.program_id(2)
+        rh = tl.arange(0, HP)
+        rd = tl.arange(0, D)
+        hm = rh < h
+        q = tl.load(Q + bb * sq_b + pc * sq_c + rh[:, None] * sq_h + rd[None, :], mask=hm[:, None], other=0.0)
+        rw = pw * BW + tl.arange(0, BW)
+        wm = rw < W
+        ids = tl.load(IDS + bb * si_b + pc * si_c + rw, mask=wm, other=0)
+        ids = tl.minimum(tl.maximum(ids, 0), n_rows - 1)
+        k = tl.load(T + bb * st_b + ids[:, None] * st_s + rd[None, :], mask=wm[:, None], other=0.0)   # [BW, D]
+        if BF16:  # torch's bf16 einsum: fp32 sums, the result rounded to bf16
+            s = tl.dot(q, tl.trans(k), out_dtype=tl.float32).to(tl.bfloat16).to(tl.float32)
+        else:
+            s = tl.dot(q, tl.trans(k), input_precision="ieee", out_dtype=tl.float32)
+        s = s * sc
+        if HAS_ADD:
+            s = s + tl.load(ADD + bb * sa_b + ids, mask=wm, other=0.0)[None, :]
+        if HAS_VAR:
+            qq = tl.load(QQ + bb * sqq_b + pc * sqq_c + rh, mask=hm, other=0.0)
+            s = s + qq[:, None] * tl.load(VAR + bb * sv_b + ids, mask=wm, other=0.0)[None, :]
+        tl.store(OUT + bb * so_b + pc * so_c + rh[:, None] * so_h + rw[None, :], s, mask=hm[:, None] & wm[None, :])
+
+    @triton.jit
+    def _gather_wsum_kernel(WT, V, IDS, OUT, h, P, n_rows, sw_b, sw_c, sw_h, sv_b, sv_s, si_b, si_c,
+                            so_b, so_c, so_h, HP: tl.constexpr, DV: tl.constexpr, BP: tl.constexpr,
+                            BF16: tl.constexpr):
+        pc = tl.program_id(0)
+        bb = tl.program_id(1)
+        rh = tl.arange(0, HP)
+        rd = tl.arange(0, DV)
+        hm = rh < h
+        acc = tl.zeros((HP, DV), tl.float32)
+        for p0 in range(0, P, BP):
+            rp = p0 + tl.arange(0, BP)
+            pm = rp < P
+            w = tl.load(WT + bb * sw_b + pc * sw_c + rh[:, None] * sw_h + rp[None, :], mask=hm[:, None] & pm[None, :],
+                        other=0.0)
+            ids = tl.load(IDS + bb * si_b + pc * si_c + rp, mask=pm, other=0)
+            ids = tl.minimum(tl.maximum(ids, 0), n_rows - 1)
+            v = tl.load(V + bb * sv_b + ids[:, None] * sv_s + rd[None, :], mask=pm[:, None], other=0.0)  # [BP, DV]
+            if BF16:
+                acc += tl.dot(w, v, out_dtype=tl.float32)
+            else:
+                acc += tl.dot(w, v, input_precision="ieee", out_dtype=tl.float32)
+        tl.store(OUT + bb * so_b + pc * so_c + rh[:, None] * so_h + rd[None, :], acc.to(OUT.dtype.element_ty),
+                 mask=hm[:, None])
+
+
+def _pow2(x: int, lo: int = 16) -> int:
+    return max(lo, 1 << max(0, (int(x) - 1).bit_length()))
+
+
+def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc: float, add=None, qq=None,
+                    var=None, bw: int = 64) -> torch.Tensor:
+    """einsum("bqhd,bqnd->bqhn", q, table[ids]).float() · sc (+ add[ids]) (+ qq · var[ids]) without the gathered
+    copy: q [B, ch, h, d] (bf16 or fp32), table [B, E, d], ids [B, ch, W] (clamped to the table), add / var [B, E]
+    fp32, qq [B, ch, h] fp32 → [B, ch, h, W] fp32."""
+    B, ch, h, d = q.shape
+    W = ids.shape[2]
+    table = table.to(q.dtype)
+    if table.stride(-1) != 1:
+        table = table.contiguous()
+    q = q if q.stride(-1) == 1 else q.contiguous()
+    ids = ids.contiguous()
+    out = torch.empty(B, ch, h, W, device=q.device, dtype=torch.float32)
+    if W == 0 or ch == 0:
+        return out
+    add_ = add if add is not None else out
+    var_ = var if var is not None else out
+    qq_ = qq if qq is not None else out
+    grid = (ch, triton.cdiv(W, bw), B)
+    _gather_scores_kernel[grid](q, table, ids, add_, qq_, var_, out, h, W, table.shape[1], float(sc),
+                                q.stride(0), q.stride(1), q.stride(2), table.stride(0), table.stride(1),
+                                ids.stride(0), ids.stride(1), add.stride(0) if add is not None else 0,
+                                var.stride(0) if var is not None else 0,
+                                qq.stride(0) if qq is not None else 0, qq.stride(1) if qq is not None else 0,
+                                out.stride(0), out.stride(1), out.stride(2),
+                                HP=_pow2(h), D=d, BW=bw, HAS_ADD=add is not None, HAS_VAR=var is not None,
+                                BF16=q.dtype == torch.bfloat16, num_warps=4)
+    return out
+
+
+def gathered_wsum(w: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, bp: int = 32) -> torch.Tensor:
+    """einsum("bqhp,bqpd->bqhd", w, table[ids]) without the gathered copy: w [B, ch, h, P] (the values' precision),
+    table [B, E, dv], ids [B, ch, P] → [B, ch, h, dv] in the values' precision (fp32 sums)."""
+    B, ch, h, P = w.shape
+    dv = table.shape[-1]
+    if table.stride(-1) != 1:
+        table = table.contiguous()
+    if w.stride(-1) != 1:
+        w = w.contiguous()
+    ids = ids.contiguous()
+    out = torch.empty(B, ch, h, dv, device=w.device, dtype=table.dtype)
+    if ch == 0:
+        return out
+    if P == 0:
+        return out.zero_()
+    grid = (ch, B)
+    _gather_wsum_kernel[grid](w, table, ids, out, h, P, table.shape[1], w.stride(0), w.stride(1), w.stride(2),
+                              table.stride(0), table.stride(1), ids.stride(0), ids.stride(1),
+                              out.stride(0), out.stride(1), out.stride(2),
+                              HP=_pow2(h), DV=dv, BP=bp, BF16=table.dtype == torch.bfloat16, num_warps=4)
+    return out

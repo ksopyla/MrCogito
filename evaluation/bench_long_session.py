@@ -543,6 +543,7 @@ def main() -> None:
                     help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
     ap.add_argument("--scan_kernel_pool", type=float, default=1.25)
     ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
+    ap.add_argument("--gather_kernel", action="store_true", help="GATHER_KERNEL: the read's per-query gathers fused")
     ap.add_argument("--kprof_stack", action="store_true", help="with --kprof_window: also the GPU time by source "
                     "line of nn/ (<out>.lines_w<N>.txt; the profiler's stacks slow the host)")
     ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
@@ -602,6 +603,8 @@ def main() -> None:
         ct.SCAN_KERNEL, ct.SCAN_KERNEL_POOL = a.scan_kernel, a.scan_kernel_pool
     if a.member_kernel:
         ct.MEMBER_KERNEL = True
+    if a.gather_kernel:
+        ct.GATHER_KERNEL = True
     if a.chunk_room >= 0:
         ct.CHUNK_ROOM = a.chunk_room
     if a.chunk_elems >= 0:
