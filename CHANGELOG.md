@@ -15,6 +15,43 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-24] - The streamed read 10.8× faster again: the scan and the read's gathers as Triton kernels, chunks by the card
+
+**Why:** the author asked for the 10M read another 10× faster with the same results ("keep the same results on fixed
+speed test set"), on the 3090's class and newer cards (Odra and AWS, $2,000 cap). After the first stage the scan of
+every concept was 70–90 % of a 2M–10M read, and past it the card waited on the host (62 % busy late in a 10M read).
+
+**What (the reference read stays the default; the fast read is a set of switches, see below):**
+- `nn/scan_triton.py`: the scan as one fused kernel (`SCAN_KERNEL`: fp32 `ieee`, `tf32x3`, or `fp16` with a proved
+  choice: fp16 scores choose a pool of 1.5 × the wanted concepts, rescored in fp32 and proved against the rounding
+  bound, else a 4 × pool, else an fp32 scan); the re-rank (`MEMBER_KERNEL`), the candidates' logits and weighted
+  values (`GATHER_KERNEL`, also the best head of each candidate), the softmax over the read's parts kept apart
+  (`MIX_KERNEL`) and the opened tokens (`OPEN_KERNEL`) as kernels; scan warps by card (2 on Ada);
+- `nn/concept_tree.py`: the read's chunks on several host threads, each on its own stream (`READ_THREADS`, bit
+  for bit the one-thread read); the largest chunk by the card (`chunk_max`: 2^32 elements on 40 GB or more, 2^30
+  below) and `CHUNK_BYTES` 1 (0.6–0.7 bytes an element measured, was 4); the tree's grouping of containers made of
+  kept blocks kept from window to window (`build_tree(known=)`, `TREE_REUSE`, bit for bit);
+- streamed read (`nn/perceiver_ar_lm.py`, `nn/exact_read.py`, `nn/concept_memory.py`): document starts shared by a
+  window's passes and extended window to window (`doc_starts(prev=)`); the farthest-point start no longer copies a
+  host index to the card at every pick; the sliced group index writes its counts into the int16 table directly;
+- fixed: a later pass's keys placed at a freed address were taken for the earlier pass's cached fp16 copy
+  (`5ccc0af5`).
+
+L40S, 141.5M, one 10,485,760-token text, bf16: the code merged on 2026-12-23 8,628 s → five kernels 1,187 s (the
+needle text's 8 answer tokens the same as the merged code's) → 797 s with everything (10.8×). 2M on an A10G (the 3090's class): 170 s
+(the first stage's 3090: 577 s). Same output, 524k read, 8,192 greedy next tokens: in bf16 the fast read differs
+from the reference by 157 (L40S) and 140 (A10G), the reference from itself with another chunk size by 159; in fp32
+by 50–78 tokens against 5, near-ties (median top-2 gap 0.02 logits). Measured and not kept: low-rank keys with a
+proof (the keys fill all 64 directions), the scan without its score store (at most 10 % of the scan), fp8 / int8
+scans (error bound 10–64× larger), a tile-first choice, three or more threads, 2^33 chunks.
+
+**How:** `evaluation/bench_long_session.py --scan_kernel fp16 --member_kernel --gather_kernel --mix_kernel
+--open_kernel --scan_elems 30 --read_threads 2`. Tools: `--stream_times`, `--kprof_window` (now with the card's
+idle gaps and its busy time over several streams), `--kprof_stack`, `--kprof_parts`; `check_stream_parity.py`
+settings `kern5`, `fast`, `fast30`, `tree`, `newq`. Tests: `tests/test_scan_triton.py` (87 passed on an A10G with
+`test_scan_fast.py`), `test_concept_tree.py`, `test_sliced_build.py`, `test_stream_reuse.py`. Not merged into `dev`.
+Not measured: an RTX 3090 (Odra's cards busy), an H100 (no AWS capacity), the 0.5B model.
+
 ## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
 
 **Why:** the author asked for the inference time of the tree models in long sessions (a 1M – 10M-token document read
