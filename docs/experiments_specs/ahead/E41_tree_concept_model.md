@@ -5724,6 +5724,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   4 tokens a summary as the standard read against a wider value; the first costs entries at 10M (2.5M leaf
   summaries against 1.25M), the second a trained read. Put to the author with these numbers. (4) Owed, when a
   card is free of the queue: these probes at 4 and 2 tokens a summary.
+- **2026-12-24 00:29 UTC, RULER at 16k through the summaries alone at 2 tokens a summary: 21.1 (mark ≥ 30 not met, the
+  "under 20" line not crossed); N14 training.** The control's weights switched (`ck_pb256`; 23:16:19 – 00:27:11
+  UTC on card 0, 71 minutes: the read-back probes of the two entries above shared the card and slowed it by about
+  25). Mean of the 13 tasks through the summaries alone: 8 tokens 7.7, 4 tokens 12.5, **2 tokens 21.1** (paired
+  against 8 tokens +13.5 [+12.0, +14.8], 1,300 items with the same answers); the normal read 48.8. By task (8 / 4
+  / 2 tokens; normal): one word-number needle 16 / 63 / **99** (100); the second needle form 9 / 17 / 37 (100);
+  many keys 7 / 12 / 32 (81) and 4 / 4 / 8 (81); several queries 4.8 / 7.2 / 16.0 (63.8); every value 4.0 / 5.5 /
+  14.5 (66.0); frequent words 25.0 / 26.3 / 33.7 (38.0); name chain 0.2 / 1.2 / 4.4 (2.2); one long ID 4 / 3 / 3
+  (28) and keyed long IDs 0 (9); the two reading tasks 13 / 14 / 13 and 12.4 / 9.4 / 13.1 (14 and 18.1); common
+  words 0.3 / 0.1 / 1.0 (33.0). A short value survives at 2 tokens a summary (the plain needle is solved), a long
+  identifier or a list does not, at any size: those stay the opened tokens' work. With the 64k documents (57 /
+  74 / 86 % of the far gain) this is the form's curve, measured both ways.
+  **N14** (cold questions; marks of 20:10 UTC) took card 0 at 00:28:01 UTC when the gate opened (pre-flight line
+  and training line in the queue log; 18.2 GB in use at 00:29). After it: N17 at a quarter of the rows, the long
+  natural texts, N12, the control's second seed. Card 2: the speed session's first 10M text since 22:39:56 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
