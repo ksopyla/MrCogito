@@ -309,7 +309,10 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
         kp = None
         if nth == a.kprof_window:  # one window under the kernel profiler (the GPU's own times, launches)
             from torch.profiler import ProfilerActivity, profile
-            kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], with_stack=a.kprof_stack)
+            extra = {}
+            if a.kprof_stack:  # without the verbose setting the events carry no Python frames
+                extra["experimental_config"] = torch._C._profiler._ExperimentalConfig(verbose=True)
+            kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], with_stack=a.kprof_stack, **extra)
             kp.__enter__()
         if nth == a.nsys_window:  # one window for nsys / ncu (--capture-range=cudaProfilerApi)
             torch.cuda.cudart().cudaProfilerStart()
