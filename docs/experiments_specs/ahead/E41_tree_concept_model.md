@@ -5786,8 +5786,45 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   but the value read gets four times wider and needs a trained read (the 180-step retrofit of 2026-12-01 was no
   test of it). **For the protocol:** the long stages and the 0.5B model read 4 tokens a summary (the switch costs
   the far read nothing at 512k – 2M, 1.6 times the time at 2M, entries 2.5M at 10M); a wider summary value is
-  the next architecture question, put to the author, not run. N14 trained 01:28 – 06:38 UTC and is in its tests
+  the next architecture question, put to the author, not run. N14 trained 00:28 – 06:38 UTC and is in its tests
   on card 0; N16 took card 2 at 08:32:33 UTC.
+- **2026-12-24 12:01 UTC, N14 (cold items in three forms) kept: RULER 16k +6.9 points over the control, paired [+5.5, +8.4],
+  the one long ID 28 → 63 of 100, the held-out cold items 61 → 83 % whole right, nothing harmed.** Marks of
+  2026-12-23 20:10 UTC, against the control on the same documents (RULER's prompts identical: 100 of 100 targets in
+  each of the 13 tasks; release tests `release/cpt_N14cold`, pulled to `Cache/e41/release_pull/cpt_N14cold`).
+  **(1)** The one long ID 63 of 100 (mark ≥ 60; the control 28): met. Replies opening with the question's words 31
+  (mark ≤ 30; 69), with the fact's colon 44 (25), with the value 19 (3): one over that line. By how far back the ID
+  stands (`ruler_near.py`): under 0.4k 3 of 3 (3), 0.4 – 1k 2 of 7 (0), 1 – 3k 9 of 12 (0), beyond 3k 49 of 78 (25).
+  **(2)** Wording probe 1: the uuid in RULER's form begun with the value or the colon in 73.4 % of 64 reads (mark
+  ≥ 80; 45.3), in 12 of the 16 gutenberg reads (≥ 10; 2), the code 87.5 % (≥ 90; 76.6): the gutenberg line met,
+  the other two missed by 7 and 3 points. The number in RULER's form now begins with the colon in 43.8 % of reads
+  (4.7), which the probe does not count as whole (54.7 against 92.2) and RULER scores as found (the two
+  single-number tasks stay 100 / 100). Probe 2: the uuid with a warm-up item 40.6 → 81.2 % whole, without the
+  colon 37.5 → 68.8, our quiz form cold 59.4 → 84.4.
+  **(3)** RULER 16k, mean of 13: 55.6 against 48.8, +6.86 paired [+5.46, +8.37] (items resampled within each task,
+  4,000 draws): met (≥ +3.0), so these rows take the recall rows' place in the last stage. By task: one long ID
+  +35.0, keyed long IDs 9 → 22 (N12's mark ≥ 25: under it), several keys 81 → 86 and 81 → 87, several values
+  66.0 → 75.5, several queries 63.7 → 71.0, common words 33.0 → 39.3, frequent words 38.0 → 45.7, single needles
+  100 / 100, SQuAD 18.1 → 19.1, HotpotQA 14 → 13, the name chain 2.2 → 1.6.
+  **(4)** The held-out cold items (32 rows, 759 items), whole right: asked 81.5 % (≥ 75; 52.5), statements 82.3
+  (≥ 80; 59.9), quiz form 86.2 (≥ 85; 72.8), with the back-reference 84.2 against 82.6 without (within 5), register
+  entries 47.1 (≥ 30; 9.6): all met. Long codes 67.4 → 91.3, keyed by a code 43.8 → 74.0, beyond 16k back
+  62.0 → 82.5; with the memory off 10.7 → 15.7 (the items are read, not guessed). The rows' end block: questions
+  84.1 → 96.4, statements 76.5 → 93.3, several values 19.8 → 32.9.
+  **(5)** No harm: core 48.11 against 47.86 (+0.25; ARC-Easy −0.8, SciQ +2.7, LAMBADA −0.7); the far read 28 / 27 /
+  26 later digits of 28 at 512k / 1M / 2M (28 / 26 / 26); the 64k documents −0.0011 [−0.0026, +0.0004] normal and
+  −0.0013 [−0.0033, +0.0007] summaries-only (a tie leaning better); the end block up 12 and 17 points: met.
+  Also reported: RULER 16k through the summaries alone 8.0 (7.7), held-out worked solutions 0.8969 against 0.9003
+  nats on the tail with the summaries' share 62.4 % (62.7): the rows train the opened read, not the summaries.
+  **Reading.** Four marks met and the wording probe short by a few points: the answer line was the obstacle and
+  practice in our own words carries to RULER's text. The wrong openings fall 69 → 31, and the gain is not only the
+  long IDs: every retrieval task with a value to copy rises 5 – 10 points. The two passage tasks and the name chain
+  do not move; neither is a matter of the answer line (N16 and N15 are their screens). **For the protocol:** N14's
+  rows replace the recall rows in the composed last stage. **Next.** N13 (statements only, to 16k) keeps its place
+  on card 2 after N16 and now decides whether the simpler rows do as much (the readings of 20:10 UTC); N12 stays on
+  card 0 as the comparison row. N15 (chains of names on N14's rows) runs since N14 is kept: queued on card 2
+  after N13 (`gate_line.sh` at 12:00:09 UTC on the line "N13: done", or 26 December 18:00 UTC). N17 (report rows)
+  took card 0 at 11:54:10 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
