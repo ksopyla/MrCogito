@@ -1,6 +1,7 @@
 # E42a — a looped teacher teaches the looped student: reasoning-dense mid-training with distillation
 
-- **Status:** draft. Built and checked on the laptop (no spend). The data build and the pilot wait for the author's OK.
+- **Status:** pilot approved by the author on 2026-12-24 ("Commit and run two arm test"); data build and pilot
+  under way (log below). The main stage waits for the pilot's read-out and a new OK.
 - **Serves:** the author's request of 2026-12-24 ("think about how to increase our evaluation metric. You can do
   better. You need to beat Qwen with our architecture … you can test crazy ideas, this is reserach work"), and the
   meridian21 release: a 0.5B concept tree whose maths and code scores are worth showing next to Qwen3-0.6B-Base.
@@ -105,8 +106,9 @@ assistant. Risk named up front: Peng et al. (arXiv 2410.16215) saw distillation 
 
 ## Pilot (two arms at equal dollars, from the 80B trunk, each a short cool-down)
 
-Both arms: m21mix_v7 phase `mid`, the cool-downs' schedule shape (171-step warm-up to the trunk's peak 0.01, 1-sqrt
-decay to 0.01 ×), T from {1, 2, 3}, 256 rows of 4,096 a step, the pair of H100 nodes. Scored like the cool-downs:
+Both arms: m21mix_v7 phase `mid`, the second cool-down's schedule shape (3 % warm-up to the trunk's peak 0.01,
+1-sqrt decay to 0.01 ×), T from {1, 2, 3}, 256 rows of 4,096 a step; one 8-H100 node per arm, both at once
+(`infra/aws/jobs/e42a_pilot.sh data|kd`; the same spend as one pair running them one after the other). Scored like the cool-downs:
 7 core tasks, held-out bits per byte on v6's val shards, then the comparison tier on Odra.
 
 | arm | tokens | ≈ cost |
@@ -153,6 +155,17 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   pilot job wrapper (`--mix m21mix_v7`, phase `mid`, `--set kd_teacher=ByteDance/Ouro-1.4B --set kd_weight=1.0 --set
   kd_positions=1024 --set kd_loop_matched=true --set kd_loop_offset=1`), a 20-step check on one node that the teacher fits beside the student
   in 80 GB and its measured cost per token.
+
+## Log
+
+- **2026-12-24 22:25 UTC** — author's OK ("Commit and run two arm test"). Pre-launch check on Odra card 1 (free):
+  the real teacher (Ouro-1.4B, pinned, clean folder) with E42's 80B trunk weights through the model's own loss, two
+  rows of 4,096 of maths web text: T = 1 / 2 / 3 pulled toward the teacher's exits 2 / 3 / 4, KL 0.36 nats a
+  position, the backward runs, 11 GB peak. Code for the pilot: a cool-down reading another phase of a mix
+  (`scripts/run_e33n.py --rows_phase`, `E33N_COOL_ROWS_PHASE`; test in `tests/test_run_e33n_mix.py`), the E42 job's
+  mix, rows a step and extra settings (`E42_MIX`, `E42_ROWS`, `E42_EXTRA_SET`, `E42_CKSKIP_MAX_GB`), the pilot
+  wrapper and the v7 build job (`infra/aws/jobs/m21v7_data_build.sh`). The v6 sources are being copied into the v7
+  folder in S3 (server side, from the laptop) before the build node starts.
 
 ## Result
 <Filled in after, by experiment-track.>

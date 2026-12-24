@@ -44,6 +44,7 @@
 #   folder, log and NAME_done.json; default cool), E33N_COOL_WEIGHTS (the trunk's sources with new weights, a fresh
 #   draw of rows with manifest seed E33N_COOL_DATA_SEED, default 2042, read from its start: no data cursor),
 #   E33N_COOL_FLOOR (the decay's end, a fraction of the peak; default 0.1), E33N_COOL_NOTE (added to its W&B name).
+#   E42a (2026-12-24): E33N_COOL_ROWS_PHASE reads another phase of the mix (m21mix_v7's mid), from its start.
 # E33N_TRUNK_SET (E41 continued pre-training, 2026-12-05): extra `scripts/run_e33n.py cmd` words for the trunk phase
 #   only, e.g. "--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false" (the arm's settings changed in the trunk).
 # E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
@@ -176,7 +177,13 @@ if [ -n "${E33N_COOL_TOKENS:-}" ]; then
   CN="${E33N_COOL_NAME:-cool}"   # the cool-down's folder, log, command file and NAME_done.json
   COOL=$(ls -d "$R/$CN"/*/final 2>/dev/null | tail -1)
   if [ -z "$COOL" ]; then
-    if [ -n "${E33N_COOL_WEIGHTS:-}" ]; then
+    if [ -n "${E33N_COOL_ROWS_PHASE:-}" ]; then
+      # E42a's pilot (2026-12-24): another phase of the mix (m21mix_v7's mid: its own sources, weights and rows),
+      # read from the start of its draw (the manifest's seed, or E33N_COOL_DATA_SEED; E33N_COOL_WEIGHTS reweights it)
+      START=""; CX="--rows_phase $E33N_COOL_ROWS_PHASE${E33N_COOL_DATA_SEED:+ --data_seed $E33N_COOL_DATA_SEED}"
+      [ -n "${E33N_COOL_WEIGHTS:-}" ] && CX="$CX --weights $E33N_COOL_WEIGHTS"
+      WHY="the mix's phase $E33N_COOL_ROWS_PHASE${E33N_COOL_WEIGHTS:+ with weights $E33N_COOL_WEIGHTS}"
+    elif [ -n "${E33N_COOL_WEIGHTS:-}" ]; then
       # E42's second cool-down (2026-12-24): the trunk's sources and files with new weights, its own draw of rows
       # (manifest seed), read from the start of that draw (no cursor: about 60 % of its rows are ones the trunk read)
       START=""; CX="--weights $E33N_COOL_WEIGHTS --data_seed ${E33N_COOL_DATA_SEED:-2042}"

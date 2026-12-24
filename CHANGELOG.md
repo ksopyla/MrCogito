@@ -15,6 +15,21 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-24] - E42a pilot jobs: a cool-down reads another mix phase; the v7 data build
+
+**Why:** the author approved E42a's two-arm pilot ("Commit and run two arm test").
+
+**What:**
+- `scripts/run_e33n.py`: `--rows_phase` (phase cool only) reads another phase of the mix (m21mix_v7's `mid`) instead
+  of the trunk's rows; `infra/aws/jobs/e33n_run.sh`: `E33N_COOL_ROWS_PHASE` (no data cursor, the phase's own draw).
+- `infra/aws/jobs/e42_trunk.sh`: `E42_MIX` (default m21mix_v6), `E42_ROWS` (rows a step on any node count),
+  `E42_EXTRA_SET` (more command words, e.g. the `--set kd_*` settings), `E42_CKSKIP_MAX_GB` (default 64: the kept-layer
+  peak). Defaults leave the trunk and cool-down jobs as they were.
+- `infra/aws/jobs/e42a_pilot.sh` (arms `data`, `kd`, one node each) and `infra/aws/jobs/m21v7_data_build.sh`.
+
+**Checks:** `tests/test_run_e33n_mix.py` 8 pass (a new test for `--rows_phase`); on Odra the real teacher with E42's
+80B trunk weights through the model's loss (T = 1 / 2 / 3 → exits 2 / 3 / 4, KL 0.36 nats, backward runs).
+
 ## [2026-12-24] - Distillation from a same-tokenizer teacher (loop-matched); decontamination for documents; m21mix_v7 draft
 
 **Why:** the author asked how to raise E42's benchmark scores ("You need to beat Qwen with our architecture"). The

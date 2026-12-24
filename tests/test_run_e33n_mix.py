@@ -197,3 +197,30 @@ def test_second_cool_down_reweights_the_trunks_sources(tmp_path):
         train_cmd("e37a", "tiny", "cool", weights="web=0.5,web=0.5,books=0", **kw)
     with pytest.raises(ValueError, match="lr_floor"):
         train_cmd("e37a", "tiny", "cool", lr_floor=1.5, **kw)
+
+
+def test_cool_down_reads_another_phase_of_the_mix(tmp_path):
+    """E42a (2026-12-24): a cool-down from the trunk's weights reading another phase of a mix (m21mix_v7's 'mid'):
+    that phase's own manifest, sources and row length; --rows_phase is refused on any phase but cool."""
+    d = _mix(tmp_path)
+    mix = json.loads((d / "mix.json").read_text())
+    mix["phases"]["mid"] = {"seq_len": 32, "rule": "stream", "seed": 4242, "tokens": 3000,
+                            "train": [{"name": "web", "weight": 0.5}, {"name": "books", "weight": 0.5}],
+                            "eval": [{"name": "books", "rows": 2}]}
+    (d / "mix.json").write_text(json.dumps(mix))
+    kw = dict(data=tmp_path, out=tmp_path / "run", mix=str(d), optimizer="muon", muon_peak=0.01, init="X", tokens=640)
+    cmd = train_cmd("e37a", "tiny", "cool", name="pilot_data", rows_phase="mid", lr_floor=0.01, **kw)
+    v = lambda flag: cmd[cmd.index(flag) + 1]
+    assert v("--bin_manifest").endswith("manifest_mid.json") and v("--max_seq_length") == "32"
+    m = json.loads(Path(v("--bin_manifest")).read_text())
+    assert m["seed"] == 4242 and {s["name"] for s in m["train"]} == {"web", "books"}
+    assert v("--output_dir") == str(tmp_path / "run" / "pilot_data") and v("--model_name_or_path") == "X"
+    assert json.loads(v("--lr_scheduler_kwargs"))["min_lr_ratio"] == 0.01
+    # with --weights / --data_seed the phase's manifest is copied under the cool-down's own name, as for the trunk's
+    cmd = train_cmd("e37a", "tiny", "cool", name="p2", rows_phase="mid", data_seed=7, **kw)
+    m = json.loads(Path(cmd[cmd.index("--bin_manifest") + 1]).read_text())
+    assert cmd[cmd.index("--bin_manifest") + 1].endswith("manifest_p2.json") and m["seed"] == 7
+    with pytest.raises(ValueError, match="rows_phase is for phase cool"):
+        train_cmd("e37a", "tiny", "trunk", rows_phase="mid", data=tmp_path, out=tmp_path / "run", mix=str(d))
+    with pytest.raises(ValueError, match="no phase 'nope'"):
+        train_cmd("e37a", "tiny", "cool", rows_phase="nope", **kw)

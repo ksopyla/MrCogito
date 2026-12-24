@@ -13,7 +13,7 @@
 # Results: s3://BUCKET/runs/e42/e33n_<SIZE>_<ARM>_muon<PEAK>-trunk_tok<TOKENS>_seed42/
 set -uo pipefail
 SIZE="${1:?size (m490d or m505w)}"; ARM="${2:?arm (e42 or e42_carry)}"; PEAK="${3:?Muon peak}"; TOK="${4:-1.5e11}"
-export E38_SIZE="$SIZE" E38_MIX=m21mix_v6 E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS="$TOK" \
+export E38_SIZE="$SIZE" E38_MIX="${E42_MIX:-m21mix_v6}" E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS="$TOK" \
   E38_TAG=trunk E38_PLAIN_NOTE="from scratch, reasoning traces 15 %"
 # (2026-12-19 profile: 16 rows a pass +11 % tokens/s over 8 on one H100, 48 GB with layer recomputation)
 # 16 rows of 4,096 a card, one pass a step on one 8-card node (128 rows, 524,288 tokens a step). Two nodes over TCP
@@ -46,6 +46,8 @@ if [ "${E42_STAGE:-trunk}" = cool ]; then
   unset MC_ROWS_STOP MC_PROGRESS_LEGACY
 fi
 ROWS_SET=""; [ "$NODES" -gt 1 ] && ROWS_SET="--rows $((128 * NODES))"
+# E42_ROWS (E42a's pilot, 2026-12-24): rows a step on any number of nodes (one node at 256: two passes a step)
+[ -n "${E42_ROWS:-}" ] && ROWS_SET="--rows $E42_ROWS"
 # On a multi-node launch: time the all-reduce between all cards first (its NCCL_BENCH line in the job log)
 if [ "$NODES" -gt 1 ]; then
   uv run torchrun --nnodes="$MC_NODES" --node_rank="$MC_NODE_RANK" --master_addr="$MC_MASTER_ADDR" \
@@ -71,9 +73,10 @@ if [ "${E42_CKSKIP:-auto}" = auto ]; then
       --size m490d --arm e42 --steps 4 --variants "${v%:*}" --profile "" --out "$P/${v%:*}.json" > "$P/${v%:*}.log" 2>&1 &
   done
   wait
-  SKIP=$(python3 - "$P" <<'PY'
+  # E42_CKSKIP_MAX_GB (default 64): the peak a kept layer set may reach; E42a's teacher arm leaves room for the teacher
+  SKIP=$(python3 - "$P" "${E42_CKSKIP_MAX_GB:-64}" <<'PY'
 import json, sys, pathlib
-P = pathlib.Path(sys.argv[1])
+P = pathlib.Path(sys.argv[1]); MAXGB = float(sys.argv[2])
 r = {}
 for n in ("blk16_lig_T3", "sk20_T3", "sk24_T3"):
     try:
@@ -84,7 +87,7 @@ base = r["blk16_lig_T3"].get("s_per_micro")
 pick = ""
 for n, spec in (("sk24_T3", "0-3,6-25"), ("sk20_T3", "0-3,6-21")):
     x = r[n]
-    if base and x.get("s_per_micro") and x["peak_gb"] <= 64 and x["s_per_micro"] < 0.98 * base:
+    if base and x.get("s_per_micro") and x["peak_gb"] <= MAXGB and x["s_per_micro"] < 0.98 * base:
         pick = spec
         break
 print(pick)
@@ -95,7 +98,8 @@ PY
 )
   export MC_CKPT_SKIP_LAYERS="$SKIP"
 fi
+# E42_EXTRA_SET (E42a's teacher arm, 2026-12-24): more `scripts/run_e33n.py cmd` words, e.g. the --set kd_* settings
 # --grad_ckpt: layer recomputation, as the P2 timing ran (e33n_run.sh gives it only to the long phase; without it the
 # 0.5B runs out of memory at 8 rows on 80 GB, and at 16 the first three launches died in the first step, 2026-12-20)
-export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger $ROWS_SET"
+export E33N_TRUNK_SET="--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false --set tree_scan=false --set tree_rerank=0 --grad_ckpt --compile blocks --liger $ROWS_SET${E42_EXTRA_SET:+ $E42_EXTRA_SET}"
 exec bash "$(cd "$(dirname "$0")" && pwd)/e38_full.sh" 42 "$ARM"

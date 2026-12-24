@@ -39,7 +39,8 @@ Spec: docs/experiments_specs/done_failed/E33n_lsa_testbed_topk_notes.md · plan:
                  (training/rows_progress.py) it reads only rows the trunk never read. E42's second cool-down
                  (2026-12-24): --weights gives the trunk's sources new weights (the same files), --data_seed its own
                  draw of rows (then no cursor: some rows are ones the trunk read), --lr_floor the decay's end (0.01:
-                 a hundredth of the peak) and --name its own folder (and manifest_<name>.json).
+                 a hundredth of the peak) and --name its own folder (and manifest_<name>.json). E42a (2026-12-24):
+                 --rows_phase reads another phase of the mix (m21mix_v7's 'mid': its own sources, weights and rows).
          sft   — E37 instruction tuning (docs/experiments_specs/ahead/E37_sft_sensitivity.md): from a decay's final
                  weights, fresh optimizer, the mix of scripts/build_sft_mix.py (--sft_manifest: smol-smoltalk chats
                  packed into 16,384-token rows, loss on the answers, plus 10 % LongDocs-lite replay), 16 rows per step,
@@ -668,7 +669,7 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
               depth_mix_lr: float | None = None, tree_reasoner_lr: float | None = None,
               sets: list[str] | None = None, name: str | None = None, weights: str | None = None,
-              data_seed: int | None = None, lr_floor: float = 0.1) -> list[str]:
+              data_seed: int | None = None, lr_floor: float = 0.1, rows_phase: str | None = None) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
@@ -698,7 +699,10 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
     else:
         if phase == "cool" and not (tokens and init):
             raise ValueError("phase cool needs --tokens and --init (the trunk's final folder)")
-        rp = "trunk" if phase == "cool" else phase  # the phase whose rows (manifest, row length) this one reads
+        if rows_phase and phase != "cool":
+            raise ValueError("--rows_phase is for phase cool (another phase of the mix to read)")
+        # the phase whose rows (manifest, row length) this one reads; a cool-down reads the trunk's unless --rows_phase
+        rp = (rows_phase or "trunk") if phase == "cool" else phase
         if mix:  # a built data mix: its tokenizer, sources, row lengths and tokens per phase
             man, mx = mix_manifests(Path(mix), out, lenient=mix_lenient)
             if rp not in man:
@@ -894,6 +898,7 @@ def main() -> None:
     c.add_argument("--weights", help="new weights for the phase's sources, 'name=w,name=w,...' listing every source "
                                      "(0 drops one; sum 1); written as manifest_<name>.json")
     c.add_argument("--data_seed", type=int, help="the phase manifest's seed: its own draw and order of rows")
+    c.add_argument("--rows_phase", help="phase cool: the mix phase whose rows it reads (default trunk; E42a: mid)")
     c.add_argument("--lr_floor", type=float, default=0.1,
                    help="decay / cool / long: where the 1-sqrt decay ends, a fraction of the phase's starting rate")
     c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
@@ -944,7 +949,7 @@ def main() -> None:
                     optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
                     cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr,
                     tree_reasoner_lr=a.tree_reasoner_lr, sets=a.sets, name=a.name, weights=a.weights,
-                    data_seed=a.data_seed, lr_floor=a.lr_floor)
+                    data_seed=a.data_seed, lr_floor=a.lr_floor, rows_phase=a.rows_phase)
     print(shlex.join(cmd))
 
 
