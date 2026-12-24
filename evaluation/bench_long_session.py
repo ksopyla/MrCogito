@@ -134,6 +134,26 @@ class Prof:
         return {"seconds": out, "calls": calls}
 
 
+def kernel_summary(kp, wall: float, nth: int, out: str) -> None:
+    """One window under torch.profiler: how much of its wall time the GPU was busy with kernels (the rest is the
+    host launching them, or waiting), how many kernels it launched, and the kernels that took the most GPU time.
+    Written next to `--out` as <out>.kernels_w<nth>.txt and one JSON line on stdout."""
+    ev = [e for e in kp.events() if e.device_type is not None and str(e.device_type).endswith("CUDA")]
+    busy = sum(e.device_time for e in ev) / 1e6 if ev else 0.0       # μs → s (overlapping streams count twice)
+    by: dict = {}
+    for e in ev:
+        n, t = by.get(e.name, (0, 0.0))
+        by[e.name] = (n + 1, t + e.device_time / 1e6)
+    top = sorted(by.items(), key=lambda kv: -kv[1][1])[:40]
+    lines = [f"window {nth}: wall {wall:.3f} s, kernel time {busy:.3f} s ({busy / wall:.1%}), kernels {len(ev)}",
+             f"{'seconds':>9} {'share':>6} {'calls':>8}  kernel"]
+    lines += [f"{t:9.3f} {t / max(busy, 1e-9):6.1%} {n:8d}  {name[:150]}" for name, (n, t) in top]
+    Path(out + f".kernels_w{nth}.txt").write_text("\n".join(lines) + "\n")
+    print(json.dumps({"kernel_window": nth, "wall_s": round(wall, 3), "kernel_s": round(busy, 3),
+                      "gpu_busy": round(busy / wall, 3), "kernels": len(ev),
+                      "top": [[name[:80], n, round(t, 3)] for name, (n, t) in top[:12]]}), flush=True)
+
+
 def install_profile(prof: Prof) -> None:
     """Wrap the reading layer's parts (module attributes, looked up at call time by the code that uses them)."""
     import nn.concept_memory as cm
@@ -260,9 +280,23 @@ def run_length(model, mods, text: np.ndarray, qtext: np.ndarray, L: int, a, prof
 
     def timed_forward(x, **k):
         _sync()
+        nth = len(wins)
+        kp = None
+        if nth == a.kprof_window:  # one window under the kernel profiler (the GPU's own times, launches)
+            from torch.profiler import ProfilerActivity, profile
+            kp = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA])
+            kp.__enter__()
+        if nth == a.nsys_window:  # one window for nsys / ncu (--capture-range=cudaProfilerApi)
+            torch.cuda.cudart().cudaProfilerStart()
         t0 = time.perf_counter()
         out = hs(x, **k)
         _sync()
+        if nth == a.nsys_window:
+            torch.cuda.cudart().cudaProfilerStop()
+        if kp is not None:
+            wall = time.perf_counter() - t0
+            kp.__exit__(None, None, None)
+            kernel_summary(kp, wall, nth, a.out)
         wins.append((int(x.shape[1]), round(time.perf_counter() - t0, 3),
                      round(torch.cuda.max_memory_allocated() / 2**30, 2)))
         if prof is not None:  # the sections' seconds so far, after each window
@@ -478,6 +512,10 @@ def main() -> None:
     ap.add_argument("--overlap", type=int, default=-1)
     ap.add_argument("--graphs", default="model", choices=["model", "on", "off"])
     ap.add_argument("--profile", action="store_true")
+    ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
+                    "torch.profiler: GPU busy share, kernel launches, the top kernels (<out>.kernels_w<N>.txt)")
+    ap.add_argument("--nsys_window", type=int, default=-1, help="cudaProfilerStart/Stop around this window, for "
+                    "nsys / ncu with --capture-range=cudaProfilerApi")
     ap.add_argument("--reuse", type=int, default=-1, help="set_stream_reuse: 1 keeps each block's grouping from "
                     "window to window, 0 groups the whole row every window (the first code); -1: the default")
     ap.add_argument("--scan", default="", choices=["", "fast", "first"], help="the scan of every concept: "
