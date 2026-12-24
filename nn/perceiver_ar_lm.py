@@ -5473,7 +5473,7 @@ class PerceiverARLM(PreTrainedModel):
         backward pass, so only the teacher's probabilities (bf16) and the student's hidden states are kept."""
         from torch.utils.checkpoint import checkpoint
 
-        from nn.kd_teacher import exit_index, load_kd_teacher, teacher_exits
+        from nn.kd_teacher import exit_index, load_kd_teacher, teacher_exits, teacher_passes
 
         cfg = self.config
         if getattr(self, "_kd_ref", None) is None:  # a tuple keeps the teacher outside the module tree
@@ -5483,8 +5483,8 @@ class PerceiverARLM(PreTrainedModel):
         n = min(int(cfg.kd_positions), T)
         g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1) + 11)
         pos = torch.randperm(T, generator=g)[:n].sort().values.to(hid.device)
-        exits = teacher_exits(teacher, input_ids[:, :S_orig])
-        e = exit_index(len(exits), getattr(self, "_think_last", None), cfg.kd_loop_matched)
+        e = exit_index(teacher_passes(teacher), getattr(self, "_think_last", None), cfg.kd_loop_matched)
+        exits = teacher_exits(teacher, input_ids[:, :S_orig], passes=e + 1)   # only as many passes as exit e needs
         head_w, head_in = self._head_parts()
         softcap = cfg.logit_softcap
         t_head = teacher.get_output_embeddings()

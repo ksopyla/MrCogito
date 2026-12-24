@@ -44,11 +44,24 @@ def is_looped(teacher) -> bool:
     return inner is not None and hasattr(inner, "total_ut_steps") and hasattr(inner, "early_exit_gate")
 
 
+def teacher_passes(teacher) -> int:
+    """Exits a full forward of the teacher gives: its loop passes, 1 for a plain causal LM."""
+    return int(teacher.model.total_ut_steps) if is_looped(teacher) else 1
+
+
 @torch.no_grad()
-def teacher_exits(teacher, input_ids: torch.Tensor) -> list[torch.Tensor]:
-    """[B, S, D_teacher] final-normed hidden states, one per exit (in loop order for a looped teacher)."""
+def teacher_exits(teacher, input_ids: torch.Tensor, passes: Optional[int] = None) -> list[torch.Tensor]:
+    """[B, S, D_teacher] final-normed hidden states, one per exit (in loop order for a looped teacher). `passes`
+    runs a looped teacher only that far: the exit after pass t depends on the first t passes alone, so a student
+    forward of T passes, matched to exit T, needs T teacher passes, not all of them."""
     if is_looped(teacher):
-        _, hidden, _ = teacher.model(input_ids=input_ids, use_cache=False)
+        inner = teacher.model
+        full = int(inner.total_ut_steps)
+        inner.total_ut_steps = max(1, min(int(passes or full), full))
+        try:
+            _, hidden, _ = inner(input_ids=input_ids, use_cache=False)
+        finally:
+            inner.total_ut_steps = full
         return list(hidden)
     out = teacher(input_ids=input_ids, output_hidden_states=True, use_cache=False)
     return [out.hidden_states[-1]]

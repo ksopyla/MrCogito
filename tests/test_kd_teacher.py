@@ -130,6 +130,24 @@ def test_loop_matched_pulls_each_depth_toward_the_same_teacher_depth(T):
     assert float(m2._kd_acc[2]) == 4
 
 
+def test_a_matched_exit_runs_only_the_passes_it_needs():
+    t = _LoopedTeacher(64)
+    ids = _ids(S=12)
+    full = teacher_exits(t, ids)
+    two = teacher_exits(t, ids, passes=2)
+    assert len(two) == 2 and t.model.total_ut_steps == 4            # restored after the call
+    for a, b in zip(two, full[:2]):
+        torch.testing.assert_close(a, b, atol=0, rtol=0)            # exit t is the same however far the loop runs
+    m, t = _student(kd_loop_matched=True)
+    calls = []
+    orig = t.model.forward
+    t.model.forward = lambda *a, **k: (calls.append(t.model.total_ut_steps), orig(*a, **k))[1]
+    m.train()
+    m._think_rounds_override = 2
+    m(_ids(), labels=_ids())
+    assert calls == [2]
+
+
 def test_exit_index_and_teacher_interface():
     assert [exit_index(4, T, True) for T in (1, 2, 4, 6)] == [0, 1, 3, 3]
     assert exit_index(4, 2, False) == 3 and exit_index(1, 3, True) == 0 and exit_index(4, None, True) == 3
