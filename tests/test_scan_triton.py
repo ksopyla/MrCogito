@@ -372,7 +372,6 @@ def test_each_thread_keeps_its_own_key_copies():
 def test_the_re_rank_fits_the_cards_shared_memory():
     """fp32 with 16 candidates of 16 members a program needs 68 KB of shared memory; a T4 has 64 KB: the launcher
     takes fewer candidates a program there (the same result, any card)."""
-    from nn.concept_tree import member_best
     g = torch.Generator(device="cuda").manual_seed(9)
     B, ch, h, d, S, G, F, m = 1, 8, 14, 64, 2000, 200, 16, 64
     q = torch.randn(B, ch, h, d, device="cuda", generator=g)
@@ -391,7 +390,6 @@ def test_the_re_rank_fits_the_cards_shared_memory():
         st._SMEM.update(saved)
     ref = st.member_best_fused(q, kt, mem, gids, valid, lo, hi, cap=16, bc=1)
     torch.testing.assert_close(got, ref, atol=1e-5, rtol=1e-6)
-    del member_best
 
 
 def test_new_keys_at_a_freed_tensors_address_are_not_mistaken_for_it():

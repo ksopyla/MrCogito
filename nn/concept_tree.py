@@ -1192,8 +1192,8 @@ def chunk_elems(dev: torch.device, grad: bool, free: Optional[int] = None, share
 def _chunks_threaded(one, q: torch.Tensor, q0: int, cuts: list, n: int, wd, first: int) -> torch.Tensor:
     """`READ_THREADS`: the chunks `cuts` [(s0, s1)] of a read without a gradient; the chunks before `first` and
     `first` itself on this thread (the first that walks the tree makes what every later chunk shares: the scan's
-    key matrix and bias row, the member table, the fp16 key copy, the kernels), the rest dealt to n threads in
-    turn, each on its own stream. Returns the chunks' outputs joined in order, as the one-thread loop."""
+    key matrix and bias row, the member table, the kernels; each thread makes its own fp16 key copies, see
+    nn/scan_triton.py `_keys_cached`), the rest dealt to n threads in turn, each on its own stream. Returns the chunks' outputs joined in order, as the one-thread loop."""
     import threading
 
     dev = q.device
