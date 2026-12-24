@@ -210,7 +210,8 @@ def build_concepts(k: torch.Tensor, v: torch.Tensor, x: Optional[torch.Tensor], 
 @torch.no_grad()
 def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, *, block: int,
                           per_block: int, iters: int = 3, tau: float = 0.05, chunk: int = 256,
-                          known: Optional[torch.Tensor] = None, centroid: bool = True) -> Optional[ConceptIndex]:
+                          known: Optional[torch.Tensor] = None, centroid: bool = True,
+                          ds: Optional[torch.Tensor] = None) -> Optional[ConceptIndex]:
     """`build_concepts` (no x, no given labels) computed `chunk` blocks at a time (2026-12-19, evaluation only).
 
     `known` [B, n, block] (any integer type; 2026-12-22, long sessions): the grouping of the row's first n blocks,
@@ -219,7 +220,8 @@ def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, s
     neither changes when tokens are appended, so those blocks are not grouped again (the grouping is most of a
     build's time); their statistics and member links are computed from the kept labels as for every other block.
     `centroid` False: the unit mean keys are left out (an empty tensor): no read uses them (4 bytes a token and
-    dimension, per pass, in a session that keeps every pass's index).
+    dimension, per pass, in a session that keeps every pass's index). `ds`: `doc_starts(doc)`, when the caller has
+    it.
 
     Each block's grouping (farthest-point start, Sinkhorn rounds) and statistics depend only on that block's keys,
     and `groups_from_spans_sliced` gives the same member links, so the result is the whole-row build's, field for
@@ -281,7 +283,7 @@ def build_concepts_sliced(k: torch.Tensor, v: torch.Tensor, doc: torch.Tensor, s
     n_flat = n.reshape(B, nb * per_block)
     c_doc = torch.where(n_flat > 0, c_doc, torch.full_like(c_doc, -1))
     block_of = torch.arange(nb, device=k.device).repeat_interleave(per_block)
-    ds = doc_starts(doc)
+    ds = doc_starts(doc) if ds is None else ds                                           # `ds`: the caller's
     g_close = ((block_of + 2) * block)[None].expand(B, -1).contiguous()
     gi = groups_from_spans_sliced(labels, [b * block for b in range(nb)], S=S, per_span=per_block, doc_start=ds,
                                   g_close=g_close, g_doc=torch.zeros_like(g_close), any_doc=True, sink=sink,

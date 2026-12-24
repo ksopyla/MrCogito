@@ -71,9 +71,21 @@ def span_layers(starts: list[int], length: int) -> list[int]:
     return out
 
 
-def doc_starts(doc: torch.Tensor) -> torch.Tensor:
-    """[B, S] long: the first position of each token's document (contiguous documents; −1 ids count as documents)."""
+def doc_starts(doc: torch.Tensor, prev: Optional[torch.Tensor] = None) -> torch.Tensor:
+    """[B, S] long: the first position of each token's document (contiguous documents; −1 ids count as documents).
+
+    `prev` [B, n] (2026-12-24, the streamed read): the starts of the row's first n tokens, from a shorter row with
+    the same first n ids: only the rest is computed (a token's start depends only on the ids up to it), the same
+    values; a scan of the whole row per window and pass otherwise (0.2 s a window at 10M on an L40S)."""
     B, S = doc.shape
+    n = 0 if prev is None else min(int(prev.shape[1]), S)
+    if n > 0:
+        if n == S:
+            return prev[:, :S]
+        tail = doc_starts(doc[:, n - 1:]) + (n - 1)                                     # from the last known token on
+        # a tail token in the document of the last known one starts where that one does
+        tail = torch.where(tail == n - 1, prev[:, n - 1:n].expand_as(tail), tail)
+        return torch.cat([prev[:, :n], tail[:, 1:]], 1)
     idx = torch.arange(S, device=doc.device)[None].expand(B, S)
     new = torch.ones_like(doc, dtype=torch.bool)
     new[:, 1:] = doc[:, 1:] != doc[:, :-1]

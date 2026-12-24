@@ -3655,7 +3655,15 @@ class Attention(nn.Module):
         B, S_all = doc_all.shape
         if clk is not None:
             clk("win_doc_starts")
-        ds = doc_starts(doc_all)
+        # the document starts: the memory's are the previous window's (a start depends only on the ids before it),
+        # and the passes of a window share them
+        ds_prev = st.get("ds")
+        if i > 0 and ds_prev is not None and ds_prev.shape[1] == S_all:                 # a later pass of the window
+            ds = ds_prev
+        else:
+            ds = doc_starts(doc_all, prev=None if ds_prev is None or int(st["len"]) <= 0
+                            else ds_prev[:, :int(st["len"])])
+        st["ds"] = ds
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
         n_kept_blocks = 0  # the blocks whose concepts are an earlier window's (their tree containers are kept too)
@@ -3677,7 +3685,7 @@ class Attention(nn.Module):
                 n_kept_blocks = max(n_keep, 0)
             cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
                                          iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known,
-                                         centroid=False)
+                                         centroid=False, ds=ds)
             if reuse and cidx is not None:
                 kept[i] = cidx.labels.to(torch.int8 if int(c["per_block"]) < 128 else torch.int16)
         elif not self.concept_off:
