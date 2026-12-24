@@ -362,6 +362,13 @@ class PerceiverARConfig(PretrainedConfig):
         think_loop_rounds: int = 1,       # E42: passes T at training ("fixed") or the largest T ("uniform")
         think_loop_draw: str = "fixed",   # E42: "uniform": T ~ U{1..rounds} per training forward, the same on every card
         think_loop_eval_rounds: int = 0,  # E42: T at evaluation (0 = think_loop_rounds)
+        kd_teacher: str = "",             # E42a: next-token distillation from a frozen teacher with this tokenizer
+                                          # (a Hub id or a folder, nn/kd_teacher.py; "" = off)
+        kd_weight: float = 0.0,           # E42a: weight of KL(teacher || student) added to the loss (0 = off)
+        kd_positions: int = 1024,         # E42a: positions per row the KL is taken at
+        kd_teacher_loops: int = 0,        # E42a: a looped teacher's passes (Ouro's total_ut_steps; 0 = its own)
+        kd_loop_matched: bool = False,    # E42a: the student's T-pass forward is pulled toward the teacher's exit
+                                          # after T passes (the last exit when T is larger), not always the last
         norm_cast_weight: bool = False,   # E42 speed: RMS norms cast their weight to the input's dtype (bf16 under
                                           # autocast), so the fused kernel runs instead of five elementwise ones
         tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
@@ -612,6 +619,11 @@ class PerceiverARConfig(PretrainedConfig):
         self.think_loop_rounds = int(think_loop_rounds or 1)
         self.think_loop_draw = str(think_loop_draw or "fixed")
         self.think_loop_eval_rounds = int(think_loop_eval_rounds or 0)
+        self.kd_teacher = str(kd_teacher or "")
+        self.kd_weight = float(kd_weight or 0.0)
+        self.kd_positions = int(kd_positions or 1024)
+        self.kd_teacher_loops = int(kd_teacher_loops or 0)
+        self.kd_loop_matched = bool(kd_loop_matched)
         self.norm_cast_weight = bool(norm_cast_weight)
         self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.tree_gap_weight = float(tree_gap_weight or 0.0)
@@ -720,6 +732,13 @@ class PerceiverARConfig(PretrainedConfig):
                                  f"(first layer >= {lo}) inside the stack")
             if self.think_loop_rounds < 1 or self.think_loop_draw not in ("fixed", "uniform"):
                 raise ValueError("think_loop_rounds >= 1, think_loop_draw fixed | uniform")
+        if self.kd_weight < 0 or self.kd_positions < 1 or self.kd_teacher_loops < 0:
+            raise ValueError("kd_weight >= 0, kd_positions >= 1, kd_teacher_loops >= 0")
+        if self.kd_weight > 0 and not self.kd_teacher:
+            raise ValueError("kd_weight > 0 needs kd_teacher (a Hub id or a folder)")
+        if self.kd_loop_matched and self.think_loop_layers <= 0:
+            raise ValueError("kd_loop_matched pairs the thinking loop's passes with the teacher's: it needs "
+                             "think_loop_layers > 0")
         if self.tree_carry < 0 or self.tree_carry_mode not in ("add", "replace") or self.tree_carry_upto < 1:
             raise ValueError("tree_carry >= 0, tree_carry_mode add | replace, tree_carry_upto >= 1")
         if self.message_global_anchors not in MESSAGE_GLOBAL_ANCHORS:
@@ -4520,6 +4539,11 @@ class PerceiverARLM(PreTrainedModel):
             out["tree/gap_w_over_1.5"] = float(gacc[1]) / float(gacc[3])    # share of tokens weighted > 1.5 (raw)
             out["tree/gap_w_at_cap"] = float(gacc[2]) / float(gacc[3])      # share of tokens at the cap
             gacc.zero_()
+        dacc = getattr(self, "_kd_acc", None)
+        if dacc is not None and float(dacc[1]) > 0:  # kd_weight: mean KL to the teacher, mean exit (1 = first pass)
+            out["kd/kl"] = float(dacc[0]) / float(dacc[1])
+            out["kd/teacher_exit"] = float(dacc[2]) / float(dacc[1])
+            dacc.zero_()
         aacc = getattr(self, "_tree_anchor_acc", None)
         if aacc is not None and float(aacc[1]) > 0:  # tree_anchor_kl: mean KL to the frozen start, anchored forwards
             out["tree/anchor_kl"] = float(aacc[0]) / float(aacc[1])
@@ -5432,10 +5456,66 @@ class PerceiverARLM(PreTrainedModel):
         if w_an > 0 and self.training and prefix_embeds is None and message_kv is None:
             loss = loss + w_an * self._tree_anchor_loss(hid, input_ids, attention_mask, doc_ids, cu_seqlens, cut_ids,
                                                         tgt).to(loss.dtype)
+        w_kd = float(getattr(cfg, "kd_weight", 0.0) or 0.0)
+        if w_kd > 0 and self.training and prefix_embeds is None and message_kv is None:
+            loss = loss + w_kd * self._kd_loss(hid, input_ids, tgt, S_orig).to(loss.dtype)
         loss = self._maybe_add_prefix_ae(loss, input_ids)
         if self.training:
             _memlog("normal forward end")
         return CausalLMOutput(loss=loss, logits=(logits if return_logits else None))
+
+    def _kd_loss(self, hid, input_ids, tgt, S_orig):
+        """E42a next-token distillation from a frozen teacher with the student's tokenizer (nn/kd_teacher.py): mean
+        over `kd_positions` positions per row (drawn from the row's ids, so the same on a recomputation) of
+        KL(teacher || student) at temperature 1, the teacher's exit chosen by `kd_loop_matched`. The teacher reads
+        the row's own tokens (no padding); its vocabulary may be shorter than the student's head (the student's
+        extra entries then hold no teacher mass) but not longer. Chunks of 256 positions are recomputed in the
+        backward pass, so only the teacher's probabilities (bf16) and the student's hidden states are kept."""
+        from torch.utils.checkpoint import checkpoint
+
+        from nn.kd_teacher import exit_index, load_kd_teacher, teacher_exits
+
+        cfg = self.config
+        if getattr(self, "_kd_ref", None) is None:  # a tuple keeps the teacher outside the module tree
+            self._kd_ref = (load_kd_teacher(cfg.kd_teacher, hid.device, loops=cfg.kd_teacher_loops),)
+        teacher = self._kd_ref[0]
+        T = S_orig - 1
+        n = min(int(cfg.kd_positions), T)
+        g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1) + 11)
+        pos = torch.randperm(T, generator=g)[:n].sort().values.to(hid.device)
+        exits = teacher_exits(teacher, input_ids[:, :S_orig])
+        e = exit_index(len(exits), getattr(self, "_think_last", None), cfg.kd_loop_matched)
+        head_w, head_in = self._head_parts()
+        softcap = cfg.logit_softcap
+        t_head = teacher.get_output_embeddings()
+        if t_head.weight.shape[0] > head_w.shape[0]:
+            raise ValueError(f"the teacher's vocabulary ({t_head.weight.shape[0]}) is longer than the student's "
+                             f"head ({head_w.shape[0]})")
+
+        def chunk_kl(h_c, pt_c, m_c):
+            ls = F.linear(head_in(h_c), head_w).float()
+            if softcap:
+                ls = softcap * torch.tanh(ls / softcap)
+            lps = F.log_softmax(ls, -1)[..., : pt_c.shape[-1]]
+            pt = pt_c.float()
+            kl = (pt * (torch.log(pt.clamp_min(1e-30)) - lps)).sum(-1)
+            return (kl * m_c).sum()
+
+        total = hid.new_zeros((), dtype=torch.float32)
+        for c in pos.split(256):
+            with torch.no_grad():
+                pt_c = F.softmax(t_head(exits[e][:, c]).float(), -1).to(torch.bfloat16)
+            m_c = (tgt[:, c] != -100).float()
+            total = total + checkpoint(chunk_kl, hid[:, c], pt_c, m_c, use_reentrant=False)
+        out = total / (tgt[:, pos] != -100).sum().clamp_min(1)
+        with torch.no_grad():
+            acc = getattr(self, "_kd_acc", None)
+            if acc is None:
+                acc = self._kd_acc = torch.zeros(3)
+            acc[0] += float(out)
+            acc[1] += 1
+            acc[2] += e + 1
+        return out
 
     def _tree_kl_loss(self, h_t, input_ids, attention_mask, labels, doc_ids, cu_seqlens, cut_ids, S_orig):
         """E41 summary distillation by the next-token distribution (2026-11-29, KV-Distill / Cartridges' form): the

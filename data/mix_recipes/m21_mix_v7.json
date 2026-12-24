@@ -1,0 +1,715 @@
+{
+ "name": "m21mix_v7",
+ "tokenizer": "HuggingFaceTB/SmolLM2-135M",
+ "vocab_size": 49152,
+ "eot": 0,
+ "shard_tokens": 100000000,
+ "defaults": {
+  "val_fraction": 0.005,
+  "val_tokens": 2000000,
+  "val_min_docs": 40,
+  "min_chars_per_token": 2.0
+ },
+ "description": "E42a proposal (2026-12-24, NOT built): a reasoning-dense mid-training mix for the 0.5B concept tree, in the shape of OLMo 2's Dolmino anneal (arXiv 2501.00656) plus code and our traces: m21mix_v6's built sources reused, Dolmino's maths, FLAN and StackExchange, OpenMathInstruct-2's short solutions and SYNTH's English questions added. Phase 'mid': 35B tokens from the 80B trunk.",
+ "decontamination": {
+  "ngram": 13,
+  "note": "Test items of every task we report; sets whose test answers are not public use the split the lm-eval harness scores (validation). v7 adds the comparison tier's sets (2026-12-24): MMLU, MATH (full test), MBPP, HumanEval, TriviaQA, BBH.",
+  "tests": [
+   {
+    "name": "arc_easy",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Easy/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "arc_challenge",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Challenge/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "sciq",
+    "repo": "allenai/sciq",
+    "files": "data/test-*.parquet",
+    "fields": [
+     "question",
+     "correct_answer",
+     "distractor1",
+     "distractor2",
+     "distractor3"
+    ],
+    "note": "not the support passage: the harness gives it in the prompt, and its textbook sentences (Graham's law, ...) matched 4 of 700 science traces on 2026-12-19 without any question or answer in common"
+   },
+   {
+    "name": "hellaswag",
+    "repo": "Rowan/hellaswag",
+    "files": "data/validation-*.parquet",
+    "fields": [
+     "ctx",
+     "endings"
+    ]
+   },
+   {
+    "name": "piqa",
+    "repo": "baber/piqa",
+    "files": "piqa_validation.parquet",
+    "fields": [
+     "goal",
+     "sol1",
+     "sol2"
+    ]
+   },
+   {
+    "name": "winogrande",
+    "repo": "allenai/winogrande",
+    "files": "winogrande_xl/validation-*.parquet",
+    "fields": [
+     "sentence",
+     "option1",
+     "option2"
+    ]
+   },
+   {
+    "name": "lambada",
+    "repo": "EleutherAI/lambada_openai",
+    "files": "default/test/*.parquet",
+    "fields": [
+     "text"
+    ]
+   },
+   {
+    "name": "gsm8k",
+    "repo": "openai/gsm8k",
+    "files": "main/test-*.parquet",
+    "fields": [
+     "question",
+     "answer"
+    ]
+   },
+   {
+    "name": "math500",
+    "repo": "HuggingFaceH4/MATH-500",
+    "files": "test.jsonl",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mmlu",
+    "repo": "cais/mmlu",
+    "files": "all/test-*.parquet",
+    "fields": [
+     "question",
+     "choices"
+    ]
+   },
+   {
+    "name": "math_test",
+    "repo": "EleutherAI/hendrycks_math",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mbpp",
+    "repo": "google-research-datasets/mbpp",
+    "files": "full/test-*.parquet",
+    "fields": [
+     "text",
+     "code"
+    ]
+   },
+   {
+    "name": "humaneval",
+    "repo": "openai/openai_humaneval",
+    "files": "openai_humaneval/test-*.parquet",
+    "fields": [
+     "prompt",
+     "canonical_solution"
+    ]
+   },
+   {
+    "name": "triviaqa",
+    "repo": "mandarjoshi/trivia_qa",
+    "files": "rc.nocontext/validation-*.parquet",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "bbh",
+    "repo": "lukaemon/bbh",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "input"
+    ]
+   }
+  ]
+ },
+ "sources": [
+  {
+   "name": "nemotron_cc_hq",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "nemotron_cc_dqa",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dclm_edu",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "HuggingFaceTB/dclm-edu",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "fineweb_edu",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "HuggingFaceFW/fineweb-edu",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "code_files",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/stackv2_edu_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "nemotron_cc_math",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-Math-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "wiki_rewrite",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "rqa",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "math_textbooks",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "pdfs",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "allenai/dolma3_longmino_pool",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "books",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/project_gutenberg_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "arxiv",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/arxiv_papers_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "doab",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/doab_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "usgpo",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/usgpo_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "hansard",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "common-pile/uk_hansard_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "code_repos",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "repo_pack",
+   "repo": "common-pile/stackv2_edu_filtered",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "infinibyte",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "multihop_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "lookup_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "recall_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "chat",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "chat",
+   "repo": "HuggingFaceTB/smol-smoltalk",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "multihop_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "lookup_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "recall_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "external",
+   "repo": null,
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_omr",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "nvidia/OpenMathReasoning",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_math",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_code",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_science",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ln_code",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ln_science",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_stem",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "v6_kind": "trace",
+   "repo": "nvidia/Nemotron-Post-Training-Dataset-v1",
+   "note": "built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dm_tinygsm_mind",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/tinyGSM-MIND/*",
+   "text_column": "text",
+   "id_column": "id",
+   "target_tokens": 6500000000.0,
+   "domain": "maths",
+   "note": "Dolmino (ODC-BY): TinyGSM's 12M grade-school problems rewritten by MIND into two-student and problem-solving dialogues in words (not code); OLMo 2's largest maths source (6.48B tokens). arXiv 2501.00656: 6.4B tokens of it lifted OLMo-2-7B's GSM8K dev subset from 28.5 to 65.5",
+   "decontaminate": true
+  },
+  {
+   "name": "dm_mathcoder2",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/mathcoder2-synthmath/*",
+   "text_column": "text",
+   "id_column": "id",
+   "target_tokens": 3900000000.0,
+   "domain": "maths",
+   "note": "Dolmino: MathCoder2 synthetic maths (Apache-2.0), 3.87B tokens",
+   "decontaminate": true
+  },
+  {
+   "name": "dm_tulu_math",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/tulu_math/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "Dolmino: Tulu 3 PersonaHub maths (ODC-BY), 230M tokens",
+   "target_tokens": 240000000.0,
+   "decontaminate": true
+  },
+  {
+   "name": "dm_metamath",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/metamath-owmfilter/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "Dolmino: MetaMathQA filtered (CC-BY-SA-4.0), 84M tokens",
+   "target_tokens": 90000000.0,
+   "decontaminate": true
+  },
+  {
+   "name": "dm_math_synth",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/dolmino_math_synth/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "Dolmino: basic arithmetic and GSM-style synthetic sets (ODC-BY), 29M tokens",
+   "target_tokens": 32000000.0,
+   "decontaminate": true
+  },
+  {
+   "name": "dm_gsm8k_train",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/gsm8k/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "Dolmino: the GSM8K TRAIN split (MIT), 2.7M tokens; OLMo 2 and MobileLLM-R1 train on it too. The test split is decontaminated against below",
+   "target_tokens": 3200000.0,
+   "decontaminate": true
+  },
+  {
+   "name": "dm_flan",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/flan/*",
+   "text_column": "text",
+   "id_column": "id",
+   "target_tokens": 8000000000.0,
+   "domain": "qa",
+   "note": "Dolmino: Tulu FLAN (ODC-BY), 17B tokens of tasks in question/answer, multiple-choice and instruction formats; OLMo 2 credits the anneal with multiple-choice scores leaving chance at 1B",
+   "decontaminate": true
+  },
+  {
+   "name": "dm_stackexchange",
+   "kind": "docs",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/stackexchange/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "qa",
+   "note": "Dolmino: StackExchange questions with answers (CC-BY-SA), 1.26B tokens",
+   "target_tokens": 1300000000.0,
+   "decontaminate": true
+  },
+  {
+   "name": "trace_omi2",
+   "kind": "trace",
+   "repo": "nvidia/OpenMathInstruct-2",
+   "files": "data/train-*.parquet",
+   "question_column": "problem",
+   "reasoning_column": "generated_solution",
+   "answer_column": "expected_answer",
+   "max_per_problem": 4,
+   "target_tokens": 3000000000.0,
+   "domain": "maths",
+   "note": "OpenMathInstruct-2 (CC BY 4.0): 14M SHORT worked solutions by Llama-3.1-405B-Instruct to GSM8K/MATH-style problems (augmented); short steps suit a small model better than our long R1 traces (arXiv 2502.12143)"
+  },
+  {
+   "name": "trace_synth",
+   "kind": "trace",
+   "repo": "PleIAs/SYNTH",
+   "files": "synth_*.parquet",
+   "question_column": "query",
+   "reasoning_column": "synthetic_reasoning",
+   "answer_column": "synthetic_answer",
+   "filter": {
+    "column": "language",
+    "in": [
+     "en"
+    ]
+   },
+   "target_tokens": 8000000000.0,
+   "domain": "knowledge",
+   "note": "PleIAs SYNTH (CC-BY-4.0; seeds CC-BY-SA): questions on 58k vital Wikipedia articles with reasoning and answers written by fine-tuned small models; the Baguettotron-600M recipe (arXiv 2609.37891), 4.7 points behind Qwen3-0.6B on their 22-task average with 158B tokens. English rows only"
+  }
+ ],
+ "phases": {
+  "mid": {
+   "seq_len": 4096,
+   "rule": "stream",
+   "seed": 4242,
+   "tokens": 35000000000.0,
+   "train": [
+    {
+     "name": "dm_tinygsm_mind",
+     "weight": 0.1
+    },
+    {
+     "name": "dm_mathcoder2",
+     "weight": 0.035
+    },
+    {
+     "name": "trace_omi2",
+     "weight": 0.04
+    },
+    {
+     "name": "dm_tulu_math",
+     "weight": 0.005
+    },
+    {
+     "name": "dm_metamath",
+     "weight": 0.002
+    },
+    {
+     "name": "dm_math_synth",
+     "weight": 0.0008
+    },
+    {
+     "name": "dm_gsm8k_train",
+     "weight": 0.0002
+    },
+    {
+     "name": "nemotron_cc_math",
+     "weight": 0.04
+    },
+    {
+     "name": "math_textbooks",
+     "weight": 0.027
+    },
+    {
+     "name": "dm_flan",
+     "weight": 0.12
+    },
+    {
+     "name": "dm_stackexchange",
+     "weight": 0.015
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "weight": 0.13
+    },
+    {
+     "name": "nemotron_cc_dqa",
+     "weight": 0.08
+    },
+    {
+     "name": "dclm_edu",
+     "weight": 0.05
+    },
+    {
+     "name": "wiki_rewrite",
+     "weight": 0.025
+    },
+    {
+     "name": "rqa",
+     "weight": 0.035
+    },
+    {
+     "name": "trace_synth",
+     "weight": 0.06
+    },
+    {
+     "name": "code_files",
+     "weight": 0.08
+    },
+    {
+     "name": "trace_ln_code",
+     "weight": 0.02
+    },
+    {
+     "name": "trace_ot3_code",
+     "weight": 0.01
+    },
+    {
+     "name": "trace_omr",
+     "weight": 0.04
+    },
+    {
+     "name": "trace_ot3_math",
+     "weight": 0.02
+    },
+    {
+     "name": "trace_ot3_science",
+     "weight": 0.005
+    },
+    {
+     "name": "trace_ln_science",
+     "weight": 0.002
+    },
+    {
+     "name": "trace_stem",
+     "weight": 0.058
+    }
+   ],
+   "eval": [
+    {
+     "name": "dm_tinygsm_mind",
+     "rows": 64
+    },
+    {
+     "name": "dm_mathcoder2",
+     "rows": 64
+    },
+    {
+     "name": "trace_omi2",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_math",
+     "rows": 64
+    },
+    {
+     "name": "math_textbooks",
+     "rows": 64
+    },
+    {
+     "name": "dm_flan",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_dqa",
+     "rows": 64
+    },
+    {
+     "name": "dclm_edu",
+     "rows": 64
+    },
+    {
+     "name": "wiki_rewrite",
+     "rows": 64
+    },
+    {
+     "name": "rqa",
+     "rows": 64
+    },
+    {
+     "name": "trace_synth",
+     "rows": 64
+    },
+    {
+     "name": "code_files",
+     "rows": 64
+    },
+    {
+     "name": "trace_ln_code",
+     "rows": 64
+    },
+    {
+     "name": "trace_omr",
+     "rows": 64
+    },
+    {
+     "name": "trace_ot3_math",
+     "rows": 64
+    },
+    {
+     "name": "trace_stem",
+     "rows": 64
+    }
+   ]
+  }
+ }
+}

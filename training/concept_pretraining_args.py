@@ -610,6 +610,17 @@ class ModelArguments:
                 "autocast (a float32 weight falls back to five elementwise kernels)."})
     think_loop_eval_rounds: int = field(default=0, metadata={
         "help": "E42: T at evaluation (0 = think_loop_rounds)."})
+    kd_teacher: str = field(default="", metadata={
+        "help": "E42a: next-token distillation from this frozen teacher (a Hub id or a folder; it must use the "
+                "student's tokenizer, e.g. ByteDance/Ouro-1.4B for SmolLM2's); nn/kd_teacher.py."})
+    kd_weight: float = field(default=0.0, metadata={
+        "help": "E42a: weight of KL(teacher || student) added to the loss (0 = off)."})
+    kd_positions: int = field(default=1024, metadata={"help": "E42a: positions per row the KL is taken at."})
+    kd_teacher_loops: int = field(default=0, metadata={
+        "help": "E42a: a looped teacher's passes (Ouro's total_ut_steps; 0 = its own)."})
+    kd_loop_matched: bool = field(default=False, metadata={
+        "help": "E42a: a T-pass student forward is pulled toward the teacher's exit after T passes (the last exit "
+                "when T is larger) instead of always the last exit."})
     par_depth_mix: str = field(default="none", metadata={
         "help": "E40 (nn/depth_mix.py): none | read (GRN-v3 query/key/value depth mixes on the reading layer's runs) "
                 "| dca2 (2-DCA on every layer run). Identity at initialisation, so a warm start is unchanged."})

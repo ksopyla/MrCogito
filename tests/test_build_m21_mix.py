@@ -551,3 +551,46 @@ def test_v2_recipe_is_consistent():
         assert abs(sum(t["weight"] for t in ph["train"]) - 1) < 1e-9
         assert all(t["name"] in names for t in ph["train"]) and all(e["name"] in names for e in ph["eval"])
     assert {s["name"] for s in r["sources"] if s.get("gated")} == {"nemotron_cc_hq", "nemotron_cc_dqa", "nemotron_cc_math"}
+
+
+def test_trace_with_reasoning_and_answer_columns():
+    """E42a (2026-12-24): OpenMathInstruct-2 / SYNTH keep the reasoning and the answer in their own columns."""
+    from collections import Counter
+
+    c = Counter()
+    r = m21.TraceRenderer({"name": "omi2", "question_column": "problem", "reasoning_column": "generated_solution",
+                           "answer_column": "expected_answer"}, None, c)
+    assert r.columns == ["problem", "generated_solution", "expected_answer"]
+    key, doc = r.render({"problem": "What is 2 + 3 times 4?", "generated_solution": "3 times 4 is 12; 2 + 12 = 14.",
+                         "expected_answer": "14"})
+    assert doc == "Question:\nWhat is 2 + 3 times 4?\n\nReasoning:\n3 times 4 is 12; 2 + 12 = 14.\n\nAnswer:\n14"
+    assert r.render({"problem": "What is 2 + 3 times 4?", "generated_solution": "  ", "expected_answer": "14"}) is None
+    assert r.render({"problem": "What is 2 + 3 times 4?", "generated_solution": None, "expected_answer": "14"}) is None
+    assert c["trace_kept"] == 1 and c["trace_empty_reasoning"] == 1 and c["trace_no_response"] == 1
+    for bad in ({"reasoning_column": "a"}, {"reasoning_column": "a", "answer_column": "b", "response_column": "c"},
+                {}):
+        with pytest.raises(ValueError):
+            m21.TraceRenderer({"name": "x", "question_column": "q", **bad}, None, Counter())
+
+
+def test_documents_opt_in_to_decontamination(tmp_path):
+    """E42a (2026-12-24): a docs source with "decontaminate": true drops the documents that share a 13-gram with a
+    test item (FLAN-style task collections); one without it keeps them (web text)."""
+    question = "Janet has sixteen ducks that lay eggs every single day and she sells the rest at the market for two dollars"
+    write_parquet(tmp_path / "tests" / "q" / "test-0.parquet", [{"question": question, "answer": "18"}])
+    rows = [{"id": f"d{i}", "text": text_of(i, 80)} for i in range(40)]
+    rows[7]["text"] = "Task: " + question + " each. How much does she make?"
+    for name in ("flan", "web"):
+        write_parquet(tmp_path / "raw" / name / "a.parquet", rows)
+    dec = {"ngram": 13, "tests": [{"name": "gsm8k", "local": str(tmp_path / "tests" / "q"), "files": "test-*.parquet",
+                                   "fields": ["question"]}]}
+    sources = [{"name": "flan", "kind": "docs", "local": str(tmp_path / "raw" / "flan"), "files": "*.parquet",
+                "id_column": "id", "target_tokens": 10 ** 9, "decontaminate": True},
+               {"name": "web", "kind": "docs", "local": str(tmp_path / "raw" / "web"), "files": "*.parquet",
+                "id_column": "id", "target_tokens": 10 ** 9}]
+    rc, out, _ = build(tmp_path, sources, decontamination=dec)
+    assert rc == 0
+    f, w = done_of(out, "flan"), done_of(out, "web")
+    assert f["counters"]["decontam_drop_gsm8k"] == 1 and f["documents"] + f["val"]["documents"] == 39
+    assert f["decontamination"]["dropped"] == {"gsm8k": 1}
+    assert "decontam_dropped" not in w["counters"] and w["documents"] + w["val"]["documents"] == 40

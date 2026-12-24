@@ -37,6 +37,10 @@ Source kinds (recipe "kind"):
              OpenCodeReasoning-2 leaves its questions as "-"), a multi-turn conversation, more than "max_per_problem"
              solutions of one problem, and a document that shares a 13-gram with a test item (decontamination,
              below). The held-out rule hashes the problem, so every solution of a problem is on the same side.
+             Sources that keep the reasoning and the answer in their own columns (OpenMathInstruct-2: problem /
+             generated_solution / expected_answer; SYNTH: query / synthetic_reasoning / synthetic_answer) set
+             "reasoning_column" and "answer_column" instead of "response_column"; no <think> tags are then needed.
+  docs sources with "decontaminate": true are checked against the same test n-grams (opt-in: web text is not).
   external   built by another script (or an earlier mix version: "built_in"); never built here, but listed in
              mix.json when its done.json is in DIR.
 
@@ -646,8 +650,9 @@ def make_doc(ids: np.ndarray, eot: int) -> np.ndarray:
 
 
 def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, c: Counter, raw_files: list[dict],
-             prog: Progress, trace: TraceRenderer | None = None) -> None:
-    """kinds "docs", "chat" and "trace" (with its renderer): one row = one document."""
+             prog: Progress, trace: TraceRenderer | None = None, decontam: Decontam | None = None) -> None:
+    """kinds "docs", "chat" and "trace" (with its renderer): one row = one document. `decontam` (documents with
+    "decontaminate": true) drops a document sharing an n-gram with a test item, counted like a trace's."""
     chat = spec["kind"] == "chat"
     text_col = spec.get("messages_column", "messages") if chat else spec.get("text_column", "text")
     id_col = spec.get("id_column")
@@ -715,6 +720,13 @@ def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, 
                     if not isinstance(text, str) or not text:
                         c["empty"] += 1
                         continue
+                    if decontam is not None:
+                        hit = decontam.hits(text)
+                        if hit:
+                            c["decontam_dropped"] += 1
+                            for nm in hit:
+                                c[f"decontam_drop_{nm}"] += 1
+                            continue
                     key = get_path(row, id_col) if id_col else None
                 keys.append(str(key) if key not in (None, "") else text)
                 texts.append(text)
@@ -921,17 +933,17 @@ def build_decontam(cfg: dict, out: Path, raw: Raw) -> dict:
     """Read every test set of cfg["tests"] (anonymous Hub reads) and write DIR/decontam_<n>gram.npz + .json."""
     n = int(cfg.get("ngram", 13))
     tests = cfg["tests"]
-    if len(tests) > 16:
-        raise ValueError("decontamination: at most 16 test sets (one bit each)")
+    if len(tests) > 32:
+        raise ValueError("decontamination: at most 32 test sets (one bit each)")
     found: dict[int, int] = {}
     report = []
     for i, t in enumerate(tests):
-        spec = {"name": f"decontam_{t['name']}", "repo": t["repo"]}
+        spec = {"name": f"decontam_{t['name']}", "repo": t.get("repo"), **({"local": t["local"]} if t.get("local") else {})}
         listing = raw.listing(spec)
         globs = [t["files"]] if isinstance(t["files"], str) else list(t["files"])
         files = sorted({f for g in globs for f in listing if fnmatch.fnmatchcase(f, g)})
         if not files:
-            raise FileNotFoundError(f"decontamination: no file of {t['repo']} matches {globs}")
+            raise FileNotFoundError(f"decontamination: no file of {t.get('repo') or t.get('local')} matches {globs}")
         items = fields = short = checkable = 0
         before = len(found)
         for path in files:
@@ -951,14 +963,14 @@ def build_decontam(cfg: dict, out: Path, raw: Raw) -> dict:
                         for x in h.tolist():
                             found[x] = found.get(x, 0) | (1 << i)
                 checkable += any_ngram
-        report.append({"name": t["name"], "repo": t["repo"], "files": files, "fields": t["fields"], "items": items,
+        report.append({"name": t["name"], "repo": t.get("repo") or t.get("local"), "files": files, "fields": t["fields"], "items": items,
                        "items_checkable": checkable, "texts": fields, "texts_under_n_words": short,
                        "new_ngrams": len(found) - before})
-        log(f"[decontam] {t['name']}: {items:,} items from {t['repo']} ({', '.join(files)}), {checkable:,} with a "
+        log(f"[decontam] {t['name']}: {items:,} items from {t.get('repo') or t.get('local')} ({', '.join(files)}), {checkable:,} with a "
             f"text of {n}+ words; {len(found) - before:,} new {n}-grams; {short:,} of {fields:,} texts (questions, "
             f"choices, ...) under {n} words")
     keys = np.fromiter(found.keys(), dtype=np.uint64, count=len(found))
-    vals = np.fromiter(found.values(), dtype=np.uint16, count=len(found))
+    vals = np.fromiter(found.values(), dtype=np.uint32, count=len(found))
     order = np.argsort(keys)
     npz, js = decontam_paths(out, n)
     tmp = npz.with_name(npz.name + ".tmp.npz")
@@ -1005,7 +1017,16 @@ class TraceRenderer:
     """One row -> (problem text, document) or None, every drop counted in the source's counters."""
 
     def __init__(self, spec: dict, decontam: Decontam | None, c: Counter):
-        self.q_col, self.r_col = spec["question_column"], spec["response_column"]
+        self.q_col = spec["question_column"]
+        self.reason_col, self.answer_col = spec.get("reasoning_column"), spec.get("answer_column")
+        if bool(self.reason_col) != bool(self.answer_col):
+            raise ValueError(f"{spec.get('name')}: reasoning_column and answer_column go together")
+        if self.reason_col and spec.get("response_column"):
+            raise ValueError(f"{spec.get('name')}: give response_column or reasoning_column + answer_column")
+        self.r_col = spec.get("response_column") if not self.reason_col else None
+        if not self.reason_col and not self.r_col:
+            raise ValueError(f"{spec.get('name')}: a trace source needs response_column or reasoning_column + "
+                             f"answer_column")
         self.role_key, self.content_key = spec.get("role_key", "role"), spec.get("content_key", "content")
         self.strip = [re.compile(p) for p in spec.get("question_strip") or []]
         self.min_q = int(spec.get("min_question_chars", 10))
@@ -1015,6 +1036,8 @@ class TraceRenderer:
 
     @property
     def columns(self) -> list[str]:
+        if self.reason_col:
+            return top_columns(self.q_col, self.reason_col, self.answer_col)
         return top_columns(self.q_col, self.r_col)
 
     def _turns(self, v) -> list[tuple[str, str]]:
@@ -1059,20 +1082,26 @@ class TraceRenderer:
         if self.max_per and self.seen.get(h, 0) >= self.max_per:
             c["trace_over_per_problem"] += 1
             return None
-        resp = self._response(get_path(row, self.r_col))
-        if not isinstance(resp, str) or not resp.strip():
-            c["trace_no_response"] += 1
-            return None
-        j = resp.rfind("</think>")
-        if j < 0:
-            c["trace_unclosed" if "<think>" in resp else "trace_no_reasoning"] += 1
-            return None
-        i = resp.find("<think>")
-        reasoning = resp[i + len("<think>") if 0 <= i < j else 0: j]
-        answer = resp[j + len("</think>"):]
-        if "<think>" in answer:
-            c["trace_malformed"] += 1
-            return None
+        if self.reason_col:  # reasoning and answer in their own columns
+            reasoning, answer = get_path(row, self.reason_col), get_path(row, self.answer_col)
+            if not isinstance(reasoning, str) or not isinstance(answer, str):
+                c["trace_no_response"] += 1
+                return None
+        else:
+            resp = self._response(get_path(row, self.r_col))
+            if not isinstance(resp, str) or not resp.strip():
+                c["trace_no_response"] += 1
+                return None
+            j = resp.rfind("</think>")
+            if j < 0:
+                c["trace_unclosed" if "<think>" in resp else "trace_no_reasoning"] += 1
+                return None
+            i = resp.find("<think>")
+            reasoning = resp[i + len("<think>") if 0 <= i < j else 0: j]
+            answer = resp[j + len("</think>"):]
+            if "<think>" in answer:
+                c["trace_malformed"] += 1
+                return None
         reasoning = _MARKERS.sub("", reasoning.replace("<think>", "").replace("</think>", "")).strip()
         answer = _MARKERS.sub("", answer).strip()
         if not reasoning:
@@ -1145,7 +1174,7 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
     c: Counter = Counter()
     raw_files: list[dict] = []
     prog = Progress(name, sink, c)
-    trace, decontam_meta = None, None
+    trace, decontam_meta, dc_docs = None, None, None
     if kind == "trace":
         cfg = recipe.get("decontamination")
         dc = None
@@ -1156,13 +1185,20 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
         elif used.get("decontaminate", True):
             log(f"[{name}] !! the recipe has no \"decontamination\": the traces are NOT checked against the tests")
         trace = TraceRenderer(used, dc, c)
+    elif kind == "docs" and used.get("decontaminate") is True:  # opt-in for documents (E42a: FLAN, StackExchange)
+        cfg = recipe.get("decontamination")
+        if not cfg:
+            raise ValueError(f"source {name}: \"decontaminate\": true needs the recipe's \"decontamination\"")
+        dc_docs = load_decontam(cfg, out, raw)
+        decontam_meta = {"file": decontam_paths(out, dc_docs.n)[0].name, "ngram": dc_docs.n,
+                         "ngrams": int(len(dc_docs.hashes)), "tests": dc_docs.names}
     log(f"[{name}] start: {kind} from {used.get('repo') or used.get('local')}, target {target:,} train tokens, "
         f"{sum(len(p['files']) for p in parts)} raw files listed in {len(parts)} part(s), held-out rule {rule}, "
         f"reading by {'local files' if used.get('local') else raw.mode}")
     if kind == "repo_pack":
         run_repo_pack(used, parts, sink, tok, raw, heldout, c, raw_files, prog, raw.raw_dir / f"{name}.rounds", scale)
     else:
-        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog, trace)
+        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog, trace, decontam=dc_docs)
     sink.close()
     if sink.train.docs == 0:
         raise RuntimeError(f"source {name}: no document kept ({dict(c)})")
