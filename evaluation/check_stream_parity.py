@@ -12,7 +12,8 @@ Settings: `first` (every window groups the whole row; the scan as first written)
 `scan` (fast scan only), `small` (both, chunks of queries as first sized), `new` (the defaults: both, larger
 chunks), `pre4` (new + SCAN_PRE 4), `noscan` (tree_scan off: the walk down chooses; a different read, for its size
 of effect), `first27` (the first code with chunks of half the size: nothing else changes, so its distance from
-`first` is what the order of the float operations alone moves).
+`first` is what the order of the float operations alone moves), `kern` / `kern16` / `kern3` (new with the scan as one
+fused kernel: fp32, fp16 with a proved choice, tf32x3).
 
 How to read the result. The model runs in bf16, where one step of rounding is 0.4-0.8 % of a value: two runs whose
 float operations come in another order (other chunks, another product shape) differ by that much after a few
@@ -47,6 +48,9 @@ SETTINGS = {
     "pre2": dict(reuse=True, fast=True, pre=2),
     "noscan": dict(reuse=True, fast=True, pre=0, scan=False),
     "first27": dict(reuse=False, fast=False, pre=0, room=0.0, scan_elems=0, chunk=1 << 27),
+    "kern": dict(reuse=True, fast=True, pre=0, kernel="ieee"),        # new + the fused fp32 scan kernel
+    "kern16": dict(reuse=True, fast=True, pre=0, kernel="fp16"),      # new + the fused fp16 kernel, proved choice
+    "kern3": dict(reuse=True, fast=True, pre=0, kernel="tf32x3"),
 }
 
 
@@ -110,6 +114,7 @@ def main() -> None:
             ct.SCAN_FAST, ct.SCAN_PRE = s["fast"], s["pre"]
             ct.CHUNK_ROOM, ct.SCAN_ELEMS = s.get("room", room0), s.get("scan_elems", scan_elems0)
             ct.CHUNK_ELEMS = s.get("chunk", chunk0)
+            ct.SCAN_KERNEL = s.get("kernel", "")
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)

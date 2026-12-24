@@ -955,6 +955,15 @@ SCAN_STATS = {"queries": 0, "again": 0}
 # (queries ‖ |q|²-terms qa [B, ch, h, d + 1], positions qp, key matrix [B, d + 1, C1], bias row, closing positions,
 # m_top, the chosen values and ids); evaluation/scan_dump.py saves them to study other ways to the same choice.
 SCAN_DUMP = None
+# `SCAN_KERNEL` (2026-12-24, off by default; CUDA with Triton, no gradient): the fast scan's products, best head,
+# bias, mask and group maxima as one fused kernel (nn/scan_triton.py) instead of a product whose 14 numbers per
+# query and concept are written and read back. "ieee": fp32 products (the same scores to float rounding);
+# "tf32x3": fp32-accurate tensor-core products; "fp16": fp16 tensor-core products choose a pool of
+# `SCAN_KERNEL_POOL` × the wanted concepts, rescored in fp32, with the choice proved per query against the fp16
+# error bound (queries without a proof are scanned again in fp32; counted in nn.scan_triton.STATS).
+SCAN_KERNEL = ""
+SCAN_KERNEL_POOL = 2
+SCAN_KERNEL_CFG: dict = {}
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
 # a chunk's working memory stays near a number of elements (`per` a query: the candidates' logits, keys and values).
 # Every chunk carries a fixed cost of 15-25 ms on the host (the walk down, the gathers and the masks are a few
@@ -1017,6 +1026,15 @@ def _top_grouped(score: torch.Tensor, m: int) -> tuple:
         ids = torch.cat([ids, torch.arange(ng * g, n, device=score.device).expand(B, c, -1)], -1)
     top = cand.topk(m, dim=-1)
     return top.values, ids.gather(2, top.indices)
+
+
+def _scan_kernel_ok() -> bool:
+    """Whether nn/scan_triton.py's fused scan can run here (Triton installed)."""
+    try:
+        from nn import scan_triton
+    except Exception:
+        return False
+    return scan_triton.triton is not None
 
 
 def scan_on(t: dict, i: int) -> bool:
@@ -1245,6 +1263,26 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             mask(best, nv_)
             return _top_grouped(best, m_top)
 
+        if SCAN_KERNEL and qa.is_cuda and D in (64, 65) and _scan_kernel_ok():
+            from nn import scan_triton
+            step = max(1, SCAN_ELEMS // max(n_hi, 1)) if SCAN_ELEMS > 0 else ch
+            fp16 = SCAN_KERNEL == "fp16"
+            rows_v, rows_i = [], []
+            for b in range(B):
+                kb, bb = scan_keys[0][b, :, :n_hi], bias[b, :n_hi]
+                vs, is_ = [], []
+                for a in range(0, ch, step):
+                    v, i = scan_triton.fused_scan_top(qa[b, a:a + step], kb, bb, nv[a:a + step], m_top,
+                                                      int(SCAN_GROUP) or 64, prec=SCAN_KERNEL, certify=fp16,
+                                                      pool=int(SCAN_KERNEL_POOL), **SCAN_KERNEL_CFG)
+                    vs.append(v)
+                    is_.append(i)
+                v, i = (vs[0], is_[0]) if len(vs) == 1 else (torch.cat(vs), torch.cat(is_))
+                if no_cap is not None and bool(no_cap[b]):
+                    v = torch.full_like(v, NEG)
+                rows_v.append(v)
+                rows_i.append(i)
+            return torch.stack(rows_v), torch.stack(rows_i)
         pre = int(SCAN_PRE)
         pool = pre * m_top
         if pre > 1 and C1 >= int(SCAN_PRE_FROM) and n_hi >= 4 * pool and ch >= 32:  # not a decoder's one query

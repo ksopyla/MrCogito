@@ -1,0 +1,80 @@
+"""nn/scan_triton.py, the scan as one fused kernel (2026-12-24): the same choice as the torch scan. CUDA + Triton.
+
+The kernel's fp32 products add in another order than cuBLAS, so scores agree to float rounding and the chosen sets
+are the same wherever the scores at the cut differ by more than that; the fp16 path must give exactly the fp32
+choice where it claims a proof, and scan the rest again. Then the whole top-down read with `SCAN_KERNEL` on."""
+import pytest
+import torch
+
+import nn.concept_tree as ctm
+import nn.scan_triton as st
+from evaluation.scan_kernel_bench import torch_scan
+
+pytestmark = pytest.mark.skipif(not torch.cuda.is_available() or st.triton is None, reason="CUDA and Triton")
+
+
+def _data(c=300, n=20000, h=14, D=65, seed=0, masked=True):
+    g = torch.Generator(device="cuda").manual_seed(seed)
+    qa = torch.randn(c, h, D, device="cuda", generator=g)
+    keys = torch.randn(D, n, device="cuda", generator=g) * 0.3
+    bias = torch.randn(n, device="cuda", generator=g) * 0.5 + 3.0
+    bias[torch.randperm(n, device="cuda", generator=g)[:50]] = float("-inf")       # empty concepts
+    nv = (torch.randint(n // 2, n + 1, (c,), device="cuda", generator=g) if masked
+          else torch.full((c,), n, device="cuda", dtype=torch.long))
+    return qa, keys, bias, nv
+
+
+def _same_sets(i1, i2, v1):
+    real = torch.isfinite(v1)
+    return all(set(i1[q][real[q]].tolist()) == set(i2[q][real[q]].tolist()) for q in range(i1.shape[0]))
+
+
+@pytest.mark.parametrize("prec", ["ieee", "tf32x3"])
+@pytest.mark.parametrize("n,D,m", [(20000, 65, 64), (20011, 65, 64), (5000, 64, 512), (300, 65, 256)])
+def test_fused_scan_chooses_what_the_torch_scan_chooses(prec, n, D, m):
+    qa, keys, bias, nv = _data(n=n, D=D)
+    nv = nv.clamp(min=m)
+    rv, ri = torch_scan(qa, keys, bias, nv, m)
+    for cfg in ({}, dict(bq=32, bn=64, warps=4, stages=3), dict(bq=128, bn=128, warps=8, stages=2)):
+        v, i = st.fused_scan_top(qa, keys, bias, nv, m, prec=prec, **cfg)
+        fin = torch.isfinite(rv)
+        assert torch.equal(fin, torch.isfinite(v))
+        torch.testing.assert_close(v[fin], rv[fin], atol=1e-4 if prec == "ieee" else 2e-3, rtol=1e-5)
+        if prec == "ieee":
+            assert _same_sets(i, ri, rv)
+
+
+def test_fp16_with_proof_is_the_fp32_choice():
+    qa, keys, bias, nv = _data(c=256, n=40000)
+    rv, ri = torch_scan(qa, keys, bias, nv, 128)
+    st.STATS.update(queries=0, again=0)
+    v, i = st.fused_scan_top(qa, keys, bias, nv, 128, prec="fp16", certify=True, pool=2)
+    assert st.STATS["queries"] == 256
+    torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
+    assert _same_sets(i, ri, rv)
+
+
+def test_the_read_with_the_kernel_is_the_read_without():
+    from nn.concept_tree import RowReads
+    from nn.exact_read import doc_starts
+    from tests.test_concept_tree import _inputs, _tree
+    q, k, v, x, doc, sink, ds = _inputs(B=1, S=4096, d=64, h=4, seed=3)
+    q, k, v, x, doc = (t.cuda() for t in (q, k, v, x, doc))
+    ds = doc_starts(doc)
+    sink = (torch.arange(doc.shape[1], device="cuda")[None] - ds < 2) & (doc >= 0)
+    tree = _tree(k, v, x, doc, sink)
+    reads = RowReads(follow=torch.full((1, tree.levels + 1), 2, dtype=torch.long, device="cuda"),
+                     cap=torch.full((1,), 24, dtype=torch.long, device="cuda"),
+                     descent=torch.ones(1, dtype=torch.bool, device="cuda"))
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=True,
+              rerank=16)
+    saved = ctm.SCAN_KERNEL
+    try:
+        with torch.no_grad():
+            ctm.SCAN_KERNEL = ""
+            ref = ctm.tree_read_sparse(q, k, v, **kw)
+            for prec in ("ieee", "fp16"):
+                ctm.SCAN_KERNEL = prec
+                torch.testing.assert_close(ctm.tree_read_sparse(q, k, v, **kw), ref, atol=1e-4, rtol=1e-4)
+    finally:
+        ctm.SCAN_KERNEL = saved
