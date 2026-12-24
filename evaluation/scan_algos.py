@@ -176,6 +176,34 @@ def analyse(d: dict, dev, queries: int, m: int) -> dict:
         cb[f"B{Bk}"] = {"blocks_kept_oracle": round(float(torch.tensor(kept).mean()), 4), "bound_missed": missed}
     out["cblock"] = cb
 
+    # 3b. projection bound: keys mostly in a few directions U_r (top r singular vectors of the key matrix);
+    # q·k = (U^T q)·(U^T k) + q⊥·k⊥ <= (U^T q)·(U^T k) + |q⊥| |k⊥|: an r-dim product rules concepts out
+    pj = {}
+    sv = torch.linalg.svdvals(K)
+    out["key_energy_top"] = {r: round(float((sv[:r] ** 2).sum() / (sv ** 2).sum()), 4) for r in (4, 8, 16, 32)}
+    U = torch.linalg.svd(K, full_matrices=False)[0]                              # [D, D]
+    for r in (8, 16, 32):
+        Ur = U[:, :r]
+        Kr = Ur.T @ K                                                            # [r, n]
+        kperp = (K - Ur @ Kr).norm(dim=0)                                        # [n]
+        surv, missed = [], 0
+        for a in range(0, sel.numel(), 64):
+            idx = sel[a:a + 64]
+            qa, nv = qa_all[idx], nv_all[idx]
+            s = full_scores(qa, K, bias, nv)
+            top = s.topk(m, -1)
+            tau = top.values[:, -1]
+            qr = qa @ Ur                                                         # [c, h, r]
+            qperp = (qa - qr @ Ur.T).norm(dim=-1)                                # [c, h]
+            ub = (torch.einsum("chr,rn->chn", qr, Kr) + qperp[..., None] * kperp[None, None, :]).amax(1) + bias
+            ub = ub.masked_fill(torch.arange(n, device=dev)[None, :] >= nv[:, None], NEG)
+            keep = ub >= tau[:, None]
+            surv += (keep.sum(-1).float() / nv.clamp(min=1).float()).tolist()
+            missed += int((~keep.gather(1, top.indices) & (top.values > NEG)).sum())   # must be 0
+        pj[f"r{r}"] = {"survivors": round(float(torch.tensor(surv).mean()), 4), "bound_missed": missed,
+                       "work": round(r / D + float(torch.tensor(surv).mean()), 4)}
+    out["proj"] = pj
+
     # 4. low precision with the certificate
     lp = {}
     for dt in (torch.float16, torch.bfloat16):
