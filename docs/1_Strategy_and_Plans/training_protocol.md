@@ -789,6 +789,34 @@ density-aware result promised its most; keeping the 16 farthest keys of a block 
 91 % at 16 / 8 / 4 / 2 / 1 tokens, and the read does not have to widen with it (4 tokens at the trained 512
 entries a query: 74.4 %).
 
+**Where this form sits among published memories (2026-12-24 00:41 UTC; the papers read by a scout, the arithmetic of "numbers
+of memory per source token" ours, widths not stated in a paper taken from the model's config).** Ours: 8 a write
+(64 numbers for 8 tokens), 32 over the reading layer's four writes. Cramming 2.6 (one 4,096-vector per 1,568
+tokens, found by per-sample optimisation; what limits it is the text's total surprise, about constant per model:
+[2502.13063](https://arxiv.org/abs/2502.13063)); xRAG 23 (one vector per 175-token document:
+[2405.13792](https://arxiv.org/abs/2405.13792)); AutoCompressors 63 – 100
+([2305.14788](https://arxiv.org/abs/2305.14788)); mean-pooled windows under a trained encoder and a full-context
+teacher 256 / 64 / 8 at 4 / 16 / 128× on Qwen3-0.6B, F1 61.2 / 47.6 / 29.9 against the teacher's 65.4 and 9.3 with
+no context ([2510.20797](https://arxiv.org/abs/2510.20797)); REFRAG 128 – 512
+([2509.01092](https://arxiv.org/abs/2509.01092)); ICAE 1,024 / 512 / 256 at 4 / 8 / 16×, BLEU 99 at 4× and "much
+less satisfactory" at 8 and 16 ([2307.06945](https://arxiv.org/abs/2307.06945)); per-layer key-value memories in
+the thousands (gist tokens, 500xCompressor, KV-Distill, CCM). A probe on a gist memory of Llama-3.1-8B names 77 /
+40 / 19 / 10 % of the tokens at 4 / 8 / 16 / 32× with the whole model as the probe and 54 / 19 / 10 / 5 % with one
+block ([2412.17483](https://arxiv.org/abs/2412.17483), Table 3); our two-layer probe names 60 % of a group's
+tokens from one 64-number summary at 8×, and the four writes together hold a token among the first 8 choices
+88 % of the time. Three readings. (a) The ratio is the rate in every published curve, as in ours: 4× is where
+content is kept nearly whole, 8× and beyond keep the gist. (b) At 8× and beyond exact strings go first whatever
+the width or the training (their needle recall for an 8-digit number 59 – 69 % at 8×, a 32-digit UUID under half;
+ICAE on random text BLEU 0.2 at 4×; gist tokens fail on "phrases that must be copied verbatim"): that is the
+work our opened tokens do, and no summary objective replaces it. (c) Plain means hold against learned
+compressors once the encoder is trained for them (Compressive Transformer: mean pooling 0.982 bits per character
+against 0.973 for its best learned compressor; [2510.20797]: pooled states beat learned compression tokens at 4×
+and 16×), and ARC-Encoder reports averaging consecutive positions above k-means merging (45.5 against 38.6 at
+4×: [2510.20535](https://arxiv.org/abs/2510.20535)). Ours groups by k-means on the keys: a group is three or four
+short runs scattered over its block (8.4 tokens, 6.2 different ones, 2.8 kinds of token, members 271 tokens
+apart end to end, 40 % of consecutive members neighbours in the text; 39 % of tokens share their group with a
+copy of themselves). Consecutive spans as the grouping are a test-time read, owed.
+
 ---
 
 ## 4. The protocol, v1

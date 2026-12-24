@@ -5739,6 +5739,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   **N14** (cold questions; marks of 20:10 UTC) took card 0 at 00:28:01 UTC when the gate opened (pre-flight line
   and training line in the queue log; 18.2 GB in use at 00:29). After it: N17 at a quarter of the rows, the long
   natural texts, N12, the control's second seed. Card 2: the speed session's first 10M text since 22:39:56 UTC.
+- **2026-12-24 00:41 UTC, the form among published memories, and what a group is made of.** A scout read eleven papers for
+  how much memory each gives a token of text (table and readings in `training_protocol.md`, section 3, last
+  paragraph). Ours gives 8 numbers a token a write (32 over the four writes); xRAG 23, AutoCompressors 63 – 100,
+  ICAE 1,024 at 4×, per-layer key-value memories thousands. The published curves say what ours say: the ratio is
+  the rate (a probe on a Llama-3.1-8B gist memory names 77 / 40 / 19 / 10 % of the tokens at 4 / 8 / 16 / 32×;
+  ours 60 % of a group's tokens from one summary at 8×), exact strings go first at 8× and beyond whatever the
+  width or the objective, and plain means hold against learned compressors under a trained encoder. One
+  published comparison bears on our grouping: averaging consecutive positions scored above k-means merging
+  (ARC-Encoder, 45.5 against 38.6 at 4×). **Our groups** (`Cache/ops/sum_groups.py`, CPU, 61,180 groups of the
+  control's first write on 8 windows): 8.44 tokens (5 – 8 tokens 53 %, 9 – 16 38 %), 6.21 different tokens, 2.83
+  kinds of token, the largest kind 59 % of a group; members stand 271 tokens apart end to end in the 512-token
+  block and 40 % of consecutive members are neighbours in the text: three or four short runs from across the
+  block. 39 % of tokens share their group with a copy of themselves. **Owed on a card, set for the slot after
+  the speed session's 10M texts on card 2, before N16:** the read-back probes at 4 and 2 tokens a summary; the
+  64k documents' share with consecutive spans as the grouping (a test-time switch, like the uneven split of
+  2026-12-22); the read-back probe on means of 8 consecutive tokens.
 
 ## Result
 <Filled in after, by experiment-track.>
