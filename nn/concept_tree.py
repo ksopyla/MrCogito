@@ -786,6 +786,10 @@ def _pick(x: torch.Tensor, ids: torch.Tensor) -> torch.Tensor:
 
 
 MEMBER_CAP = 16  # members of a concept the re-rank scores (concepts average 8; under 1 % have more than 16)
+# `MEMBER_KERNEL` (2026-12-24, off by default; CUDA with Triton, no gradient): `member_best` as one fused kernel
+# (nn/scan_triton.py `member_best_fused`): the same products in the same precision, each member key read once,
+# one number written per query and candidate instead of 14 per query and member.
+MEMBER_KERNEL = False
 
 
 def member_table(gi) -> torch.Tensor:
@@ -808,6 +812,10 @@ def member_best(q: torch.Tensor, kt: torch.Tensor, mem: torch.Tensor, gids: torc
     (−inf: no member to open). A concept's first `MEMBER_CAP` members are scored (the rare larger concept is judged
     by those); the queries go in slices, so the gathered keys stay near 2²⁷ numbers whatever the chunk."""
     B, ch, m = gids.shape
+    if MEMBER_KERNEL and q.is_cuda and not torch.is_grad_enabled() and q.shape[-1] in (16, 32, 64, 128) \
+            and _scan_kernel_ok():
+        from nn import scan_triton
+        return scan_triton.member_best_fused(q, kt, mem, gids, valid, lo, hi, key_valid, cap=MEMBER_CAP)
     mem = mem[:, :, :MEMBER_CAP]
     Fm = mem.shape[2]
     bi = torch.arange(B, device=gids.device)[:, None, None]

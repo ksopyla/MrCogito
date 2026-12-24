@@ -166,6 +166,7 @@ def main() -> None:
                          "(the model's `_loop_rounds_override`: what a pass costs and what it buys); 0: all")
     ap.add_argument("--scan_kernel", default="", choices=["", "ieee", "tf32x3", "fp16"],
                     help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
+    ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
     ap.add_argument("--scan_pre", type=int, default=0,
                     help="2026-12-22: nn.concept_tree.SCAN_PRE (half-precision products choose N x the candidates, "
                          "fp32 scores decide, an unsafe margin is scanned in fp32); 0: off")
@@ -227,6 +228,8 @@ def main() -> None:
         tree_mod.SCAN_PRE = a.scan_pre
     if a.scan_kernel:
         tree_mod.SCAN_KERNEL = a.scan_kernel
+    if a.member_kernel:
+        tree_mod.MEMBER_KERNEL = True
     if a.first_code:
         tree_mod.set_stream_reuse(model, False)
         tree_mod.SCAN_FAST = False
@@ -249,7 +252,7 @@ def main() -> None:
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
            "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto,
            "slice_blocks": a.slice_blocks, "scan_passes": a.scan_passes, "no_scan": a.no_scan,
-           "scan_pre": a.scan_pre, "scan_kernel": a.scan_kernel, "first_code": a.first_code, "loop_rounds": a.loop_rounds}
+           "scan_pre": a.scan_pre, "scan_kernel": a.scan_kernel, "member_kernel": a.member_kernel, "first_code": a.first_code, "loop_rounds": a.loop_rounds}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]

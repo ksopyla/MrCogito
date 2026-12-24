@@ -515,6 +515,7 @@ def main() -> None:
     ap.add_argument("--scan_kernel", default="", choices=["", "ieee", "tf32x3", "fp16"],
                     help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
     ap.add_argument("--scan_kernel_pool", type=int, default=2)
+    ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
     ap.add_argument("--kprof_window", type=int, default=-1, help="this window of the timed read (0 = first) under "
                     "torch.profiler: GPU busy share, kernel launches, the top kernels (<out>.kernels_w<N>.txt)")
     ap.add_argument("--nsys_window", type=int, default=-1, help="cudaProfilerStart/Stop around this window, for "
@@ -570,6 +571,8 @@ def main() -> None:
         ct.SCAN_PRE = a.scan_pre
     if a.scan_kernel:
         ct.SCAN_KERNEL, ct.SCAN_KERNEL_POOL = a.scan_kernel, a.scan_kernel_pool
+    if a.member_kernel:
+        ct.MEMBER_KERNEL = True
     if a.chunk_room >= 0:
         ct.CHUNK_ROOM = a.chunk_room
     if a.chunk_elems >= 0:

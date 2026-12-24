@@ -79,3 +79,36 @@ def test_the_read_with_the_kernel_is_the_read_without():
                 torch.testing.assert_close(ctm.tree_read_sparse(q, k, v, **kw), ref, atol=1e-4, rtol=1e-4)
     finally:
         ctm.SCAN_KERNEL = saved
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("kv", [False, True])
+def test_the_fused_re_rank_is_member_best(dtype, kv):
+    """nn/concept_tree.py `member_best` with MEMBER_KERNEL on and off: the same best-member scores (bf16 products
+    rounded as torch rounds them; members −1, outside [lo, hi], invalid candidates, masked keys)."""
+    from nn.concept_tree import member_best
+    g = torch.Generator(device="cuda").manual_seed(4)
+    B, ch, h, d, S, G, F, m = 2, 40, 14, 64, 3000, 400, 20, 96
+    q = torch.randn(B, ch, h, d, device="cuda", generator=g).to(dtype)
+    kt = torch.randn(B, S, d, device="cuda", generator=g).to(dtype)
+    mem = torch.randint(0, S, (B, G, F), device="cuda", generator=g)
+    mem[torch.rand(B, G, F, device="cuda", generator=g) < 0.4] = -1
+    gids = torch.randint(0, G, (B, ch, m), device="cuda", generator=g)
+    valid = torch.rand(B, ch, m, device="cuda", generator=g) < 0.9
+    lo = torch.randint(0, 500, (B, ch), device="cuda", generator=g)
+    hi = torch.randint(1500, S, (1, ch), device="cuda", generator=g)
+    key_valid = (torch.rand(B, S, device="cuda", generator=g) < 0.8) if kv else None
+    saved = ctm.MEMBER_KERNEL
+    try:
+        with torch.no_grad():
+            ctm.MEMBER_KERNEL = False
+            ref = member_best(q, kt, mem, gids, valid, lo, hi, key_valid)
+            ctm.MEMBER_KERNEL = True
+            out = member_best(q, kt, mem, gids, valid, lo, hi, key_valid)
+    finally:
+        ctm.MEMBER_KERNEL = saved
+    assert torch.equal(torch.isfinite(ref), torch.isfinite(out))
+    fin = torch.isfinite(ref)
+    tol = 0.13 if dtype == torch.bfloat16 else 1e-4      # one bf16 step at these scores, where sums round apart
+    assert float((out[fin] - ref[fin]).abs().max()) <= tol
+    assert float((out[fin] != ref[fin]).float().mean()) < (0.01 if dtype == torch.bfloat16 else 1.0)

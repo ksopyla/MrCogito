@@ -241,3 +241,85 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
         rv, ri = fused_scan_top(qa[bad], keys, bias, nv[bad], m, group, "ieee", layout=layout, **kw)
         tv[bad], ti[bad] = rv, ri
     return tv, ti
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The re-rank (nn/concept_tree.py `member_best`) as one kernel: for each query and each of its candidate concepts,
+# the best of the concept's first members' own scores (q·k, the best head) among the members it may open. torch
+# gathers every member key of every candidate (a copy), multiplies (14 numbers per query and member written), takes
+# the best head, then the best member: here each key is read once into the tile and only one number per query and
+# candidate is written. Products in the model's precision as torch makes them (bf16 inputs, fp32 sums, the result
+# rounded to bf16, then compared), or fp32 for an fp32 model.
+
+if triton is not None:
+    @triton.jit
+    def _member_best_kernel(Q, KT, MEM, GIDS, VALID, LO, HI, KV, OUT, m, F,
+                            sq_b, sq_c, sq_h, sk_b, sk_s, sm_b, sm_g, sg_b, sg_c, sv_b, sv_c, slo_b, slo_c,
+                            shi_b, shi_c, skv_b, so_b, so_c,
+                            H: tl.constexpr, HP: tl.constexpr, D: tl.constexpr, FP: tl.constexpr,
+                            BC: tl.constexpr, HAS_KV: tl.constexpr, BF16: tl.constexpr):
+        pc = tl.program_id(0)
+        pb = tl.program_id(1)
+        bb = tl.program_id(2)
+        rh = tl.arange(0, HP)
+        rd = tl.arange(0, D)
+        hm = rh < H
+        q = tl.load(Q + bb * sq_b + pc * sq_c + rh[:, None] * sq_h + rd[None, :], mask=hm[:, None], other=0.0)
+        rc = pb * BC + tl.arange(0, BC)
+        cm = rc < m
+        g = tl.load(GIDS + bb * sg_b + pc * sg_c + rc, mask=cm, other=0)
+        okc = tl.load(VALID + bb * sv_b + pc * sv_c + rc, mask=cm, other=0) != 0
+        rf = tl.arange(0, FP)
+        pos = tl.load(MEM + bb * sm_b + g[:, None] * sm_g + rf[None, :], mask=cm[:, None] & (rf[None, :] < F),
+                      other=-1)                                                                  # [BC, FP]
+        lo = tl.load(LO + bb * slo_b + pc * slo_c)
+        hi = tl.load(HI + bb * shi_b + pc * shi_c)
+        ok = okc[:, None] & (pos >= lo) & (pos <= hi)
+        pcl = tl.maximum(pos, 0)
+        if HAS_KV:
+            ok = ok & (tl.load(KV + bb * skv_b + pcl, mask=ok, other=0) != 0)
+        pf = tl.reshape(pcl, (BC * FP,))
+        k = tl.load(KT + bb * sk_b + pf[:, None] * sk_s + rd[None, :])                           # [BC·FP, D]
+        if BF16:
+            s = tl.dot(q, tl.trans(k), out_dtype=tl.float32)
+            s = s.to(tl.bfloat16).to(tl.float32)
+        else:
+            s = tl.dot(q, tl.trans(k), input_precision="ieee", out_dtype=tl.float32)
+        s = tl.where(hm[:, None], s, float("-inf"))
+        best = tl.reshape(tl.max(s, axis=0), (BC, FP))
+        best = tl.where(ok, best, float("-inf"))
+        tl.store(OUT + bb * so_b + pc * so_c + rc, tl.max(best, axis=1), mask=cm)
+
+
+def member_best_fused(q, kt, mem, gids, valid, lo, hi, key_valid=None, cap: int = 16, bc: int = 16,
+                      warps: int = 4) -> torch.Tensor:
+    """`member_best` (nn/concept_tree.py) in one kernel: q [B, ch, h, d], kt [B, S, d], mem [B, G, F] (−1 = none),
+    gids / valid [B, ch, m], lo / hi [B or 1, ch] → [B, ch, m] fp32 (−inf: no member to open)."""
+    B, ch, h, d = q.shape
+    m = gids.shape[2]
+    mem = mem[:, :, :cap]
+    F = mem.shape[2]
+    FP = 1 << max(0, (F - 1).bit_length())
+    HP = max(16, 1 << max(0, (h - 1).bit_length()))
+    bf16 = q.dtype == torch.bfloat16
+    kt = kt.to(q.dtype)
+    if kt.stride(-1) != 1:
+        kt = kt.contiguous()
+    q = q if q.stride(-1) == 1 else q.contiguous()
+    if mem.stride(-1) != 1:
+        mem = mem.contiguous()
+    gids = gids.contiguous()
+    valid = valid.to(torch.int8).contiguous()
+    lo = lo.expand(B, ch) if lo.shape[0] == 1 else lo
+    hi = hi.expand(B, ch) if hi.shape[0] == 1 else hi
+    kv = key_valid.to(torch.int8).contiguous() if key_valid is not None else valid
+    out = torch.empty(B, ch, m, device=q.device, dtype=torch.float32)
+    grid = (ch, triton.cdiv(m, bc), B)
+    _member_best_kernel[grid](q, kt, mem, gids, valid, lo, hi, kv, out, m, F,
+                              q.stride(0), q.stride(1), q.stride(2), kt.stride(0), kt.stride(1),
+                              mem.stride(0), mem.stride(1), gids.stride(0), gids.stride(1),
+                              valid.stride(0), valid.stride(1), lo.stride(0), lo.stride(1), hi.stride(0), hi.stride(1),
+                              kv.stride(0) if key_valid is not None else 0, out.stride(0), out.stride(1),
+                              H=h, HP=HP, D=d, FP=FP, BC=bc, HAS_KV=key_valid is not None, BF16=bf16,
+                              num_warps=warps)
+    return out
