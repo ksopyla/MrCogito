@@ -71,7 +71,7 @@ def main() -> None:
     ap.add_argument("--m", type=int, default=512)
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--ways", default="torch,ieee,tf32x3,fp16c")
-    ap.add_argument("--configs", default="64x128w4s2,64x64w4s2,128x64w8s2,32x128w4s3,128x128w8s2")
+    ap.add_argument("--configs", default="32x128w4s3,64x64w4s2,r4x128w4s2,r8x64w4s2,r8x128w8s2,r8x128w4s3,r16x64w8s2")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     dev = torch.device("cuda")
@@ -118,10 +118,12 @@ def main() -> None:
         for cfg in cfgs:
             kw = {}
             if cfg:
-                bq, rest = cfg.split("x")
+                if cfg.startswith("r"):  # the rows layout: r<queries>x<concepts>w<warps>s<stages>
+                    kw["layout"] = "rows"
+                bq, rest = cfg.lstrip("r").split("x")
                 bn, rest = rest.split("w")
                 w, s = rest.split("s")
-                kw = dict(bq=int(bq), bn=int(bn), warps=int(w), stages=int(s))
+                kw.update(bq=int(bq), bn=int(bn), warps=int(w), stages=int(s))
             try:
                 if way == "torch":
                     fn = lambda: torch_scan(qa, keys, bias, nv, a.m)  # noqa: E731

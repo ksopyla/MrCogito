@@ -35,7 +35,7 @@ def test_fused_scan_chooses_what_the_torch_scan_chooses(prec, n, D, m):
     qa, keys, bias, nv = _data(n=n, D=D)
     nv = nv.clamp(min=m)
     rv, ri = torch_scan(qa, keys, bias, nv, m)
-    for cfg in ({}, dict(bq=32, bn=64, warps=4, stages=3), dict(bq=128, bn=128, warps=8, stages=2)):
+    for cfg in ({}, dict(bq=32, bn=64, warps=4, stages=3), dict(layout="rows"), dict(layout="rows", bq=4, bn=64, warps=4)):
         v, i = st.fused_scan_top(qa, keys, bias, nv, m, prec=prec, **cfg)
         fin = torch.isfinite(rv)
         assert torch.equal(fin, torch.isfinite(v))
@@ -48,10 +48,11 @@ def test_fp16_with_proof_is_the_fp32_choice():
     qa, keys, bias, nv = _data(c=256, n=40000)
     rv, ri = torch_scan(qa, keys, bias, nv, 128)
     st.STATS.update(queries=0, again=0)
-    v, i = st.fused_scan_top(qa, keys, bias, nv, 128, prec="fp16", certify=True, pool=2)
-    assert st.STATS["queries"] == 256
-    torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
-    assert _same_sets(i, ri, rv)
+    for kw in ({}, dict(layout="rows")):
+        v, i = st.fused_scan_top(qa, keys, bias, nv, 128, prec="fp16", certify=True, pool=2, **kw)
+        torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
+        assert _same_sets(i, ri, rv)
+    assert st.STATS["queries"] == 512
 
 
 def test_the_read_with_the_kernel_is_the_read_without():
