@@ -229,6 +229,50 @@ def analyse(d: dict, dev, queries: int, m: int) -> dict:
                 same += sum(set(ids[i].tolist()) == set(ex_top.indices[i].tolist()) for i in range(idx.numel()))
             lp[f"{str(dt).split('.')[-1]}_pool{P}"] = {"certified": round(ok / n_q, 4), "same_choice": round(same / n_q, 4)}
     out["lowp"] = lp
+
+    # 5. int8 products (the first 64 coordinates; the 65th stays fp32) with the worst-case error bound:
+    # q̂ = s_q round(q / s_q) per query-head row, k̂ = s_k round(k / s_k) per concept, s = max|·| / 127, so per term
+    # |q k − q̂ k̂| <= |q| s_k / 2 + |k̂| s_q / 2 and per pair eps = s_k/2 · |q_h|_1 + s_q/2 · |k̂_n|_1; the
+    # certificate uses the query's largest eps over heads and concepts. Optionally a random orthogonal rotation of
+    # the 64 coordinates first (q·k is unchanged; it spreads large coordinates, so the scales shrink).
+    i8 = {}
+    D0 = 64 if D == 65 else D
+    for rot in (False, True):
+        R = torch.linalg.qr(torch.randn(D0, D0, device=dev, generator=torch.Generator(device=dev).manual_seed(1)))[0] \
+            if rot else torch.eye(D0, device=dev)
+        Kr = R.T @ K[:D0]
+        sk = Kr.abs().amax(0) / 127                                                     # [n]
+        Kq = torch.round(Kr / sk.clamp(min=1e-30)) * sk                                  # k̂
+        k1 = Kq.abs().sum(0)                                                             # |k̂|_1 [n]
+        for P in (4, 8, 16):
+            ok, n_q, same = 0, 0, 0
+            for a in range(0, sel.numel(), 64):
+                idx = sel[a:a + 64]
+                qa, nv = qa_all[idx], nv_all[idx]
+                exact = full_scores(qa, K, bias, nv)
+                ex_top = exact.topk(m, -1)
+                qr = qa[..., :D0] @ R                                                    # [c, h, D0]
+                sq = qr.abs().amax(-1, keepdim=True) / 127
+                qq = torch.round(qr / sq.clamp(min=1e-30)) * sq
+                lo = torch.einsum("chd,dn->chn", qq, Kq)
+                if D == 65:
+                    lo = lo + qa[..., 64:65] * K[64][None, None, :]
+                lo = lo.amax(1) + bias[None, :]
+                lo = lo.masked_fill(torch.arange(n, device=dev)[None, :] >= nv[:, None], NEG)
+                eps = (float(sk.max()) / 2 * qr.abs().sum(-1) + sq[..., 0] / 2 * float(k1.max())).amax(-1)  # [c]
+                pool = lo.topk(min(P * m, n), -1)
+                ex_pool = exact.gather(1, pool.indices)
+                top = ex_pool.topk(m, -1)
+                safe = (pool.values[:, -1] == NEG) | (pool.values[:, -1] + 2 * eps + 1e-4 < top.values[:, -1])
+                ok += int(safe.sum()); n_q += idx.numel()
+                ids = pool.indices.gather(1, top.indices)
+                same += sum(set(ids[i].tolist()) == set(ex_top.indices[i].tolist()) for i in range(idx.numel()))
+                if P == 4:
+                    i8.setdefault(f"eps_median_rot{int(rot)}", []).append(float(eps.median()))
+            i8[f"rot{int(rot)}_pool{P}"] = {"certified": round(ok / n_q, 4), "same_choice": round(same / n_q, 4)}
+    for k_ in [k_ for k_ in i8 if k_.startswith("eps_median")]:
+        i8[k_] = round(sum(i8[k_]) / len(i8[k_]), 4)
+    out["int8"] = i8
     return out
 
 
