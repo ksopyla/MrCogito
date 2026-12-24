@@ -155,8 +155,16 @@ def tree_levels(n_blocks: int, fan: int, max_levels: int = 12) -> int:
 
 
 def build_tree(cidx: ConceptIndex, *, probes: int = 8, fan: int = 8, iters: int = 3, tau: float = 0.05,
-               max_levels: int = 12) -> TreeIndex:
-    """The levels above `cidx`'s concepts. The grouping carries no gradient; the statistics do."""
+               max_levels: int = 12, known: Optional[list] = None, n_known: int = 0) -> TreeIndex:
+    """The levels above `cidx`'s concepts. The grouping carries no gradient; the statistics do.
+
+    `known` (2026-12-24, the streamed read): the grouping an earlier build of the same row gave each level's
+    containers (that tree's `_labels`: [B, containers, children] per level), and `n_known` the blocks whose concepts
+    have not changed since (the blocks `build_concepts_sliced` kept). A container all of whose children come from
+    those blocks is not grouped again: its grouping depends only on its own children (each container is grouped on
+    its own), so it is the one the earlier build made, up to the rounding of the grouping's batched products; only
+    the row's new containers are grouped. The statistics are computed for every container, as before. The grouping
+    of each level is kept on the result (`_labels`), for the next build."""
     B, C1 = cidx.n.shape
     d = cidx.mu_k.shape[-1]
     K, P, blk = cidx.per_block, int(probes), cidx.block
@@ -177,12 +185,23 @@ def build_tree(cidx: ConceptIndex, *, probes: int = 8, fan: int = 8, iters: int 
     cdoc = cidx.c_doc.view(B, nb, K)
     cont_doc = cdoc.amax(-1)                                    # [B, nb]: the block's document (−1: mixed / empty)
     n_cont, cb, off, base = nb, 1, [0, C1], C1
+    labs, nk = [], int(n_known)
     while True:
         G = cn.shape[2]
         ok = cont_doc >= 0                                      # the container holds one document
         valid = (cn > 0) & (cdoc >= 0) & ok[..., None]
-        unit = F.normalize(cmu.detach(), dim=-1).reshape(B * n_cont, G, d)
-        lab = concept_labels(unit, valid.reshape(B * n_cont, G), P, iters=iters, tau=tau).view(B, n_cont, G)
+        lvl = len(labs)
+        have = min(nk, int(known[lvl].shape[1]), n_cont) if known is not None and lvl < len(known) else 0
+        rest = n_cont - have
+        lab = None
+        if rest > 0:
+            unit = F.normalize(cmu[:, have:].detach(), dim=-1).reshape(B * rest, G, d)
+            lab = concept_labels(unit, valid[:, have:].reshape(B * rest, G), P, iters=iters, tau=tau).view(B, rest, G)
+        if have > 0:
+            kept = known[lvl][:, :have].to(device=dev, dtype=torch.long)
+            lab = kept if lab is None else torch.cat([kept, lab], 1)
+        labs.append(lab)
+        nk //= fan                                              # the next level's containers made of kept ones
         w = (lab[..., None] == torch.arange(P, device=dev)).float() * cn[..., None]     # [B, n_cont, G, P]
         pn = w.sum(2)                                                                   # [B, n_cont, P]
         inv = 1.0 / pn.clamp_min(1.0)
@@ -237,10 +256,12 @@ def build_tree(cidx: ConceptIndex, *, probes: int = 8, fan: int = 8, iters: int 
     top = ns[-1].shape[1]                                        # the last level has no parents
     pars.append(torch.zeros(B, top, dtype=torch.long, device=dev))
     pfrms.append(torch.full((B, top), BIG, dtype=torch.long, device=dev))
-    return TreeIndex(cidx=cidx, off=off, n=torch.cat(ns, 1), key=torch.cat(keys, 1), var=torch.cat(vars_, 1),
+    tree = TreeIndex(cidx=cidx, off=off, n=torch.cat(ns, 1), key=torch.cat(keys, 1), var=torch.cat(vars_, 1),
                      val=torch.cat(vals, 1), z=torch.cat(zs, 1) if zs is not None else None,
                      frm=torch.cat(frms, 1), pfrm=torch.cat(pfrms, 1), par=torch.cat(pars, 1),
                      doc=torch.cat(docs, 1), probes=P, fan=int(fan))
+    object.__setattr__(tree, "_labels", labs)
+    return tree
 
 
 def node_logit(q: torch.Tensor, tree: TreeIndex, lo: int, hi: int, *, variance: bool = True) -> torch.Tensor:
@@ -1071,6 +1092,9 @@ SCAN_ELEMS = 1 << 28
 # flight; else each takes 1 / n of `CHUNK_ROOM`). Not under a gradient, the recorder or the scan dump.
 READ_THREADS = 1
 _READ_STREAMS: dict = {}
+# The streamed read (`set_stream_reuse` on) keeps the tree's grouping of the containers made only of kept blocks
+# from window to window (`build_tree`'s `known`, 2026-12-24); False: every window groups every container again.
+TREE_REUSE = True
 # The streamed read's time by part (analysis only, `evaluation/bench_long_session.py --stream_times`): name →
 # seconds, each part closed by a wait for the card (which slows the read a little). None: off.
 STREAM_TIMES: Optional[dict] = None

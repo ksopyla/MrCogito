@@ -61,7 +61,12 @@ SETTINGS = {
     "open": dict(reuse=True, fast=True, pre=0, open=True),            # new + the opened tokens by one kernel
     "kern5": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True, mix=True, open=True),
     "new27": dict(reuse=True, fast=True, pre=0, chunk=1 << 27),       # new with chunks of half the size: the yardstick
+    # kern5 + the tree's kept grouping + the chunks on two threads (2026-12-24)
+    "fast": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True, mix=True, open=True,
+                 tree_reuse=True, threads=2),
+    "tree": dict(reuse=True, fast=True, pre=0, tree_reuse=True),      # new + the tree's kept grouping only
 }
+# a setting without "tree_reuse" groups every tree container in every window (as before 2026-12-24)
 
 
 def against(logits: torch.Tensor, top: torch.Tensor, other: tuple) -> dict:
@@ -129,6 +134,8 @@ def main() -> None:
             ct.GATHER_KERNEL = bool(s.get("gather", False))
             ct.MIX_KERNEL = bool(s.get("mix", False))
             ct.OPEN_KERNEL = bool(s.get("open", False))
+            ct.TREE_REUSE = bool(s.get("tree_reuse", False))
+            ct.READ_THREADS = int(s.get("threads", 1))
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)

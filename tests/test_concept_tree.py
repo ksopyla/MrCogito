@@ -1649,3 +1649,30 @@ def test_kl_split_matches_the_joint_kl_with_every_weight_training():
     with torch.no_grad():
         m_split(ids, labels=ids)
     assert m_split._tree_kl_pending is None
+
+
+@pytest.mark.parametrize("docs", [False, True])
+def test_the_tree_keeps_the_grouping_of_containers_made_of_kept_blocks(docs):
+    """`build_tree`'s `known` (the streamed read): the tree of a longer row, given an earlier build's grouping of the
+    containers whose blocks are unchanged, is the tree built from scratch (each container is grouped on its own)."""
+    from nn.concept_memory import build_concepts_sliced
+    torch.manual_seed(3)
+    B, S1, S2, d = 2, 40 * BLK, 75 * BLK, 8
+    k, v = torch.randn(B, S2, 1, d), torch.randn(B, S2, 1, d)
+    doc = torch.zeros(B, S2, dtype=torch.long)
+    if docs:
+        doc[0, 23 * BLK + 5:] = 1
+        doc[1, 51 * BLK:] = 2
+    sink, _ = _sink(doc)
+    short = build_concepts_sliced(k[:, :S1], v[:, :S1], doc[:, :S1], sink[:, :S1], block=BLK, per_block=PER, chunk=8)
+    t1 = build_tree(short, probes=P, fan=FAN)
+    long = build_concepts_sliced(k, v, doc, sink, block=BLK, per_block=PER, chunk=8)
+    n_kept = S1 // BLK - 2                                 # the short row's concept blocks
+    fresh = build_tree(long, probes=P, fan=FAN)
+    kept = build_tree(long, probes=P, fan=FAN, known=[x.to(torch.int8) for x in t1._labels], n_known=n_kept)
+    assert len(fresh._labels) == len(kept._labels)
+    for a_, b_ in zip(fresh._labels, kept._labels):
+        assert torch.equal(a_, b_)
+    for name in ("n", "key", "var", "val", "frm", "pfrm", "par", "doc"):
+        torch.testing.assert_close(getattr(kept, name), getattr(fresh, name), atol=1e-6, rtol=1e-6)
+    assert kept.off == fresh.off

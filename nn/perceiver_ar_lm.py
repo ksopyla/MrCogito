@@ -3630,6 +3630,7 @@ class Attention(nn.Module):
         are used). The read is the top-down read of the whole row for this call's queries; the memory then holds
         the row up to this call's end."""
         from nn.concept_memory import attend_concepts, build_concepts
+        import nn.concept_tree as ct_mod
         from nn.concept_tree import _Clock, build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
         from nn.exact_read import doc_starts
 
@@ -3657,6 +3658,7 @@ class Attention(nn.Module):
         ds = doc_starts(doc_all)
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
+        n_kept_blocks = 0  # the blocks whose concepts are an earlier window's (their tree containers are kept too)
         if clk is not None:
             clk("win_concepts")
         sliced = int(t.get("stream_slice", 0) or 0)  # set_stream_slice: the same concepts, built a chunk at a time
@@ -3672,6 +3674,7 @@ class Attention(nn.Module):
             if reuse and kept.get(i) is not None:
                 n_keep = min(int(kept[i].shape[1]), int(st["len"]) // int(c["block"]))
                 known = kept[i][:, :n_keep] if n_keep > 0 else None
+                n_kept_blocks = max(n_keep, 0)
             cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
                                          iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known,
                                          centroid=False)
@@ -3688,7 +3691,12 @@ class Attention(nn.Module):
                                    variance=c["variance"], block=c["block"])
         if clk is not None:
             clk("win_tree")
-        tree = build_tree(cidx, probes=t["probes"], fan=t["fan"], iters=c["iters"], tau=c["tau"])
+        # the tree's containers made only of kept blocks keep their grouping too (`build_tree`'s `known`)
+        t_kept = st.setdefault("tree_labels", {}) if reuse and ct_mod.TREE_REUSE else None
+        tree = build_tree(cidx, probes=t["probes"], fan=t["fan"], iters=c["iters"], tau=c["tau"],
+                          known=t_kept.get(i) if t_kept is not None else None, n_known=n_kept_blocks)
+        if t_kept is not None:
+            t_kept[i] = [lab.to(torch.int8) for lab in tree._labels]
         reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                             cut=int(t.get("cut", 0)))
         if clk is not None:
