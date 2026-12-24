@@ -247,3 +247,37 @@ def test_the_hub_export_reads_fast_when_asked(tmp_path):
         ran = mod.STATS["queries"] - before[2].get("queries", 0)
         assert (ran > 0) is fast, ran
     _close(out[True], out[False], torch.float32)
+
+
+@cuda
+def test_steps_and_a_session_with_the_fast_settings():
+    """The cached decoder's top-down steps (a read of one query: one chunk, two threads) and a session's mark,
+    rollback and scored continuations, with the fast settings: the reference's states and log-probabilities to float
+    rounding; the replay after a rollback is the first pass to the bit."""
+    from nn.incremental import IncrementalDecoder
+    from tests.test_concept_tree import _ids
+    m = _model64().cuda()
+    L0, S = 400, 448
+    ids = _ids(S=S, B=2).cuda()
+    out = {}
+    for name, settings in (("ref", ctm._REFERENCE_READ), ("fast", ctm.FAST_READ)):
+        buf = torch.zeros_like(ids)
+        buf[:, :L0] = ids[:, :L0]
+        doc = torch.full_like(ids, -1)
+        doc[:, :L0] = 0
+        with torch.no_grad(), ctm.read_settings(settings):
+            dec = IncrementalDecoder(m)
+            dec.sparse_from = 0                                                   # top-down at every length
+            dec.prefill(buf, doc, L0)
+            first = [dec.step(ids[:, t]).reshape(2, -1) for t in range(L0, L0 + 16)]
+            mk = dec.mark()
+            tail = [dec.step(ids[:, t]).reshape(2, -1) for t in range(L0 + 16, L0 + 24)]
+            dec.rollback(mk)
+            again = [dec.step(ids[:, t]).reshape(2, -1) for t in range(L0 + 16, L0 + 24)]
+            assert torch.equal(torch.stack(again), torch.stack(tail)), "a rollback replays the steps to the bit"
+            dec.rollback(mk)
+            conts = [ids[0, L0 + 16:L0 + 16 + n] for n in (1, 3, 9)]
+            logp = dec.score_continuations(first[-1], conts)[0]
+        out[name] = torch.stack(first + tail), logp
+    _close(out["fast"][0], out["ref"][0], torch.float32)
+    torch.testing.assert_close(out["fast"][1], out["ref"][1], atol=2e-3, rtol=1e-4)

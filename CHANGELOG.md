@@ -45,11 +45,22 @@ by 50–78 tokens against 5, near-ties (median top-2 gap 0.02 logits). Measured 
 proof (the keys fill all 64 directions), the scan without its score store (at most 10 % of the scan), fp8 / int8
 scans (error bound 10–64× larger), a tile-first choice, three or more threads, 2^33 chunks.
 
-**How:** `evaluation/bench_long_session.py --scan_kernel fp16 --member_kernel --gather_kernel --mix_kernel
---open_kernel --scan_elems 30 --read_threads 2`. Tools: `--stream_times`, `--kprof_window` (now with the card's
+**One switch, and the 🤗 export:** `nn/concept_tree.py` `FAST_READ` (`read_settings(FAST_READ)` for a block,
+`set_fast_read()` for the process; each kernel falls back to the torch read off CUDA, without Triton or with other
+head sizes). The Hub export vendors `nn/scan_triton.py` into the flat file (Triton is imported in a `try`, so
+`trust_remote_code` still asks only for torch and transformers) and writes `fast_read: false` into a tree model's
+config: `from_pretrained(..., fast_read=True)` applies the fast settings around each forward and restores them.
+Fixed on the way: the export failed on this branch's tree code (`from nn import scan_triton` and
+`import nn.concept_tree as ct_mod` became broken lines of the flat file); `tests/test_hub_export.py` passes again.
+
+**How:** `evaluation/bench_long_session.py --fast_read` (or the five kernel flags with `--scan_elems 30
+--read_threads 2`); `evaluation/bench_hub_generate.py --hub --fast_read` for the exported model. Tools: `--stream_times`, `--kprof_window` (now with the card's
 idle gaps and its busy time over several streams), `--kprof_stack`, `--kprof_parts`; `check_stream_parity.py`
 settings `kern5`, `fast`, `fast30`, `tree`, `newq`. Tests: `tests/test_scan_triton.py` (87 passed on an A10G with
-`test_scan_fast.py`), `test_concept_tree.py`, `test_sliced_build.py`, `test_stream_reuse.py`. Not merged into `dev`.
+`test_scan_fast.py`), `test_fast_read_edges.py` (two rows, several documents, a padded tail, masked keys, documents
+shorter than a block, chunks that do not divide the queries, more threads than chunks, exact ties, a pool too small
+for the proof, the streamed model read at odd lengths, the exported model with `fast_read`), `test_hub_export.py`,
+`test_concept_tree.py`, `test_sliced_build.py`, `test_stream_reuse.py`. Not merged into `dev`.
 Not measured: an RTX 3090 (Odra's cards busy), an H100 (no AWS capacity), the 0.5B model.
 
 ## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
