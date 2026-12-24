@@ -65,7 +65,7 @@ def main() -> None:
         timed(input_ids=ids[:, :70000])  # kernels and graphs, before any timing
         torch.cuda.reset_peak_memory_stats()
         out, first_s = timed(input_ids=ids, return_dict_in_generate=True)
-        cache = out.past_key_values
+        cache = getattr(out, "past_key_values", None) or getattr(out, "cache", None)  # 🤗 4.x / 5.x
         res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub, "fast_read": a.fast_read,
                "gpu": torch.cuda.get_device_name(0), "length": a.length,
                "first_tokens": out.sequences[0, a.length:].tolist(),

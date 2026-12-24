@@ -64,6 +64,13 @@ from nn.perceiver_ar_lm import PerceiverARLM, per_token_ce_chunked
 GEN_PAD = 256  # row lengths are multiples of this (PerceiverARLMEval.GEN_PAD): flex attention compiles per shape
 
 
+# 🤗 Transformers 5 calls the generation cache `cache` (generate, prepare_inputs_for_generation, forward, the model's
+# outputs); 4.x calls it `past_key_values`. The model takes either and hands it back under the installed version's
+# name (2026-12-25: under 5.27 a cache handed to generate was refused, and without one each new token read the whole
+# prompt again).
+_CACHE_NAME = "cache" if "cache" in getattr(CausalLMOutputWithPast, "__dataclass_fields__", {}) else "past_key_values"
+
+
 def _round_up(n: int, m: int) -> int:
     return -(-int(n) // m) * m
 
@@ -167,7 +174,8 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             self._gen_first = False
 
     def prepare_inputs_for_generation(self, input_ids, past_key_values=None, attention_mask=None, use_cache=True,
-                                      logits_to_keep=None, inputs_embeds=None, **kwargs):
+                                      logits_to_keep=None, inputs_embeds=None, cache=None, **kwargs):
+        past_key_values = past_key_values if past_key_values is not None else cache  # 🤗 5: `cache`
         if inputs_embeds is not None:
             raise ValueError("PerceiverARForCausalLM reads token ids; inputs_embeds is not supported")
         if use_cache and not isinstance(past_key_values, PerceiverARCache):
@@ -176,7 +184,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             past_key_values = PerceiverARCache(self._gen_headroom or GEN_PAD, self._gen_opts)
         elif use_cache and self._gen_opts:  # a cache from an earlier call: this call's options apply from here on
             past_key_values.opts.update(self._gen_opts)
-        return {"input_ids": input_ids, "attention_mask": attention_mask, "past_key_values": past_key_values,
+        return {"input_ids": input_ids, "attention_mask": attention_mask, _CACHE_NAME: past_key_values,
                 "use_cache": use_cache, "logits_to_keep": logits_to_keep}
 
     # The parameters 🤗 generate may pass are listed by name: no **kwargs, because the 🤗 Trainer treats a forward with
@@ -196,7 +204,9 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         output_attentions: Optional[bool] = None,
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
+        cache: Optional[PerceiverARCache] = None,  # 🤗 5's name for past_key_values
     ) -> CausalLMOutputWithPast:
+        past_key_values = past_key_values if past_key_values is not None else cache
         with self._read_settings():
             return self._forward(input_ids, attention_mask, labels, past_key_values, use_cache, logits_to_keep,
                                  doc_ids, inputs_embeds, output_attentions, output_hidden_states)
@@ -233,7 +243,7 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             if past_key_values.W is None:
                 past_key_values.W = self.lm_head.weight.detach()
             logits = _softcap(F.linear(h, past_key_values.W).float(), cfg.logit_softcap)
-            return CausalLMOutputWithPast(logits=logits, past_key_values=past_key_values)
+            return CausalLMOutputWithPast(logits=logits, **{_CACHE_NAME: past_key_values})
 
         doc = doc_ids if doc_ids is not None else _mask_to_doc(attention_mask)
         h = self.hidden_states(input_ids, doc_ids=doc)
