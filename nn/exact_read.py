@@ -171,20 +171,27 @@ def groups_from_spans_sliced(member: torch.Tensor, span_start: list[int], *, S: 
     codes = torch.full((1, B, S + 1), -1, dtype=torch.int32, device=dev)
     prefix_all = torch.empty((B, n_s, L + 1, per_span), dtype=torch.int16, device=dev)
     minposes, maxposes = [], []
+    ar_l, ar_k = torch.arange(L, device=dev), torch.arange(per_span, device=dev)
     for s0 in range(0, n_s, chunk):
         s1 = min(n_s, s0 + chunk)
         n_c = s1 - s0
         mem = member[:, s0:s1]
-        pos = st[s0:s1, None] + torch.arange(L, device=dev)[None]                     # [n_c, L]
+        pos = st[s0:s1, None] + ar_l[None]                                             # [n_c, L]
         valid = (mem >= 0) & (pos < S)[None]
         ml = torch.where(valid, mem, torch.zeros_like(mem))
-        onehot = (ml[..., None] == torch.arange(per_span, device=dev)) & valid[..., None]
-        prefix = F.pad(onehot.to(torch.int32).cumsum(2), (0, 0, 1, 0))                  # [B, n_c, L + 1, K]
+        onehot = (ml[..., None] == ar_k) & valid[..., None]
+        # the counts straight into the table (int16 sums of a one-hot: the same integers as int32's), and what is
+        # read from it by one gather of the flat [L + 1, K] rows (2026-12-24: the [B, n_c, L, K] gathered copy, the
+        # int32 table and its padded copy were most of the build's memory traffic)
+        prefix = prefix_all[:, s0:s1]                                                    # [B, n_c, L + 1, K]
+        prefix[:, :, 0] = 0
+        prefix[:, :, 1:] = onehot.cumsum(2, dtype=torch.int16)
+        flat = prefix.reshape(B, n_c, (L + 1) * per_span)
         pos_c = pos.clamp(max=S - 1)
-        before = prefix[:, :, :L].gather(-1, ml[..., None]).squeeze(-1)
+        before = flat.gather(2, ar_l[None, None, :] * per_span + ml)                    # members of g before it
         ds = doc_start[:, pos_c.reshape(-1)].view(B, n_c, L)
         o_ds = (ds - st[None, s0:s1, None]).clamp(0, L)
-        at_ds = prefix.gather(2, o_ds[..., None].expand(B, n_c, L, per_span)).gather(-1, ml[..., None]).squeeze(-1)
+        at_ds = flat.gather(2, o_ds * per_span + ml)                                     # … before its document
         ordv = (before - at_ds).clamp(min=0)
         gid = torch.arange(s0, s1, device=dev)[None, :, None] * per_span + ml
         code = torch.where(valid, gid.to(torch.int32) * ORD_MOD + ordv.to(torch.int32),
@@ -194,12 +201,14 @@ def groups_from_spans_sliced(member: torch.Tensor, span_start: list[int], *, S: 
         v = valid.reshape(B, -1)
         dest = torch.where(v, p[None].expand(B, -1), torch.full_like(c, S, dtype=torch.long))
         codes[0].scatter_(1, dest, c)
-        big = torch.full_like(pos, _BIG)[None, :, :, None]
-        p4 = pos[None, :, :, None].expand(B, n_c, L, per_span)
-        minposes.append(torch.where(onehot, p4, big).amin(2).reshape(B, n_c * per_span))
-        maxposes.append(torch.where(onehot, p4, -torch.ones_like(p4)).amax(2).reshape(B, n_c * per_span))
-        prefix_all[:, s0:s1] = prefix
-        del prefix, onehot, before, ds, o_ds, at_ds, ordv, gid, code, dest, big, p4
+        # each group's oldest and newest member: the positions reduced by group (the non-members to a spare column)
+        tgt = torch.where(valid, ml, torch.full_like(ml, per_span))
+        pb = pos[None].expand(B, n_c, L)
+        mn = torch.full((B, n_c, per_span + 1), _BIG, dtype=pos.dtype, device=dev).scatter_reduce_(2, tgt, pb, "amin")
+        mx = torch.full((B, n_c, per_span + 1), -1, dtype=pos.dtype, device=dev).scatter_reduce_(2, tgt, pb, "amax")
+        minposes.append(mn[..., :per_span].reshape(B, n_c * per_span))
+        maxposes.append(mx[..., :per_span].reshape(B, n_c * per_span))
+        del prefix, flat, onehot, before, ds, o_ds, at_ds, ordv, gid, code, dest, tgt, pb, mn, mx
     prefix = prefix_all
     minpos = torch.cat(minposes, 1)
     maxpos = torch.cat(maxposes, 1)
