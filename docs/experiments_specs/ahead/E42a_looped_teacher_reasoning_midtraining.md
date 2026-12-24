@@ -83,9 +83,13 @@ assistant. Risk named up front: Peng et al. (arXiv 2410.16215) saw distillation 
 - Ouro-1.4B on our harness at 4 / 2 / 1 passes (GSM8K first 400, MMLU 20 per subject, MATH-500 first 200): the
   teacher's ceiling in our harness; if its 4-pass GSM8K is below 40 the teacher is not worth its cost (go data-only).
   **MMLU 68.3 / 62.5 / 41.5 % (± 1.4, 1,140 items)**, its paper's 67.5 / 60.4 / 41.2 reproduced; GSM8K at 1 pass
-  24.3 % (± 2.1; last number 31.3); at 2 and 4 passes running. Ouro's batched generation needs eager attention passed
-  at load time (its sdpa path fails on padded batches at 2+ passes; sdpa forced to the maths kernel decodes padded
-  rows wrongly; checked on two prompts): `Cache/e42tier/eval_eager.py` wraps the harness.
+  24.3 % (± 2.1; last number 31.3). **Batched generation garbles Ouro's replies** (left padding): its sdpa path fails
+  on padded batches at 2+ passes; with eager attention (passed at load time, `Cache/e42tier/eval_eager.py`) it runs
+  but 414 of 800 GSM8K replies at 4 passes are repetition (38.0 % correct; 81 % on the clean replies) and MATH-500's
+  are mostly blank lines (7.5 / 6.5 % at 4 / 2 passes: the bug, not the model). **One question at a time (no padding),
+  4 passes: GSM8K 66.0 % ± 6.8 (last number 70.0), first 50 questions, no garbled reply**; the batched run scored the
+  same 50 at 36 % with 56 of 100 rows garbled. The teacher passes the 40 % bar. Ouro's batched numbers in the store
+  (`store_probe.csv`, tags `ouro14-T*-gsm8k` / `-math500`) are not its ability; the MMLU rows (likelihood) are.
 - Teacher check (16:29 UTC): the exit after pass t is bit-identical whether the loop runs t or 4 passes (max
   difference 0.0 for exits 1 and 2), so running only the passes needed is exact. Speed on one Odra card, 4,096-token
   rows, bf16: 14,200 / 7,100 / 3,550 tokens a second at 1 / 2 / 4 passes (≈ 48 % of the card's peak; 3.7 GB): the
