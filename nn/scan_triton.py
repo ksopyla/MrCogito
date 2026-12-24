@@ -97,9 +97,12 @@ def _keys_cached(keys: torch.Tensor, D: int) -> dict:
     as fp32 laid out by concept ("k32"), its last row in fp32 ("ke"), its largest column norm ("a_max", for the
     fp16 error bound). Each is made the first time it is asked for."""
     sig = (keys.data_ptr(), tuple(keys.shape), keys.stride(), keys._version)
-    if _KEYS16.get("sig") != sig:
+    if _KEYS16.get("sig") != sig or _KEYS16.get("ref") is None:
         _KEYS16.clear()
         _KEYS16["sig"] = sig
+        # the tensor itself, held while its copies are: its memory cannot be handed to another tensor of the same
+        # shape (a later pass's keys at the same address would otherwise find this pass's copies, 2026-12-24)
+        _KEYS16["ref"] = keys
     return _KEYS16
 
 

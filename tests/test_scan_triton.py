@@ -325,3 +325,24 @@ def test_the_opened_tokens_kernel_gives_the_same_read(dtype, top_k):
     finally:
         ctm.OPEN_KERNEL = saved
     assert torch.equal(out, ref)
+
+
+def test_new_keys_at_a_freed_tensors_address_are_not_mistaken_for_it():
+    """The fp16 copies are kept while the same key tensor is passed: a new tensor of the same shape that the
+    allocator places where a freed one was must get its own copies (2026-12-24: a pass read the previous pass's)."""
+    g = torch.Generator(device="cuda").manual_seed(11)
+    c, h, n, m = 64, 14, 5000, 64
+    qa = torch.randn(c, h, 65, device="cuda", generator=g)
+    bias = torch.zeros(n, device="cuda")
+    nv = torch.full((c,), n, device="cuda", dtype=torch.long)
+    ptrs = []
+    for trial in range(3):
+        kt = torch.randn(n, 65, device="cuda", generator=g)                       # concept-major, as the read
+        keys = kt.t()
+        ptrs.append(keys.data_ptr())
+        v, i = st.fused_scan_top(qa, keys, bias, nv, m, prec="fp16", certify=True)
+        ex = torch.einsum("chd,dn->chn", qa, keys).amax(1).topk(m, -1)
+        same = (torch.sort(i, -1).values == torch.sort(ex.indices, -1).values).all(-1).float().mean()
+        assert float(same) > 0.97, (trial, float(same))
+        del kt, keys, v, i
+    assert len(ptrs) == 3
