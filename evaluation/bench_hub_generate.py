@@ -36,12 +36,14 @@ def main() -> None:
     ap.add_argument("--hub", action="store_true")
     ap.add_argument("--attn", default="flex")
     ap.add_argument("--feed_window_from", type=int, default=0)
+    ap.add_argument("--fast_read", action="store_true", help="the tree read's fast settings (config.fast_read)")
     ap.add_argument("--tag", default="")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     t0 = time.perf_counter()
     model, _ = load(a.checkpoint, a.hub, a.attn, 0)
+    model.config.fast_read = bool(a.fast_read)
     torch.cuda.synchronize()
     load_s = time.perf_counter() - t0
     eot = int(model.config.eos_token_id if model.config.eos_token_id is not None else 0)
@@ -64,7 +66,9 @@ def main() -> None:
         torch.cuda.reset_peak_memory_stats()
         out, first_s = timed(input_ids=ids, return_dict_in_generate=True)
         cache = out.past_key_values
-        res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub, "length": a.length,
+        res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub, "fast_read": a.fast_read,
+               "gpu": torch.cuda.get_device_name(0), "length": a.length,
+               "first_tokens": out.sequences[0, a.length:].tolist(),
                "load_s": round(load_s, 1), "first_call_s": round(first_s, 1), "answer": a.answer,
                "questions_len": a.questions_len, "feed_window_from": a.feed_window_from, "fresh_s": [],
                "cached_s": [], "same_tokens": []}

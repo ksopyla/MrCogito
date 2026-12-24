@@ -590,6 +590,8 @@ def main() -> None:
     ap.add_argument("--questions_len", type=int, default=512)
     ap.add_argument("--answer", type=int, default=64)
     ap.add_argument("--hub", action="store_true", help="load with AutoModelForCausalLM (trust_remote_code)")
+    ap.add_argument("--fast_read", action="store_true",
+                    help="nn/concept_tree.py FAST_READ: the five kernels, the scan sliced at 2^30, two read threads")
     ap.add_argument("--attn", default="flex")
     ap.add_argument("--think", type=int, default=0)
     ap.add_argument("--carry", type=int, default=-1, help="set_tree_carry(model, N) (0: off; -1: the model's own)")
@@ -656,6 +658,8 @@ def main() -> None:
         ct = mods
     else:  # imported here: the model's code imports it at its first read, after these switches are set
         import nn.concept_tree as ct
+    if a.fast_read:
+        ct.set_fast_read(True)
     if a.carry >= 0:
         ct.set_tree_carry(model, a.carry)
     if a.reuse >= 0:
