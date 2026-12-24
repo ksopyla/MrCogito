@@ -1804,8 +1804,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     # as tokens instead
                     gids, valid = scan_concepts(qw, qq, qp)
                     pk, okp, off = open_from(gids, valid, qp, okq, s0, s1)
-                    chosen = torch.zeros(B, ch, C1, dtype=torch.bool, device=dev).scatter_(2, gids, off < top_k)
-                    taken = chosen.gather(2, ids_all)
+                    # which of the query's summaries are among its opened concepts: looked up in its own sorted
+                    # choice (`width` ids), not in a mark per concept of the row ([B, ch, C1], 2026-12-24)
+                    srt = torch.where(off < top_k, gids, torch.full_like(gids, -1)).sort(-1).values
+                    at = torch.searchsorted(srt, ids_all.contiguous()).clamp_(max=srt.shape[-1] - 1)
+                    taken = srt.gather(2, at) == ids_all
                     opened = carried(pk, okp, qp, okq, s0, s1)
                 elif opens:
                     # the tokens: the best concepts a query may open, until the row's cap
