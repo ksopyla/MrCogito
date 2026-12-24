@@ -64,10 +64,12 @@ gets data and a depth-by-depth target to learn reasoning with.
    (574fa66c), loaded from a clean folder with hashes checked.
 3. **Loss:** next-token cross-entropy + `kd_weight` × KL(teacher ‖ student) at `kd_positions` = 1,024 random
    positions of each 4,096-token row (teacher probabilities in bf16, the student side recomputed in the backward).
-   **Loop-matched:** when the student's thinking loop runs T passes (T drawn from {1, 2, 3} as in the trunk), the
-   target is the teacher's exit after T passes, and the teacher runs only those T passes (average 2 of 4). Each depth
-   imitates the same depth, a free teacher-assistant ladder against the capacity gap (TAKD, arXiv 1902.03393;
-   distillation scaling laws, arXiv 2502.08606).
+   **Loop-matched, one exit deeper:** when the student's thinking loop runs T passes (T drawn from {1, 2, 3} as in
+   the trunk), the target is the teacher's exit after T + 1 passes (`kd_loop_offset` 1), and the teacher runs only
+   those passes (average 3 of 4). Each depth imitates a matching depth, a free teacher-assistant ladder against the
+   capacity gap (TAKD, arXiv 1902.03393; distillation scaling laws, arXiv 2502.08606). Why one deeper: the student's
+   single pass is already 40 layers and beats Ouro's first exit (24 layers) on text, so exit 1 would pull it back
+   (pre-flight below).
 
 ## Why this is not a safe retread
 
@@ -76,13 +78,23 @@ looped teacher's exits into a curriculum by depth for a looped student, the cros
 assistant. Risk named up front: Peng et al. (arXiv 2410.16215) saw distillation give a sub-1B student little (330M
 −1.5 %, 670M +0.6 %); the pilot exists to measure that here, not assume it.
 
-## Pre-flight (free, Odra card 1, running 2026-12-24)
+## Pre-flight (free, Odra card 1, 2026-12-24)
 
 - Ouro-1.4B on our harness at 4 / 2 / 1 passes (GSM8K first 400, MMLU 20 per subject, MATH-500 first 200): the
   teacher's ceiling in our harness; if its 4-pass GSM8K is below 40 the teacher is not worth its cost (go data-only).
-- Teacher check: exit t is identical whether the loop runs t or 4 passes (max difference 0 expected in fp32 order;
-  bf16 noise allowed ≤ 1e-2); its tokens/s at 1 / 2 / 4 passes on 4,096-token rows; KL to our cooled model on
-  GSM-style and web text.
+  **MMLU 68.3 / 62.5 / 41.5 % (± 1.4, 1,140 items)**, its paper's 67.5 / 60.4 / 41.2 reproduced; GSM8K at 1 pass
+  24.3 % (± 2.1; last number 31.3); at 2 and 4 passes running. Ouro's batched generation needs eager attention passed
+  at load time (its sdpa path fails on padded batches at 2+ passes; sdpa forced to the maths kernel decodes padded
+  rows wrongly; checked on two prompts): `Cache/e42tier/eval_eager.py` wraps the harness.
+- Teacher check (16:29 UTC): the exit after pass t is bit-identical whether the loop runs t or 4 passes (max
+  difference 0.0 for exits 1 and 2), so running only the passes needed is exact. Speed on one Odra card, 4,096-token
+  rows, bf16: 14,200 / 7,100 / 3,550 tokens a second at 1 / 2 / 4 passes (≈ 48 % of the card's peak; 3.7 GB): the
+  cost is linear in passes. Scaled to the H100 pair against the student's ≈ 31k tokens a second a GPU, the teacher at
+  3 passes on average adds ≈ 55 – 60 % → ≈ $54 a billion tokens (≈ $47 at 2 passes; $34 without).
+- Distance to our cooled model (cross-entropy of the true next token, nats; two short texts, so a sketch): worked
+  sums: teacher exits 1 – 4 1.31 / 0.88 / 0.88 / 0.96, ours 1.14; web text 2.68 / 1.16 / 0.93 / 0.95, ours 1.98.
+  KL(teacher's last exit ‖ ours) 0.62 and 0.95; the two agree on the top token 79 % and 67 % of the time; the
+  teacher's top 32 tokens hold 98 % of its probability (a top-32 sparse target would lose little).
 
 ## Pilot (two arms at equal dollars, from the 80B trunk, each a short cool-down)
 
@@ -93,7 +105,7 @@ decay to 0.01 ×), T from {1, 2, 3}, 256 rows of 4,096 a step, the pair of H100 
 | arm | tokens | ≈ cost |
 |---|---|---|
 | new data only | 2.4B | $82 |
-| new data + loop-matched teacher (kd_weight 1.0) | 1.5B (the teacher costs ≈ 1.4 – 1.7 × per token) | $85 |
+| new data + loop-matched teacher (kd_weight 1.0, one exit deeper) | 1.5B (≈ $54 a billion tokens, measured basis) | $85 |
 
 Data build on one CPU node first: ≈ $20 – 40.
 
@@ -132,7 +144,7 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   (`tests/test_build_m21_mix.py`, 19 pass); the v7 recipe (sources listed without a token, not built).
 - To do after the OK: the data build job (v6's, with the v7 recipe; v6 sources read from S3 by `built_in`), the
   pilot job wrapper (`--mix m21mix_v7`, phase `mid`, `--set kd_teacher=ByteDance/Ouro-1.4B --set kd_weight=1.0 --set
-  kd_positions=1024 --set kd_loop_matched=true`), a 20-step check on one node that the teacher fits beside the student
+  kd_positions=1024 --set kd_loop_matched=true --set kd_loop_offset=1`), a 20-step check on one node that the teacher fits beside the student
   in 80 GB and its measured cost per token.
 
 ## Result

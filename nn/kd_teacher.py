@@ -146,9 +146,12 @@ def teacher_exits(teacher, input_ids: torch.Tensor, passes: Optional[int] = None
     return [out.hidden_states[-1]]
 
 
-def exit_index(n_exits: int, student_rounds: Optional[int], loop_matched: bool) -> int:
-    """Which exit the student is pulled toward: the last one, or with `loop_matched` the exit after as many teacher
-    passes as the student's thinking loop ran in this forward (capped at the last)."""
+def exit_index(n_exits: int, student_rounds: Optional[int], loop_matched: bool, offset: int = 0) -> int:
+    """Which exit the student is pulled toward: the last one, or with `loop_matched` the exit after T + `offset`
+    teacher passes when the student's thinking loop ran T passes in this forward (capped at the last). An offset of 1
+    suits E42's student: its one pass is already 40 layers and beats Ouro's first exit (24 layers) on text
+    (cross-entropy 1.98 against 2.68 nats a token on web text, 1.14 against 1.31 on worked sums; Odra 2026-12-24),
+    so T = 1, 2, 3 are pulled toward exits 2, 3, 4."""
     if not loop_matched or not student_rounds:
         return n_exits - 1
-    return min(int(student_rounds), n_exits) - 1
+    return max(0, min(int(student_rounds) + int(offset), n_exits) - 1)

@@ -128,6 +128,11 @@ def test_loop_matched_pulls_each_depth_toward_the_same_teacher_depth(T):
     m2._think_rounds_override = T
     m2(ids, labels=ids)
     assert float(m2._kd_acc[2]) == 4
+    m3, _ = _student(kd_loop_matched=True, kd_loop_offset=1)       # one pass deeper, capped at the last exit
+    m3.train()
+    m3._think_rounds_override = T
+    m3(ids, labels=ids)
+    assert float(m3._kd_acc[2]) == min(T + 1, 4)
 
 
 def test_a_matched_exit_runs_only_the_passes_it_needs():
@@ -151,6 +156,7 @@ def test_a_matched_exit_runs_only_the_passes_it_needs():
 def test_exit_index_and_teacher_interface():
     assert [exit_index(4, T, True) for T in (1, 2, 4, 6)] == [0, 1, 3, 3]
     assert exit_index(4, 2, False) == 3 and exit_index(1, 3, True) == 0 and exit_index(4, None, True) == 3
+    assert [exit_index(4, T, True, 1) for T in (1, 2, 3, 4)] == [1, 2, 3, 3] and exit_index(4, 2, False, 1) == 3
     t = _LoopedTeacher(64)
     assert is_looped(t) and len(teacher_exits(t, _ids(S=8))) == 4
 

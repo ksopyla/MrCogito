@@ -369,6 +369,7 @@ class PerceiverARConfig(PretrainedConfig):
         kd_teacher_loops: int = 0,        # E42a: a looped teacher's passes (Ouro's total_ut_steps; 0 = its own)
         kd_loop_matched: bool = False,    # E42a: the student's T-pass forward is pulled toward the teacher's exit
                                           # after T passes (the last exit when T is larger), not always the last
+        kd_loop_offset: int = 0,          # E42a: with kd_loop_matched, the exit after T + offset passes
         norm_cast_weight: bool = False,   # E42 speed: RMS norms cast their weight to the input's dtype (bf16 under
                                           # autocast), so the fused kernel runs instead of five elementwise ones
         tree_row_mix_end: str = "",       # E41: the row mix at the last training step ("" = tree_row_mix throughout);
@@ -624,6 +625,7 @@ class PerceiverARConfig(PretrainedConfig):
         self.kd_positions = int(kd_positions or 1024)
         self.kd_teacher_loops = int(kd_teacher_loops or 0)
         self.kd_loop_matched = bool(kd_loop_matched)
+        self.kd_loop_offset = int(kd_loop_offset or 0)
         self.norm_cast_weight = bool(norm_cast_weight)
         self.tree_row_mix_end = str(tree_row_mix_end or "")
         self.tree_gap_weight = float(tree_gap_weight or 0.0)
@@ -732,8 +734,8 @@ class PerceiverARConfig(PretrainedConfig):
                                  f"(first layer >= {lo}) inside the stack")
             if self.think_loop_rounds < 1 or self.think_loop_draw not in ("fixed", "uniform"):
                 raise ValueError("think_loop_rounds >= 1, think_loop_draw fixed | uniform")
-        if self.kd_weight < 0 or self.kd_positions < 1 or self.kd_teacher_loops < 0:
-            raise ValueError("kd_weight >= 0, kd_positions >= 1, kd_teacher_loops >= 0")
+        if self.kd_weight < 0 or self.kd_positions < 1 or self.kd_teacher_loops < 0 or self.kd_loop_offset < 0:
+            raise ValueError("kd_weight >= 0, kd_positions >= 1, kd_teacher_loops >= 0, kd_loop_offset >= 0")
         if self.kd_weight > 0 and not self.kd_teacher:
             raise ValueError("kd_weight > 0 needs kd_teacher (a Hub id or a folder)")
         if self.kd_loop_matched and self.think_loop_layers <= 0:
@@ -5483,7 +5485,8 @@ class PerceiverARLM(PreTrainedModel):
         n = min(int(cfg.kd_positions), T)
         g = torch.Generator().manual_seed(int(input_ids[:, :64].sum().item()) % (2 ** 31 - 1) + 11)
         pos = torch.randperm(T, generator=g)[:n].sort().values.to(hid.device)
-        e = exit_index(teacher_passes(teacher), getattr(self, "_think_last", None), cfg.kd_loop_matched)
+        e = exit_index(teacher_passes(teacher), getattr(self, "_think_last", None), cfg.kd_loop_matched,
+                       int(getattr(cfg, "kd_loop_offset", 0) or 0))
         exits = teacher_exits(teacher, input_ids[:, :S_orig], passes=e + 1)   # only as many passes as exit e needs
         head_w, head_in = self._head_parts()
         softcap = cfg.logit_softcap

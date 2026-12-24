@@ -621,6 +621,8 @@ class ModelArguments:
     kd_loop_matched: bool = field(default=False, metadata={
         "help": "E42a: a T-pass student forward is pulled toward the teacher's exit after T passes (the last exit "
                 "when T is larger) instead of always the last exit."})
+    kd_loop_offset: int = field(default=0, metadata={
+        "help": "E42a: with kd_loop_matched, a T-pass forward is pulled toward the exit after T + offset passes."})
     par_depth_mix: str = field(default="none", metadata={
         "help": "E40 (nn/depth_mix.py): none | read (GRN-v3 query/key/value depth mixes on the reading layer's runs) "
                 "| dca2 (2-DCA on every layer run). Identity at initialisation, so a warm start is unchanged."})

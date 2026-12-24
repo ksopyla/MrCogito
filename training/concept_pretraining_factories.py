@@ -483,7 +483,8 @@ def _plain_loop_kwargs(model_args) -> dict:
                   "think_loop_eval_rounds"):
             out[k] = getattr(model_args, k)
     if float(getattr(model_args, "kd_weight", 0.0) or 0.0) > 0:  # E42a: distillation from a frozen teacher
-        for k in ("kd_teacher", "kd_weight", "kd_positions", "kd_teacher_loops", "kd_loop_matched"):
+        for k in ("kd_teacher", "kd_weight", "kd_positions", "kd_teacher_loops", "kd_loop_matched",
+                  "kd_loop_offset"):
             out[k] = getattr(model_args, k)
     if str(getattr(model_args, "par_depth_mix", "none") or "none") != "none":  # E40
         out["par_depth_mix"] = str(model_args.par_depth_mix)

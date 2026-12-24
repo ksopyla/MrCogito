@@ -25,7 +25,8 @@ proposal E42a needs a teacher loss and a reasoning-dense mix; nothing is launche
   `kd_loop_matched` (off by default; old configs and checkpoints unchanged). The loss adds KL(teacher ‖ student) at
   `kd_positions` random positions per row; the teacher is frozen, outside the module tree (not saved); with
   `kd_loop_matched` a T-pass forward of the thinking loop is pulled toward a looped teacher's exit after T passes and
-  the teacher runs only those passes. `kd/kl` and `kd/teacher_exit` in the periodic log. Teacher code only from a
+  the teacher runs only those passes (`kd_loop_offset` k: the exit after T + k passes). `kd/kl` and `kd/teacher_exit`
+  in the periodic log. Teacher code only from a
   reviewed repo at its reviewed commit (Ouro-1.4B at 574fa66c), loaded from a clean folder with hashes checked; any
   other teacher with `trust_remote_code` off and safetensors only.
 - `scripts/build_m21_mix.py`: trace sources may give `reasoning_column` + `answer_column`; docs sources may opt in
