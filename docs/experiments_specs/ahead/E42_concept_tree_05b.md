@@ -803,8 +803,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   48.3); GSM8K 8-shot **5.3 ± 0.6**, last number 6.8 (1.0 / 1.8 / 1.2 / 55.3 / 36.4); MATH 4-shot, all 5,000 **7.8 ±
   0.4**, math_verify 11.3 (140M 1.7, Qwen3 25.7); MATH-500 **8.6 ± 1.3**, math_verify 11.6 (2.6 / 0.2 / 0.4 / 26.2 /
   17.2); MBPP 3-shot **4.4 ± 0.9** (1.2 / 3.8 / 1.2 / 39.4 / 24.8); HumanEval **0 of 164** (0 / 0 / 2.4 / 28.7 / 21.3;
-  152 of our 164 replies are empty, 144 for the 140M: the prompt's last "\n" in this tokenizer, which SmolLM2 shares,
-  so the row says little); TriviaQA 5-shot, first 3,000 **12.8 ± 0.6** (7.2 / 14.3 / 14.7 / 19.7 / 19.6); BBH answer
+  152 of our 164 replies are empty, 144 for the 140M; cause not checked, SmolLM2 shares the tokenizer and also scores
+  0, so the row says little); TriviaQA 5-shot, first 3,000 **12.8 ± 0.6** (7.2 / 14.3 / 14.7 / 19.7 / 19.6); BBH answer
   only, 2,700 **29.3 ± 0.9** (guess 26.1; 28.7 / 29.3 / 25.3 / 34.0); BBH step by step, 540 **31.3 ± 1.8** (140M 20.6,
   Qwen3 42.0): writing the reasoning out now helps (+2.0 over answer only; the 140M lost 8.1); MMLU-Pro, 280 **9.6 ±
   1.8** (guess 11.1; 140M 11.1, Qwen3 23.2). Classic 0-shot (cards print the length-normalised score of HellaSwag / ARC
