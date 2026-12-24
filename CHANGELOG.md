@@ -15,6 +15,28 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-24] - Distillation from a same-tokenizer teacher (loop-matched); decontamination for documents; m21mix_v7 draft
+
+**Why:** the author asked how to raise E42's benchmark scores ("You need to beat Qwen with our architecture"). The
+proposal E42a needs a teacher loss and a reasoning-dense mix; nothing is launched.
+
+**What:**
+- `nn/kd_teacher.py`, `nn/perceiver_ar_lm.py`: `kd_teacher`, `kd_weight`, `kd_positions`, `kd_teacher_loops`,
+  `kd_loop_matched` (off by default; old configs and checkpoints unchanged). The loss adds KL(teacher ‖ student) at
+  `kd_positions` random positions per row; the teacher is frozen, outside the module tree (not saved); with
+  `kd_loop_matched` a T-pass forward of the thinking loop is pulled toward a looped teacher's exit after T passes and
+  the teacher runs only those passes. `kd/kl` and `kd/teacher_exit` in the periodic log. Teacher code only from a
+  reviewed repo at its reviewed commit (Ouro-1.4B at 574fa66c), loaded from a clean folder with hashes checked; any
+  other teacher with `trust_remote_code` off and safetensors only.
+- `scripts/build_m21_mix.py`: trace sources may give `reasoning_column` + `answer_column`; docs sources may opt in
+  to the 13-gram decontamination (`"decontaminate": true`); test sets may be local folders; up to 32 test sets.
+- `data/mix_recipes/m21_mix_v7.json` (draft, not built): v6's sources + Dolmino maths, FLAN, StackExchange,
+  OpenMathInstruct-2, SYNTH; 15 decontamination test sets; phase `mid`, 35B tokens.
+
+**Checks:** `tests/test_kd_teacher.py` 11 pass (KL against a hand computation, the teacher frozen and unsaved, loop
+matching, passes run, the code checks); `tests/test_build_m21_mix.py` 19 pass; think loop, hub export, concept tree
+and run_e33n suites 203 pass; a laptop smoke run through the real trainer with SmolLM2-135M as the teacher.
+
 ## [2026-12-21] - Fast generation on consumer GPUs; compiled layers keep flex fused; Muon on TF32
 
 **Why:** the author asked for faster training on H100s and fast inference on consumer cards (RTX 3090 – 5090). The

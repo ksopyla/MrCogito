@@ -1,0 +1,137 @@
+# E42a — a looped teacher teaches the looped student: reasoning-dense mid-training with distillation
+
+- **Status:** draft. Built and checked on the laptop (no spend). The data build and the pilot wait for the author's OK.
+- **Serves:** the author's request of 2026-12-24 ("think about how to increase our evaluation metric. You can do
+  better. You need to beat Qwen with our architecture … you can test crazy ideas, this is reserach work"), and the
+  meridian21 release: a 0.5B concept tree whose maths and code scores are worth showing next to Qwen3-0.6B-Base.
+- **Implementation plan:** in this spec (Plan, below). The architecture is E42's; the change is the data and one loss.
+- **Owner / dates:** tree-concept research sessions · opened 2026-12-24
+
+## Where we stand (cooled E42 0.5B, 83B tokens; our harness, % correct)
+
+| test | ours | Qwen3-0.6B-Base (36T tokens) |
+|---|---|---|
+| MMLU 5-shot | 29.1 | 52.5 |
+| GSM8K 8-shot | 5.3 | 55.3 |
+| MATH-500 | 8.6 | 26.2 |
+| MBPP | 4.4 | 39.4 |
+
+- The replies are the problem, not the scoring: of 2,638 GSM8K replies, strict scoring gives 6.1 % and the last number
+  in the reply 6.8 %; a fifth are unreadable and 18 % loop. MATH-500 and MBPP replies follow the format and are wrong.
+- The thinking loop's passes at test time change nothing (2026-12-24, Odra): GSM8K 5.08 / 5.3 / 5.31 at 1 / 2 / 3
+  passes (each ± 0.6), MATH-500 8.2 / 8.6 at 1 / 2. The loop learned no reasoning to deepen: 85 % of the trunk's data
+  is web text, and "Closing the Loop" (arXiv 2610.00673) finds a loop's gain depends on curated maths, code and STEM
+  data; Saunshi et al. (arXiv 2502.17416) find loops favour reasoning over perplexity only when the data asks for it.
+
+## Hypothesis
+
+From the 80B trunk weights, a mid-training on reasoning-dense data (maths 25 %, question formats 13.5 %, code 11 %,
+short worked solutions and traces 12.5 %, web 26 %, knowledge 12 %), with the next-token distribution pulled toward a
+**looped teacher at the matching depth** (Ouro-1.4B: the student's T-pass forward imitates the teacher's exit after T
+passes), raises GSM8K 8-shot from 5.3 to ≥ 30, MATH-500 from 8.6 to ≥ 16 and MBPP from 4.4 to ≥ 15 at no loss on
+core-7, because (1) small models gain most from maths-dense mid-training (OLMo 2's Dolmino anneal: 7B GSM8K 24.1 →
+67.5, arXiv 2501.00656), (2) a teacher's full distribution gives each token far more signal than the one right answer
+(Gemma 2's 2B ablation 60.3 → 67.7; MobileLLM-R1 distils 2 × 100B tokens, arXiv 2509.24945), and (3) the loop finally
+gets data and a depth-by-depth target to learn reasoning with.
+
+## Builds-on
+
+- **Foundation:** `nn/perceiver_ar_lm.py` (E42 arm `e42`), the shared trainer, `scripts/run_e33n.py` / the AWS jobs,
+  `scripts/build_m21_mix.py`. No fork.
+- **Init:** E42's trunk at 80B tokens (checkpoint-86788, before any cool-down; optimizer state in S3).
+- **Baselines:** the first cool-down (3B tokens of trunk data: core-7 57.39, GSM8K 5.3, MATH-500 8.6, MBPP 4.4, MMLU
+  29.1) and the second cool-down (6B tokens, more maths and code from the trunk's own sources; scored ≈ 19:30 UTC
+  2026-12-24).
+- **Materially new:** (a) new data, never in the trunk: Dolmino's maths (TinyGSM-MIND, MathCoder2 synthetic, Tulu
+  maths, MetaMath, the GSM8K train split), FLAN, StackExchange, OpenMathInstruct-2 short solutions, PleIAs SYNTH
+  (English); (b) a teacher loss, never used in this project; (c) depth-matched distillation of a looped teacher into a
+  looped student, which we have not found in the literature.
+
+## The bet
+
+1. **Data (m21mix_v7, `data/mix_recipes/m21_mix_v7.json`, draft):** v6's 16 built sources reused + 10 new ones,
+   all public (allenai/dolmino-mix-1124 ODC-BY, nvidia/OpenMathInstruct-2 and PleIAs/SYNTH CC-BY-4.0; checked 2026-12-24). Short worked
+   solutions over long traces: small models learn badly from long chains of thought (arXiv 2502.12143); v6's traces
+   are long. Every new task-like source is checked against 15 test sets (13-gram overlap, the builder's
+   decontamination, now also for documents): the classic six, LAMBADA, GSM8K, MATH-500, MATH test, MMLU, MBPP,
+   HumanEval, TriviaQA, BBH.
+2. **Teacher (ByteDance/Ouro-1.4B, Apache-2.0, arXiv 2510.25741):** 24 layers × 2048, looped 4 times, 7.7T tokens;
+   reported MMLU 67.4, GSM8K 78.9, MATH500 82.4; MMLU after 1 / 2 / 3 / 4 passes 41.2 / 60.4 / 66.7 / 67.5. Its
+   tokenizer is ours: SmolLM2's 49,152 entries and merges, only ids 3 / 4 renamed (checked 2026-12-24), so the two
+   output distributions compare entry by entry, no tokenizer bridge. Code pinned to the commit that was read
+   (574fa66c), loaded from a clean folder with hashes checked.
+3. **Loss:** next-token cross-entropy + `kd_weight` × KL(teacher ‖ student) at `kd_positions` = 1,024 random
+   positions of each 4,096-token row (teacher probabilities in bf16, the student side recomputed in the backward).
+   **Loop-matched:** when the student's thinking loop runs T passes (T drawn from {1, 2, 3} as in the trunk), the
+   target is the teacher's exit after T passes, and the teacher runs only those T passes (average 2 of 4). Each depth
+   imitates the same depth, a free teacher-assistant ladder against the capacity gap (TAKD, arXiv 1902.03393;
+   distillation scaling laws, arXiv 2502.08606).
+
+## Why this is not a safe retread
+
+The project has never trained on task-format data or with a teacher. The loop-matched target is new: it turns a
+looped teacher's exits into a curriculum by depth for a looped student, the cross-depth analogue of a teacher
+assistant. Risk named up front: Peng et al. (arXiv 2410.16215) saw distillation give a sub-1B student little (330M
+−1.5 %, 670M +0.6 %); the pilot exists to measure that here, not assume it.
+
+## Pre-flight (free, Odra card 1, running 2026-12-24)
+
+- Ouro-1.4B on our harness at 4 / 2 / 1 passes (GSM8K first 400, MMLU 20 per subject, MATH-500 first 200): the
+  teacher's ceiling in our harness; if its 4-pass GSM8K is below 40 the teacher is not worth its cost (go data-only).
+- Teacher check: exit t is identical whether the loop runs t or 4 passes (max difference 0 expected in fp32 order;
+  bf16 noise allowed ≤ 1e-2); its tokens/s at 1 / 2 / 4 passes on 4,096-token rows; KL to our cooled model on
+  GSM-style and web text.
+
+## Pilot (two arms at equal dollars, from the 80B trunk, each a short cool-down)
+
+Both arms: m21mix_v7 phase `mid`, the cool-downs' schedule shape (171-step warm-up to the trunk's peak 0.01, 1-sqrt
+decay to 0.01 ×), T from {1, 2, 3}, 256 rows of 4,096 a step, the pair of H100 nodes. Scored like the cool-downs:
+7 core tasks, held-out bits per byte on v6's val shards, then the comparison tier on Odra.
+
+| arm | tokens | ≈ cost |
+|---|---|---|
+| new data only | 2.4B | $82 |
+| new data + loop-matched teacher (kd_weight 1.0) | 1.5B (the teacher costs ≈ 1.4 – 1.7 × per token) | $85 |
+
+Data build on one CPU node first: ≈ $20 – 40.
+
+**Read-out, set before running:**
+- **The data works** if the data-only arm's GSM8K ≥ the better cool-down's + 4 points (≈ 4 SE at n = 1,319) with
+  core-7 ≥ 56.4 (the first cool-down's 57.39 less 1 point; the new mix has less web).
+- **The teacher works** if the teacher arm beats the data-only arm by ≥ 3 points on the mean of GSM8K and MATH-500
+  (≈ 3 SE), at equal dollars, with MMLU and core-7 each no more than 1 point lower.
+- Both work → the main stage with the teacher. Data only → the main stage without it (more tokens per dollar).
+  Neither → stop E42a; the plan reverts to E42's trunk extension on web text and the final cool-down.
+
+## Main stage (only after the pilot's read-out)
+
+From the 80B trunk, the winning arm, a warmup-stable-decay run of ≈ $1,400: ≈ 25B tokens with the teacher, ≈ 40B
+without. It replaces E42's planned +50B web trunk extension (≈ $1,700) and its final cool-down. Then E42's long stages
+(16k / 64k decay, 256k; ≈ $600 – 700) on the result.
+
+- **Success:** GSM8K 8-shot ≥ 30, MATH-500 ≥ 16, MBPP ≥ 15, MMLU ≥ 35, core-7 ≥ 57. Ceilings at this scale:
+  MobileLLM-R1-360M base (GSM8K 39.4, MATH500 13.4, MBPP 20.8, MMLU 26.8; 4.2T tokens + 200B distilled), OLMo-2-1B
+  (GSM8K 43.8, MMLU 44.3), and Ouro-1.4B in our own harness (pre-flight).
+- **Stretch (the author's aim):** any of Qwen3-0.6B-Base's GSM8K 55.3 / MATH-500 26.2 / MBPP 39.4 / MMLU 52.5. Not
+  expected in this budget; MMLU (knowledge, 83B against 36T tokens) is the furthest.
+- **Kill:** at 10B tokens, held-out bits per byte on v6's web shards worse than the 80B trunk's by > 0.01 (the new mix
+  costing general text), or the teacher KL flat over the last 2B tokens; stop and cool down what exists.
+
+## Budget (E42 cap $6,000)
+
+Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ $200 · main stage ≈ $1,400 · long stages
+≈ $650 → ≈ $5,300. The author is asked before spend nears $6,000.
+
+## Plan / build state
+
+- Done on the laptop (branch claude/tree-05b-8ec331): `nn/kd_teacher.py` + `kd_*` settings (tests
+  `tests/test_kd_teacher.py`, 11 pass; a smoke run through the real trainer with SmolLM2-135M as a stand-in teacher
+  trains and logs `kd/kl`); builder: separate reasoning/answer columns, decontamination for documents
+  (`tests/test_build_m21_mix.py`, 19 pass); the v7 recipe (sources listed without a token, not built).
+- To do after the OK: the data build job (v6's, with the v7 recipe; v6 sources read from S3 by `built_in`), the
+  pilot job wrapper (`--mix m21mix_v7`, phase `mid`, `--set kd_teacher=ByteDance/Ouro-1.4B --set kd_weight=1.0 --set
+  kd_positions=1024 --set kd_loop_matched=true`), a 20-step check on one node that the teacher fits beside the student
+  in 80 GB and its measured cost per token.
+
+## Result
+<Filled in after, by experiment-track.>

@@ -875,3 +875,18 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   trunk's files), `cool6_done.json`, no cursor, `min_lr_ratio` 0.01, the trunk's manifest untouched; the default
   cool-down unchanged (the trunk's cursor, a tenth, `cool/`). The extra $2,000: after the second cool-down, the trunk
   on to ≈ 130B (≈ $1,700), a final cool-down from it, then the long stages — ≈ $5,500 – 5,700 of the $6,000 in all.
+- **2026-12-24 15:47 UTC, the second cool-down running (author: "Launch it").** The keeper started 15:09:32 UTC; the
+  pair came up in us-east-1f at $26.25 / h each (1c had no capacity); W&B run `…_20261224_151744_e42_m490d_cool6` up
+  15:19 UTC. Checked at step 50: 5,722 steps, warm-up 171, 1-sqrt decay to 0.01 ×, train loss 1.85 (the reweighted
+  mix has more maths and code than the trunk's). Step 760 at 15:47 UTC (≈ 27 steps a minute): the end ≈ 18:50 UTC.
+  Commit e89bd606: the cool-down's data cursor must be digits before it enters the eval'd command.
+- **2026-12-24 16:50 UTC, the next stage proposed: E42a (author: "think about how to increase our evaluation metric …
+  You need to beat Qwen with our architecture … you can test crazy ideas").** Spec
+  [E42a](E42a_looped_teacher_reasoning_midtraining.md): from the 80B trunk, reasoning-dense mid-training on a new mix
+  (m21mix_v7: Dolmino maths, FLAN, StackExchange, OpenMathInstruct-2, SYNTH; decontaminated against 15 tests) with
+  distillation from ByteDance's Ouro-1.4B, a looped model with our tokenizer, depth-matched to the thinking loop; a
+  two-arm pilot at equal dollars (≈ $170 + data build ≈ $30) decides whether the teacher is worth its cost; the main
+  stage (≈ $1,400) would replace the +50B web trunk extension. Free checks on Odra the same day: the thinking loop's
+  passes at test time change nothing on the cooled model (GSM8K 5.08 / 5.3 / 5.31 at 1 / 2 / 3 passes, each ± 0.6;
+  MATH-500 8.2 / 8.6 at 1 / 2); Ouro on our harness and the teacher check queued on card 1. Laptop build only
+  (commits d5d2f168, 8a8d37c6, a488ad83, d4781f9c); no spend until the author's OK.
