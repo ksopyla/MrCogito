@@ -65,7 +65,13 @@ SETTINGS = {
     "fast": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True, mix=True, open=True,
                  tree_reuse=True, threads=2),
     "tree": dict(reuse=True, fast=True, pre=0, tree_reuse=True),      # new + the tree's kept grouping only
+    # the yardstick since chunks take the card's room (2026-12-24: "new27" is "new" wherever memory allows
+    # `chunk_max`): new with the largest chunk a quarter of the card's; fast with the old largest chunk (2^30)
+    "newq": dict(reuse=True, fast=True, pre=0, cmax=-2),
+    "fast30": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True, mix=True, open=True,
+                   tree_reuse=True, threads=2, cmax=30),
 }
+# "cmax": the largest chunk, log2 elements (negative: the card's divided by 2^-cmax); absent: the default
 # a setting without "tree_reuse" groups every tree container in every window (as before 2026-12-24)
 
 
@@ -117,7 +123,7 @@ def main() -> None:
     trees = [m.tree for m in model.modules() if isinstance(getattr(m, "tree", None), dict)]
     scan0 = [t.get("scan") for t in trees]
     ref = prev = None
-    room0, scan_elems0, chunk0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS, ct.CHUNK_ELEMS
+    room0, scan_elems0, chunk0, cmax0 = ct.CHUNK_ROOM, ct.SCAN_ELEMS, ct.CHUNK_ELEMS, ct.CHUNK_MAX
     with torch.no_grad():
         # the attention kernels of a full window and of the last one, before any timing
         # (two full windows: a window of another size is another kernel to compile)
@@ -129,6 +135,10 @@ def main() -> None:
             ct.SCAN_FAST, ct.SCAN_PRE = s["fast"], s["pre"]
             ct.CHUNK_ROOM, ct.SCAN_ELEMS = s.get("room", room0), s.get("scan_elems", scan_elems0)
             ct.CHUNK_ELEMS = s.get("chunk", chunk0)
+            cm = s.get("cmax")
+            ct.CHUNK_MAX = cmax0
+            if cm is not None:
+                ct.CHUNK_MAX = 1 << cm if cm >= 0 else ct.chunk_max(ids.device) >> -cm
             ct.SCAN_KERNEL = s.get("kernel", "")
             ct.MEMBER_KERNEL = bool(s.get("member", False))
             ct.GATHER_KERNEL = bool(s.get("gather", False))
@@ -157,6 +167,7 @@ def main() -> None:
             top = logits.argmax(-1)
             res = {"setting": name, "length": a.length, "kept": int(h.shape[1]), "seconds": round(sec, 1),
                    "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "dtype": a.dtype,
+                   "chunk_max": ct.chunk_max(ids.device),
                    "scan_stats": dict(ct.SCAN_STATS), "checkpoint": a.checkpoint,
                    "kernel_stats": dict(kstats) if kstats is not None else None,
                    "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
