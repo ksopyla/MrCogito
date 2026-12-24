@@ -18,6 +18,9 @@
 
 - The replies are the problem, not the scoring: of 2,638 GSM8K replies, strict scoring gives 6.1 % and the last number
   in the reply 6.8 %; a fifth are unreadable and 18 % loop. MATH-500 and MBPP replies follow the format and are wrong.
+- Batching does not lower our score (unlike Ouro's, pre-flight): the first 50 GSM8K questions one at a time give 6 %,
+  the same as the batched tier on the same questions (6 %; 14 of 100 reply rows differ by bf16 noise, 2 garbled in
+  each), so 5.3 % is the model's.
 - MMLU's answer format is not the gap: scored by the answer's text instead of its letter (50 per subject, 2,850
   items, 2026-12-24) it is 30.9 ± 0.9 against 29.1 by letter on the full set; chance is 25. The gap is knowledge.
 - The thinking loop's passes at test time change nothing (2026-12-24, Odra): GSM8K 5.08 / 5.3 / 5.31 / 5.23 at
