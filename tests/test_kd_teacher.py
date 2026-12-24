@@ -171,3 +171,35 @@ def test_a_longer_teacher_vocabulary_is_refused():
     m.train()
     with pytest.raises(ValueError, match="longer than the student's"):
         m(_ids(), labels=_ids())
+
+
+def test_only_reviewed_teacher_code_may_run(tmp_path, monkeypatch):
+    """Security review of d5d2f168 (2026-12-24): a teacher folder runs its own code only when the code files carry
+    the hashes of a reviewed repo; other code, or an auto_map naming another repo, is refused; no code = a plain
+    model (trust_remote_code off)."""
+    import hashlib
+    import json
+
+    import nn.kd_teacher as kt
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "config.json").write_text(json.dumps({"model_type": "llama"}))
+    assert kt.check_teacher_code(plain) is False
+    good = tmp_path / "good"
+    good.mkdir()
+    (good / "modeling_x.py").write_text("X = 1\n")
+    (good / "config.json").write_text(json.dumps({"auto_map": {"AutoModelForCausalLM": "modeling_x.M"}}))
+    h = hashlib.sha256(b"X = 1\n").hexdigest()
+    monkeypatch.setattr(kt, "REVIEWED_REMOTE_CODE", {"t/x": {"revision": "a" * 40, "files": {"modeling_x.py": h}}})
+    assert kt.check_teacher_code(good) is True
+    assert kt.resolve_teacher(str(good)) == (str(good), True)
+    (good / "modeling_x.py").write_text("X = 2\n")                       # changed after review
+    with pytest.raises(ValueError, match="matches no reviewed teacher"):
+        kt.check_teacher_code(good)
+    (good / "modeling_x.py").write_text("X = 1\n")
+    (good / "config.json").write_text(json.dumps({"auto_map": {"AutoModelForCausalLM": "evil/repo--modeling_x.M"}}))
+    with pytest.raises(ValueError, match="another repo"):
+        kt.check_teacher_code(good)
+    assert kt.resolve_teacher("HuggingFaceTB/SmolLM2-135M") == ("HuggingFaceTB/SmolLM2-135M", False)
+    assert set(kt.REVIEWED_REMOTE_CODE) == {"t/x"}

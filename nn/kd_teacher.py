@@ -15,14 +15,65 @@ Mirzadeh et al., arXiv 1902.03393, and Busbridge et al., arXiv 2502.08606).
 
 The teacher is loaded once per process on the student's device, in bfloat16, in evaluation mode, with no gradient,
 and kept outside the student's module tree, so it is neither trained nor saved with the student's checkpoints.
-Ouro's code comes from its Hub repository (trust_remote_code); it was read before first use on 2026-12-24 (plain
-PyTorch and transformers, no network, process or file calls).
+Ouro's modelling code comes from its Hub repository (trust_remote_code). Only code that was read may run: a repo
+listed in REVIEWED_REMOTE_CODE is fetched at the commit that was read and its code files are checked against the
+hashes taken then; a local folder runs its code only if its code files carry the hashes of a listed repo. Any other
+teacher loads with trust_remote_code off (a plain transformers model). Ouro's code was read on 2026-12-24: plain
+PyTorch and transformers, no network, process or file calls.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
 from typing import Optional
 
 import torch
+
+# repo -> the commit whose code was read, and the sha256 of each of its code files at that commit
+REVIEWED_REMOTE_CODE = {
+    "ByteDance/Ouro-1.4B": {
+        "revision": "574fa66cb8bf5abdc979642d01cf2b79b16bfab1",
+        "files": {"modeling_ouro.py": "c5c68fbb368ce2909c257ae2afc50719be8c91539333d3295e19312c4316f413",
+                  "configuration_ouro.py": "950443e32929047aa08d02abad2e1888bc1914b3db988d3d675f70787f65dafb"},
+    },
+}
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def check_teacher_code(folder) -> bool:
+    """Whether the teacher folder's own code may run. No code files: False (a plain model). Code files with the
+    hashes of a reviewed repo, and a config whose auto_map names no other repo: True. Anything else: refused."""
+    folder = Path(folder)
+    code = {f.name for f in folder.glob("*.py")}
+    if not code:
+        return False
+    cfg_path = folder / "config.json"
+    auto_map = json.loads(cfg_path.read_text()).get("auto_map", {}) if cfg_path.exists() else {}
+    refs = [v for v in auto_map.values() for v in (v if isinstance(v, list) else [v]) if v]
+    if any("--" in r for r in refs):
+        raise ValueError(f"{folder}: config.json auto_map loads code from another repo ({refs}); not allowed")
+    for repo, spec in REVIEWED_REMOTE_CODE.items():
+        if code == set(spec["files"]) and all(_sha256(folder / f) == h for f, h in spec["files"].items()):
+            return True
+    raise ValueError(f"{folder}: its model code ({', '.join(sorted(code))}) matches no reviewed teacher in "
+                     f"nn/kd_teacher.py REVIEWED_REMOTE_CODE; read the code, then add its commit and hashes there")
+
+
+def resolve_teacher(name_or_path: str) -> tuple[str, bool]:
+    """(folder or Hub id to load, trust_remote_code). A reviewed repo is fetched at its reviewed commit."""
+    if Path(name_or_path).is_dir():
+        return str(name_or_path), check_teacher_code(name_or_path)
+    spec = REVIEWED_REMOTE_CODE.get(name_or_path)
+    if spec is None:
+        return name_or_path, False
+    from huggingface_hub import snapshot_download
+
+    folder = snapshot_download(name_or_path, revision=spec["revision"])
+    return folder, check_teacher_code(folder)
 
 
 def load_kd_teacher(name_or_path: str, device, loops: int = 0, dtype=torch.bfloat16):
@@ -30,12 +81,13 @@ def load_kd_teacher(name_or_path: str, device, loops: int = 0, dtype=torch.bfloa
     total_ut_steps); 0 keeps its own."""
     from transformers import AutoConfig, AutoModelForCausalLM
 
-    cfg = AutoConfig.from_pretrained(name_or_path, trust_remote_code=True)
+    src, trust = resolve_teacher(name_or_path)
+    cfg = AutoConfig.from_pretrained(src, trust_remote_code=trust)
     if loops:
         if not hasattr(cfg, "total_ut_steps"):
             raise ValueError(f"kd_teacher_loops={loops}, but {name_or_path} is not a looped model (no total_ut_steps)")
         cfg.total_ut_steps = int(loops)
-    m = AutoModelForCausalLM.from_pretrained(name_or_path, config=cfg, torch_dtype=dtype, trust_remote_code=True)
+    m = AutoModelForCausalLM.from_pretrained(src, config=cfg, torch_dtype=dtype, trust_remote_code=trust)
     return m.to(device).eval().requires_grad_(False)
 
 
