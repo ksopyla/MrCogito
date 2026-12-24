@@ -815,7 +815,11 @@ and 16×), and ARC-Encoder reports averaging consecutive positions above k-means
 4×: [2510.20535](https://arxiv.org/abs/2510.20535)). Ours groups by k-means on the keys: a group is three or four
 short runs scattered over its block (8.4 tokens, 6.2 different ones, 2.8 kinds of token, members 271 tokens
 apart end to end, 40 % of consecutive members neighbours in the text; 39 % of tokens share their group with a
-copy of themselves). Consecutive spans as the grouping are a test-time read, owed.
+copy of themselves). **Measured (2026-12-24 08:35 UTC): the grouping stays.** Consecutive spans at test time
+drop the summaries' share on the 64k documents from 56.7 to 32.7 % (random groups: −2 %); their means hold
+no more than the k-means groups' (content words 32.4 against 29.7, each different token once). Per number
+stored the size wins (content words: 8 / 4 / 2 tokens at 64 numbers 41 / 58 / 80 %; 8 tokens at 128 / 256
+numbers 43.5 / 60.5 %); the width keeps the entry count but needs a trained read. Standard read: 4 tokens.
 
 ---
 

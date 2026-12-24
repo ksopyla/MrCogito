@@ -5755,6 +5755,39 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the speed session's 10M texts on card 2, before N16:** the read-back probes at 4 and 2 tokens a summary; the
   64k documents' share with consecutive spans as the grouping (a test-time switch, like the uneven split of
   2026-12-22); the read-back probe on means of 8 consecutive tokens.
+- **2026-12-24 08:35 UTC, the form probes: the grouping is right, the size is the lever, the width is a second one.**
+  Card 2, 07:22 – 08:32 UTC, after the speed session's 10M texts; nothing trained, the control's weights
+  (`form_slot2.sh`). **(1) Read-back at 4 and 2 tokens a summary** (`sum_capture.py` + `sum_probe.py` on the switched
+  control, the same 16 held-out report rows, two-layer probe; the share of a group's tokens among the first n
+  choices): 8 / 4 / 2 tokens all 60.5 / 70.2 / 84.7 %, content words 41.0 / 57.6 / 80.1, rare tokens 14.5 / 28.4 /
+  55.6, names 32.5 / 59.7 / 78.7 (another block's summary 15.0 / 9.1 at 4 / 2 tokens: the content is the summary's
+  own). **(2) Who is pooled with whom, and how wide** (`sum_span2.py` on the every-token capture; the model's token
+  values, only the groups and the number of the four writes' values kept changed; 3 held-out rows; every member /
+  different tokens only): the model's groups at 64 numbers all 59.9 / 47.3, content words 39.2 / 29.7, rare 16.5 /
+  6.4; **8 consecutive tokens** 55.9 / 50.8, content 33.2 / 32.4, rare 4.0 / 3.7; **random groups of 8** 43.1 / 36.7,
+  content 18.4 / 17.3; 4 consecutive tokens 66.1 / 63.5, content 52.0 / 51.8. Width at the model's groups: 128
+  numbers (two writes' values) all 63.1, content 43.5, rare 18.2; **256 numbers (all four writes' values under one
+  grouping) all 75.1, content 60.5, rare 35.9**; 8 consecutive tokens at 256 numbers content 57.3, rare 17.0; 16
+  consecutive tokens at 256 numbers content 40.2 (16 numbers a token, as 4 consecutive at 64 numbers: 52.0).
+  **(3) The 64k documents through the summaries alone with the leaf grouping replaced at test time**
+  (`span_run.py`; the release test's 55 documents; share of the far gain against the k-means grouping's 56.7 %):
+  8 consecutive tokens 32.7 % (−0.065 nats [−0.081, −0.051]), the cut moved a quarter of a run per write 33.5 %,
+  random groups of 8 −2.2 % (summaries worth nothing); the normal read +0.004 / +0.004 / +0.031 worse. By source
+  the consecutive cut loses 19 – 34 points everywhere.
+  **Reading.** The k-means grouping on the keys is worth keeping: pooled with tokens whose keys agree, a summary's
+  mean key is an address the query can find, and its mean value holds as much as a consecutive span's (content
+  words 29.7 against 32.4 counting each different token once; 39.2 against 33.2 counting copies) and twice what
+  a random group holds. Consecutive spans lose half the summaries' share in the trained read; ARC-Encoder's
+  result (a compressor feeding a decoder, no addressing) does not carry over. Grouping is closed. The two levers
+  left are the ones (1) and (2) measure. Per number stored, the size wins: 4 tokens at 64 numbers (16 a token,
+  twice the entries) hold content words 52 – 58 % where 8 tokens at 128 numbers (16 a token, the same entries)
+  hold 43.5 %, and 16 tokens at 256 numbers 40.2 %. The width is the lever that adds nothing to the number of
+  entries a query scores: 256 numbers for 8 tokens (60.5 %) match 4 tokens at 64 (57.6 %) and keep the entry count,
+  but the value read gets four times wider and needs a trained read (the 180-step retrofit of 2026-12-01 was no
+  test of it). **For the protocol:** the long stages and the 0.5B model read 4 tokens a summary (the switch costs
+  the far read nothing at 512k – 2M, 1.6 times the time at 2M, entries 2.5M at 10M); a wider summary value is
+  the next architecture question, put to the author, not run. N14 trained 01:28 – 06:38 UTC and is in its tests
+  on card 0; N16 took card 2 at 08:32:33 UTC.
 
 ## Result
 <Filled in after, by experiment-track.>
