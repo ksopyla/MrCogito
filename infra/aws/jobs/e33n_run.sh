@@ -40,7 +40,10 @@
 #   weights; a fresh optimizer and schedule) instead of a new model; unset = a new model, as before.
 # E33N_STOP_AFTER=trunk (E42): write trunk_done.json after the trunk and stop (no decay, long phase or tests).
 # E33N_COOL_TOKENS (E42): a cool-down on the trunk's unread rows before the decay (see the cool-down below);
-#   E33N_STOP_AFTER=cool stops after it (cool_done.json).
+#   E33N_STOP_AFTER=cool stops after it (cool_done.json). E42's second cool-down (2026-12-24): E33N_COOL_NAME (its
+#   folder, log and NAME_done.json; default cool), E33N_COOL_WEIGHTS (the trunk's sources with new weights, a fresh
+#   draw of rows with manifest seed E33N_COOL_DATA_SEED, default 2042, read from its start: no data cursor),
+#   E33N_COOL_FLOOR (the decay's end, a fraction of the peak; default 0.1), E33N_COOL_NOTE (added to its W&B name).
 # E33N_TRUNK_SET (E41 continued pre-training, 2026-12-05): extra `scripts/run_e33n.py cmd` words for the trunk phase
 #   only, e.g. "--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false" (the arm's settings changed in the trunk).
 # E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
@@ -109,7 +112,8 @@ phase() {
       if [ -n "${E33N_PLAIN:-}" ]; then
         late="${E33N_LATE_NOTE:+, $E33N_LATE_NOTE}"
         # E33N_LONG_STAGE (e41_long.sh: "stage 4"): what the long phase is called when it is not the third stage
-        case "$name" in trunk) st="stage 1 of 3";; cool) st="cool-down";; decay) st="stage 2 of 3$late";;
+        case "$name" in trunk) st="stage 1 of 3";; cool*) st="cool-down${E33N_COOL_NOTE:+, $E33N_COOL_NOTE}";;
+          decay) st="stage 2 of 3$late";;
           long) st="${E33N_LONG_STAGE:-stage 3 of 3}$late";; *) st="$name";; esac
         export MC_WANDB_NAME="$E33N_PLAIN, $st"
       fi
@@ -169,26 +173,37 @@ fi
 # training/rows_progress.py), from the trunk's final weights (scripts/run_e33n.py --phase cool); the decay then starts
 # from the cool-down's final weights. E33N_STOP_AFTER=cool: write cool_done.json after it and stop.
 if [ -n "${E33N_COOL_TOKENS:-}" ]; then
-  COOL=$(ls -d "$R"/cool/*/final 2>/dev/null | tail -1)
+  CN="${E33N_COOL_NAME:-cool}"   # the cool-down's folder, log, command file and NAME_done.json
+  COOL=$(ls -d "$R/$CN"/*/final 2>/dev/null | tail -1)
   if [ -z "$COOL" ]; then
-    # the trunk's last checkpoint (its final step) holds the data cursor
-    TCK=$(ls -d "$(dirname "$TRUNK")"/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -n | tail -1 | cut -d' ' -f2)
-    CUR=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['data_cursor_rows'])" "$TCK/mc_progress.json" 2>/dev/null)
-    [ -n "$CUR" ] || { log "cool: no data cursor in ${TCK:-the trunk folder}/mc_progress.json"; finish; exit 1; }
-    CMD=$(uv run python scripts/run_e33n.py cmd --arm "$ARM" --size "$SIZE" --phase cool --data "$D" --out "$R" \
+    if [ -n "${E33N_COOL_WEIGHTS:-}" ]; then
+      # E42's second cool-down (2026-12-24): the trunk's sources and files with new weights, its own draw of rows
+      # (manifest seed), read from the start of that draw (no cursor: about 60 % of its rows are ones the trunk read)
+      START=""; CX="--weights $E33N_COOL_WEIGHTS --data_seed ${E33N_COOL_DATA_SEED:-2042}"
+      WHY="the trunk's sources with weights $E33N_COOL_WEIGHTS, rows drawn with seed ${E33N_COOL_DATA_SEED:-2042}"
+    else
+      # the trunk's last checkpoint (its final step) holds the data cursor
+      TCK=$(ls -d "$(dirname "$TRUNK")"/checkpoint-* 2>/dev/null | awk -F'checkpoint-' '{print $NF" "$0}' | sort -n | tail -1 | cut -d' ' -f2)
+      CUR=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['data_cursor_rows'])" "$TCK/mc_progress.json" 2>/dev/null)
+      [ -n "$CUR" ] || { log "$CN: no data cursor in ${TCK:-the trunk folder}/mc_progress.json"; finish; exit 1; }
+      START="MC_START_CURSOR=$CUR "; CX=""
+      WHY="the trunk's rows from its data cursor $CUR (${TCK##*/})"
+    fi
+    CMD=$(uv run python scripts/run_e33n.py cmd --arm "$ARM" --size "$SIZE" --phase cool --name "$CN" $CX \
+          ${E33N_COOL_FLOOR:+--lr_floor $E33N_COOL_FLOOR} --data "$D" --out "$R" \
           ${LR:+--lr $LR} --tokens "$E33N_COOL_TOKENS" ${E33N_MICRO_TRUNK:+--micro $E33N_MICRO_TRUNK} --init "$TRUNK" --eval_every 200 --wandb ${E33N_SEED:+--seed $E33N_SEED} --gpus "$G" ${E33N_CMD_EXTRA:-} ${E33N_TRUNK_SET:-})
-    echo "MC_START_CURSOR=$CUR $CMD" > "$R/cool.cmd"
-    log "cool start: $E33N_COOL_TOKENS tokens of the trunk's rows from its data cursor $CUR (${TCK##*/})"
-    phase cool "${CMD:+MC_START_CURSOR=$CUR $CMD}" || { log "cool FAILED"; tail -40 "$R/cool.log"; finish; exit 1; }
-    COOL=$(ls -d "$R"/cool/*/final | tail -1)
+    echo "$START$CMD" > "$R/$CN.cmd"
+    log "$CN start: $E33N_COOL_TOKENS tokens, $WHY, the rate to ${E33N_COOL_FLOOR:-0.1} of the peak"
+    phase "$CN" "${CMD:+$START$CMD}" || { log "$CN FAILED"; tail -40 "$R/$CN.log"; finish; exit 1; }
+    COOL=$(ls -d "$R/$CN"/*/final | tail -1)
   fi
-  log "cool done: $COOL"
+  log "$CN done: $COOL"
   sync_up
   TRUNK="$COOL"
   if [ "${E33N_STOP_AFTER:-}" = cool ]; then
-    echo "{\"cool\": \"$COOL\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/cool_done.json"
+    echo "{\"cool\": \"$COOL\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/${CN}_done.json"
     sync_up
-    log "stopping after the cool-down (E33N_STOP_AFTER)"; finish; exit 0
+    log "stopping after the cool-down $CN (E33N_STOP_AFTER)"; finish; exit 0
   fi
 fi
 

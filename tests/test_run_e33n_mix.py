@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -157,3 +158,42 @@ def test_cool_phase_reads_the_trunks_rows_with_the_decay_schedule(tmp_path):
     assert trunk[trunk.index("--per_device_train_batch_size") + 1] == v("--per_device_train_batch_size")
     with pytest.raises(ValueError, match="--tokens and --init"):
         train_cmd("e37a", "tiny", "cool", init="X", **kw)
+
+
+def test_second_cool_down_reweights_the_trunks_sources(tmp_path):
+    """E42 second cool-down (2026-12-24): new weights over the trunk's own files, its own draw of rows (manifest
+    seed), the decay ending at a hundredth, its own folder and manifest; the trunk's manifest is left as it was."""
+    d = _mix(tmp_path)
+    mix = json.loads((d / "mix.json").read_text())
+    mix["phases"]["trunk"]["train"] = [{"name": "web", "weight": 0.8}, {"name": "books", "weight": 0.2}]
+    (d / "mix.json").write_text(json.dumps(mix))
+    kw = dict(data=tmp_path, out=tmp_path / "run", mix=str(d), optimizer="muon", muon_peak=0.01, init="X", tokens=640)
+    cmd = train_cmd("e37a", "tiny", "cool", name="cool6", weights="web=0.4,books=0.6", data_seed=2042,
+                    lr_floor=0.01, **kw)
+    v = lambda flag: cmd[cmd.index(flag) + 1]
+    assert v("--output_dir") == str(tmp_path / "run" / "cool6") and v("--max_seq_length") == "32"
+    assert json.loads(v("--lr_scheduler_kwargs"))["min_lr_ratio"] == 0.01 and float(v("--learning_rate")) == 0.01
+    assert v("--bin_manifest") == str(tmp_path / "run" / "manifest_cool6.json")
+    m = json.loads(Path(v("--bin_manifest")).read_text())
+    t = json.loads((tmp_path / "run" / "manifest_trunk.json").read_text())
+    assert m["seed"] == 2042 and t["seed"] == 42 and m["eval"] == t["eval"] and m["seq_len"] == t["seq_len"]
+    assert {s["name"]: s["weight"] for s in m["train"]} == {"web": 0.4, "books": 0.6}
+    assert {s["name"]: s["weight"] for s in t["train"]} == {"web": 0.8, "books": 0.2}
+    assert [s["files"] for s in m["train"]] == [s["files"] for s in t["train"]]
+    ds, _, _ = load_bin_manifest(v("--bin_manifest"))
+    n = ds.rows_per_source
+    assert abs(n["books"] / (n["web"] + n["books"]) - 0.6) < 0.02  # rows in proportion to the new weights
+    # a weight of 0 leaves a source out; every source must be named once and the weights must sum to 1
+    cmd = train_cmd("e37a", "tiny", "cool", name="c2", weights="web=1.0,books=0", **kw)
+    m = json.loads(Path(cmd[cmd.index("--bin_manifest") + 1]).read_text())
+    assert [s["name"] for s in m["train"]] == ["web"] and m["seed"] == 42
+    with pytest.raises(ValueError, match="every source"):
+        train_cmd("e37a", "tiny", "cool", weights="web=1.0", **kw)
+    with pytest.raises(ValueError, match="every source"):
+        train_cmd("e37a", "tiny", "cool", weights="web=0.5,books=0.4,code=0.1", **kw)
+    with pytest.raises(ValueError, match="sum to 1"):
+        train_cmd("e37a", "tiny", "cool", weights="web=0.5,books=0.4", **kw)
+    with pytest.raises(ValueError, match="twice"):
+        train_cmd("e37a", "tiny", "cool", weights="web=0.5,web=0.5,books=0", **kw)
+    with pytest.raises(ValueError, match="lr_floor"):
+        train_cmd("e37a", "tiny", "cool", lr_floor=1.5, **kw)

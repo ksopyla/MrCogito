@@ -4,7 +4,9 @@
   for everything paid in E42 (pre-flight P2, data builds, trunk, decay, long stage, 10M reads). The 200B extension
   needs a new cap from the author. 2026-12-20 08:10 UTC, the author: "lets keep for 4000 for know, when we aproach
   to limit then I will decide" — the trunk runs inside $4,000 (≈ 80 – 90B tokens) and the author is asked again
-  before the spend reaches the cap.
+  before the spend reaches the cap. **2026-12-24 ≈ 15:00 UTC, the author raised the cap by $2,000 to $6,000**
+  ("Increase the budget on additional $2000"; spent $2,854 then): the second cool-down, the trunk on to ≈ 130B, a
+  final cool-down and the long stages inside it (plan below); asked again before the spend nears $6,000.
 - **Serves:** Vision priority 2 (about 10M tokens of context with a read that does not grow with the text) and the
   meridian21 goal (a first model to show: far context and the ≤ 64k needle, short skill fair against small open
   models). Protocol row S2 (`training_protocol.md` v2.3, part H7).
@@ -218,6 +220,47 @@ decay below then starts at a tenth of the peak and falls to a hundredth (the lon
 needs that change before it runs), and it shrinks to the built 3.5B (3B at 16k, 0.5B at 64k) from the planned 7B, so the
 cool-down replaces part of the long decay at about the same cost; the long stage (one, 256k rows) as below.
 
+**Second cool-down (planned and built 2026-12-24; the author: "Plan it"), from the same 80B trunk weights:** the first
+gave core-7 57.39 % (+4.55) and the comparison tier showed where the model is weakest: maths (GSM8K 5.3 %, MATH-500
+8.6), code (MBPP 4.4) and recall of facts (TriviaQA 12.8). One run tests a recipe aimed at them — three changes
+together, so it tests the recipe, not each part:
+- **longer:** 6B tokens (7.5 % of the trunk, the first 3B); 2405.18392's cool-downs gain with length up to ≈ 20 %;
+- **lower:** the rate from the peak to a hundredth of it (the first: a tenth; 3 % warm-up, then 1−sqrt); 2405.18392 and
+  2502.15938 end near zero;
+- **richer in maths, code and traces:** the trunk's own 16 sources and files (no new data) with new weights (table);
+  SmolLM2's decay (2502.02737) raised maths and code the same way. A fresh draw of rows (manifest seed 2042), so about
+  60 % of the rows are ones the trunk read once (the trunk's plan read each source ≈ 1.2 times; one pass of the
+  reweighted sources is 64B tokens, the most-used source, the maths textbooks, gives 9 % of its rows).
+
+  | group | trunk | second cool-down | 6B needs |
+  |---|---|---|---|
+  | web text and its QA rewrites (Nemotron-CC high quality 19, diverse QA 12, DCLM-edu 7, FineWeb-edu 6) | 62.1 % | 44 % | 2.6B |
+  | Wikipedia rewrites / reasoning QA | 3.4 / 3.4 % | 5 / 6 % | 0.3 / 0.4B |
+  | maths web (Nemotron-CC-Math 10) and maths textbooks (5) | 8.5 % | 15 % | 0.9B |
+  | code (Stack-Edu files) | 7.6 % | 10 % | 0.6B |
+  | reasoning traces (the trunk's seven sets in the trunk's proportions) | 15 % | 20 % | 1.2B |
+
+The trunk's read and thinking loop (T drawn from {1, 2, 3}) and 256 rows a step as in the trunk and the first
+cool-down: 5,722 steps, ≈ 3.5 h on the pair, **≈ $200 – 230**. Job `infra/aws/jobs/e42_cool6.sh` (folder `cool6/`,
+marker `cool6_done.json`; the first cool-down's `cool/` is left as it is); `scripts/run_e33n.py cmd --phase cool
+--name cool6 --weights … --data_seed 2042 --lr_floor 0.01` (writes `manifest_cool6.json`; the trunk's manifest is
+unchanged), `E33N_COOL_NAME / _WEIGHTS / _DATA_SEED / _FLOOR / _NOTE` in `e33n_run.sh`. Read-out on Odra, the same as
+the first: 7 core tasks, held-out bits per byte, reasoning probes at T = 1 – 4, then the comparison tier (113
+card-minutes). **Rule, set before the run:** the second cool-down replaces the first (as the short-context release
+candidate and as the recipe for the final cool-down) if core-7 ≥ 57.0 (no harm: the first's 57.39 less ≈ 1 SE) and
+the mean of GSM8K 8-shot, MATH-500 and MBPP ≥ 7.6 % (the first's 6.1 + 1.5, ≈ 2.7 SE); or if core-7 ≥ 58.4 with that
+mean not below 6.1. Otherwise the first stays and the final cool-down uses its recipe.
+
+**With the cap at $6,000 (2026-12-24), after the second cool-down:** the trunk goes on from its 80B checkpoint
+(checkpoint-86788, its optimizer and schedule kept in S3) at the constant peak to ≈ 130B tokens (+50B, ≈ 28 h on the
+pair, ≈ $1,700): one pass of the trunk's order is 118.3B tokens (FineWeb-edu sets it) and the data cursor is at
+21,485,056 rows, so the last ≈ 20B are a second, reshuffled pass — inside the trunk's plan of ≈ 1.2 reads. Why: the
+cooled model trails exactly where tokens count (recall of facts, MMLU, code; 83B against SmolLM2-360M's 4T and
+Qwen3-0.6B's 36T), and the trunk's held-out loss was still falling at 80B. Then the final cool-down from 130B with the
+winning recipe (≈ $115 – 230), then the 16k / 64k decay and the 256k stage (≈ $600 – 700). To build while the second
+cool-down runs: the trunk job resuming past its final folder (a new done marker; MC_ROWS_STOP at 31,738,281 rows) and a
+laptop check that a resume crosses the end of a pass with the right cursor.
+
 **Decay (the summary recipe, two fifths of the rows summaries-only):** ≈ 6B tokens at 16k rows, then 1B at 64k,
 learning rate falling to a tenth. **Half of every row is short high-quality text** (QA rewrites, maths, traces,
 Nemotron-CC high quality, DCLM-edu packed in), the other half the long sources: the 141.5M's 3.5B decay with 27 %
@@ -280,7 +323,8 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   0.6B tokens by ≥ 0.05 → stop and debug (a 3.5× larger model on 8× the tokens must be clearly ahead).
 - **K2 (the trunk):** raw-trunk core at 40B tokens below **49.2 %** (the 141.5M's best raw trunk, at 40B) → stop the
   trunk, report; the shape or the data is wrong at scale.
-- **K3 (money):** the author's cap, **$4,000** (2026-12-19); the launcher's guard stops every node at it.
+- **K3 (money):** the author's cap, **$4,000** (2026-12-19), **$6,000 from 2026-12-24**; the launcher's guard
+  stops every node at it.
 - **K4 (identity / plumbing):** thinking loop at T = 1 and the plain stack differ at step 0 by more than 1e-4 in loss, or
   the trained carry with keep = 0 differs from the read without it → no launch.
 
@@ -302,6 +346,9 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   |---|---|---|---|---|
   | trunk, rows of 4k | 150B | 400k – 600k | 70 – 104 | 1,400 – 2,600 |
   | cool-down, 4k rows (added 2026-12-23; the pair, 490k tokens/s measured) | 3B | 490k | 1.7 | 105 – 130 |
+  | second cool-down, 4k rows (added 2026-12-24; the pair) | 6B | 490k | 3.5 | 200 – 230 |
+  | trunk 80B → 130B (added 2026-12-24, cap $6,000; the pair, ≈ $34 a billion tokens measured) | 50B | 490k | 28 | ≈ 1,700 |
+  | final cool-down from 130B (added 2026-12-24) | 3 – 6B | 490k | 1.7 – 3.5 | 115 – 230 |
   | decay, 16k + 64k rows | 7B | 150k – 300k | 7 – 13 | 140 – 330 |
   | long stage, 256k rows (+ N6 slice) | 1B | 40k – 60k | 5 – 7 | 100 – 175 |
   | pre-flight P2, data builds, 10M reads on a 48 GB card | — | — | — | ≈ 150 |
@@ -813,3 +860,18 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   Challenge 33.6, normalised **35.1** (28.2 / 29.4 / 28.1 / 38.4); BoolQ **64.6** (52.8 / 60.4 / 58.0 / 69.5). Reading:
   the cool-down's gain is broad (every classic row above both small public models; level with Qwen3-0.6B on PIQA and
   ARC-Easy); knowledge recall (TriviaQA, MMLU) and code are where tokens count, as expected at 83B against 2T – 36T.
+- **2026-12-24 15:10 UTC, the second cool-down planned and built (author: "Plan it"); the cap raised to $6,000 (author,
+  ≈ 15:00 UTC: "Increase the budget on additional $2000").** Plan in the cool-down section above: from the 80B trunk
+  weights, 6B tokens in rows of 4,096, the rate from the peak to a hundredth, the trunk's sources with more maths
+  (8.5 → 15 %), code (7.6 → 10), traces (15 → 20), Wikipedia and reasoning QA (6.8 → 11), web text 62 → 44 %; a
+  fresh draw of rows (seed 2042); ≈ $200 – 230; the rule for replacing the first cool-down set before the run. Code:
+  `scripts/run_e33n.py cmd` gains `--name` (the phase's folder), `--weights` (every source of the phase named once,
+  summing to 1; written as `manifest_<name>.json`), `--data_seed` and `--lr_floor` (default 0.1, as before);
+  `e33n_run.sh` the `E33N_COOL_NAME / _WEIGHTS / _DATA_SEED / _FLOOR / _NOTE` settings (no data cursor when the
+  weights change); job `infra/aws/jobs/e42_cool6.sh`. Checks: a new test (the manifest's weights, seed, files and
+  folder; the errors for a missing, unknown or repeated source, a sum off 1 and a floor above 1); the weights against
+  the built mix (16 sources, sum 1, one pass 64B tokens); laptop, the real job script and trainer on a tiny two-source
+  mix (W&B off): the second cool-down wrote `cool6/`, `manifest_cool6.json` (seed 2042, weights 0.3 / 0.7, the
+  trunk's files), `cool6_done.json`, no cursor, `min_lr_ratio` 0.01, the trunk's manifest untouched; the default
+  cool-down unchanged (the trunk's cursor, a tenth, `cool/`). The extra $2,000: after the second cool-down, the trunk
+  on to ≈ 130B (≈ $1,700), a final cool-down from it, then the long stages — ≈ $5,500 – 5,700 of the $6,000 in all.

@@ -36,7 +36,10 @@ Spec: docs/experiments_specs/done_failed/E33n_lsa_testbed_topk_notes.md · plan:
          cool  — E42 (2026-12-23): a short decay on the trunk's own rows (the trunk's manifest and row length), from
                  the trunk's final weights, fresh optimizer, the decay's schedule (warmup 3 %, then 1−sqrt to 10 % of
                  the peak); --tokens and --init required. Launched with MC_START_CURSOR at the trunk's data cursor
-                 (training/rows_progress.py) it reads only rows the trunk never read.
+                 (training/rows_progress.py) it reads only rows the trunk never read. E42's second cool-down
+                 (2026-12-24): --weights gives the trunk's sources new weights (the same files), --data_seed its own
+                 draw of rows (then no cursor: some rows are ones the trunk read), --lr_floor the decay's end (0.01:
+                 a hundredth of the peak) and --name its own folder (and manifest_<name>.json).
          sft   — E37 instruction tuning (docs/experiments_specs/ahead/E37_sft_sensitivity.md): from a decay's final
                  weights, fresh optimizer, the mix of scripts/build_sft_mix.py (--sft_manifest: smol-smoltalk chats
                  packed into 16,384-token rows, loss on the answers, plus 10 % LongDocs-lite replay), 16 rows per step,
@@ -627,6 +630,27 @@ def mix_manifests(mix_dir: Path, out: Path, lenient: bool = False) -> tuple[dict
     return paths, mix
 
 
+def reweight(train: list[dict], spec: str) -> list[dict]:
+    """A phase's training sources with new weights (E42 second cool-down, 2026-12-24). SPEC is "name=w,name=w,...":
+    every source of the manifest, each once (0 leaves one out), the weights summing to 1 (within 0.01) so a typo
+    cannot pass. The files, rules and masks stay as they are."""
+    w = {}
+    for part in spec.split(","):
+        k, eq, v = part.strip().partition("=")
+        if not k or not eq:
+            raise ValueError(f"--weights needs name=weight pairs, got {part!r}")
+        if k in w:
+            raise ValueError(f"--weights names {k} twice")
+        w[k] = float(v)
+    names = [s["name"] for s in train]
+    missing, unknown = sorted(set(names) - set(w)), sorted(set(w) - set(names))
+    if missing or unknown:
+        raise ValueError(f"--weights must list every source of the phase once: missing {missing}, unknown {unknown}")
+    if min(w.values()) < 0 or abs(sum(w.values()) - 1.0) > 0.01:
+        raise ValueError(f"--weights must be >= 0 and sum to 1, got {sum(w.values()):.4f}")
+    return [{**s, "weight": w[s["name"]]} for s in train if w[s["name"]] > 0]
+
+
 def _final_eval_every(steps: int) -> int:
     """The smallest divisor of steps that is at least steps / 10: about ten evaluations, the last at the last step
     (the HF Trainer evaluates only at multiples of eval_steps)."""
@@ -643,7 +667,8 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               muon_adamw_lr: float | None = None, warmup: int | None = None,
               muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
               depth_mix_lr: float | None = None, tree_reasoner_lr: float | None = None,
-              sets: list[str] | None = None) -> list[str]:
+              sets: list[str] | None = None, name: str | None = None, weights: str | None = None,
+              data_seed: int | None = None, lr_floor: float = 0.1) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
@@ -657,6 +682,8 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
     if phase == "split" and cut[1] > 0:  # E37c: cut rows (the model refuses arms with a notebook or a message boundary)
         args = {**args, "par_cut_gap_min": int(cut[0]), "par_cut_gap_max": int(cut[1])}
     tokenizer = str(data / "tokenizer_gpt2")
+    if phase == "sft" and (weights or data_seed is not None):
+        raise ValueError("--weights and --data_seed change a mix phase's manifest; phase sft has its own")
     if phase == "sft":
         if not (sft_manifest and init and lr):
             raise ValueError("phase sft needs --sft_manifest, --init (a decay's final folder) and --lr")
@@ -687,6 +714,16 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         else:
             man = manifests(data, out, size)
         man = {**man, phase: man[rp]}
+        if weights or data_seed is not None:
+            # E42 second cool-down (2026-12-24): the phase's own weights over the same sources and files, and its own
+            # draw of rows (the manifest's seed), as manifest_<name>.json next to the phase manifests
+            m = json.loads(man[rp].read_text())
+            if weights:
+                m["train"] = reweight(m["train"], weights)
+            if data_seed is not None:
+                m["seed"] = int(data_seed)
+            man[phase] = out / f"manifest_{name or phase}.json"
+            man[phase].write_text(json.dumps(m, indent=2))
         seq = json.loads(man[phase].read_text())["seq_len"]
         tokens = tokens or z[phase]
         rows_per_step = z["rows"] * 4096 // seq  # the same tokens per step in every phase
@@ -732,11 +769,14 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
     elif phase == "trunk":
         sched = ["--lr_scheduler_type", "constant_with_warmup",
                  "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.01 * steps)))]
-    else:  # decay: peak → 10 % of it; long: 10 % → 1 % of the peak (min_lr_ratio is relative to its own start)
+    else:  # decay: peak → 10 % of it; long: 10 % → 1 % of the peak (min_lr_ratio is relative to its own start);
+        # --lr_floor: another end (E42's second cool-down: 0.01, the peak to a hundredth)
+        if not 0.0 <= lr_floor <= 1.0:
+            raise ValueError(f"--lr_floor is a fraction of the phase's starting rate, got {lr_floor}")
         sched = ["--lr_scheduler_type", "warmup_stable_decay",
                  "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.03 * steps))),
                  "--lr_scheduler_kwargs", json.dumps({"num_decay_steps": int(0.97 * steps), "decay_type": "1-sqrt",
-                                                      "min_lr_ratio": 0.1})]
+                                                      "min_lr_ratio": lr_floor})]
     # --save_every N: at most N steps between checkpoints, and never fewer than ten checkpoints in a phase
     save_every = min(int(save_every), max(50, steps // 10)) if save_every else max(50, steps // 10)
     if phase == "sft" and not eval_every:
@@ -751,7 +791,7 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         "--optim", "adamw_torch_fused", "--bf16", "True", "--logging_steps", "10",
         "--eval_strategy", "steps" if eval_every else "no", "--eval_steps", str(eval_every or save_every),
         "--save_strategy", "steps", "--save_steps", str(save_every), "--save_total_limit", "2",
-        "--output_dir", str(out / phase), "--seed", str(seed), "--report_to", "wandb" if wandb else "none",
+        "--output_dir", str(out / (name or phase)), "--seed", str(seed), "--report_to", "wandb" if wandb else "none",
         "--overwrite_output_dir", "True", "--disable_tqdm", "True", "--dataloader_num_workers", str(workers),
         "--prediction_loss_only", "True", "--chunked_ce_block_size", "2048",
     ]
@@ -850,6 +890,12 @@ def main() -> None:
                    help="change one of the arm's model settings for this command (repeatable), e.g. "
                         "--set tree_row_mix=1.0,0.0,0.0")
     c.add_argument("--grad_ckpt", action="store_true", help="recompute each layer in the backward (less memory)")
+    c.add_argument("--name", help="the phase's folder under --out (default: the phase), e.g. a second cool-down")
+    c.add_argument("--weights", help="new weights for the phase's sources, 'name=w,name=w,...' listing every source "
+                                     "(0 drops one; sum 1); written as manifest_<name>.json")
+    c.add_argument("--data_seed", type=int, help="the phase manifest's seed: its own draw and order of rows")
+    c.add_argument("--lr_floor", type=float, default=0.1,
+                   help="decay / cool / long: where the 1-sqrt decay ends, a fraction of the phase's starting rate")
     c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
     c.add_argument("--cut_max", type=int, default=4096, help="E37c split phase: longest gap between cuts, tokens (0 = no cuts: the "
                    "control, the same rows, rate and seed without a cut)")
@@ -897,7 +943,8 @@ def main() -> None:
                     fast=a.fast, mix=a.mix, save_every=a.save_every, mix_lenient=a.mix_lenient,
                     optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
                     cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr,
-                    tree_reasoner_lr=a.tree_reasoner_lr, sets=a.sets)
+                    tree_reasoner_lr=a.tree_reasoner_lr, sets=a.sets, name=a.name, weights=a.weights,
+                    data_seed=a.data_seed, lr_floor=a.lr_floor)
     print(shlex.join(cmd))
 
 
