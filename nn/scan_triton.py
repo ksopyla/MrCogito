@@ -434,6 +434,7 @@ def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc:
         table = table.contiguous()
     q = q if q.stride(-1) == 1 else q.contiguous()
     ids = ids.contiguous()
+    add, var, qq = (None if t is None else (t if t.stride(-1) == 1 else t.contiguous()) for t in (add, var, qq))
     out = torch.empty(B, ch, h, W, device=q.device, dtype=torch.float32)
     if W == 0 or ch == 0:
         return out

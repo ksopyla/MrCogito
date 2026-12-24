@@ -55,6 +55,8 @@ SETTINGS = {
     "kernm": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True),   # kern16 + the fused re-rank
     "kernmi": dict(reuse=True, fast=True, pre=0, kernel="ieee", member=True),  # kern + the fused re-rank
     "kernall": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True),  # + the fused gathers
+    "gath": dict(reuse=True, fast=True, pre=0, gather=True),          # new + the fused gathers only
+    "new27": dict(reuse=True, fast=True, pre=0, chunk=1 << 27),       # new with chunks of half the size: the yardstick
 }
 
 
