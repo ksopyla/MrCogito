@@ -3,8 +3,10 @@ nn/scan_triton.py, the scan sliced at 2^30 elements, two read threads) against t
 
 On a CUDA card with Triton, where the kernels engage (head size 64): two rows; several documents in a row; a padded
 tail; masked keys; documents shorter than one block; chunks that do not divide the queries; more threads than
-chunks; exactly tied concepts (a row whose second half repeats its first); a pool too small for the proof (queries
-proved by the wider pool or scanned again in fp32); bf16 under autocast; the same read twice to the bit; the whole
+chunks; a pool too small for the proof (queries proved by the wider pool or scanned again in fp32); bf16 under
+autocast; the same read twice to the bit; exactly tied concepts (a row whose second half repeats its first: the
+fused scan's choice scores as the torch scan's, though a tie may be broken for the other concept, so the read is
+checked for that, not for equal states); the whole
 model's streamed read at window edges and an odd length; the Hub export loaded with `fast_read`. In fp32 the fast
 read must give the reference's states to float rounding (a proved fp16 choice is the fp32 choice); in bf16 it must
 stay within bf16 rounding of the reference.
@@ -132,7 +134,7 @@ def _close(fast, ref, dtype):
         assert float(d.mean()) < 0.02 * scale, (float(d.mean()), scale)
 
 
-CASES = ["docs_pad", "masked", "short_docs", "ties", "chunk_97", "threads_gt_chunks", "small_pool"]
+CASES = ["docs_pad", "masked", "short_docs", "chunk_97", "threads_gt_chunks", "small_pool"]
 
 
 @cuda
@@ -149,12 +151,48 @@ def test_the_fast_read_is_the_reference_read(name, dtype):
         assert st.STATS["wider"] - before.get("wider", 0) > 0, "a pool of exactly the wanted concepts needs the wider one"
 
 
+@cuda
+@pytest.mark.parametrize("prec", ["ieee", "fp16"])
+def test_tied_concepts_are_chosen_as_well_as_torch_chooses(prec):
+    """Concepts tied exactly (the second half of the keys and biases repeats the first): the fused scan's best scores
+    are the torch scan's (to fp32 rounding) for every query, so where they differ the two broke a tie between equal
+    concepts, not a choice. With fp16 the proof fails at every tie on the cut: the wider pool or the fp32 scan
+    decides, and no query is left without its m best."""
+    from evaluation.scan_kernel_bench import torch_scan
+    g = torch.Generator(device="cuda").manual_seed(2)
+    c, h, D, n, m = 256, 14, 65, 8000, 128
+    qa = torch.randn(c, h, D, device="cuda", generator=g)
+    keys = torch.randn(D, n, device="cuda", generator=g) * 0.3
+    bias = torch.randn(n, device="cuda", generator=g) * 0.5 + 3.0
+    keys[:, n // 2:], bias[n // 2:] = keys[:, :n // 2], bias[:n // 2]
+    nv = torch.randint(n // 2 + m, n + 1, (c,), device="cuda", generator=g)      # both copies visible to most
+    rv, _ = torch_scan(qa, keys, bias, nv, m)
+    before = dict(st.STATS)
+    v, i = st.fused_scan_top(qa, keys, bias, nv, m, prec=prec, certify=prec == "fp16", pool=1.5)
+    torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
+    assert bool((i < nv[:, None]).all()) and all(len(set(r.tolist())) == m for r in i), "m distinct visible concepts"
+    if prec == "fp16":
+        assert st.STATS["wider"] + st.STATS["again"] > before.get("wider", 0) + before.get("again", 0)
+
+
+@cuda
+def test_the_fast_read_of_a_repeated_row_breaks_ties_only():
+    """The whole read on a row whose second half repeats its first, in fp32: deterministic, finite, and the same as
+    the reference except where tied concepts were broken the other way (a few queries; their states stay of the
+    reference's size)."""
+    ref, fast = _read_pair(_case("ties"), torch.float32, repeat=2)
+    assert bool(torch.isfinite(fast).all())
+    d = (fast - ref).abs()
+    differ = (d > 2e-4).flatten(2).any(-1).float().mean()                  # share of (row, query) with a change
+    assert float(differ) < 0.05 and float(d.max()) < 0.1 * float(ref.abs().max()), (float(differ), float(d.max()))
+
+
 # ---------------------------------------------------------------------------------------------- the whole model
 def _model64(**kw):
     """The tiny tree model with head size 64 (where the kernels engage), the scan and the re-rank on."""
     from tests.test_concept_tree import SPARSE, TREE, _model
     return _model(warm=True, **{**TREE, **SPARSE, "tree_scan": True, "tree_rerank": 16, "head_dim": 64,
-                                "num_attention_heads": 4, **kw})
+                                "num_attention_heads": 4, "hidden_size": 256, "intermediate_size": 512, **kw})
 
 
 @cuda
@@ -186,7 +224,8 @@ def test_the_hub_export_reads_fast_when_asked(tmp_path):
     from tests.test_hub_export import ARMS, _exporter, _prompt
     from tests.test_latent_memory import cfg as base_cfg
     torch.manual_seed(3)
-    m = PerceiverARLM(base_cfg(**dict(ARMS["tree"], head_dim=64, num_attention_heads=4))).eval()
+    m = PerceiverARLM(base_cfg(**dict(ARMS["tree"], head_dim=64, num_attention_heads=4, hidden_size=256,
+                                      intermediate_size=512))).eval()
     for layer in m.layers:
         layer.attn.wo.weight.data.normal_(0, 0.2)
         layer.mlp.down.weight.data.normal_(0, 0.2)
