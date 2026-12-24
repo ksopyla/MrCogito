@@ -18,8 +18,10 @@
 
 - The replies are the problem, not the scoring: of 2,638 GSM8K replies, strict scoring gives 6.1 % and the last number
   in the reply 6.8 %; a fifth are unreadable and 18 % loop. MATH-500 and MBPP replies follow the format and are wrong.
-- The thinking loop's passes at test time change nothing (2026-12-24, Odra): GSM8K 5.08 / 5.3 / 5.31 at 1 / 2 / 3
-  passes (each ± 0.6), MATH-500 8.2 / 8.6 at 1 / 2. The loop learned no reasoning to deepen: 85 % of the trunk's data
+- MMLU's answer format is not the gap: scored by the answer's text instead of its letter (50 per subject, 2,850
+  items, 2026-12-24) it is 30.9 ± 0.9 against 29.1 by letter on the full set; chance is 25. The gap is knowledge.
+- The thinking loop's passes at test time change nothing (2026-12-24, Odra): GSM8K 5.08 / 5.3 / 5.31 / 5.23 at
+  1 / 2 / 3 / 4 passes (each ± 0.6), MATH-500 8.2 / 8.6 / 9.2 / 9.4. The loop learned no reasoning to deepen: 85 % of the trunk's data
   is web text, and "Closing the Loop" (arXiv 2610.00673) finds a loop's gain depends on curated maths, code and STEM
   data; Saunshi et al. (arXiv 2502.17416) find loops favour reasoning over perplexity only when the data asks for it.
 
