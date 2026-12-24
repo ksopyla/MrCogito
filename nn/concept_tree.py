@@ -795,6 +795,24 @@ MEMBER_KERNEL = False
 # (nn/scan_triton.py `gathered_scores`, `gathered_wsum`) instead of a gathered copy per chunk, a batched product
 # and the passes that scale and add to it. The same products in the same precision.
 GATHER_KERNEL = False
+# `MIX_KERNEL` (2026-12-24, off by default; CUDA with Triton, no gradient): the top-down read's softmax over its parts
+# without joining them: a part is kept as its logits, the additive summary scale and its mask (`_Logits`), and
+# nn/scan_triton.py reads it twice (the rows' maximum and sum, then the weights, or the weighted values of a
+# query's own rows) instead of masking, adding, joining, normalising and cleaning it in separate passes.
+MIX_KERNEL = False
+
+
+class _Logits:
+    """A part of the softmax not built yet (`MIX_KERNEL`): logits x [B, ch, h, n] fp32, rho [B, ch] fp32 added to
+    each (or None), keep [B, ch, n] bool (False: −inf; or None)."""
+
+    def __init__(self, x: torch.Tensor, rho=None, keep=None):
+        self.x, self.rho, self.keep = x, rho, keep
+        self.shape = x.shape
+
+    def full(self) -> torch.Tensor:
+        x = self.x if self.rho is None else self.x + self.rho[:, :, None, None]
+        return x if self.keep is None else x.masked_fill(~self.keep[:, :, None, :], NEG)
 
 
 class _Rows:
@@ -1583,6 +1601,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         fuse = GATHER_KERNEL and leaves is None and dev.type == "cuda" and d in (16, 32, 64, 128) and _scan_kernel_ok()
         if fuse:
             from nn import scan_triton
+        fmix = (MIX_KERNEL and leaves is None and dev.type == "cuda" and _scan_kernel_ok()
+                and (WATCH is None or "mass" not in WATCH))
+        rho_q = logrho[:, s0:s1].float() if (fmix and logrho is not None) else None       # [B, ch] (MIX_KERNEL)
 
         def own_rows(slot: int, ids: torch.Tensor):  # a query's own rows of a value tensor, for `_mix`
             return _Rows(bigs[slot], ids) if fuse else big(slot, ids)
@@ -1625,7 +1646,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 ok = ok & (kvw[:, :, None, :] | (jw[:, None, :] == qpb[:, :, None])[None])
             lw = torch.einsum("bnqhd,bnkd->bnqhk", qw.view(B, nbk, blk, h, d),
                               pair(big(KT, slice(a0_, s1)).view(B, nbk + 1, blk, d))).float() * sc
-            logits.append(lw.masked_fill(~ok[:, :, :, None, :], NEG).reshape(B, ch, h, 2 * blk))
+            logits.append(_Logits(lw.reshape(B, ch, h, 2 * blk), None, ok.reshape(B, ch, 2 * blk)) if fmix
+                          else lw.masked_fill(~ok[:, :, :, None, :], NEG).reshape(B, ch, h, 2 * blk))
             if VU == VT:
                 vals.append(("block", pair(big(VT, slice(a0_, s1)).view(B, nbk + 1, blk, d))))
             else:  # the block before: with the update; the query's own block: raw
@@ -1639,7 +1661,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if key_valid is not None:
                 ok = ok & (key_valid.bool()[:, j0:s1][:, None, :] | (jw[None, :] == qp[:, None])[None])
             lw = torch.einsum("bqhd,bkd->bqhk", qw, big(KT, slice(j0, s1))).float() * sc
-            logits.append(lw.masked_fill(~ok[:, :, None, :], NEG))
+            logits.append(_Logits(lw, None, ok.expand(B, ch, ok.shape[-1])) if fmix
+                          else lw.masked_fill(~ok[:, :, None, :], NEG))
             if VU == VT:
                 vals.append(("shared", big(VT, slice(j0, s1))))
             else:
@@ -1654,7 +1677,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if key_valid is not None:
                 ok = ok & _take(key_valid.bool(), spc)
             ls = torch.einsum("bqhd,bqpd->bqhp", qw, big(KT, spc)).float() * sc
-            logits.append(ls.masked_fill(~ok[:, :, None, :], NEG))
+            logits.append(_Logits(ls, None, ok) if fmix else ls.masked_fill(~ok[:, :, None, :], NEG))
             vals.append(("own", big(VU, spc)))
         if t0 < 2:
             return _mix(logits, vals)
@@ -1738,7 +1761,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     pk, okp = carried(pk, okp, qp, okq, s0, s1)
                     lo_t = own_logits(KT, pk, False)
                     opens_at.append((len(logits), pk))
-                    logits.append(lo_t.masked_fill(~okp[:, :, None, :], NEG))
+                    logits.append(_Logits(lo_t, None, okp) if fmix else lo_t.masked_fill(~okp[:, :, None, :], NEG))
                     vals.append(("own", own_rows(VU, pk)))
                 continue
             with torch.no_grad():
@@ -1782,11 +1805,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 pk, okp = opened
                 lo_t = own_logits(KT, pk, False)
                 opens_at.append((len(logits), pk))
-                logits.append(lo_t.masked_fill(~okp[:, :, None, :], NEG))
+                logits.append(_Logits(lo_t, None, okp) if fmix else lo_t.masked_fill(~okp[:, :, None, :], NEG))
                 vals.append(("own", own_rows(VU, pk)))
             if summaries:
                 if rid is not None:
-                    logits.append((r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
+                    logits.append(_Logits(r_lg, rho_q, vis[:, :, :nr]) if fmix
+                                  else (r_lg + rho).masked_fill(~vis[:, :, None, :nr], NEG))
                     if r_blk:
                         vals.append(("blockheads", big(VAL, rid)[:, :, :, None] + big(VALH, rid)) if wide
                                     else ("block", big(VAL, rid)))
@@ -1794,11 +1818,13 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                         vals.append(("heads", big(VAL, rid)[:, :, None] + big(VALH, rid)) if wide
                                     else ("shared", big(VAL, rid)))
                 if tid is not None:
-                    logits.append((t_lg + rho).masked_fill(~vis[:, :, None, nr:nr + nt], NEG))
+                    logits.append(_Logits(t_lg, rho_q, vis[:, :, nr:nr + nt]) if fmix
+                                  else (t_lg + rho).masked_fill(~vis[:, :, None, nr:nr + nt], NEG))
                     vals.append(("blockheads", big(VAL, tid)[:, :, :, None] + big(VALH, tid)) if wide
                                 else ("block", big(VAL, tid)))
                 if oid is not None:
-                    logits.append((o_lg + rho).masked_fill(~vis[:, :, None, nr + nt:], NEG))
+                    logits.append(_Logits(o_lg, rho_q, vis[:, :, nr + nt:]) if fmix
+                                  else (o_lg + rho).masked_fill(~vis[:, :, None, nr + nt:], NEG))
                     vals.append(("ownheads", big(VAL, oid)[:, :, :, None] + big(VALH, oid)) if wide
                                 else ("own", own_rows(VAL, oid)))
         if WATCH is not None and "mass" in WATCH:
@@ -1887,29 +1913,57 @@ def _mix(logits: list, vals: list) -> torch.Tensor:
     """One softmax over the parts' logits [B, ch, h, n_i]; the weighted values. A part's values are shared by the
     chunk ([B, n, d]; `heads`: [B, n, h, d]), by each block of its queries (`block`: [B, nbk, n, d]; `blockheads`:
     [B, nbk, n, h, d]) or each query's own ([B, ch, n, d]; `ownheads`: [B, ch, n, h, d])."""
+    if any(isinstance(lg, _Logits) for lg in logits):
+        return _mix_parts(logits, vals)
     w = torch.nan_to_num(torch.softmax(torch.cat(logits, dim=-1), dim=-1), nan=0.0)
     o, a = 0.0, 0
     for lg, (kind, val) in zip(logits, vals):
         n_ = lg.shape[-1]
         wi = w[..., a:a + n_].to(val.dtype)
         a += n_
-        if kind == "shared":
-            o = o + torch.einsum("bqhk,bkd->bqhd", wi, val)
-        elif kind == "heads":
-            o = o + torch.einsum("bqhk,bkhd->bqhd", wi, val)
-        elif kind == "ownheads":
-            o = o + torch.einsum("bqhp,bqphd->bqhd", wi, val)
-        elif kind in ("block", "blockheads"):  # val [B, nbk, n, (h,) d]: one set of values per block of queries
-            Bq, ch_, h_, _ = wi.shape
-            wb = wi.reshape(Bq, val.shape[1], ch_ // val.shape[1], h_, n_)
-            ob = torch.einsum("bnqhk,bnkd->bnqhd" if kind == "block" else "bnqhk,bnkhd->bnqhd", wb, val)
-            o = o + ob.reshape(Bq, ch_, h_, -1)
-        elif isinstance(val, _Rows):
-            from nn import scan_triton
-            o = o + scan_triton.gathered_wsum(wi, val.table, val.ids)
-        else:
-            o = o + torch.einsum("bqhp,bqpd->bqhd", wi, val)
+        o = o + _weighted(kind, wi, val)
     return o
+
+
+def _mix_parts(logits: list, vals: list) -> torch.Tensor:
+    """`_mix` with the parts kept apart (`MIX_KERNEL`): each part's rows' maximum and sum, combined; then each part's
+    weights, or a query's own rows' weighted values straight from the part's logits."""
+    from nn import scan_triton
+    parts = [lg if isinstance(lg, _Logits) else _Logits(lg) for lg in logits]
+    stats = [scan_triton.mix_stats(p.x, p.rho, p.keep) for p in parts]
+    M = stats[0][0]
+    for m, _ in stats[1:]:
+        M = torch.maximum(M, m)
+    Ms = torch.where(M == NEG, torch.zeros_like(M), M)
+    L = 0.0
+    for m, l in stats:
+        L = L + l * torch.exp(m - Ms)
+    o = 0.0
+    for p, (kind, val) in zip(parts, vals):
+        if isinstance(val, _Rows):
+            o = o + scan_triton.gathered_wsum_logits(p.x, p.rho, p.keep, M, L, val.table, val.ids)
+        else:
+            o = o + _weighted(kind, scan_triton.mix_weights(p.x, p.rho, p.keep, M, L, val.dtype), val)
+    return o
+
+
+def _weighted(kind: str, wi: torch.Tensor, val) -> torch.Tensor:
+    """One part's weights wi [B, ch, h, n] (the values' precision) times its values (see `_mix`)."""
+    if kind == "shared":
+        return torch.einsum("bqhk,bkd->bqhd", wi, val)
+    if kind == "heads":
+        return torch.einsum("bqhk,bkhd->bqhd", wi, val)
+    if kind == "ownheads":
+        return torch.einsum("bqhp,bqphd->bqhd", wi, val)
+    if kind in ("block", "blockheads"):  # val [B, nbk, n, (h,) d]: one set of values per block of queries
+        Bq, ch_, h_, n_ = wi.shape
+        wb = wi.reshape(Bq, val.shape[1], ch_ // val.shape[1], h_, n_)
+        ob = torch.einsum("bnqhk,bnkd->bnqhd" if kind == "block" else "bnqhk,bnkhd->bnqhd", wb, val)
+        return ob.reshape(Bq, ch_, h_, -1)
+    if isinstance(val, _Rows):
+        from nn import scan_triton
+        return scan_triton.gathered_wsum(wi, val.table, val.ids)
+    return torch.einsum("bqhp,bqpd->bqhd", wi, val)
 
 
 def token_update(tree: TreeIndex, dv1: torch.Tensor, S: int) -> torch.Tensor:

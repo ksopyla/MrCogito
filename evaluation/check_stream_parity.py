@@ -56,6 +56,8 @@ SETTINGS = {
     "kernmi": dict(reuse=True, fast=True, pre=0, kernel="ieee", member=True),  # kern + the fused re-rank
     "kernall": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True),  # + the fused gathers
     "gath": dict(reuse=True, fast=True, pre=0, gather=True),          # new + the fused gathers only
+    "mix": dict(reuse=True, fast=True, pre=0, mix=True),              # new + the kept-apart softmax only
+    "kernmix": dict(reuse=True, fast=True, pre=0, kernel="fp16", member=True, gather=True, mix=True),  # all four
     "new27": dict(reuse=True, fast=True, pre=0, chunk=1 << 27),       # new with chunks of half the size: the yardstick
 }
 
@@ -123,6 +125,7 @@ def main() -> None:
             ct.SCAN_KERNEL = s.get("kernel", "")
             ct.MEMBER_KERNEL = bool(s.get("member", False))
             ct.GATHER_KERNEL = bool(s.get("gather", False))
+            ct.MIX_KERNEL = bool(s.get("mix", False))
             for t, s0 in zip(trees, scan0):
                 t["scan"] = s0 if s.get("scan", True) else False
             ct.SCAN_STATS.update(queries=0, again=0)

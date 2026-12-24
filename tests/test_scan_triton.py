@@ -212,3 +212,86 @@ def test_the_read_with_the_gather_kernels_is_the_read_without(dtype):
     else:  # bf16: the same products, sums in another order
         assert float((out.float() - ref.float()).abs().max()) < 0.05
         assert float((out.float() - ref.float()).abs().mean()) < 2e-3
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+def test_the_kept_apart_softmax_is_the_joined_one(dtype):
+    """nn/concept_tree.py `_mix_parts` (MIX_KERNEL) against `_mix` on parts with masks, a summary scale, fully
+    masked rows and every kind of values."""
+    from nn.concept_tree import _Logits, _Rows, _mix, NEG
+    g = torch.Generator(device="cuda").manual_seed(9)
+    B, ch, h, d, E = 1, 40, 14, 64, 700
+    r = lambda *s: torch.randn(*s, device="cuda", generator=g)
+    rho = r(B, ch) * 0.3
+    keep_all = torch.rand(B, ch, 1, device="cuda", generator=g) > 0.1            # some rows see nothing at all
+    spec = []
+    for n, kind in ((300, "shared"), (5, "own"), (64, "rows"), (130, "block"), (90, "rows")):
+        x = r(B, ch, h, n) * 3
+        keep = (torch.rand(B, ch, n, device="cuda", generator=g) > 0.3) & keep_all
+        rh = rho if kind in ("block", "rows") and n == 130 or n == 90 else None
+        if kind == "shared":
+            val = r(B, n, d).to(dtype)
+        elif kind == "own":
+            val = r(B, ch, n, d).to(dtype)
+        elif kind == "block":
+            val = r(B, 4, n, d).to(dtype)
+        else:
+            tab = r(B, E, d).to(dtype)
+            ids = torch.randint(0, E, (B, ch, n), device="cuda", generator=g)
+            val = ("rows", tab, ids)
+        spec.append((x, rh, keep, kind, val))
+    ref_l, ref_v, new_l, new_v = [], [], [], []
+    from nn.concept_tree import _pick
+    for x, rh, keep, kind, val in spec:
+        full = (x if rh is None else x + rh[:, :, None, None]).masked_fill(~keep[:, :, None, :], NEG)
+        ref_l.append(full)
+        new_l.append(_Logits(x, rh, keep))
+        if kind == "rows":
+            ref_v.append(("own", _pick(val[1], val[2])))
+            new_v.append(("own", _Rows(val[1], val[2])))
+        else:
+            ref_v.append((kind, val))
+            new_v.append((kind, val))
+    with torch.no_grad():
+        ref = _mix(ref_l, ref_v)
+        out = _mix(new_l, new_v)
+    assert out.dtype == ref.dtype and out.shape == ref.shape
+    dead = ~keep_all[..., 0]
+    assert float(out[dead].abs().max()) == 0.0                                    # nothing seen: zero, as nan_to_num
+    if dtype == torch.float32:
+        torch.testing.assert_close(out, ref, atol=2e-5, rtol=2e-5)
+    else:  # bf16 weights rounded at the same place; sums in another order
+        assert float((out.float() - ref.float()).abs().max()) < 0.03
+        assert float((out.float() - ref.float()).abs().mean()) < 1e-3
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+def test_the_read_with_the_mixing_kernel_is_the_read_without(dtype):
+    from nn.concept_tree import RowReads
+    from nn.exact_read import doc_starts
+    from tests.test_concept_tree import _inputs, _tree
+    q, k, v, x, doc, sink, ds = _inputs(B=1, S=4096, d=64, h=4, seed=3)
+    q, k, v, x, doc = (t.cuda() for t in (q, k, v, x, doc))
+    q, k, v = q.to(dtype), k.to(dtype), v.to(dtype)
+    ds = doc_starts(doc)
+    sink = (torch.arange(doc.shape[1], device="cuda")[None] - ds < 2) & (doc >= 0)
+    tree = _tree(k.float(), v.float(), x, doc, sink)
+    reads = RowReads(follow=torch.full((1, tree.levels + 1), 2, dtype=torch.long, device="cuda"),
+                     cap=torch.full((1,), 24, dtype=torch.long, device="cuda"),
+                     descent=torch.ones(1, dtype=torch.bool, device="cuda"))
+    kw = dict(tree=tree, reads=reads, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=True,
+              rerank=16)
+    saved = (ctm.MIX_KERNEL, ctm.GATHER_KERNEL)
+    try:
+        with torch.no_grad():
+            ctm.MIX_KERNEL, ctm.GATHER_KERNEL = False, False
+            ref = ctm.tree_read_sparse(q, k, v, **kw)
+            ctm.MIX_KERNEL, ctm.GATHER_KERNEL = True, True
+            out = ctm.tree_read_sparse(q, k, v, **kw)
+    finally:
+        ctm.MIX_KERNEL, ctm.GATHER_KERNEL = saved
+    if dtype == torch.float32:
+        torch.testing.assert_close(out, ref, atol=1e-4, rtol=1e-4)
+    else:
+        assert float((out.float() - ref.float()).abs().max()) < 0.05
+        assert float((out.float() - ref.float()).abs().mean()) < 2e-3

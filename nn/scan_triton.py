@@ -25,6 +25,11 @@ import torch
 try:
     import triton
     import triton.language as tl
+    try:
+        from triton.language.extra import libdevice as _libdevice  # accurate expf, as torch's softmax
+        _EXP_ACC = True
+    except Exception:  # pragma: no cover
+        _libdevice, _EXP_ACC = None, False
 except ImportError:  # CPU-only machines: the module imports, the kernel is unavailable
     triton = None
     tl = None
@@ -473,4 +478,164 @@ def gathered_wsum(w: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, bp: i
                               table.stride(0), table.stride(1), ids.stride(0), ids.stride(1),
                               out.stride(0), out.stride(1), out.stride(2),
                               HP=_pow2(h), DV=dv, BP=bp, BF16=table.dtype == torch.bfloat16, num_warps=4)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The top-down read's softmax over its parts without the joined copy (nn/concept_tree.py `MIX_KERNEL`): per part
+# the rows' largest logit and sum of exponentials (`mix_stats`, one pass over the part), combined over the parts in
+# torch, then the part's weights (`mix_weights`, a second pass) or, for a query's own rows, the weighted values
+# straight from the logits (`gathered_wsum_logits`). A part is (logits [B, ch, h, n] fp32, rho [B, ch] fp32 added
+# to every logit or None, keep [B, ch, n] bool or None: False gives −inf). The weights are those of
+# `softmax(cat(parts))` with fully masked rows zero (torch's softmax then nan_to_num), up to the order of the sums.
+
+if triton is not None:
+    @triton.jit
+    def _exp(x, ACC: tl.constexpr):
+        if ACC:
+            return _libdevice.exp(x)
+        else:
+            return tl.exp(x)
+
+    @triton.jit
+    def _mix_load(X, RHO, KEEP, bb, pc, rh, rn, hm, nm, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c, sk_n,
+                  HAS_RHO: tl.constexpr, HAS_KEEP: tl.constexpr):
+        x = tl.load(X + bb * sx_b + pc * sx_c + rh[:, None] * sx_h + rn[None, :] * sx_n,
+                    mask=hm[:, None] & nm[None, :], other=float("-inf"))
+        if HAS_RHO:
+            x = x + tl.load(RHO + bb * sr_b + pc * sr_c)
+        if HAS_KEEP:
+            kp = tl.load(KEEP + bb * sk_b + pc * sk_c + rn * sk_n, mask=nm, other=0)
+            x = tl.where(kp[None, :] != 0, x, float("-inf"))
+        return x
+
+    @triton.jit
+    def _mix_stats_kernel(X, RHO, KEEP, M, L, h, n, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c, sk_n, sm_b,
+                          sm_c, HP: tl.constexpr, BN: tl.constexpr, HAS_RHO: tl.constexpr, HAS_KEEP: tl.constexpr,
+                          ACC: tl.constexpr):
+        pc = tl.program_id(0)
+        bb = tl.program_id(1)
+        rh = tl.arange(0, HP)
+        hm = rh < h
+        m = tl.full((HP,), float("-inf"), tl.float32)
+        l = tl.zeros((HP,), tl.float32)
+        for n0 in range(0, n, BN):
+            rn = n0 + tl.arange(0, BN)
+            x = _mix_load(X, RHO, KEEP, bb, pc, rh, rn, hm, rn < n, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c,
+                          sk_n, HAS_RHO, HAS_KEEP)
+            mn = tl.maximum(m, tl.max(x, 1))
+            ms = tl.where(mn == float("-inf"), 0.0, mn)
+            l = l * _exp(m - ms, ACC) + tl.sum(_exp(x - ms[:, None], ACC), 1)
+            m = mn
+        tl.store(M + bb * sm_b + pc * sm_c + rh, m, mask=hm)
+        tl.store(L + bb * sm_b + pc * sm_c + rh, l, mask=hm)
+
+    @triton.jit
+    def _mix_weights_kernel(X, RHO, KEEP, M, L, OUT, h, n, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c, sk_n,
+                            sm_b, sm_c, so_b, so_c, so_h, HP: tl.constexpr, BN: tl.constexpr,
+                            HAS_RHO: tl.constexpr, HAS_KEEP: tl.constexpr, ACC: tl.constexpr):
+        pc = tl.program_id(0)
+        pn = tl.program_id(1)
+        bb = tl.program_id(2)
+        rh = tl.arange(0, HP)
+        hm = rh < h
+        rn = pn * BN + tl.arange(0, BN)
+        nm = rn < n
+        x = _mix_load(X, RHO, KEEP, bb, pc, rh, rn, hm, nm, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c, sk_n,
+                      HAS_RHO, HAS_KEEP)
+        m = tl.load(M + bb * sm_b + pc * sm_c + rh, mask=hm, other=0.0)
+        l = tl.load(L + bb * sm_b + pc * sm_c + rh, mask=hm, other=1.0)
+        ms = tl.where(m == float("-inf"), 0.0, m)
+        w = _exp(x - ms[:, None], ACC) / tl.where(l > 0, l, 1.0)[:, None]
+        tl.store(OUT + bb * so_b + pc * so_c + rh[:, None] * so_h + rn[None, :], w.to(OUT.dtype.element_ty),
+                 mask=hm[:, None] & nm[None, :])
+
+    @triton.jit
+    def _wsum_logits_kernel(X, RHO, KEEP, M, L, V, IDS, OUT, h, P, n_rows, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c,
+                            sk_b, sk_c, sk_n, sm_b, sm_c, sv_b, sv_s, si_b, si_c, so_b, so_c, so_h,
+                            HP: tl.constexpr, DV: tl.constexpr, BP: tl.constexpr, BF16: tl.constexpr,
+                            HAS_RHO: tl.constexpr, HAS_KEEP: tl.constexpr, ACC: tl.constexpr):
+        pc = tl.program_id(0)
+        bb = tl.program_id(1)
+        rh = tl.arange(0, HP)
+        rd = tl.arange(0, DV)
+        hm = rh < h
+        m = tl.load(M + bb * sm_b + pc * sm_c + rh, mask=hm, other=0.0)
+        l = tl.load(L + bb * sm_b + pc * sm_c + rh, mask=hm, other=1.0)
+        ms = tl.where(m == float("-inf"), 0.0, m)
+        ld = tl.where(l > 0, l, 1.0)
+        acc = tl.zeros((HP, DV), tl.float32)
+        for p0 in range(0, P, BP):
+            rp = p0 + tl.arange(0, BP)
+            pm = rp < P
+            x = _mix_load(X, RHO, KEEP, bb, pc, rh, rp, hm, pm, sx_b, sx_c, sx_h, sx_n, sr_b, sr_c, sk_b, sk_c,
+                          sk_n, HAS_RHO, HAS_KEEP)
+            w = _exp(x - ms[:, None], ACC) / ld[:, None]
+            ids = tl.load(IDS + bb * si_b + pc * si_c + rp, mask=pm, other=0)
+            ids = tl.minimum(tl.maximum(ids, 0), n_rows - 1)
+            v = tl.load(V + bb * sv_b + ids[:, None] * sv_s + rd[None, :], mask=pm[:, None], other=0.0)
+            if BF16:
+                acc += tl.dot(w.to(tl.bfloat16), v, out_dtype=tl.float32)
+            else:
+                acc += tl.dot(w, v, input_precision="ieee", out_dtype=tl.float32)
+        tl.store(OUT + bb * so_b + pc * so_c + rh[:, None] * so_h + rd[None, :], acc.to(OUT.dtype.element_ty),
+                 mask=hm[:, None])
+
+
+def _mix_args(x, rho, keep):
+    """The pointers and strides of a part (x [B, ch, h, n], rho [B, ch] or None, keep [B, ch, n] bool or None)."""
+    kp = keep.view(torch.uint8) if keep is not None else x
+    rr = rho if rho is not None else x
+    return ((x, rr, kp), (x.stride(0), x.stride(1), x.stride(2), x.stride(3),
+                          rho.stride(0) if rho is not None else 0, rho.stride(1) if rho is not None else 0,
+                          kp.stride(0) if keep is not None else 0, kp.stride(1) if keep is not None else 0,
+                          kp.stride(2) if keep is not None else 0))
+
+
+def mix_stats(x: torch.Tensor, rho=None, keep=None, bn: int = 128) -> tuple:
+    """A part's rows: (largest logit, sum of exp(logit − largest)) [B, ch, h] fp32 (−inf and 0 when all masked)."""
+    B, ch, h, n = x.shape
+    M = torch.empty(B, ch, h, device=x.device, dtype=torch.float32)
+    L = torch.empty_like(M)
+    if ch == 0:
+        return M, L
+    (xp, rp, kp), st = _mix_args(x, rho, keep)
+    _mix_stats_kernel[(ch, B)](xp, rp, kp, M, L, h, n, *st, M.stride(0), M.stride(1), HP=_pow2(h), BN=bn,
+                               HAS_RHO=rho is not None, HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=4)
+    return M, L
+
+
+def mix_weights(x, rho, keep, M, L, dtype, bn: int = 128) -> torch.Tensor:
+    """The part's softmax weights exp(logit − M) / L [B, ch, h, n] in `dtype` (0 where masked or L is 0)."""
+    B, ch, h, n = x.shape
+    out = torch.empty(B, ch, h, n, device=x.device, dtype=dtype)
+    if ch == 0 or n == 0:
+        return out
+    (xp, rp, kp), st = _mix_args(x, rho, keep)
+    _mix_weights_kernel[(ch, triton.cdiv(n, bn), B)](xp, rp, kp, M, L, out, h, n, *st, M.stride(0), M.stride(1),
+                                                     out.stride(0), out.stride(1), out.stride(2), HP=_pow2(h),
+                                                     BN=bn, HAS_RHO=rho is not None, HAS_KEEP=keep is not None,
+                                                     ACC=_EXP_ACC, num_warps=4)
+    return out
+
+
+def gathered_wsum_logits(x, rho, keep, M, L, table: torch.Tensor, ids: torch.Tensor, bp: int = 32) -> torch.Tensor:
+    """`gathered_wsum` of the part's softmax weights, made from its logits in the kernel: each weight rounded to
+    the values' precision before its product, as `softmax(...).to(dtype)` then the einsum."""
+    B, ch, h, P = x.shape
+    dv = table.shape[-1]
+    if table.stride(-1) != 1:
+        table = table.contiguous()
+    ids = ids.contiguous()
+    out = torch.empty(B, ch, h, dv, device=x.device, dtype=table.dtype)
+    if ch == 0:
+        return out
+    if P == 0:
+        return out.zero_()
+    (xp, rp, kp), st = _mix_args(x, rho, keep)
+    _wsum_logits_kernel[(ch, B)](xp, rp, kp, M, L, table, ids, out, h, P, table.shape[1], *st, M.stride(0),
+                                 M.stride(1), table.stride(0), table.stride(1), ids.stride(0), ids.stride(1),
+                                 out.stride(0), out.stride(1), out.stride(2), HP=_pow2(h), DV=dv, BP=bp,
+                                 BF16=table.dtype == torch.bfloat16, HAS_RHO=rho is not None,
+                                 HAS_KEEP=keep is not None, ACC=_EXP_ACC, num_warps=4)
     return out
