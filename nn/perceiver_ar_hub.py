@@ -50,6 +50,7 @@ launches from Python; the same numbers as the eager step, bit for bit. Per call
 """
 from __future__ import annotations
 
+import contextlib
 from typing import Optional, Union
 
 import torch
@@ -196,6 +197,21 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
     ) -> CausalLMOutputWithPast:
+        with self._read_settings():
+            return self._forward(input_ids, attention_mask, labels, past_key_values, use_cache, logits_to_keep,
+                                 doc_ids, inputs_embeds, output_attentions, output_hidden_states)
+
+    def _read_settings(self):
+        """The tree read's fast settings (nn/concept_tree.py `FAST_READ`) around a forward when the config's
+        `fast_read` is set (`from_pretrained(..., fast_read=True)` or `model.config.fast_read = True`): the read's
+        Triton kernels and two threads on a CUDA card, the torch read elsewhere."""
+        if not (getattr(self.config, "fast_read", False) and getattr(self.config, "concept_tree", False)):
+            return contextlib.nullcontext()
+        from nn import concept_tree
+        return concept_tree.read_settings(concept_tree.FAST_READ)
+
+    def _forward(self, input_ids, attention_mask, labels, past_key_values, use_cache, logits_to_keep, doc_ids,
+                 inputs_embeds, output_attentions, output_hidden_states) -> CausalLMOutputWithPast:
         if inputs_embeds is not None or input_ids is None:
             raise ValueError("PerceiverARForCausalLM reads token ids (input_ids); inputs_embeds is not supported")
         if output_attentions or output_hidden_states:

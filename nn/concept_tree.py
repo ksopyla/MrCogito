@@ -40,6 +40,7 @@ containers): 120; level 4 (32k): 8; q [B, S, 14, 64], k / v [B, S, 1, 64], z [B,
 """
 from __future__ import annotations
 
+import contextlib
 import math
 import time
 from dataclasses import dataclass
@@ -1118,6 +1119,44 @@ TREE_REUSE = True
 # The streamed read's time by part (analysis only, `evaluation/bench_long_session.py --stream_times`): name →
 # seconds, each part closed by a wait for the card (which slows the read a little). None: off.
 STREAM_TIMES: Optional[dict] = None
+
+# The fast read (2026-12-24): the five kernels of nn/scan_triton.py (the scan with a proved fp16 choice, the re-rank,
+# the gathers, the kept-apart softmax, the opened tokens), the scan's products sliced at 2^30 elements and the chunks
+# on two threads. 10.9x faster at 10M tokens on an L40S (8,628 -> 790 s); in bf16 as close to the reference as the
+# reference with another chunk size is to itself (evaluation/check_stream_parity.py). The reference read stays the
+# default. Each switch falls back to the torch read where it cannot run (no CUDA or Triton, other head sizes, under a
+# gradient), so the settings are safe anywhere. `read_settings(FAST_READ)` for a block, `set_fast_read` for the
+# process; the Hub model's `fast_read` config field applies them around each forward.
+FAST_READ = {"SCAN_KERNEL": "fp16", "MEMBER_KERNEL": True, "GATHER_KERNEL": True, "MIX_KERNEL": True,
+             "OPEN_KERNEL": True, "SCAN_ELEMS": 1 << 30, "READ_THREADS": 2}
+_REFERENCE_READ = {k: globals()[k] for k in FAST_READ}
+
+
+@contextlib.contextmanager
+def read_settings(settings: Optional[dict]):
+    """The read's module settings (e.g. `FAST_READ`, or any of this module's upper-case settings) for the block's
+    duration, restored after it; None or {}: as they are."""
+    if not settings:
+        yield
+        return
+    g = globals()
+    bad = sorted(k for k in settings if not (k.isupper() and k in g))
+    if bad:
+        raise KeyError(f"not read settings: {bad}")
+    old = {k: g[k] for k in settings}
+    g.update(settings)
+    try:
+        yield
+    finally:
+        g.update(old)
+
+
+def set_fast_read(on: bool = True) -> dict:
+    """`FAST_READ` for the whole process (False: the reference settings); returns the settings it replaced."""
+    g = globals()
+    old = {k: g[k] for k in FAST_READ}
+    g.update(FAST_READ if on else _REFERENCE_READ)
+    return old
 
 
 class _Clock:

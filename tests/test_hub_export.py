@@ -134,13 +134,34 @@ def test_export_folder(exported, arm):
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
     want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
-            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"},
-            "tree_think": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
-    for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
+            "tree": {"nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py"},
+            "tree_think": {"nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py"}}.get(arm, set())
+    for opt in ("nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
         assert (opt in man["vendored_modules"]) == (opt in want)
+    assert ("fast_read" in cfg) == arm.startswith("tree") and cfg.get("fast_read", False) is False
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_fast_read_off_the_card_is_the_reference(exported, arm):
+    """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, off
+    by default. Asked for where they cannot run (here: no CUDA card), each switch takes the torch read: the same
+    logits to the bit, and the module's settings as they were after the forward."""
+    from transformers import AutoModelForCausalLM
+
+    _, out, _ = exported[arm]
+    ids = _prompt(150, B=2)
+    with torch.no_grad():
+        ref = _load(out)(ids).logits
+        fast = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
+                                                    dtype=torch.float32, fast_read=True).eval()
+        assert fast.config.fast_read is True
+        mod = sys.modules[type(fast).__module__]
+        before = mod.SCAN_KERNEL, mod.READ_THREADS
+        assert torch.equal(fast(ids).logits, ref)
+        assert (mod.SCAN_KERNEL, mod.READ_THREADS) == before
 
 
 @pytest.mark.parametrize("arm", list(ARMS))

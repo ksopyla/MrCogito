@@ -62,8 +62,8 @@ AUTO_MAP = {
 HUB_TOKENIZER = "HuggingFaceTB/SmolLM2-135M"
 
 # Order matters: a module comes after every module whose names it uses at import time.
-SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "concept_tree", "perceiver_ar_lm",
-                "incremental", "perceiver_ar_hub")
+SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "scan_triton", "concept_tree",
+                "perceiver_ar_lm", "incremental", "perceiver_ar_hub")
 ALLOWED_PACKAGES = set(sys.stdlib_module_names) | {"torch", "transformers"}
 TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.json", "merges.txt",
                    "added_tokens.json", "chat_template.jinja", "tokenizer.model")
@@ -87,7 +87,7 @@ def vendored_modules(cfg: dict) -> list[str]:
     if read == "concept":
         want.add("concept_memory")
         if cfg.get("concept_tree"):
-            want.add("concept_tree")
+            want.update(("concept_tree", "scan_triton"))  # the tree read's Triton kernels (`fast_read`)
     elif read == "lsa":
         want.add("lsa_buckets")
     return [m for m in SOURCE_ORDER if m in want]
@@ -166,6 +166,15 @@ def _dropped_stub(name: str, module: str, src: "_Source") -> str:
             f"    raise NotImplementedError(\"{name}: this checkpoint's config does not use nn/{module}.py\")\n")
 
 
+def _module_alias(al: ast.alias, vendored: set[str], ind: str) -> str:
+    """`from nn import X [as Y]` in the flat file: X's names live in this module, so the name is bound to this module
+    itself; a module left out of the export raises where it is imported."""
+    if al.name in vendored:
+        return f"{ind}{al.asname or al.name} = sys.modules[__name__]  # nn/{al.name}.py: in this file\n"
+    return (f"{ind}raise NotImplementedError(\"this checkpoint's config does not use nn/{al.name}.py (left out of "
+            f"the export)\")\n")
+
+
 def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ()) -> tuple[str, list[str]]:
     """One module's text for the flat file, and the top-level import statements it needs (stdlib / torch /
     transformers, for the shared header). Top-level `nn.` imports are dropped (the names live in the flat file), the
@@ -184,7 +193,10 @@ def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ())
             mod = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
             if getattr(node, "level", 0):
                 raise SystemExit(f"nn/{src.name}.py:{a}: relative import")
-            if _root(mod) == "nn":
+            if mod == "nn":  # `from nn import module`: the module is this file (or left out)
+                header.append("import sys")
+                edits[a] = (b, "".join(_module_alias(al, vendored, "") for al in node.names))
+            elif _root(mod) == "nn":
                 dep = mod.split(".", 1)[1]
                 stubs = "" if dep in vendored else "".join(_dropped_stub(al.name, dep, _Source(dep))
                                                            for al in node.names)
@@ -213,10 +225,18 @@ def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ())
         mod = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
         if getattr(node, "level", 0):
             raise SystemExit(f"nn/{src.name}.py:{a}: relative import")
-        if _root(mod) == "nn":
+        if mod == "nn":  # `from nn import module` inside a function: the module is this file (or left out)
+            header.append("import sys")
+            edits[a] = (b, "".join(_module_alias(al, vendored, ind) for al in node.names))
+        elif _root(mod) == "nn":
             dep = mod.split(".", 1)[1]
             if dep in vendored:
-                alias = "".join(f"{ind}{al.asname} = {al.name}\n" for al in node.names if al.asname)
+                if isinstance(node, ast.Import):  # `import nn.X as Y`: Y is this file's module
+                    header.append("import sys")
+                    alias = "".join(f"{ind}{al.asname} = sys.modules[__name__]  # {al.name}: in this file\n"
+                                    for al in node.names if al.asname)
+                else:                             # `from nn.X import a as b`: a is a name of this file
+                    alias = "".join(f"{ind}{al.asname} = {al.name}\n" for al in node.names if al.asname)
                 edits[a] = (b, alias or f"{ind}pass  # {mod}: in this file\n")
             else:
                 edits[a] = (b, f"{ind}raise NotImplementedError(\"this checkpoint's config does not use "
@@ -368,7 +388,7 @@ def _public_value(v):
 
 
 # ---------------------------------------------------------------------------------------------- config + files
-def export_config(cfg: dict, tokenizer_name: str, attn_backend: str) -> tuple[dict, dict]:
+def export_config(cfg: dict, tokenizer_name: str, attn_backend: str, fast_read: bool = False) -> tuple[dict, dict]:
     cfg = dict(cfg)
     changes: dict = {}
 
@@ -384,6 +404,8 @@ def export_config(cfg: dict, tokenizer_name: str, attn_backend: str) -> tuple[di
     put("attn_backend", attn_backend)
     put("attn_pad_multiple", 1)
     put("tie_word_embeddings", False)  # TiedFactorizedHead reuses embed.tok itself; 🤗's tying would break it
+    if cfg.get("concept_tree"):        # the tree read's Triton kernels: from_pretrained(..., fast_read=True)
+        put("fast_read", bool(fast_read))
     return cfg, changes
 
 
@@ -409,7 +431,7 @@ def _copy(src: Path, dst: Path, link: bool) -> None:
 
 def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str = HUB_TOKENIZER,
            attn_backend: str = "sdpa", link: bool = False, card: Optional[str | Path] = None,
-           overwrite: bool = False) -> dict:
+           overwrite: bool = False, fast_read: bool = False) -> dict:
     """Write the Hub folder; returns the manifest."""
     ckpt, out = Path(checkpoint), Path(out_dir)
     cfg = json.loads((ckpt / "config.json").read_text())
@@ -423,7 +445,7 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
     (out / MODELING_FILE).write_text(_public(build_modeling(modules, prov)), encoding="utf-8")
     requires = sorted(set(check_code(out / CONFIG_FILE)) | set(check_code(out / MODELING_FILE)))
 
-    new_cfg, changes = export_config(cfg, tokenizer_name, attn_backend)
+    new_cfg, changes = export_config(cfg, tokenizer_name, attn_backend, fast_read)
     (out / "config.json").write_text(json.dumps(new_cfg, indent=2, sort_keys=True) + "\n")
     import transformers
 
@@ -494,13 +516,16 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--tokenizer_name", default=HUB_TOKENIZER, help="config.tokenizer_name in the export")
     ap.add_argument("--attn_backend", default="sdpa", choices=("sdpa", "flex"),
                     help="default attention backend of the export (from_pretrained(attn_backend=...) overrides)")
+    ap.add_argument("--fast_read", action="store_true",
+                    help="a tree model's default `fast_read` (the read's Triton kernels; from_pretrained(fast_read=...) "
+                         "overrides)")
     ap.add_argument("--card", default=None, help="model card to copy as README.md")
     ap.add_argument("--link", action="store_true", help="hard-link the weights instead of copying them")
     ap.add_argument("--overwrite", action="store_true", help="write into a non-empty out_dir")
     ap.add_argument("--check", action="store_true", help="load the export on the CPU and generate 4 tokens")
     a = ap.parse_args(argv)
     man = export(a.checkpoint, a.out_dir, tokenizer_name=a.tokenizer_name, attn_backend=a.attn_backend,
-                 link=a.link, card=a.card, overwrite=a.overwrite)
+                 link=a.link, card=a.card, overwrite=a.overwrite, fast_read=a.fast_read)
     print(json.dumps({k: man[k] for k in ("vendored_modules", "left_out", "remote_code_requires", "config_changes",
                                           "warnings")}, indent=2))
     for name, f in man["files"].items():
