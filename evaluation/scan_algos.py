@@ -168,7 +168,7 @@ def analyse(d: dict, dev, queries: int, m: int) -> dict:
             top = s.topk(m, -1)
             tau = top.values[:, -1]
             ub = (torch.einsum("chd,db->chb", qa, mu) + qa.norm(dim=-1)[..., None] * rho[None, None, :]).amax(1) + bb
-            keep = ub >= tau[:, None]
+            keep = ub >= tau[:, None] - 1e-5 * (tau.abs()[:, None] + 1)
             kept += keep.float().mean(-1).tolist()
             blk_of = (top.indices // Bk).clamp(max=nb - 1)
             inside = top.indices < nb * Bk
@@ -197,7 +197,7 @@ def analyse(d: dict, dev, queries: int, m: int) -> dict:
             qperp = (qa - qr @ Ur.T).norm(dim=-1)                                # [c, h]
             ub = (torch.einsum("chr,rn->chn", qr, Kr) + qperp[..., None] * kperp[None, None, :]).amax(1) + bias
             ub = ub.masked_fill(torch.arange(n, device=dev)[None, :] >= nv[:, None], NEG)
-            keep = ub >= tau[:, None]
+            keep = ub >= tau[:, None] - 1e-5 * (tau.abs()[:, None] + 1)   # float order: a hair of room
             surv += (keep.sum(-1).float() / nv.clamp(min=1).float()).tolist()
             missed += int((~keep.gather(1, top.indices) & (top.values > NEG)).sum())   # must be 0
         pj[f"r{r}"] = {"survivors": round(float(torch.tensor(surv).mean()), 4), "bound_missed": missed,
