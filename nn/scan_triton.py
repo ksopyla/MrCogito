@@ -398,11 +398,11 @@ def member_best_fused(q, kt, mem, gids, valid, lo, hi, key_valid=None, cap: int 
 
 if triton is not None:
     @triton.jit
-    def _gather_scores_kernel(Q, T, IDS, ADD, QQ, VAR, OUT, h, W, n_rows, sc,
+    def _gather_scores_kernel(Q, T, IDS, ADD, QQ, VAR, OUT, BEST, h, W, n_rows, sc,
                               sq_b, sq_c, sq_h, st_b, st_s, si_b, si_c, sa_b, sv_b, sqq_b, sqq_c,
-                              so_b, so_c, so_h,
+                              so_b, so_c, so_h, sb_b, sb_c,
                               HP: tl.constexpr, D: tl.constexpr, BW: tl.constexpr, HAS_ADD: tl.constexpr,
-                              HAS_VAR: tl.constexpr, BF16: tl.constexpr):
+                              HAS_VAR: tl.constexpr, BF16: tl.constexpr, HAS_BEST: tl.constexpr):
         pc = tl.program_id(0)
         pw = tl.program_id(1)
         bb = tl.program_id(2)
@@ -426,6 +426,9 @@ if triton is not None:
             qq = tl.load(QQ + bb * sqq_b + pc * sqq_c + rh, mask=hm, other=0.0)
             s = s + qq[:, None] * tl.load(VAR + bb * sv_b + ids, mask=wm, other=0.0)[None, :]
         tl.store(OUT + bb * so_b + pc * so_c + rh[:, None] * so_h + rw[None, :], s, mask=hm[:, None] & wm[None, :])
+        if HAS_BEST:  # the best head of each row (the walk's choice), from the values just stored
+            tl.store(BEST + bb * sb_b + pc * sb_c + rw, tl.max(tl.where(hm[:, None], s, float("-inf")), axis=0),
+                     mask=wm)
 
     @triton.jit
     def _gather_wsum_kernel(WT, V, IDS, OUT, h, P, n_rows, sw_b, sw_c, sw_h, sv_b, sv_s, si_b, si_c,
@@ -458,10 +461,11 @@ def _pow2(x: int, lo: int = 16) -> int:
 
 
 def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc: float, add=None, qq=None,
-                    var=None, bw: int = 64, warps: int = 4) -> torch.Tensor:
+                    var=None, bw: int = 64, warps: int = 4, best: bool = False):
     """einsum("bqhd,bqnd->bqhn", q, table[ids]).float() · sc (+ add[ids]) (+ qq · var[ids]) without the gathered
     copy: q [B, ch, h, d] (bf16 or fp32), table [B, E, d], ids [B, ch, W] (clamped to the table), add / var [B, E]
-    fp32, qq [B, ch, h] fp32 → [B, ch, h, W] fp32."""
+    fp32, qq [B, ch, h] fp32 → [B, ch, h, W] fp32. `best`: also its largest over the heads, [B, ch, W] (the same
+    values as `.amax(2)`, without reading the logits again)."""
     B, ch, h, d = q.shape
     W = ids.shape[2]
     table = table.to(q.dtype)
@@ -471,21 +475,24 @@ def gathered_scores(q: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, sc:
     ids = ids.contiguous()
     add, var, qq = (None if t is None else (t if t.stride(-1) == 1 else t.contiguous()) for t in (add, var, qq))
     out = torch.empty(B, ch, h, W, device=q.device, dtype=torch.float32)
+    top = torch.empty(B, ch, W, device=q.device, dtype=torch.float32) if best else None
     if W == 0 or ch == 0:
-        return out
+        return (out, top) if best else out
     add_ = add if add is not None else out
     var_ = var if var is not None else out
     qq_ = qq if qq is not None else out
+    top_ = top if best else out
     grid = (ch, triton.cdiv(W, bw), B)
-    _gather_scores_kernel[grid](q, table, ids, add_, qq_, var_, out, h, W, table.shape[1], float(sc),
+    _gather_scores_kernel[grid](q, table, ids, add_, qq_, var_, out, top_, h, W, table.shape[1], float(sc),
                                 q.stride(0), q.stride(1), q.stride(2), table.stride(0), table.stride(1),
                                 ids.stride(0), ids.stride(1), add.stride(0) if add is not None else 0,
                                 var.stride(0) if var is not None else 0,
                                 qq.stride(0) if qq is not None else 0, qq.stride(1) if qq is not None else 0,
                                 out.stride(0), out.stride(1), out.stride(2),
+                                top_.stride(0), top_.stride(1),
                                 HP=_pow2(h), D=d, BW=bw, HAS_ADD=add is not None, HAS_VAR=var is not None,
-                                BF16=q.dtype == torch.bfloat16, num_warps=warps)
-    return out
+                                BF16=q.dtype == torch.bfloat16, HAS_BEST=best, num_warps=warps)
+    return (out, top) if best else out
 
 
 def gathered_wsum(w: torch.Tensor, table: torch.Tensor, ids: torch.Tensor, bp: int = 32) -> torch.Tensor:

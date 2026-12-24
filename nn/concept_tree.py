@@ -1781,11 +1781,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         def own_rows(slot: int, ids: torch.Tensor):  # a query's own rows of a value tensor, for `_mix`
             return _Rows(bigs[slot], ids) if fuse else big(slot, ids)
 
-        def own_logits(slot: int, ids: torch.Tensor, nodes: bool):  # [B, ch, h, n] fp32
+        def own_logits(slot: int, ids: torch.Tensor, nodes: bool, best: bool = False):  # [B, ch, h, n] fp32
+            # best (the gathering kernel only): also the rows' largest over the heads, [B, ch, n]
             if fuse:
                 return scan_triton.gathered_scores(qw, bigs[slot], ids, sc, add=logn if nodes else None,
                                                    qq=qq[..., 0] if nodes and variance else None,
-                                                   var=var if nodes and variance else None)
+                                                   var=var if nodes and variance else None, best=best)
             lg = torch.einsum("bqhd,bqnd->bqhn", qw, big(slot, ids)).float() * sc
             if nodes:
                 lg = lg + _pick(logn, ids)[:, :, None, :]
@@ -1921,7 +1922,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 t_lg = t_lg.reshape(B, ch, h, nt)
             # each query's own candidates: the children of the nodes it followed one level up
             mark(f"own{lv}")
-            oid, o_cand, o_lg = None, None, None
+            oid, o_cand, o_lg, o_best = None, None, None, None
             if lv < L and f_ids is not None:
                 order, start, count = ix["kids"][lv]
                 pl = (f_ids - tree.span(lv + 1)[0]).clamp_min(0)
@@ -1935,7 +1936,10 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 at = _pick(start, pl).gather(2, slot) + j - (cum - c_f).gather(2, slot)
                 o_cand = j < tot
                 oid = torch.where(o_cand, _pick(order, at.clamp(0, order.shape[1] - 1)), torch.zeros_like(j))
-                o_lg = own_logits(KEY, oid, True)
+                if fuse:  # the head maxima the choice takes, made with the logits
+                    o_lg, o_best = own_logits(KEY, oid, True, best=True)
+                else:
+                    o_lg = own_logits(KEY, oid, True)
             if rid is None and tid is None and oid is None:
                 f_ids, f_ok = None, None
                 if lv == 1 and scan and opens:  # nothing to summarise, but the scan still opens tokens
@@ -1951,7 +1955,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             with torch.no_grad():
                 amax = lambda x: None if x is None else x.detach().amax(2)
                 cand = cat(r_cand, t_cand, o_cand)
-                score = cat(amax(r_lg), amax(t_lg), amax(o_lg))                          # [B, ch, N]
+                score = cat(amax(r_lg), amax(t_lg), o_best if o_best is not None else amax(o_lg))  # [B, ch, N]
                 per_q = lambda x, n_: (x[:, :, None, :].expand(B, nbk, blen, n_).reshape(B, ch, n_)  # [B, nbk, n]
                                        if x.dim() == 3 else x[:, None, :].expand(B, ch, n_))       # or [B, n]
                 ids_all = cat(None if rid is None else per_q(rid, nr),

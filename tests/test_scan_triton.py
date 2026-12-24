@@ -174,6 +174,9 @@ def test_the_gather_kernels_are_the_einsums(dtype):
     assert float((out - ref).abs().max()) <= step
     # beyond float rounding of the added terms (the kernel may fuse a multiply and an add): under 1 % of entries
     assert float(((out - ref).abs() > 1e-5 * (ref.abs() + 1)).float().mean()) < 0.01
+    # the best head of each row, made with the logits: exactly their largest over the heads
+    out2, top = st.gathered_scores(q, tab, ids, sc, add=add, qq=qq, var=var, best=True)
+    assert torch.equal(out2, out) and torch.equal(top, out.amax(2))
     w = torch.softmax(torch.randn(B, ch, h, W, device="cuda", generator=g), -1).to(dtype)
     refv = torch.einsum("bqhp,bqpd->bqhd", w, _pick(tab, ids))
     outv = st.gathered_wsum(w, tab, ids)
