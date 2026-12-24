@@ -5685,6 +5685,45 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   and both session branches); its marks are set when it is built, with these probes as its first read (rare
   tokens from one summary 5.0 / 14.5 %, from the four 22.9 / 51.1 %). Also owed: the same probes at 4 and 2 tokens
   a summary.
+- **2026-12-24 00:22 UTC, correction to the entry above: the yardstick with a settled decoder says the form is the limit,
+  not the code; weighted pooling is a small lever; N18 is not built.**
+  **The yardstick rerun** (`sum_probe_rand2.py`, the decoder's scale started at 48, 3,000 steps, card 0, 00:05 –
+  00:09 UTC; the first version's "at least 36 % of rare tokens" came from a decoder that had not learned the
+  tokens' counts, and its other bands were worse for it). A random code, the same groups, the share of a group's
+  tokens among the first n choices: **64 numbers 69.1 %** (rare 16.3, mid 38.2, common 54.4, very common 88.0;
+  content words 49.5); 128 numbers 77.9 % (rare 25.2; content words 62.7); 256 numbers 82.3 % (rare 31.6; content
+  words 69.9). The model's values at 64 numbers: 52.4 % linear, 60.5 % two layers (rare 5.0 / 14.5; content words
+  29.6 / 41.0). So a mean of eight tokens in 64 numbers loses most rare tokens under a random code too (16 %),
+  and the model's values sit 9 points of tokens and 8 of content words under that yardstick, not far under it.
+  The sentence "the width is not what loses them, the code is" is withdrawn: at 8 tokens to 64 numbers the
+  mean itself is the limit (a member stands about 2.8 standard deviations above the other 49,151 tokens' noise),
+  and each doubling of the numbers per token (twice the width, or half the group) is worth about 13 points of
+  content words on the yardstick (49.5 → 62.7 → 69.9).
+  **Weighted pooling** (`sum_capture_all.py`, `sum_pool.py`; the model's values and groups, only the mean changed,
+  nothing of the model trained; 12 rows, 9 for the probe and 3 held out, 45,147 summaries; two-layer probe; card
+  0, 00:10 – 00:21 UTC). All tokens / rare / mid / common / very common / content words / function words: plain
+  mean, every token equal 59.8 / 16.2 / 29.4 / 47.2 / 80.5 / 39.0 / 72.0; plain mean with the probe's loss
+  weighted by a token's surprisal 59.3 / 19.3 / 33.6 / 50.3 / 76.3 / 42.3 / 67.2; a learned weight from the value
+  itself (65 numbers, the same loss) 58.1 / **26.1** / 41.5 / 52.4 / 69.9 / **47.5** / 58.9; a learned weight per
+  token 59.0 / 22.8 / 41.1 / 53.6 / 71.5 / 46.6 / 61.7. The learned gate weighs content words 2.0, names 1.95,
+  function words 0.79 (rare tokens 2.3, very common 0.87). Letting predictable tokens count less moves content
+  words 42 → 47.5 and rare tokens 19 → 26 at the cost of the common ones: real, and about what the yardstick
+  allows at this form.
+  **What this settles.** At 8 tokens to 64 numbers a summary can hold 40 – 50 % of its content words whatever the
+  code (the model's values 39 – 42, a gate on the mean 47.5, a random code 49.5). The training-side levers at this
+  form are worth single points, which is what every screen since 2026-11-27 measured; the levers that move it
+  are the form: the size (4 tokens a summary: the summaries' share 57 → 74 % on the 64k documents and 49 → 69 % on
+  report summaries with nothing trained, twice the entries in the read) and the width (128 numbers: needs a
+  read trained for it; closed once as a 180-step retrofit, never tried with a longer stage). The four groupings
+  already give each token four summaries, and jointly they hold it among the first 8 choices 88 % of the time.
+  **Decisions.** (1) N18, the read-back loss, is not built: its room at this form is the 8 – 10 points between
+  the model's values and the yardstick, and the reader would still have to be taught to use them. (2) N17 runs
+  as set: it teaches the reader a use (a summary after a report), and its marks stand as written before this
+  entry; this entry says the ceiling above it is low at 8 tokens, so N17 is also read at 4 tokens a summary, as
+  already set. (3) The open question for the protocol is the form for the long stages and for the 0.5B model:
+  4 tokens a summary as the standard read against a wider value; the first costs entries at 10M (2.5M leaf
+  summaries against 1.25M), the second a trained read. Put to the author with these numbers. (4) Owed, when a
+  card is free of the queue: these probes at 4 and 2 tokens a summary.
 
 ## Result
 <Filled in after, by experiment-track.>

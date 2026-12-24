@@ -54,8 +54,11 @@
 > (11) Read-back probes (nothing trained): a summary is the mean of 8 token values, 64 numbers; one summary
 > names 52 – 60 % of its tokens but 5 – 15 % of the rare ones; the four groupings a token is in name it among
 > the first 8 choices 88 % of the time (rare 51), the opened token's values 99.9 % (rare 98). A random code of
-> the same width keeps at least 36 % of rare tokens. Next: a read-back loss (each summary names its tokens),
-> screen N18 after N17.
+> the same width names 69 % of a group's tokens (rare 16, content words 49.5; the model's values 60.5 / 14.5 /
+> 41); 128 numbers 78 %, 256 numbers 82 %. A learned gate on the mean moves content words 42 → 47.5. So at
+> 8 tokens to 64 numbers the mean is the limit (40 – 50 % of content words whatever the code): training-side
+> levers at this form are worth single points, and the levers are the form: the size (4 tokens a summary,
+> nothing trained, twice the entries) and the width (a trained read). A read-back loss (N18) is not built.
 >
 > **v2.4 (2026-12-22): the summary's size, not the data or the objective, sets what the summaries carry.** Three
 > screens on the interim model (600 rows of 128k each, a home card). Worked solutions as a fifth of the rows raise
