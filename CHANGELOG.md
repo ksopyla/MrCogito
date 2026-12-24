@@ -53,6 +53,15 @@ config: `from_pretrained(..., fast_read=True)` applies the fast settings around 
 Fixed on the way: the export failed on this branch's tree code (`from nn import scan_triton` and
 `import nn.concept_tree as ct_mod` became broken lines of the flat file); `tests/test_hub_export.py` passes again.
 
+**Fixed by the tests on five cards (2026-12-25):** the fp16 key copies of `nn/scan_triton.py` were one entry shared
+by the read threads, so a thread could read a copy its stream had not yet written, or another thread could free it
+(two rows on two threads gave two different reads on a T4; with one row, the fp32 copy of the exact fallback scan
+was made lazily inside a thread): each thread now makes and reads its own. The re-rank kernel needed 68 KB of shared
+memory in fp32 and a T4 has 64 KB (the fp32 read crashed there): it takes fewer candidates a program where the card
+has less. The Hub model under 🤗 Transformers 5 (the generation cache is called `cache` there): a cache handed to
+`generate` was refused, and without one every new token read the whole prompt again; it now takes either name
+(`tests/test_hub_export.py` passes under 4.57.6, 5.0.0, 5.12.0 and 5.27.1).
+
 **How:** `evaluation/bench_long_session.py --fast_read` (or the five kernel flags with `--scan_elems 30
 --read_threads 2`); `evaluation/bench_hub_generate.py --hub --fast_read` for the exported model. Tools: `--stream_times`, `--kprof_window` (now with the card's
 idle gaps and its busy time over several streams), `--kprof_stack`, `--kprof_parts`; `check_stream_parity.py`
