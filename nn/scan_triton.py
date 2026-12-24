@@ -51,7 +51,7 @@ if triton is not None:
         if EXTRA:
             ke = tl.load(K + D * sk_d + rn, mask=nm, other=0.0)
         best = tl.full((BQ, BN), float("-inf"), tl.float32)
-        for hh in tl.static_range(H):
+        for hh in range(H):
             q = tl.load(Q + rq[:, None] * sq_c + hh * sq_h + rd[None, :], mask=qm[:, None], other=0.0)
             if LOWP:
                 s = tl.dot(q.to(tl.float16), k, out_dtype=tl.float32)
