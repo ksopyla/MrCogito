@@ -967,10 +967,12 @@ SCAN_DUMP = None
 # bias, mask and group maxima as one fused kernel (nn/scan_triton.py) instead of a product whose 14 numbers per
 # query and concept are written and read back. "ieee": fp32 products (the same scores to float rounding);
 # "tf32x3": fp32-accurate tensor-core products; "fp16": fp16 tensor-core products choose a pool of
-# `SCAN_KERNEL_POOL` × the wanted concepts, rescored in fp32, with the choice proved per query against the fp16
-# error bound (queries without a proof are scanned again in fp32; counted in nn.scan_triton.STATS).
+# `SCAN_KERNEL_POOL` × the wanted concepts (through the maxima of groups of `SCAN_KERNEL_GROUP` concepts), which
+# are rescored in fp32, with the choice proved per query against the fp16 error bound (queries without a proof are
+# scanned again in fp32; counted in nn.scan_triton.STATS).
 SCAN_KERNEL = ""
-SCAN_KERNEL_POOL = 2
+SCAN_KERNEL_POOL = 1.25
+SCAN_KERNEL_GROUP = 16
 SCAN_KERNEL_CFG: dict = {}
 # The top-down read's chunks of queries (2026-12-22). `tree_read_sparse` reads its queries a chunk at a time, sized so
 # a chunk's working memory stays near a number of elements (`per` a query: the candidates' logits, keys and values).
@@ -1277,12 +1279,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             fp16 = SCAN_KERNEL == "fp16"
             rows_v, rows_i = [], []
             for b in range(B):
-                kb, bb = scan_keys[0][b, :, :n_hi], bias[b, :n_hi]
+                kb, bb = scan_keys[0][b], bias[b]  # the row's whole matrix (its fp16 copy is made once), n_hi in use
                 vs, is_ = [], []
                 for a in range(0, ch, step):
                     v, i = scan_triton.fused_scan_top(qa[b, a:a + step], kb, bb, nv[a:a + step], m_top,
-                                                      int(SCAN_GROUP) or 64, prec=SCAN_KERNEL, certify=fp16,
-                                                      pool=int(SCAN_KERNEL_POOL), **SCAN_KERNEL_CFG)
+                                                      int(SCAN_KERNEL_GROUP), prec=SCAN_KERNEL, certify=fp16,
+                                                      pool=float(SCAN_KERNEL_POOL), n=n_hi, **SCAN_KERNEL_CFG)
                     vs.append(v)
                     is_.append(i)
                 v, i = (vs[0], is_[0]) if len(vs) == 1 else (torch.cat(vs), torch.cat(is_))

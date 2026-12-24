@@ -35,9 +35,11 @@ STATS = {"queries": 0, "again": 0}
 
 if triton is not None:
     @triton.jit
-    def _scan_kernel(Q, K, BIAS, NV, S, GM, ch, n, ng, width, sq_c, sq_h, sk_d, ss_c, sg_c,
+    def _scan_kernel(Q, QE, K, KE, BIAS, NV, S, GM, ch, n, ng, width, sq_c, sq_h, sqe_c, sqe_h, sk_d, ss_c, sg_c,
                      H: tl.constexpr, D: tl.constexpr, EXTRA: tl.constexpr, BQ: tl.constexpr, BN: tl.constexpr,
                      G: tl.constexpr, PREC: tl.constexpr, LOWP: tl.constexpr, WRITE_S: tl.constexpr):
+        # Q [ch, h, D] and K [D, n] in the product's precision (fp16 for LOWP, made once outside), QE [ch, h] and
+        # KE [n] the 65th coordinate in fp32 (EXTRA)
         pid_n = tl.program_id(0)
         pid_q = tl.program_id(1)
         rq = pid_q * BQ + tl.arange(0, BQ)
@@ -46,19 +48,17 @@ if triton is not None:
         qm = rq < ch
         nm = rn < n
         k = tl.load(K + rd[:, None] * sk_d + rn[None, :], mask=nm[None, :], other=0.0)          # [D, BN]
-        if LOWP:
-            k = k.to(tl.float16)
         if EXTRA:
-            ke = tl.load(K + D * sk_d + rn, mask=nm, other=0.0)
+            ke = tl.load(KE + rn, mask=nm, other=0.0)
         best = tl.full((BQ, BN), float("-inf"), tl.float32)
         for hh in range(H):
             q = tl.load(Q + rq[:, None] * sq_c + hh * sq_h + rd[None, :], mask=qm[:, None], other=0.0)
             if LOWP:
-                s = tl.dot(q.to(tl.float16), k, out_dtype=tl.float32)
+                s = tl.dot(q, k, out_dtype=tl.float32)
             else:
                 s = tl.dot(q, k, input_precision=PREC, out_dtype=tl.float32)
             if EXTRA:
-                qe = tl.load(Q + rq * sq_c + hh * sq_h + D, mask=qm, other=0.0)
+                qe = tl.load(QE + rq * sqe_c + hh * sqe_h, mask=qm, other=0.0)
                 s += qe[:, None] * ke[None, :]
             best = tl.maximum(best, s)
         b = tl.load(BIAS + rn, mask=nm, other=float("-inf"))
@@ -113,23 +113,30 @@ if triton is not None:
 _KEYS16: dict = {}
 
 
-def _keys_lowp(keys: torch.Tensor, D: int) -> tuple:
-    """The fp16 copy of a key matrix's first D rows and its fp32 last row, kept while the same tensor is passed."""
-    sig = (keys.data_ptr(), tuple(keys.shape), keys._version)
-    hit = _KEYS16.get("sig")
-    if hit != sig:
+def _keys_cached(keys: torch.Tensor, D: int) -> dict:
+    """What a key matrix gives once, kept while the same tensor is passed (a read passes its row's whole matrix
+    and a count of the concepts in use): its fp16 copy of the first D rows, its fp32 last row, its largest column
+    norm (for the fp16 error bound)."""
+    sig = (keys.data_ptr(), tuple(keys.shape), keys.stride(), keys._version)
+    if _KEYS16.get("sig") != sig:
         _KEYS16.clear()
         _KEYS16.update(sig=sig, k16=keys[:D].to(torch.float16).contiguous(),
-                       ke=keys[D].contiguous() if keys.shape[0] > D else None)
-    return _KEYS16["k16"], _KEYS16["ke"]
+                       ke=keys[D].contiguous() if keys.shape[0] > D else None,
+                       a_max=float(keys.norm(dim=0).max()))
+    return _KEYS16
+
+
+def _keys_lowp(keys: torch.Tensor, D: int) -> tuple:
+    c = _keys_cached(keys, D)
+    return c["k16"], c["ke"]
 
 
 def scan_scores_rows(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 64,
                      prec: str = "ieee", bq: int = 8, bn: int = 128, warps: int = 8, stages: int = 2,
-                     write_scores: bool = True):
+                     write_scores: bool = True, n: int = 0):
     """`scan_scores` with the heads as rows of one product per tile (see `_scan_rows_kernel`)."""
     c, h, De = qa.shape
-    n = keys.shape[1]
+    n = int(n) or keys.shape[1]
     D = 64 if De in (64, 65) else De
     extra = De == D + 1
     HP = 1 << max(0, (h - 1).bit_length())
@@ -164,28 +171,35 @@ def scan_scores_rows(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, n
     return S, GM
 
 
-def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 64,
+def scan_scores(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, group: int = 16,
                 prec: str = "ieee", bq: int = 32, bn: int = 128, warps: int = 4, stages: int = 3,
-                write_scores: bool = True):
+                write_scores: bool = True, n: int = 0):
     """qa [c, h, D (+1)] fp32, keys [D (+1), n] fp32, bias [n] fp32 (−inf: never chosen), nv [c] (a query sees the
-    first nv concepts) → scores [c, ng · group] fp32 (−inf past n and where masked) and group maxima [c, ng]."""
+    first nv concepts) → scores [c, ng · group] fp32 (−inf past n and where masked) and group maxima [c, ng]. With
+    prec "fp16" the queries and keys go in as fp16 copies (the keys' copy is kept while the same tensor is passed)."""
     c, h, De = qa.shape
-    n = keys.shape[1]
+    n = int(n) or keys.shape[1]
     D = 64 if De in (64, 65) else De
     extra = De == D + 1
     assert D & (D - 1) == 0 and D >= 16, "head dim: a power of two"
     assert bn % group == 0
     ng = -(-n // group)
     width = ng * group
-    qa = qa.contiguous()
-    keys = keys.contiguous()
+    lowp = prec == "fp16"
+    if lowp:
+        q = qa[..., :D].to(torch.float16).contiguous()
+        k, ke = _keys_lowp(keys, D)
+    else:
+        q, k, ke = qa, keys, (keys[D] if extra else None)
+    qe = qa[..., D] if extra else qa[..., 0]
+    ke = ke if ke is not None else bias
     S = (torch.empty(c, width, device=qa.device, dtype=torch.float32) if write_scores
          else torch.empty(1, device=qa.device, dtype=torch.float32))
     GM = torch.empty(c, ng, device=qa.device, dtype=torch.float32)
-    lowp = prec == "fp16"
     grid = (triton.cdiv(width, bn), triton.cdiv(c, bq))
-    _scan_kernel[grid](qa, keys, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng, width,
-                       qa.stride(0), qa.stride(1), keys.stride(0), S.stride(0) if write_scores else 0, GM.stride(0),
+    _scan_kernel[grid](q, qe, k, ke, bias.contiguous(), nv.to(torch.int32).contiguous(), S, GM, c, n, ng, width,
+                       q.stride(0), q.stride(1), qe.stride(0), qe.stride(1), k.stride(0),
+                       S.stride(0) if write_scores else 0, GM.stride(0),
                        H=h, D=D, EXTRA=extra, BQ=bq, BN=bn, G=group, PREC="ieee" if lowp else prec, LOWP=lowp,
                        WRITE_S=write_scores, num_warps=warps, num_stages=stages)
     return S, GM
@@ -207,7 +221,8 @@ def top_from_groups(S: torch.Tensor, GM: torch.Tensor, m: int, group: int) -> tu
 
 
 def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv: torch.Tensor, m: int,
-                   group: int = 64, prec: str = "ieee", certify: bool = False, pool: int = 2, gamma: float = 0.0,
+                   group: int = 16, prec: str = "ieee", certify: bool = False, pool: float = 1.25,
+                   gamma: float = 0.0,
                    layout: str = "heads", **kw) -> tuple:
     """The scan's best m concepts for the queries qa [c, h, D (+1)]: (values, ids) [c, m] fp32, best first.
 
@@ -221,7 +236,8 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
     if not certify:
         S, GM = fn(qa, keys, bias, nv, group, prec, **kw)
         return top_from_groups(S, GM, m, group)
-    P = min(pool * m, keys.shape[1])
+    n = int(kw.get("n", 0)) or keys.shape[1]
+    P = min(max(int(pool * m), m + 1), n)
     S, GM = fn(qa, keys, bias, nv, group, "fp16", **kw)
     av, ai = top_from_groups(S, GM, P, group)                                            # [c, P] by fp16
     kt = keys.t()                                                                        # [n, D (+1)]
@@ -229,7 +245,7 @@ def fused_scan_top(qa: torch.Tensor, keys: torch.Tensor, bias: torch.Tensor, nv:
     ex = (ex + bias[ai]).masked_fill(av == NEG, NEG)
     top = ex.topk(m, -1)
     tv, ti = top.values, ai.gather(1, top.indices)
-    a_max = float(keys.norm(dim=0).max())
+    a_max = _keys_cached(keys, 64 if qa.shape[-1] in (64, 65) else qa.shape[-1])["a_max"]  # over every column
     qn = qa.norm(dim=-1).amax(-1)                                                        # [c]
     eps = max(2.0 ** -10, gamma) * a_max * qn * 1.01 + 1e-6
     last = av[:, -1]
