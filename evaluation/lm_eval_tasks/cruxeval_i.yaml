@@ -3,6 +3,8 @@
 # Executes code: needs HF_ALLOW_CODE_EVAL=1 and confirm_run_unsafe_code.
 task: cruxeval_i
 dataset_path: cruxeval-org/cruxeval
+dataset_kwargs:
+  revision: b96af0450242eb4da433032b90998f25588a5d0f  # pinned 2026-12-25 (the programs it holds are run)
 unsafe_code: true
 output_type: generate_until
 test_split: test

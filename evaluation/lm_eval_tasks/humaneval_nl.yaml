@@ -9,6 +9,8 @@
 # from the Hub at import time. Needs HF_ALLOW_CODE_EVAL=1 and confirm_run_unsafe_code.
 task: humaneval_nl
 dataset_path: openai/openai_humaneval
+dataset_kwargs:
+  revision: 7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544  # pinned 2026-12-25 (its tests are run)
 unsafe_code: true
 output_type: generate_until
 test_split: test

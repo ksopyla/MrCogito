@@ -4,6 +4,8 @@
 # confirm_run_unsafe_code (evaluation/run_lm_eval_suite.py sets the latter when the variable is set).
 task: cruxeval_o
 dataset_path: cruxeval-org/cruxeval
+dataset_kwargs:
+  revision: b96af0450242eb4da433032b90998f25588a5d0f  # pinned 2026-12-25 (the programs it holds are run)
 unsafe_code: true
 output_type: generate_until
 test_split: test
