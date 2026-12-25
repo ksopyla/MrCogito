@@ -15,6 +15,16 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-25] Test-set overlap scan of the shards a run reads
+
+- `scripts/check_test_overlap.py`: looks up every 13-token window of every shard of a mix phase among the windows of
+  the GSM8K, MATH-500, MATH and MBPP test questions and solutions; per test item and document, the share of its
+  windows found, and whether the final answer stands in the matched span. A second check beside the build's 13-word
+  filter: it reads the tokens the trainer reads, in every source (web text included). Tests:
+  `tests/test_check_test_overlap.py` (planted items across chunk borders, document starts, answer reading).
+- `infra/aws/jobs/e42a_overlap_check.sh`: the scan of m21mix_v7's phase "mid" (25 sources, 154B tokens) on one CPU
+  node, shards streamed through memory; report next to the E42 runs in S3.
+
 ## [2026-12-24] - E42a pilot jobs: a cool-down reads another mix phase; the v7 data build
 
 **Why:** the author approved E42a's two-arm pilot ("Commit and run two arm test").
