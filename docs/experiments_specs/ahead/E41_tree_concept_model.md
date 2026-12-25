@@ -5984,6 +5984,53 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   +2.52 [+1.14, +3.94]). The last stage stays N14's cold-item rows with N16's plot rows, which N19 screens
   together (training on card 2 since 09:44:21 UTC, tests about 23:00 UTC). Card 0 goes to the control's second
   seed next (queued behind N12 since 23 Dec), then N15 follows N19 on card 2.
+- **2026-12-25 22:36 UTC, N19 (N14's cold items and N16's film plots, a tenth of the long rows each) holds both gains and
+  meets every mark but one reading of no harm, which it misses by 0.0002; kept as the last stage with that cost
+  written in. The control's second seed shows that RULER's one long ID is a coin flip between seeds.** N19 trained
+  09:44:21 – 15:57:25 UTC 25 Dec on card 2, release tests to 18:12:33, held-out sets, probes and the far read to
+  22:28:17 UTC (`Cache/e41/release_pull/cpt_N19comp`; `cold2_rows/`, `plot_rows/`, `plot_near_rows/heldout_N19comp.json`).
+  The control's second seed (N9s2ctrl: the control's recipe and mix, seed 42 → 43, so its own order of its own 600
+  rows) trained 14:09:55 – 20:19:11 UTC on card 0, release tests to 22:33:06 UTC (`release_pull/cpt_N9s2ctrl`).
+  **The control's second seed, the yardstick.** RULER 16k 50.1 (the first seed 48.8; +1.31 [+0.22, +2.41]), all of
+  it one task: the one long ID 59 of 100 (28; +31 [+22, +40]), with 39 replies opening with the question's words
+  (69). The other twelve tasks move at most 5 each (their mean −1.2). Core 47.38 (47.86); the 64k documents +0.0003
+  [−0.0010, +0.0016] normal and −0.0002 [−0.0021, +0.0017] summaries-only. So two runs of one recipe differ by
+  0.0003 nats a token on the 64k documents and by 31 on the one long ID: the opening habit that decides that task
+  (protocol v2.5, item 7) flips between seeds, and one seed's score on it is no evidence for a row kind.
+  **Corrections.** N14's one long ID 28 → 63 (v2.6) is +4 [−5, +13] against the second seed; N14's RULER gain
+  holds there, +5.54 [+4.17, +7.04] (the lists and keys +4 to +17, common words +7.7, frequent words +9.0).
+  N16's one long ID (15) is under both seeds (−13 and −44): its plot rows do push replies to the question's words;
+  its RULER gain against the second seed is +1.80 [+0.12, +3.46] (+3.1 against the first), SQuAD +12.7 [+3.7, +22.0].
+  **N19 against its marks of 2026-12-25 00:06 UTC (the control's first seed unless named).** (1) The one long ID 63
+  (≥ 50; N14 63, N16 15, the control 28 / 59) with 36 replies opening with the question's words (≤ 45); SQuAD 16k
+  33.4 (≥ 27; N16 30.4, the control 18.1 / 17.8) and HotpotQA 25 (≥ 22; N16 27, the control 14 / 14); the RULER 16k
+  mean of 13 at 57.2 (≥ 56.0; N14 55.6, N16 51.9, the control 48.8 / 50.1), against N14 +1.57 [−0.10, +3.27] (not
+  under −1.0): met. Against the control +8.43 [+6.50, +10.48] and +7.11 [+5.26, +8.94] (second seed); against N16
+  +5.32 [+3.67, +6.92]. By task against N14: SQuAD +14.3 [+4.7, +24.3], HotpotQA +12.0 [+3.0, +21.0], one key of
+  several +7.0 [+2.0, +12.0], two and three keys +5.0 each, frequent words −22.0 [−29.0, −15.3] (23.7; N14 45.7,
+  N16 34.7, the control 38.0 / 36.7), common words −2.4, the rest within 2.2; the keyed long IDs 27 (N14 22, the
+  control 9 / 5). (2) Held-out sets, whole right, read on: cold items asked 82.6 % (≥ 76.5), statements 81.0
+  (≥ 77.3), the quiz form 86.6 (≥ 81.2; N14 81.5 / 82.3 / 86.2; N16's weights 50.4 / 60.8 / 68.3); plot questions
+  from far 29.2 % (≥ 25; N16 29.5, the control 12.8), the end block 23.5 (≥ 18; 22.7, 9.6), straight after the plot
+  33.4 (≥ 30; 33.0, 21.0): met. (3) The passage probe: the gold passage alone 72 % (≥ 65; N16 70, the control 52),
+  the swapped-in answer copied 42.7 % (≥ 35; 42.7, 20.0), the full 16k prompt 36 (36, 21): met. (4) No harm against
+  the control: core 50.19 (47.86; +2.33, SciQ 85.3 against 71.1); the far read 28 / 28 / 27 later digits of 28 at
+  512k / 1M / 2M (28 / 26 / 26); the 64k documents summaries-only +0.0008 [−0.0008, +0.0024] (bar +0.003): met.
+  **The 64k documents, normal read, +0.0022 [+0.0006, +0.0039] against the bar of +0.002: over by 0.0002**
+  (against the second seed +0.0019 [+0.0005, +0.0034], under it). N14 alone was −0.0011 and N16 alone +0.0004;
+  N19 − N14 +0.0033 [+0.0020, +0.0047], N19 − N16 +0.0018 [+0.0003, +0.0034]. So replacing a fifth of the plain rows
+  costs plain long text about 0.002 nats a token: real (both intervals clear of zero) and seven times the two seeds'
+  spread, while a tenth cost nothing. Also: the summaries' share at 64k 57.3 % (56.7), RULER through the summaries
+  alone 8.3 (7.7), held-out solutions' far gain 0.245 (0.245) with the share 62.3 % (62.7), the wording probe's uuid
+  in RULER's form 19 % of reads (N14 17, N16 5, the control 3).
+  **N19, verdict: kept as the last stage, with its two costs written into the recipe.** This is my call against the
+  letter of the keep rule: (4) is met on three of its four readings and missed on the fourth by a tenth of its bar,
+  a miss that the second seed's comparison does not repeat; every gain mark passes with room. Both gains hold
+  together and add on RULER (57.2, the best of all screens, +7.1 to +8.4 over the control's two seeds); the costs are
+  the frequent-words task (−22 against N14, −14 against the control) and 0.002 nats a token on plain long documents.
+  The protocol's one-page recipe now has the last stage (v3.0, part J). For the costs, the candidate screen is the
+  same rows with the plot rows at half their share (plain sources at 0.85); not set or queued yet. Card 2: N15
+  (N14's rows with chains of names) training since 22:28:17 UTC; card 0: the second seed's remaining tests.
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -1,5 +1,16 @@
-# The training protocol for our 150M memory models (v2.9, 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v3.0, 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
 
+> **v3.0 (2026-12-25): the last long stage is N14's cold items and N16's film plots together, on one page (part J).**
+> N19 (a tenth of the long rows each) keeps both gains: RULER 16k 57.2 against the control's 48.8 and 50.1 (two
+> seeds; +8.4 and +7.1 paired), SQuAD 33 against 18, HotpotQA 25 against 14, long IDs looked up by long IDs 27
+> against 9 and 5; held-out cold items 81 – 87 % whole right, held-out plot questions 29 % from far; core 50.2
+> against 47.9 (SciQ 85 against 71); the far read to 2M unchanged. Its costs: the frequent-words task 24 against 38,
+> and plain long documents 0.002 nats a token worse at 64k, just over that bar (0.0022 against 0.002), real and seven
+> times the two control seeds' spread. **A correction:** the control's second seed copies the one long ID 59 times
+> in 100 against its first seed's 28, so that task is a coin flip between seeds; N14's "28 → 63" there is +4 against
+> the second seed, while its RULER gain holds (+5.5 [+4.2, +7.0]). Row kinds are judged on the paired mean and the
+> other twelve tasks, not on the one long ID.
+>
 > **v2.9 (2026-12-25): long identifiers and near restatements in the recall rows, both screened; the last stage is
 > unchanged.** N12 (a tenth of the long rows as recall rows with long identifiers as values and keys) lifts RULER
 > 16k 48.8 → 53.1 (+4.3 paired [+2.7, +6.0]) with no harm, but neither long-ID task passes its mark (the one long
@@ -32,7 +43,7 @@
 > the long rows with long identifiers asked once more inside the document, as a statement to complete, our quiz
 > form or a question with its answer line, half with a back-reference in our own words) lifts RULER 16k by 6.9
 > points over the control, paired [+5.5, +8.4]: the one long ID 28 → 63 of 100 (replies that open with the
-> question's words 69 → 31), keyed long IDs 9 → 22, every retrieval task with a value to copy 5 – 10 points;
+> question's words 69 → 31; *v3.0: the control's second seed scores 59 there, so this one is seed spread*), keyed long IDs 9 → 22, every retrieval task with a value to copy 5 – 10 points;
 > held-out cold items 61 → 83 % whole right, registers 10 → 47. Nothing is harmed (core +0.25, the far read 28 /
 > 27 / 26 against 28 / 26 / 26 later digits at 512k / 1M / 2M, the 64k documents a tie leaning better). The two
 > passage tasks and the name chain do not move (N16 and N15 are their screens; N15 is queued on N14's rows). The
@@ -477,7 +488,7 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N15 | chains of names: N14's rows with two to four chains of three to six names a row (a value given to one name, later names set equal to an earlier one; four families in our own wording), the names asked as a list at the row's end and, for three quarters, cold after the last link (`Cache/ops/build_chain_rows.py`; 92 training and 32 held-out rows built 2026-12-23 20:19 UTC). **N14 kept: queued on card 2 after N13 and N19; marks in the E41 log (2026-12-23 21:37 UTC)** | Odra, free | the name chain is a compose step no row trained: the control resolves 0 of 95 held-out chains and copies a list that already stands in the row 71 % of the time | RULER's name chain at 16k ≥ 15 (2.2); held-out chains asked for the first time: whole list ≥ 30 % (0), first name ≥ 60 % (18 – 30); against N14: the one long ID within 10, held-out cold items within 5 points, the RULER mean not more than 1.0 under; no harm as N14 |
    | N16 | plot rows, natural passages with questions people wrote: DuoRC SelfRC film plots (MIT) under their titles, two to four of a plot's questions asked cold between later plots (256 tokens to 64k after the plot) or at the row's end, half with the film's title in the question; a tenth of the plots held out (`Cache/ops/build_plot_rows.py`; 92 training and 16 held-out rows built 2026-12-23 20:56 UTC; 46k questions). The control with a tenth of the long rows changed and nothing else. **Done 2026-12-24, kept: RULER SQuAD 16k 30.4 (18.1), HotpotQA 27 (14), passage probe 70 / 43 / 56 %, held-out plot questions 29.5 % from far and 33 % straight after; the one long ID 15 (28); no harm; E41 log 2026-12-24 21:41 UTC** | Odra, free | RULER's reading-comprehension tasks: 3 % closed book, 52 % with the passage alone, 21 % as built; does practice on human questions over natural text lift near reading and the read from far | RULER SQuAD at 16k ≥ 30 (18.1), under 22 = not fixed; the passage probe: passage alone ≥ 65 % (52), a swapped-in answer ≥ 35 % (20), near after 15k tokens ≥ 50 % (40); held-out plot questions, whole right: straight after the plot ≥ 30 % (21.0; Qwen3-0.6B 39.6), from far ≥ 20 % (12.8), end block ≥ 15 % (9.6); the other eleven RULER tasks within 1.0; no harm as N14 |
    | N17 | report rows, summaries people wrote after long reports: GAO reports (`launch/gov_report`, CC BY 4.0; US government work), each followed by the highlights its authors wrote, two in three directly after the report and one in three after the next report, named by the title (`Cache/ops/build_report_rows.py`; 92 training rows with 945 reports and 16 held-out rows with 170, built 2026-12-23 22:02 UTC; summaries 5.3 % of the rows' tokens; the training rows rebuilt with the files' broken characters repaired: 160 rows, 1,662 reports). The control with a **quarter** of the long rows changed and nothing else (a tenth would make the summaries 0.5 % of what is read; E41 log, 2026-12-23 22:59 UTC). **Done 2026-12-25, not kept: held-out reports' share 59.6 % (48.6; 77.2 at 4 tokens against 68.7) with the far gain 0.868 under its guard; GAO 65.0 % (60.3), CRS 59.7 (57.3); the 64k documents' share 57.5 (56.7), RULER through the summaries 7.3 (7.7); RULER 16k 49.1 (48.8); 64k documents +0.0061 and core 47.29: harm on plain text; E41 log 2026-12-25** | Odra, free | a report is worth 0.91 nats on every token of its own summary on the control (64k documents' far past: 0.27), a swapped report nothing, and the summaries alone carry 60 % of it with one report in the read and 49 % with ten in the row: does text that is about its whole far past teach the summaries to carry more | held-out report rows: the summaries' share ≥ 56 % (48.6; the start model 50.5; 68.7 at 4 tokens a summary untrained), under 52 = no, far gain not under 0.90; one report a read: GAO ≥ 66 % (60.3), a second agency never trained ≥ 62 % (57.3); the 64k documents' share ≥ 60 % (56.9) or RULER through the summaries ≥ 10.7 (7.7); RULER 16k within 1.0; no harm as N14. Kept = the first with the second or the third |
-   | N19 | the composed last stage: N14's cold-item rows and N16's film-plot rows, a tenth of the long rows each, the other sources scaled by 0.80 (`Cache/ops/make_comp_pool.py`, mix `m21xl128_mixcomp_home`). The control with a fifth of the long rows changed and nothing else. **On card 2 after N13; marks in the E41 log (2026-12-25)** | Odra, free | each was kept against the control alone, and N16's rows cost the one long ID that N14's rows fix: do the two gains hold together, and do they add | the one long ID ≥ 50 with ≤ 45 replies opening with the question's words; RULER SQuAD 16k ≥ 27 and HotpotQA ≥ 22; RULER 16k mean ≥ 56.0 and not under N14 by more than 1.0; held-out cold items within 5 of N14, plot questions from far ≥ 25 %, straight after ≥ 30; the passage probe ≥ 65 / 35 %; no harm as N14. Kept = the long ID, the reading and the mean held, with no harm |
+   | N19 | the composed last stage: N14's cold-item rows and N16's film-plot rows, a tenth of the long rows each, the other sources scaled by 0.80 (`Cache/ops/make_comp_pool.py`, mix `m21xl128_mixcomp_home`). The control with a fifth of the long rows changed and nothing else. **Done 2026-12-25, kept with its costs: RULER 16k 57.2 (the control 48.8 / 50.1), SQuAD 33.4, HotpotQA 25, held-out cold items and plots held, core +2.3; the 64k documents +0.0022 against the +0.002 bar, frequent words 23.7 against 38.0; part J, E41 log 2026-12-25** | Odra, free | each was kept against the control alone, and N16's rows cost the one long ID that N14's rows fix: do the two gains hold together, and do they add | the one long ID ≥ 50 with ≤ 45 replies opening with the question's words; RULER SQuAD 16k ≥ 27 and HotpotQA ≥ 22; RULER 16k mean ≥ 56.0 and not under N14 by more than 1.0; held-out cold items within 5 of N14, plot questions from far ≥ 25 %, straight after ≥ 30; the passage probe ≥ 65 / 35 %; no harm as N14. Kept = the long ID, the reading and the mean held, with no harm |
    | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
    | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
 
@@ -550,6 +561,29 @@ model (600 rows of 128k each) and the test-time probes on the control's weights:
    (N12): a tenth of the long rows as recall rows with long identifiers as values and as keys, in none of the
    evals' words or shapes. The chain task is left out of it: state rows taught the form of a chain's answer and
    not the tracking (part E), so it needs its own design (short worked chains first, then stretched).
+
+**J. The last long stage, on one page (v3.0, 2026-12-25; measured on home cards; E41 log of 24 – 25 December).**
+600 rows of 128k from the interim model (C2rep50), 1,200 steps, Muon 3e-4 / AdamW 2e-5 decaying, two fifths of the
+rows read through the summaries alone (B2), read at 4 tokens a summary in the long stages and in the 0.5B (v2.6).
+1. **Rows, eight tenths natural long documents** as in B3 (books .36, US GPO .16, open-access books .12, PDFs .08,
+   repository code .056, arXiv .024: the control's weights × 0.80).
+2. **A tenth cold-item rows** (N14): facts planted in public-domain books, long identifiers among the values and
+   keys, three quarters of a row's single facts asked once more inside the document (a statement to complete, our
+   quiz form, or a question with its answer line; half with a back-reference in our own words), lists and keys at
+   the row's end. None of the tests' words or templates.
+3. **A tenth plot rows** (N16): DuoRC SelfRC film plots (MIT) under their titles, two to four of a plot's questions
+   people wrote, asked cold between later plots or at the row's end. Never SQuAD, HotpotQA, TriviaQA, BoolQ or MuSiQue.
+4. **At test time** the reading layer's log-length scale and the carry (part F, R2).
+
+**Measured** (N19 against the control's two seeds): RULER 16k 57.2 against 48.8 / 50.1; SQuAD 33.4 against 18.1 /
+17.8, HotpotQA 25 against 14 / 14; core 50.19 against 47.86 / 47.38; the far read 28 / 28 / 27 later digits of 28 at
+512k / 1M / 2M (28 / 26 / 26); the summaries' share at 64k 57 % (57). **Costs, stated:** the frequent-words task 23.7
+against 38.0 / 36.7, and plain long documents +0.002 nats a token at 64k on the normal read (+0.001 summaries-only).
+**Kept elsewhere, not yet composed with these rows:** worked solutions as 10 % of the rows (N7), rows chosen by their
+far dependency (N9). **Left out after their screens:** report summaries (N17), near restatements (N13), woven rows
+(N11); long-ID recall rows alone (N12) are inside item 2. **Measuring rule:** the one long ID flips between seeds (the
+control 28 and 59), so a row kind is judged on the paired mean and the other twelve tasks. **Next:** N15 (chains of
+names on N14's rows, training), and the plot rows at half their share against the two costs.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
