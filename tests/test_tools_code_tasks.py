@@ -263,3 +263,12 @@ def test_lm_eval_indexes_the_tasks():
     tm = TaskManager(include_path=str(TASKS_DIR))
     for name in ("bfcl_simple_ast", "bfcl_irrelevance", "when2call_mcq", "cruxeval_o", "cruxeval_i", "humaneval_nl"):
         assert name in tm.all_tasks, name
+
+
+def test_call_without_tags_from_a_special_token_tokenizer():
+    """Qwen3 holds <tool_call> as a special token; decoded without it, a reply reads `[]{...}` or `junk\\n{...}`."""
+    r = '[]{"name": "math.factorial", "arguments": {"number": 5}}\n[]{"name": "math.factorial", "arguments": {"number": 5}}'
+    assert tcu.parse_tool_call(r) == ("math.factorial", {"number": 5})
+    assert tcu.parse_tool_call('rieving\n{"name": "f", "arguments": {"a": 1}}\nrieving') == ("f", {"a": 1})
+    assert tcu.parse_tool_call("An octopus has eight arms {really}.") is None
+    assert tcu.bfcl_irrelevance_process_results({}, ['Sure.\n{"name": "f", "arguments": {}}'])["acc"] == 0.0

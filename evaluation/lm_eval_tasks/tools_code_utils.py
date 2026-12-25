@@ -278,13 +278,26 @@ def parse_tool_call(reply: str) -> tuple[str, dict] | None:
     """The first tool call of a reply as (name, arguments), else None.
 
     The JSON object inside the first `<tool_call>` block (a missing `</tool_call>` is accepted: generation stops on
-    it, so it is usually absent); with no block, a reply that is itself a JSON call object. A Python-style call
-    (`fn(a=1)`, `[fn(a=1)]`) is the fallback in both cases. "arguments" may also be called "parameters" or be a JSON
-    string."""
+    it, so it is usually absent); with no block, a reply that is itself a JSON call object, then a Python-style call
+    (`fn(a=1)`, `[fn(a=1)]`), then the first JSON call object anywhere in the reply. That last case is a tokenizer
+    that holds `<tool_call>` as a special token (Qwen3's): the harness decodes replies without special tokens, so its
+    tags vanish (Odra, 2026-12-25: Qwen3-0.6B-Base's calls read `[]{"name": ...}` and scored 7 %). "arguments" may also
+    be called "parameters" or be a JSON string."""
     if "<tool_call>" in reply:
         body = reply.split("<tool_call>", 1)[1].split("</tool_call>", 1)[0]
         return _json_call(body) or _python_call(body)
-    return _json_call(reply) or _python_call(reply)
+    return _json_call(reply) or _python_call(reply) or _first_json_call(reply)
+
+
+def _first_json_call(text: str, tries: int = 32) -> tuple[str, dict] | None:
+    """The first JSON object in `text` that is a call ({"name", "arguments"}), trying at most `tries` "{" positions."""
+    for n, m in enumerate(re.finditer(r"\{", text)):
+        if n >= tries:
+            break
+        call = _json_call(text[m.start():])
+        if call:
+            return call
+    return None
 
 
 # BFCL's Python type names (bfcl_eval PYTHON_TYPE_MAPPING), plus the JSON-schema names for safety.
