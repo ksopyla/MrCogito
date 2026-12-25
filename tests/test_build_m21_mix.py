@@ -594,3 +594,181 @@ def test_documents_opt_in_to_decontamination(tmp_path):
     assert f["counters"]["decontam_drop_gsm8k"] == 1 and f["documents"] + f["val"]["documents"] == 39
     assert f["decontamination"]["dropped"] == {"gsm8k": 1}
     assert "decontam_dropped" not in w["counters"] and w["documents"] + w["val"]["documents"] == 40
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# E42a main stage (m21mix_v8, 2026-12-25): the 13-token rule, request -> solution pairs, tool conversations
+# ---------------------------------------------------------------------------------------------------------------
+def _tok_index(texts, names=("t",), n=13, frac=0.5):
+    """A TokenDecontam over FakeTok ids, built the way build_token_decontam builds it (all texts in test 0)."""
+    from collections import Counter
+
+    tok = FakeTok()
+    hs, own, size = [], [], []
+    for j, s in enumerate(texts):
+        ids = tok.encode_batch([s, " " + s, s.strip()])
+        h = np.unique(np.concatenate([m21.token_window_hashes(x, n) for x in ids]))
+        hs.append(h); own.append(np.full(len(h), j, np.int32)); size.append(len(h))
+    H, O = np.concatenate(hs), np.concatenate(own)
+    order = np.lexsort((O, H)); H, O = H[order], O[order]
+    keys, start = np.unique(H, return_index=True)
+    return m21.TokenDecontam(n, frac, keys, np.append(start, len(H)), O, np.asarray(size),
+                             np.zeros(len(texts), np.int16), list(names))
+
+
+def test_token_windows_are_the_overlap_scans():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cto2", Path(__file__).resolve().parents[1] / "scripts/check_test_overlap.py")
+    cto = importlib.util.module_from_spec(spec); spec.loader.exec_module(cto)
+    t = np.random.default_rng(0).integers(1, 49152, 300).astype(np.uint16)
+    assert np.array_equal(m21.token_window_hashes(t, 13), cto.window_hashes(t, 13))
+
+
+def test_token_rule_drops_half_an_item_not_one_shared_window():
+    item = "Find the smallest positive integer n such that n squared ends in the digits 444 exactly."
+    dc = _tok_index([item])
+    tok = FakeTok()
+    ids = lambda s: tok.encode_batch([s])[0]
+    assert dc.drop(ids("Problem 3. " + item + " Show your work.")) == ["t"]           # the item, verbatim
+    assert dc.drop(ids("Notes: " + item[: len(item) * 2 // 3] + " and so on.")) == ["t"]  # two thirds of it
+    assert dc.drop(ids("Notes: " + item[: len(item) // 4] + " and so on.")) == []    # a quarter: kept
+    assert dc.drop(ids(item[:13])) == []   # one window only
+    assert dc.drop(ids("short")) == []
+
+
+def test_filters_json_path_and_prefix():
+    row = {"j": json.dumps({"logical_correctness": {"score": 5}}), "fb": "Correct output! Well done", "bad": "{oops"}
+    assert m21.passes(row, [{"column": "j", "json": "logical_correctness.score", "min": 5}])
+    assert not m21.passes(row, [{"column": "j", "json": "logical_correctness.score", "min": 6}])
+    assert not m21.passes(row, [{"column": "bad", "json": "a.b", "min": 1}])
+    assert m21.passes(row, [{"column": "fb", "prefix": ["Correct output", "Feasible input"]}])
+    assert not m21.passes({"fb": "[Mismatch] Your output"}, [{"column": "fb", "prefix": ["Correct output"]}])
+
+
+def test_trace_without_reasoning():
+    from collections import Counter
+    c = Counter()
+    r = m21.TraceRenderer({"name": "oci", "question_column": "input", "answer_column": "output", "reasoning": "none"},
+                          None, c)
+    assert r.columns == ["input", "output"]
+    key, doc = r.render({"input": "Write a function that adds two numbers.", "output": "def add(a, b):\n    return a + b"})
+    assert doc == "Question:\nWrite a function that adds two numbers.\n\nAnswer:\ndef add(a, b):\n    return a + b"
+    assert r.render({"input": "Write a function that adds two numbers.", "output": " "}) is None
+    with pytest.raises(ValueError):
+        m21.TraceRenderer({"name": "x", "question_column": "q", "reasoning": "none"}, None, Counter())
+
+
+def _tools_renderer(**spec):
+    from collections import Counter
+    c = Counter()
+    return m21.ToolsRenderer({"name": "t", **spec}, None, c), c
+
+
+def test_tools_openai_style_with_json_arguments_and_hidden_reasoning_dropped():
+    r, c = _tools_renderer(id_column="uuid")
+    row = {"uuid": "u1",
+           "tools": [{"type": "function", "function": {"name": "weather", "description": "Current weather.",
+                                                       "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}}],
+           "messages": [{"role": "system", "content": ""},
+                        {"role": "user", "content": "Weather in Oslo?"},
+                        {"role": "assistant", "reasoning_content": "SECRET", "content": None,
+                         "tool_calls": [{"id": "x", "type": "function",
+                                         "function": {"name": "weather", "arguments": "{\"city\": \"Oslo\"}"}}]},
+                        {"role": "tool", "content": "{\"temp\": 3}", "tool_call_id": "x"},
+                        {"role": "assistant", "content": "<think>also secret</think>It is 3 degrees."}]}
+    (key, doc), = r.render(row)
+    assert key == "u1"
+    assert doc == ('Tools:\n<tools>\n[{"name": "weather", "description": "Current weather.", "parameters": {"type": '
+                   '"object", "properties": {"city": {"type": "string"}}}}]\n</tools>\n\nUser:\nWeather in Oslo?\n\n'
+                   'Assistant:\n<tool_call>\n{"name": "weather", "arguments": {"city": "Oslo"}}\n</tool_call>\n\n'
+                   'Tool result:\n{"temp": 3}\n\nAssistant:\nIt is 3 degrees.')
+    assert "SECRET" not in doc and "secret" not in doc and c["tools_calls"] == 1
+
+
+def test_tools_toucan_strings_and_when2call_tool_strings():
+    r, _ = _tools_renderer()
+    toucan = {"tools": json.dumps([{"type": "function", "function": {"name": "rhyme", "description": "d", "parameters": {}}}]),
+              "messages": json.dumps([{"role": "user", "content": "Rhyme with smile"},
+                                      {"role": "assistant", "content": "Let me look."},
+                                      {"role": "tool_call", "content": "{'name': 'rhyme', 'arguments': '{\"word\": \"smile\"}'}"},
+                                      {"role": "tool_response", "content": "['aisle', 'while']"},
+                                      {"role": "assistant", "content": "Try 'while'."}])}
+    (_, doc), = r.render(toucan)
+    assert ('Assistant:\nLet me look.\n<tool_call>\n{"name": "rhyme", "arguments": {"word": "smile"}}\n</tool_call>'
+            '\n\nTool result:\n[\'aisle\', \'while\']') in doc
+    w2c = {"tools": ['{"name": "stations", "description": "EV stations", "parameters": {"type": "object"}}'],
+           "messages": [{"role": "user", "content": "Trending topics in NYC?"},
+                        {"role": "assistant", "content": "I cannot look that up."}]}
+    (_, doc), = r.render(w2c)
+    assert doc.startswith('Tools:\n<tools>\n[{"name": "stations"') and doc.endswith("Assistant:\nI cannot look that up.")
+
+
+def test_tools_long_run_split_at_turns_each_piece_keeps_the_task(tmp_path):
+    r, c = _tools_renderer(messages_column="trajectory", tools_column="tools", system="drop", split_chars=400,
+                           max_result_chars=60)
+    traj = [{"role": "system", "content": "long boilerplate " * 20}, {"role": "user", "content": "Fix bug 42 in parser.py"}]
+    for i in range(12):
+        traj += [{"role": "assistant", "content": f"step {i}",
+                  "tool_calls": [{"function": {"name": "bash", "arguments": json.dumps({"cmd": f"ls {i}"})}}]},
+                 {"role": "tool", "content": "x" * 200}]
+    got = r.render({"trajectory": traj, "tools": [{"function": {"name": "bash", "description": None, "parameters": None}}]})
+    assert len(got) > 2 and len({k for k, _ in got}) == 1
+    for _, doc in got:
+        assert doc.startswith('Tools:\n<tools>\n[{"name": "bash"}]\n</tools>\n\nUser:\nFix bug 42 in parser.py')
+        assert "boilerplate" not in doc and "characters cut" in doc
+    steps = [int(s.split()[1]) for _, d in got for s in d.split("\n") if s.startswith("step ")]
+    assert steps == list(range(12))   # every turn once, in order
+    assert c["tools_split"] == 1 and c["tools_pieces"] == len(got)
+
+
+def test_tools_source_built_with_the_token_rule(tmp_path):
+    item = "Write a python function to remove the first and last occurrence of a given character from the string."
+    write_parquet(tmp_path / "tests" / "mbpp" / "test-0.parquet", [{"text": item, "code": "def f(s, c): pass"}])
+    rows = []
+    for i in range(30):
+        task = item if i == 4 else f"Task number {i}: list the files in folder {i} and count them for me please"
+        rows.append({"uuid": f"c{i}", "tools": json.dumps([{"name": "ls", "description": "list", "parameters": {}}]),
+                     "messages": json.dumps([{"role": "user", "content": task},
+                                             {"role": "assistant", "content": f"Calling ls {i}."}])})
+    write_parquet(tmp_path / "raw" / "agent" / "a.parquet", rows)
+    dec = {"ngram": 13, "token_ngram": 13, "token_frac": 0.5,
+           "tests": [{"name": "mbpp", "local": str(tmp_path / "tests" / "mbpp"), "files": "test-*.parquet",
+                      "fields": ["text", "code"]}]}
+    src = [{"name": "agent", "kind": "tools", "local": str(tmp_path / "raw" / "agent"), "files": "*.parquet",
+            "id_column": "uuid", "target_tokens": 10 ** 9, "decontaminate": "tokens"}]
+    rc, out, _ = build(tmp_path, src, decontamination=dec)
+    assert rc == 0
+    d = done_of(out, "agent")
+    assert d["counters"]["decontam_drop_mbpp"] == 1 and d["documents"] + d["val"]["documents"] == 29
+    assert d["decontamination"]["mode"] == "tokens" and d["decontamination"]["dropped"] == {"mbpp": 1}
+    texts = split_texts(out, "agent", "train") + split_texts(out, "agent", "val")
+    assert not any("first and last occurrence" in t for t in texts)
+    assert all(t.startswith("Tools:\n<tools>\n") for t in texts)
+    assert (out / "decontam_tok13.npz").exists()
+
+
+def test_token_rule_short_texts_need_a_full_match_and_a_minimum_size():
+    """A short test text (CRUXEval's "[1, 2, 3, 4, 5]": 4 windows) must be held whole, and a text under min_size
+    windows is not checked: half of a short generic text is in plenty of clean code."""
+    short = "[1, 2, 3, 4, 5, 6]"            # FakeTok: one id per byte; 6 windows of 13 + 1 of the " "-led copy
+    tiny = "[1, 2, 3, 4, 5]"                # 3 windows + 1
+    dc = _tok_index([short, tiny])
+    assert dc.size.tolist() == [7, 4]
+    dc.min_windows, dc.min_size = 6, 5
+    tok = FakeTok()
+    ids = lambda s: tok.encode_batch([s])[0]
+    assert dc.drop(ids("x = [1, 2, 3, 4, 5, 9]")) == []      # half of `short`: kept now
+    assert dc.drop(ids("x = [1, 2, 3, 4, 5, 6] + y")) == ["t"]  # all of it
+    assert dc.drop(ids("x = [1, 2, 3, 4, 5]; y")) == []       # `tiny` is under min_size: not checked
+
+
+def test_tools_shell_results_as_plain_output():
+    r, _ = _tools_renderer()
+    row = {"messages": [{"role": "user", "content": "List the repo"},
+                        {"role": "assistant", "content": "",
+                         "tool_calls": [{"function": {"name": "bash", "arguments": "{\"command\": \"ls\"}"}}]},
+                        {"role": "tool", "content": json.dumps({"returncode": 0, "output": "a.py\nb.py\n"})},
+                        {"role": "tool", "content": [{"type": "text", "text": "line 1"}, {"type": "text", "text": "line 2"}]},
+                        {"role": "assistant", "content": "Two files."}]}
+    (_, doc), = r.render(row)
+    assert "Tool result:\na.py\nb.py\n[exit code 0]\n\nTool result:\nline 1\nline 2\n\nAssistant:\nTwo files." in doc

@@ -41,8 +41,14 @@ Source kinds (recipe "kind"):
              generated_solution / expected_answer; SYNTH: query / synthetic_reasoning / synthetic_answer) set
              "reasoning_column" and "answer_column" instead of "response_column"; no <think> tags are then needed.
   docs sources with "decontaminate": true are checked against the same test n-grams (opt-in: web text is not).
+  tools      (E42a main stage, m21mix_v8) conversations with tools — tool calling, coding-agent runs — in one
+             plain-text layout (Tools / System / User / Assistant with <tool_call> blocks / Tool result), hidden
+             reasoning dropped, long runs split at turn boundaries (ToolsRenderer). trace sources may set
+             "reasoning": "none" for request -> solution pairs (Question / Answer).
   external   built by another script (or an earlier mix version: "built_in"); never built here, but listed in
              mix.json when its done.json is in DIR.
+  Any source may set "decontaminate": "tokens": every document it writes is checked against the recipe's test sets
+  by 13-token windows (TokenDecontam; the rule scripts/check_test_overlap.py --index scans and scrubs by).
 
 Decontamination (recipe "decontamination": {"ngram": 13, "tests": [{"name", "repo", "files", "fields"}, ...]}): the
 word n-grams (lower-cased, split on whitespace) of every field of every test item are hashed once into
@@ -184,13 +190,35 @@ class Raw:
         self._fs = None
 
     def listing(self, spec: dict) -> dict[str, int]:
-        """{path: bytes} of every file of the source's repo (or local directory)."""
+        """{path: bytes} of every file of the source's repo (or local directory). "list_path" (a folder or a list of
+        folders): only the files under it, listed folder by folder (a repo of more than 100,000 files, such as
+        allenai/dolma3.5_pool, lists only its first 100,000 in one call)."""
         if spec.get("local"):
             root = Path(spec["local"])
             if not root.is_dir():
                 raise FileNotFoundError(f"local source directory {root} does not exist")
             return {str(p.relative_to(root)): p.stat().st_size for p in sorted(root.rglob("*")) if p.is_file()}
         repo = spec["repo"]
+        sub = spec.get("list_path")
+        if sub:
+            subs = [sub] if isinstance(sub, str) else list(sub)
+            key = repo + "::" + ",".join(subs)
+            if key not in self._lists:
+                from huggingface_hub import HfApi
+
+                tok = hub_token(spec)
+
+                def go_tree():
+                    api, got = HfApi(token=tok), {}
+                    for p in subs:
+                        for it in api.list_repo_tree(repo, path_in_repo=p, repo_type="dataset", recursive=True,
+                                                     token=tok):
+                            if getattr(it, "size", None) is not None:  # a file (folders have no size)
+                                got[it.path] = int(it.size)
+                    return got
+
+                self._lists[key] = retry(go_tree, f"list {repo} {subs}")
+            return self._lists[key]
         if repo not in self._lists:
             from huggingface_hub import HfApi
 
@@ -312,10 +340,19 @@ def as_filters(f) -> list[dict]:
 
 
 def passes(row: dict, filters: list[dict]) -> bool:
-    """Row filter: {"column": c, "min": x} (value >= x), "max" (value <= x), "in" (value in list). None fails."""
+    """Row filter: {"column": c, "min": x} (value >= x), "max" (value <= x), "in" (value in list), "prefix" (a string
+    value starting with one of a list). "json": a dotted path inside a column that holds a JSON string
+    (OpenCodeInstruct's llm_judgement). None (or JSON that does not parse) fails."""
     for flt in filters:
         v = get_path(row, flt["column"])
+        if v is not None and flt.get("json"):
+            try:
+                v = get_path(json.loads(v) if isinstance(v, str) else v, flt["json"])
+            except (ValueError, TypeError):
+                v = None
         if v is None:
+            return False
+        if "prefix" in flt and not (isinstance(v, str) and v.startswith(tuple(flt["prefix"]))):
             return False
         if "min" in flt and not v >= flt["min"]:
             return False
@@ -650,9 +687,12 @@ def make_doc(ids: np.ndarray, eot: int) -> np.ndarray:
 
 
 def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, c: Counter, raw_files: list[dict],
-             prog: Progress, trace: TraceRenderer | None = None, decontam: Decontam | None = None) -> None:
-    """kinds "docs", "chat" and "trace" (with its renderer): one row = one document. `decontam` (documents with
-    "decontaminate": true) drops a document sharing an n-gram with a test item, counted like a trace's."""
+             prog: Progress, trace=None, decontam: Decontam | None = None,
+             tdc: "TokenDecontam | None" = None) -> None:
+    """kinds "docs", "chat", "trace" and "tools" (the last two with their renderer; a "tools" row may give several
+    documents): one row = one document. `decontam` (documents with "decontaminate": true) drops a document sharing
+    an n-gram with a test item, counted like a trace's; `tdc` ("decontaminate": "tokens") drops a document holding
+    half or more of one test text's 13-token windows, checked on the very ids that go into the shard."""
     chat = spec["kind"] == "chat"
     text_col = spec.get("messages_column", "messages") if chat else spec.get("text_column", "text")
     id_col = spec.get("id_column")
@@ -678,6 +718,13 @@ def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, 
             if (ids == tok.eot).any():  # only a chat can hold the literal token; it must not start a "document"
                 ids = ids[ids != tok.eot]
                 c["eot_inside_removed"] += 1
+            if tdc is not None:
+                hit = tdc.drop(ids)
+                if hit:
+                    c["decontam_dropped"] += 1
+                    for nm in hit:
+                        c[f"decontam_drop_{nm}"] += 1
+                    continue
             if len(ids) < max(min_tok, 1):
                 c["below_min_tokens"] += 1
             elif max_tok and len(ids) > max_tok:
@@ -710,9 +757,25 @@ def run_docs(spec: dict, parts: list[dict], sink: Sink, tok, raw: Raw, heldout, 
                     continue
                 if trace is not None:
                     got = trace.render(row)  # counts its own drops
-                    if got is None:
+                    if not got:
                         continue
-                    key, text = got  # held out by the problem: all its solutions on one side
+                    # a trace: (problem, document), held out by the problem (all its solutions on one side); a tool
+                    # conversation: [(conversation id, piece), ...], every piece of it on one side
+                    pairs = got if isinstance(got, list) else [got]
+                    for key, text in pairs:
+                        keys.append(key)
+                        texts.append(text)
+                        ok = len(text) >= min_chars
+                        cand.append(ok)
+                        if ok:
+                            load[0] += 1
+                            load[1] += len(text)
+                    if load[0] >= BATCH_DOCS or load[1] >= BATCH_CHARS or len(texts) >= BATCH_ROWS:
+                        flush()
+                        prog.tick(where)
+                        if sink.done:
+                            break
+                    continue
                 else:
                     text = get_path(row, text_col)
                     if chat and text:
@@ -951,10 +1014,7 @@ def build_decontam(cfg: dict, out: Path, raw: Raw) -> dict:
                 items += 1
                 any_ngram = False
                 for fld in t["fields"]:
-                    v = get_path(row, fld)
-                    for s in (v if isinstance(v, list) else [v]):
-                        if not isinstance(s, str) or not s.strip():
-                            continue
+                    for s in item_texts(row, fld):
                         fields += 1
                         h = ngram_hashes(s, n)
                         if not len(h):
@@ -1001,6 +1061,205 @@ def load_decontam(cfg: dict, out: Path, raw: Raw) -> Decontam:
     return Decontam(n, z["hashes"], z["bits"], meta["names"])
 
 
+def item_texts(row: dict, fld: str) -> list[str]:
+    """Every non-empty string under a test row's field: a string, a list of strings (choices, endings), or nested
+    lists and dicts (BFCL's question: a list of turns, each a list of messages)."""
+    out: list[str] = []
+
+    def walk(v) -> None:
+        if isinstance(v, str):
+            if v.strip():
+                out.append(v)
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+
+    walk(get_path(row, fld))
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Decontamination by tokens (E42a main stage, m21mix_v8): 13-TOKEN windows, a test text's share of them in one
+# document. Why: the word rule needs 13 words and most MATH problems are shorter (MathCoder2 kept 57 MATH-500
+# problems verbatim through it, 2026-12-25). The rule is scripts/check_test_overlap.py's, so a scan of the built
+# shards finds nothing: a document is dropped when it holds at least half (recipe "token_frac") of the distinct
+# windows of one test text (each text tokenized as is, after a space and stripped). One shared window is not enough:
+# 13 tokens of code boilerplate or a common phrase would drop clean documents. Short texts: a text needs at least
+# "token_min_size" windows to be checked, and at least min(its windows, "token_min_windows") of them in the document
+# (the 2026-12-25 smoke build: CRUXEval inputs such as "[1, 2, 3, 4, 5]", 4 windows, dropped 7 % of OpenCodeInstruct's
+# rows at half; such fields are left out of the test list, and the minimum keeps other short texts from doing it).
+# ----------------------------------------------------------------------------------------------------------------
+TOKEN_BASE = np.uint64(0x100000001B3)  # check_test_overlap.py's rolling hash: the same windows give the same keys
+
+
+def token_window_hashes(ids: np.ndarray, n: int) -> np.ndarray:
+    """Rolling hash of every n-token window: [len - n + 1] uint64 (empty when shorter than n)."""
+    t = np.asarray(ids)
+    m = len(t) - n + 1
+    if m <= 0:
+        return np.zeros(0, dtype=np.uint64)
+    h = t[:m].astype(np.uint64)
+    for k in range(1, n):
+        h = h * TOKEN_BASE + t[k:k + m].astype(np.uint64)  # uint64 wraps around: arithmetic modulo 2**64
+    return h
+
+
+class TokenDecontam:
+    """Every test text's distinct n-token windows: the sorted keys, the texts owning each key (owners[ptr[k] :
+    ptr[k + 1]]), each text's window count (`size`), test set (`test`), row and field."""
+
+    def __init__(self, n: int, frac: float, keys: np.ndarray, ptr: np.ndarray, owners: np.ndarray,
+                 size: np.ndarray, test: np.ndarray, names: list[str], row: np.ndarray | None = None,
+                 field: np.ndarray | None = None, min_windows: int = 1, min_size: int = 1):
+        self.n, self.frac = int(n), float(frac)
+        self.min_windows, self.min_size = int(min_windows), int(min_size)
+        self.keys, self.ptr, self.owners, self.size, self.test = keys, ptr, owners, size, test
+        self.names, self.row, self.field = list(names), row, field
+
+    def owners_of(self, k: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(texts, the position in k each comes from) for key indices k."""
+        a, b = self.ptr[k], self.ptr[k + 1]
+        lens = (b - a).astype(np.int64)
+        tot = int(lens.sum())
+        if tot == 0:
+            z = np.zeros(0, dtype=np.int64)
+            return z, z
+        first = np.concatenate(([0], np.cumsum(lens)[:-1]))
+        offs = np.repeat(a - first, lens) + np.arange(tot)
+        return self.owners[offs].astype(np.int64), np.repeat(np.arange(len(k)), lens)
+
+    def matches(self, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(texts, how many of their distinct windows ids holds), for the texts with at least one."""
+        h = token_window_hashes(ids, self.n)
+        if not len(h) or not len(self.keys):
+            z = np.zeros(0, dtype=np.int64)
+            return z, z
+        idx = np.minimum(np.searchsorted(self.keys, h), len(self.keys) - 1)
+        k = np.unique(idx[self.keys[idx] == h])
+        if not len(k):
+            z = np.zeros(0, dtype=np.int64)
+            return z, z
+        its, _ = self.owners_of(k)
+        return np.unique(its, return_counts=True)
+
+    def flag_mask(self, items: np.ndarray, counts: np.ndarray) -> np.ndarray:
+        """Which (text, windows held) pairs break the rule: at least frac of the text's windows and at least
+        min(its windows, min_windows) of them, for a text of at least min_size windows."""
+        size = self.size[items]
+        need = np.maximum(self.frac * size, np.minimum(size, self.min_windows))
+        return (counts >= need) & (size >= self.min_size)
+
+    def flagged(self, items: np.ndarray, counts: np.ndarray) -> np.ndarray:
+        return items[self.flag_mask(items, counts)]
+
+    def drop(self, ids: np.ndarray) -> list[str]:
+        """Names of the test sets one of whose texts has at least `frac` of its windows in ids (empty: keep)."""
+        items, counts = self.matches(ids)
+        if not len(items):
+            return []
+        hit = self.flagged(items, counts)
+        return sorted({self.names[t] for t in self.test[hit].tolist()}) if len(hit) else []
+
+
+def token_decontam_paths(out: Path, n: int) -> tuple[Path, Path]:
+    return Path(out) / f"decontam_tok{n}.npz", Path(out) / f"decontam_tok{n}.json"
+
+
+def build_token_decontam(cfg: dict, out: Path, raw: Raw, tok) -> dict:
+    """Read every test set of cfg["tests"], tokenize each text three ways, write DIR/decontam_tok<n>.npz + .json."""
+    n, frac = int(cfg.get("token_ngram", 13)), float(cfg.get("token_frac", 0.5))
+    tests = cfg["tests"]
+    texts: list[str] = []
+    t_test: list[int] = []
+    t_row: list[int] = []
+    t_field: list[int] = []
+    report = []
+    for i, t in enumerate(tests):
+        spec = {"name": f"decontam_{t['name']}", "repo": t.get("repo"), **({"local": t["local"]} if t.get("local") else {})}
+        listing = raw.listing(spec)
+        globs = [t["files"]] if isinstance(t["files"], str) else list(t["files"])
+        files = sorted({f for g in globs for f in listing if fnmatch.fnmatchcase(f, g)})
+        if not files:
+            raise FileNotFoundError(f"decontamination: no file of {t.get('repo') or t.get('local')} matches {globs}")
+        before, rows = len(texts), 0
+        for path in files:
+            for row in read_rows(raw, spec, path, top_columns(*t["fields"])):
+                for fi, fld in enumerate(t["fields"]):
+                    for s in item_texts(row, fld):
+                        texts.append(s)
+                        t_test.append(i)
+                        t_row.append(rows)
+                        t_field.append(fi)
+                rows += 1
+        report.append({"name": t["name"], "repo": t.get("repo") or t.get("local"), "files": files,
+                       "fields": t["fields"], "items": rows, "texts": len(texts) - before})
+    size = np.zeros(len(texts), dtype=np.int64)
+    hs, own = [], []
+    B = 20_000
+    for a in range(0, len(texts), B):
+        chunk = texts[a:a + B]
+        ids = tok.encode_batch([v for s in chunk for v in (utf8(s)[0], utf8(" " + s)[0], utf8(s.strip())[0])])
+        for j in range(len(chunk)):
+            h = np.unique(np.concatenate([token_window_hashes(ids[3 * j + v], n) for v in range(3)]))
+            size[a + j] = len(h)
+            hs.append(h)
+            own.append(np.full(len(h), a + j, dtype=np.int32))
+    H = np.concatenate(hs) if hs else np.zeros(0, dtype=np.uint64)
+    O = np.concatenate(own) if own else np.zeros(0, dtype=np.int32)
+    order = np.lexsort((O, H))
+    H, O = H[order], O[order]
+    keys, start = np.unique(H, return_index=True)
+    ptr = np.append(start, len(H)).astype(np.int64)
+    test_arr = np.asarray(t_test, dtype=np.int16)
+    for i, r in enumerate(report):
+        mine = test_arr == i
+        r["texts_checkable"] = int((size[mine] > 0).sum())
+        r["windows"] = int(size[mine].sum())
+        log(f"[decontam tokens] {r['name']}: {r['items']:,} items, {r['texts']:,} texts, {r['texts_checkable']:,} "
+            f"of them {n}+ tokens long, {r['windows']:,} windows")
+    npz, js = token_decontam_paths(out, n)
+    tmp = npz.with_name(npz.name + ".tmp.npz")
+    np.savez(tmp, keys=keys, ptr=ptr, owners=O, size=size, test=test_arr,
+             row=np.asarray(t_row, dtype=np.int32), field=np.asarray(t_field, dtype=np.int16))
+    os.replace(tmp, npz)
+    meta = {"token_ngram": n, "token_frac": frac, "token_min_windows": int(cfg.get("token_min_windows", 1)),
+            "token_min_size": int(cfg.get("token_min_size", 1)), "names": [t["name"] for t in tests], "texts": len(texts),
+            "keys": int(len(keys)), "tests": report, "tokenizer": getattr(tok, "name", None), "config": cfg,
+            "built_utc": utc()}
+    write_json(js, meta)
+    log(f"[decontam tokens] {len(keys):,} distinct {n}-token windows of {len(texts):,} texts of {len(tests)} test "
+        f"sets -> {npz}")
+    return meta
+
+
+def load_token_decontam(cfg: dict, out: Path, raw: Raw, tok) -> TokenDecontam:
+    """The cached token-window index (built here first, under a file lock, when absent or built from another config
+    or tokenizer)."""
+    import fcntl
+
+    n = int(cfg.get("token_ngram", 13))
+    npz, js = token_decontam_paths(out, n)
+    with open(Path(out) / "decontam_tok.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            meta = json.loads(js.read_text(encoding="utf-8")) if js.exists() and npz.exists() else None
+            if meta is None or meta.get("config") != cfg or meta.get("tokenizer") != getattr(tok, "name", None):
+                meta = build_token_decontam(cfg, out, raw, tok)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    return open_token_decontam(npz, meta)
+
+
+def open_token_decontam(npz: Path, meta: dict) -> TokenDecontam:
+    z = np.load(npz)
+    return TokenDecontam(meta["token_ngram"], meta["token_frac"], z["keys"], z["ptr"], z["owners"], z["size"],
+                         z["test"], meta["names"], z["row"], z["field"], int(meta.get("token_min_windows", 1)),
+                         int(meta.get("token_min_size", 1)))
+
+
 # ----------------------------------------------------------------------------------------------------------------
 # Reasoning traces (kind "trace")
 # ----------------------------------------------------------------------------------------------------------------
@@ -1019,6 +1278,20 @@ class TraceRenderer:
     def __init__(self, spec: dict, decontam: Decontam | None, c: Counter):
         self.q_col = spec["question_column"]
         self.reason_col, self.answer_col = spec.get("reasoning_column"), spec.get("answer_column")
+        # "reasoning": "none" (E42a main stage, m21mix_v8): a request -> solution pair with no reasoning part,
+        # "Question:\n<request>\n\nAnswer:\n<solution>" (OpenCodeInstruct, CodeI/O's checked predictions)
+        self.plain = spec.get("reasoning") == "none"
+        if self.plain:
+            if not self.answer_col or self.reason_col or spec.get("response_column"):
+                raise ValueError(f"{spec.get('name')}: \"reasoning\": \"none\" takes question_column + answer_column")
+            self.r_col = None
+            self.role_key, self.content_key = spec.get("role_key", "role"), spec.get("content_key", "content")
+            self.strip = [re.compile(p) for p in spec.get("question_strip") or []]
+            self.min_q = int(spec.get("min_question_chars", 10))
+            self.max_per = int(spec.get("max_per_problem", 0))
+            self.decontam, self.c = decontam, c
+            self.seen = {}
+            return
         if bool(self.reason_col) != bool(self.answer_col):
             raise ValueError(f"{spec.get('name')}: reasoning_column and answer_column go together")
         if self.reason_col and spec.get("response_column"):
@@ -1036,6 +1309,8 @@ class TraceRenderer:
 
     @property
     def columns(self) -> list[str]:
+        if self.plain:
+            return top_columns(self.q_col, self.answer_col)
         if self.reason_col:
             return top_columns(self.q_col, self.reason_col, self.answer_col)
         return top_columns(self.q_col, self.r_col)
@@ -1082,6 +1357,24 @@ class TraceRenderer:
         if self.max_per and self.seen.get(h, 0) >= self.max_per:
             c["trace_over_per_problem"] += 1
             return None
+        if self.plain:  # a request -> solution pair: no reasoning part
+            answer = get_path(row, self.answer_col)
+            answer = _MARKERS.sub("", answer).strip() if isinstance(answer, str) else ""
+            if not answer:
+                c["trace_no_answer"] += 1
+                return None
+            doc = f"Question:\n{q}\n\nAnswer:\n{answer}"
+            if self.decontam is not None:
+                hit = self.decontam.hits(doc)
+                if hit:
+                    c["decontam_dropped"] += 1
+                    for nm in hit:
+                        c[f"decontam_drop_{nm}"] += 1
+                    return None
+            if self.max_per:
+                self.seen[h] = self.seen.get(h, 0) + 1
+            c["trace_kept"] += 1
+            return key, doc
         if self.reason_col:  # reasoning and answer in their own columns
             reasoning, answer = get_path(row, self.reason_col), get_path(row, self.answer_col)
             if not isinstance(reasoning, str) or not isinstance(answer, str):
@@ -1125,6 +1418,234 @@ class TraceRenderer:
 
 
 # ----------------------------------------------------------------------------------------------------------------
+# Tool use and coding-agent conversations (kind "tools", E42a main stage, m21mix_v8)
+# ----------------------------------------------------------------------------------------------------------------
+_THINK = re.compile(r"<think>.*?</think>\s*", re.S)
+
+
+def _parse_json(v):
+    """A JSON string as its value (else the value itself); Toucan's Python-style dicts by literal_eval."""
+    if not isinstance(v, str):
+        return v
+    s = v.strip()
+    if not s or s[0] not in "[{":
+        return v
+    try:
+        return json.loads(s)
+    except ValueError:
+        import ast
+
+        try:
+            return ast.literal_eval(s)
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            return v
+
+
+def _drop_none(v):
+    """Without the None fields a parquet struct of several tool schemas adds to each (SWE-rebench's tools)."""
+    if isinstance(v, dict):
+        return {k: _drop_none(x) for k, x in v.items() if x is not None}
+    if isinstance(v, list):
+        return [_drop_none(x) for x in v]
+    return v
+
+
+def _dumps(v) -> str:
+    return json.dumps(v, ensure_ascii=False, default=str)
+
+
+class ToolsRenderer:
+    """One conversation with tools -> one or more plain-text documents, the same layout for every source, no chat
+    special tokens (OLMo 3 saw base-model scores fall when chat tokens entered mid-training data):
+
+        Tools:\\n<tools>\\n[{"name", "description", "parameters"}, ...]\\n</tools>\\n\\n
+        System:\\n...\\n\\n   User:\\n...\\n\\n
+        Assistant:\\n<visible text>\\n<tool_call>\\n{"name": ..., "arguments": {...}}\\n</tool_call>\\n\\n
+        Tool result:\\n...\\n\\n
+
+    Readers for the schemas we use: OpenAI-style messages with "tool_calls" (arguments a JSON string or a dict) and
+    "tool" turns (Nemotron agentic and SWE sets, SWE-Hero, SWE-rebench: column "trajectory"); Toucan's JSON strings
+    with "tool_call" / "tool_response" turns whose content is a Python-style dict; tools as dicts, {"type":
+    "function", "function": {...}} or JSON strings (When2Call, Open-SWE-Traces), or one file of the repo
+    ("tools_file": SWE-Hero's tools.json). Hidden reasoning ("reasoning_content", <think> ... </think>) is dropped.
+
+    Recipe fields: messages_column ("messages"), tools_column ("tools"), tools_file, id_column (the held-out key:
+    every piece of a conversation on one side), system ("keep" or "drop"), max_result_chars (8,000: a longer tool
+    result keeps its first two thirds and last third), max_tool_desc_chars (0: whole), split_chars (48,000, about 16k
+    tokens): a longer conversation is split at turn boundaries (an assistant turn with its tool results stays whole),
+    every piece starting again with the tools, the system text and the task (the first user turn)."""
+
+    def __init__(self, spec: dict, raw: Raw, c: Counter):
+        self.msg_col = spec.get("messages_column", "messages")
+        self.tools_col = spec.get("tools_column", "tools") if not spec.get("tools_file") else None
+        self.id_col = spec.get("id_column")
+        self.keep_system = spec.get("system", "keep") == "keep"
+        self.max_result = int(spec.get("max_result_chars", 8000))
+        self.max_desc = int(spec.get("max_tool_desc_chars", 0))
+        self.split = int(spec.get("split_chars", 48000))
+        self.c = c
+        self.fixed_tools = None
+        if spec.get("tools_file"):
+            with raw.open(spec, spec["tools_file"]) as f:
+                self.fixed_tools = json.loads(f.read().decode("utf-8"))
+
+    @property
+    def columns(self) -> list[str]:
+        return top_columns(self.msg_col, self.tools_col, self.id_col)
+
+    def _tool(self, t) -> dict | None:
+        t = _drop_none(_parse_json(t))
+        if not isinstance(t, dict):
+            return None
+        if isinstance(t.get("function"), dict):
+            t = t["function"]
+        out = {k: t[k] for k in ("name", "description", "parameters") if k in t}
+        if not out.get("name"):
+            return None
+        if self.max_desc and isinstance(out.get("description"), str) and len(out["description"]) > self.max_desc:
+            out["description"] = out["description"][: self.max_desc].rstrip() + " ..."
+        return out
+
+    def _clean(self, s) -> str:
+        if not isinstance(s, str):
+            return "" if s is None else _dumps(s)
+        s = _THINK.sub("", s)
+        if "<think>" in s:  # a reasoning block that never closes: keep what came before it
+            s = s[: s.index("<think>")]
+        return _MARKERS.sub("", s).strip()
+
+    _SHELL_KEYS = {"output", "returncode", "exit_code", "error", "stderr", "stdout"}
+
+    def _result(self, v) -> str:
+        """A tool result as text: a shell result ({"returncode", "output"}: mini-swe-agent, Open-SWE-Traces) as its
+        output and an exit-code line, content parts ([{"type": "text", "text"}]) joined, other values as JSON."""
+        p = _parse_json(v)
+        if isinstance(p, dict) and isinstance(p.get("output"), str) and set(p) <= self._SHELL_KEYS:
+            s = p["output"].rstrip()
+            rc = p.get("returncode", p.get("exit_code"))
+            s += "".join(f"\n{k}: {p[k]}" for k in ("stderr", "error") if isinstance(p.get(k), str) and p[k].strip())
+            if rc is not None:
+                s += f"\n[exit code {rc}]"
+        elif isinstance(p, list) and p and all(isinstance(x, dict) and x.get("type") == "text" for x in p):
+            s = "\n".join(str(x.get("text", "")) for x in p)
+        else:
+            s = v if isinstance(v, str) else _dumps(v)
+        s = _MARKERS.sub("", s).strip()
+        if self.max_result and len(s) > self.max_result:
+            head = self.max_result * 2 // 3
+            tail = self.max_result - head
+            s = f"{s[:head]}\n[... {len(s) - head - tail:,} characters cut ...]\n{s[-tail:]}"
+            self.c["tools_results_cut"] += 1
+        return s
+
+    @staticmethod
+    def _call(name, args) -> str:
+        args = _parse_json(args)
+        return f"<tool_call>\n{_dumps({'name': name, 'arguments': args})}\n</tool_call>"
+
+    def _calls_of(self, m: dict) -> list[str]:
+        out = []
+        for tc in m.get("tool_calls") or []:
+            if not isinstance(tc, dict):
+                continue
+            fn = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+            if fn.get("name"):
+                out.append(self._call(fn["name"], fn.get("arguments", {})))
+        return out
+
+    def blocks(self, row: dict) -> tuple[list[str], list[str]] | None:
+        """(header blocks: tools, system, the task; turn blocks), or None (counted)."""
+        msgs = _parse_json(get_path(row, self.msg_col))
+        if not isinstance(msgs, list) or not msgs:
+            self.c["tools_no_messages"] += 1
+            return None
+        raw_tools = self.fixed_tools if self.fixed_tools is not None else _parse_json(
+            get_path(row, self.tools_col) if self.tools_col else None)
+        tools = [t for t in (self._tool(x) for x in (raw_tools or [])) if t]
+        header: list[str] = []
+        if tools:
+            header.append("Tools:\n<tools>\n" + _dumps(tools) + "\n</tools>")
+        turns: list[str] = []
+        task_seen = False
+        for m in msgs:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or m.get("from") or "").lower()
+            if role == "system":
+                text = self._clean(m.get("content"))
+                if self.keep_system and text and not turns and not task_seen:
+                    header.append("System:\n" + text)
+                continue
+            if role in USER_ROLES:
+                text = self._clean(m.get("content"))
+                if not text:
+                    continue
+                if not task_seen:
+                    header.append("User:\n" + text)
+                    task_seen = True
+                else:
+                    turns.append("User:\n" + text)
+            elif role in ASSISTANT_ROLES:
+                parts = [self._clean(m.get("content"))] + self._calls_of(m)
+                body = "\n".join(p for p in parts if p)
+                if body:
+                    turns.append("Assistant:\n" + body)
+            elif role == "tool_call":  # Toucan: one call per turn, after the assistant's text
+                v = _parse_json(m.get("content"))
+                if isinstance(v, dict) and v.get("name"):
+                    call = self._call(v["name"], v.get("arguments", {}))
+                    if turns and turns[-1].startswith("Assistant:\n"):
+                        turns[-1] += "\n" + call
+                    else:
+                        turns.append("Assistant:\n" + call)
+                    self.c["tools_calls"] += 1
+            elif role in ("tool", "tool_response", "function", "observation", "ipython"):
+                turns.append("Tool result:\n" + self._result(m.get("content")))
+            if role in ASSISTANT_ROLES:
+                self.c["tools_calls"] += len(m.get("tool_calls") or [])
+        if not task_seen:
+            self.c["tools_no_task"] += 1
+            return None
+        if not any(t.startswith("Assistant:\n") for t in turns):
+            self.c["tools_no_assistant"] += 1
+            return None
+        return header, turns
+
+    def render(self, row: dict) -> list[tuple[str, str]]:
+        got = self.blocks(row)
+        if got is None:
+            return []
+        header, turns = got
+        head = "\n\n".join(header)
+        key = get_path(row, self.id_col) if self.id_col else None
+        key = str(key) if key not in (None, "") else head
+        # units: an assistant or user turn with the tool results that follow it
+        units: list[str] = []
+        for t in turns:
+            if t.startswith("Tool result:\n") and units:
+                units[-1] += "\n\n" + t
+            else:
+                units.append(t)
+        total = len(head) + sum(len(u) + 2 for u in units)
+        if not self.split or total <= self.split:
+            self.c["tools_kept"] += 1
+            return [(key, head + "\n\n" + "\n\n".join(units))]
+        pieces, cur, cur_len = [], [], len(head)
+        for u in units:
+            if cur and cur_len + len(u) + 2 > self.split:
+                pieces.append(cur)
+                cur, cur_len = [], len(head)
+            cur.append(u)
+            cur_len += len(u) + 2
+        if cur:
+            pieces.append(cur)
+        self.c["tools_kept"] += 1
+        self.c["tools_split"] += 1
+        self.c["tools_pieces"] += len(pieces)
+        return [(key, head + "\n\n" + "\n\n".join(p)) for p in pieces]
+
+
+# ----------------------------------------------------------------------------------------------------------------
 # One source
 # ----------------------------------------------------------------------------------------------------------------
 def recipe_row_lens(recipe: dict) -> tuple[int, ...]:
@@ -1144,7 +1665,7 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
                  gpt2_count=None) -> dict:
     """Build one source from scratch; returns (and writes, last) its done.json."""
     name, kind = spec["name"], spec["kind"]
-    if kind not in ("docs", "repo_pack", "chat", "trace"):
+    if kind not in ("docs", "repo_pack", "chat", "trace", "tools"):
         raise ValueError(f"source {name}: unknown kind {kind!r}")
     for p in source_files(out, name):  # what an interrupted build left
         p.unlink()
@@ -1174,8 +1695,20 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
     c: Counter = Counter()
     raw_files: list[dict] = []
     prog = Progress(name, sink, c)
-    trace, decontam_meta, dc_docs = None, None, None
-    if kind == "trace":
+    trace, decontam_meta, dc_docs, tdc = None, None, None, None
+    if used.get("decontaminate") == "tokens":  # E42a main stage: the 13-token rule, on the ids written (any kind)
+        cfg = recipe.get("decontamination")
+        if not cfg:
+            raise ValueError(f"source {name}: \"decontaminate\": \"tokens\" needs the recipe's \"decontamination\"")
+        tdc = load_token_decontam(cfg, out, raw, tok)
+        decontam_meta = {"mode": "tokens", "file": token_decontam_paths(out, tdc.n)[0].name, "token_ngram": tdc.n,
+                         "token_frac": tdc.frac, "token_min_windows": tdc.min_windows, "token_min_size": tdc.min_size,
+                         "windows": int(len(tdc.keys)), "tests": tdc.names}
+    if kind == "tools":
+        trace = ToolsRenderer(used, raw, c)
+    elif kind == "trace" and tdc is not None:
+        trace = TraceRenderer(used, None, c)
+    elif kind == "trace":
         cfg = recipe.get("decontamination")
         dc = None
         if cfg and used.get("decontaminate", True):
@@ -1198,7 +1731,7 @@ def build_source(spec: dict, recipe: dict, out: Path, tok, raw: Raw, scale: floa
     if kind == "repo_pack":
         run_repo_pack(used, parts, sink, tok, raw, heldout, c, raw_files, prog, raw.raw_dir / f"{name}.rounds", scale)
     else:
-        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog, trace, decontam=dc_docs)
+        run_docs(used, parts, sink, tok, raw, heldout, c, raw_files, prog, trace, decontam=dc_docs, tdc=tdc)
     sink.close()
     if sink.train.docs == 0:
         raise RuntimeError(f"source {name}: no document kept ({dict(c)})")
@@ -1476,6 +2009,10 @@ def run(args, tok=None, raw: Raw | None = None, gpt2_count=None) -> int:
             raise ValueError(f"{args.recipe} has no \"decontamination\" section")
         dc = load_decontam(recipe["decontamination"], out, raw)
         log(f"decontamination set ready: {len(dc.hashes):,} {dc.n}-grams of {', '.join(dc.names)}")
+        if "token_ngram" in recipe["decontamination"]:  # m21mix_v8: the 13-token index too
+            tdc = load_token_decontam(recipe["decontamination"], out, raw, Tok(tokenizer))
+            log(f"token decontamination set ready: {len(tdc.keys):,} {tdc.n}-token windows of {len(tdc.size):,} "
+                f"test texts")
         return 0
 
     failed: dict[str, str] = {}

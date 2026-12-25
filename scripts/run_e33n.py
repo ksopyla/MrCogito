@@ -669,7 +669,8 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
               muon_peak: float | None = None, cut: tuple[int, int] = (32, 4096), constant_lr: bool = False,
               depth_mix_lr: float | None = None, tree_reasoner_lr: float | None = None,
               sets: list[str] | None = None, name: str | None = None, weights: str | None = None,
-              data_seed: int | None = None, lr_floor: float = 0.1, rows_phase: str | None = None) -> list[str]:
+              data_seed: int | None = None, lr_floor: float = 0.1, rows_phase: str | None = None,
+              decay_frac: float = 0.97) -> list[str]:
     liger = liger or fast
     z = SIZES[size]
     args, n = fit(arm, size)
@@ -777,9 +778,13 @@ def train_cmd(arm: str, size: str, phase: str, *, data: Path, out: Path, init: s
         # --lr_floor: another end (E42's second cool-down: 0.01, the peak to a hundredth)
         if not 0.0 <= lr_floor <= 1.0:
             raise ValueError(f"--lr_floor is a fraction of the phase's starting rate, got {lr_floor}")
+        # --decay_frac: the share of the phase's steps the decay takes (0.97: no stable part after the 3 %
+        # warm-up; E42a's main stage: 0.2, warmup-stable-decay with the rate held for the first 80 %)
+        if not 0.0 < decay_frac <= 1.0:
+            raise ValueError(f"--decay_frac is a share of the phase's steps, got {decay_frac}")
         sched = ["--lr_scheduler_type", "warmup_stable_decay",
                  "--warmup_steps", str(warmup if warmup is not None else max(1, int(0.03 * steps))),
-                 "--lr_scheduler_kwargs", json.dumps({"num_decay_steps": int(0.97 * steps), "decay_type": "1-sqrt",
+                 "--lr_scheduler_kwargs", json.dumps({"num_decay_steps": int(decay_frac * steps), "decay_type": "1-sqrt",
                                                       "min_lr_ratio": lr_floor})]
     # --save_every N: at most N steps between checkpoints, and never fewer than ten checkpoints in a phase
     save_every = min(int(save_every), max(50, steps // 10)) if save_every else max(50, steps // 10)
@@ -899,6 +904,9 @@ def main() -> None:
                                      "(0 drops one; sum 1); written as manifest_<name>.json")
     c.add_argument("--data_seed", type=int, help="the phase manifest's seed: its own draw and order of rows")
     c.add_argument("--rows_phase", help="phase cool: the mix phase whose rows it reads (default trunk; E42a: mid)")
+    c.add_argument("--decay_frac", type=float, default=0.97,
+                   help="decay / cool / long: the share of the phase's steps the 1-sqrt decay takes (the rest after the "
+                        "warm-up is held at the peak; E42a main stage: 0.2)")
     c.add_argument("--lr_floor", type=float, default=0.1,
                    help="decay / cool / long: where the 1-sqrt decay ends, a fraction of the phase's starting rate")
     c.add_argument("--cut_min", type=int, default=32, help="E37c split phase: shortest gap between cuts, tokens")
@@ -949,7 +957,7 @@ def main() -> None:
                     optimizer=a.optimizer, muon_adamw_lr=a.muon_adamw_lr, warmup=a.warmup, muon_peak=a.muon_peak,
                     cut=(a.cut_min, a.cut_max), constant_lr=a.constant_lr, depth_mix_lr=a.depth_mix_lr,
                     tree_reasoner_lr=a.tree_reasoner_lr, sets=a.sets, name=a.name, weights=a.weights,
-                    data_seed=a.data_seed, lr_floor=a.lr_floor, rows_phase=a.rows_phase)
+                    data_seed=a.data_seed, lr_floor=a.lr_floor, rows_phase=a.rows_phase, decay_frac=a.decay_frac)
     print(shlex.join(cmd))
 
 

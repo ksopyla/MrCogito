@@ -1,0 +1,933 @@
+{
+ "name": "m21mix_v8",
+ "tokenizer": "HuggingFaceTB/SmolLM2-135M",
+ "vocab_size": 49152,
+ "eot": 0,
+ "shard_tokens": 100000000,
+ "defaults": {
+  "val_fraction": 0.005,
+  "val_tokens": 2000000,
+  "val_min_docs": 40,
+  "min_chars_per_token": 2.0
+ },
+ "description": "E42a main stage (2026-12-25; docs/experiments_specs/ahead/E42a_plan.md; author: \"Yes plan the main stage, add more code to increase the coding and agentic work\", then \"Build and launch\"): m21mix_v7's reasoning-dense sources with code raised from 11 to 24 % (five new open sets, 8.3B tokens) and a new 5 % agentic share (tool calling and coding-agent runs, one plain-text tool format), every source checked by 13-token windows against 18 test sets. Phase 'main': 45B tokens from E42's 80B trunk, warmup-stable-decay.",
+ "decontamination": {
+  "ngram": 13,
+  "note": "v8 (2026-12-25, E42a main stage): v7's 15 test sets + BFCL (every category's questions, live ones too), When2Call's test and CRUXEval (code, input, output). The word 13-gram rule (\"ngram\") stays for the sources built with it; every source of the phase main is checked by 13-TOKEN windows (\"token_ngram\"): new sources as they are built (\"decontaminate\": \"tokens\"), reused ones scrubbed from their shards. A document is dropped when it holds half (\"token_frac\") of one test text's distinct windows. Short texts (2026-12-25 smoke build): a text is checked when it has at least 3 windows (15 tokens), and a document must hold at least min(its windows, 6) of them; CRUXEval's input and output fields (number lists such as [1, 2, 3, 4, 5]) are left out, its code is checked.",
+  "tests": [
+   {
+    "name": "arc_easy",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Easy/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "arc_challenge",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Challenge/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "sciq",
+    "repo": "allenai/sciq",
+    "files": "data/test-*.parquet",
+    "fields": [
+     "question",
+     "correct_answer",
+     "distractor1",
+     "distractor2",
+     "distractor3"
+    ],
+    "note": "not the support passage: the harness gives it in the prompt, and its textbook sentences (Graham's law, ...) matched 4 of 700 science traces on 2026-12-19 without any question or answer in common"
+   },
+   {
+    "name": "hellaswag",
+    "repo": "Rowan/hellaswag",
+    "files": "data/validation-*.parquet",
+    "fields": [
+     "ctx",
+     "endings"
+    ]
+   },
+   {
+    "name": "piqa",
+    "repo": "baber/piqa",
+    "files": "piqa_validation.parquet",
+    "fields": [
+     "goal",
+     "sol1",
+     "sol2"
+    ]
+   },
+   {
+    "name": "winogrande",
+    "repo": "allenai/winogrande",
+    "files": "winogrande_xl/validation-*.parquet",
+    "fields": [
+     "sentence",
+     "option1",
+     "option2"
+    ]
+   },
+   {
+    "name": "lambada",
+    "repo": "EleutherAI/lambada_openai",
+    "files": "default/test/*.parquet",
+    "fields": [
+     "text"
+    ]
+   },
+   {
+    "name": "gsm8k",
+    "repo": "openai/gsm8k",
+    "files": "main/test-*.parquet",
+    "fields": [
+     "question",
+     "answer"
+    ]
+   },
+   {
+    "name": "math500",
+    "repo": "HuggingFaceH4/MATH-500",
+    "files": "test.jsonl",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mmlu",
+    "repo": "cais/mmlu",
+    "files": "all/test-*.parquet",
+    "fields": [
+     "question",
+     "choices"
+    ]
+   },
+   {
+    "name": "math_test",
+    "repo": "EleutherAI/hendrycks_math",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mbpp",
+    "repo": "google-research-datasets/mbpp",
+    "files": "full/test-*.parquet",
+    "fields": [
+     "text",
+     "code"
+    ]
+   },
+   {
+    "name": "humaneval",
+    "repo": "openai/openai_humaneval",
+    "files": "openai_humaneval/test-*.parquet",
+    "fields": [
+     "prompt",
+     "canonical_solution"
+    ]
+   },
+   {
+    "name": "triviaqa",
+    "repo": "mandarjoshi/trivia_qa",
+    "files": "rc.nocontext/validation-*.parquet",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "bbh",
+    "repo": "lukaemon/bbh",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "input"
+    ]
+   },
+   {
+    "name": "bfcl",
+    "repo": "gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+    "files": "BFCL_v3_*.json",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "when2call",
+    "repo": "nvidia/When2Call",
+    "files": "test/*.jsonl",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "cruxeval",
+    "repo": "cruxeval-org/cruxeval",
+    "files": "test.jsonl",
+    "fields": [
+     "code"
+    ]
+   }
+  ],
+  "token_ngram": 13,
+  "token_frac": 0.5,
+  "token_min_windows": 6,
+  "token_min_size": 3
+ },
+ "sources": [
+  {
+   "name": "dm_tinygsm_mind",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/tinyGSM-MIND/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino (ODC-BY): TinyGSM's 12M grade-school problems rewritten by MIND into two-student and problem-solving dialogues in words (not code); OLMo 2's largest maths source (6.48B tokens). arXiv 2501.00656: 6.4B tokens of it lifted OLMo-2-7B's GSM8K dev subset from 28.5 to 65.5",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "nemotron_cc_math",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-Math-v1",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dm_mathcoder2",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/mathcoder2-synthmath/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: MathCoder2 synthetic maths (Apache-2.0), 3.87B tokens",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "trace_omi2",
+   "kind": "external",
+   "repo": "nvidia/OpenMathInstruct-2",
+   "files": "data/train-*.parquet",
+   "question_column": "problem",
+   "reasoning_column": "generated_solution",
+   "answer_column": "expected_answer",
+   "max_per_problem": 4,
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). OpenMathInstruct-2 (CC BY 4.0): 14M SHORT worked solutions by Llama-3.1-405B-Instruct to GSM8K/MATH-style problems (augmented); short steps suit a small model better than our long R1 traces (arXiv 2502.12143)",
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "math_textbooks",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dm_tulu_math",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/tulu_math/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: Tulu 3 PersonaHub maths (ODC-BY), 230M tokens",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "dm_metamath",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/metamath-owmfilter/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: MetaMathQA filtered (CC-BY-SA-4.0), 84M tokens",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "dm_math_synth",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/dolmino_math_synth/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: basic arithmetic and GSM-style synthetic sets (ODC-BY), 29M tokens",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "dm_gsm8k_train",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/math/gsm8k/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "maths",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: the GSM8K TRAIN split (MIT), 2.7M tokens; OLMo 2 and MobileLLM-R1 train on it too. The test split is decontaminated against below",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "code_files",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "common-pile/stackv2_edu_filtered",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ln_code",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_code",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dm_flan",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/flan/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "qa",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: Tulu FLAN (ODC-BY), 17B tokens of tasks in question/answer, multiple-choice and instruction formats; OLMo 2 credits the anneal with multiple-choice scores leaving chance at 1B",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "dm_stackexchange",
+   "kind": "external",
+   "repo": "allenai/dolmino-mix-1124",
+   "files": "data/stackexchange/*",
+   "text_column": "text",
+   "id_column": "id",
+   "domain": "qa",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). Dolmino: StackExchange questions with answers (CC-BY-SA), 1.26B tokens",
+   "decontaminate": true,
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "nemotron_cc_hq",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "nemotron_cc_dqa",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "dclm_edu",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "HuggingFaceTB/dclm-edu",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_synth",
+   "kind": "external",
+   "repo": "PleIAs/SYNTH",
+   "files": "synth_*.parquet",
+   "question_column": "query",
+   "reasoning_column": "synthetic_reasoning",
+   "answer_column": "synthetic_answer",
+   "filter": {
+    "column": "language",
+    "in": [
+     "en"
+    ]
+   },
+   "domain": "knowledge",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). PleIAs SYNTH (CC-BY-4.0; seeds CC-BY-SA): questions on 58k vital Wikipedia articles with reasoning and answers written by fine-tuned small models; the Baguettotron-600M recipe (arXiv 2609.37891), 4.7 points behind Qwen3-0.6B on their 22-task average with 158B tokens. English rows only",
+   "built_in": "m21mix_v7"
+  },
+  {
+   "name": "rqa",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "wiki_rewrite",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_stem",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "nvidia/Nemotron-Post-Training-Dataset-v1",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_omr",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "nvidia/OpenMathReasoning",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_math",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ot3_science",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "trace_ln_science",
+   "kind": "external",
+   "built_in": "m21mix_v7",
+   "v6_kind": "trace",
+   "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+   "note": "reused from m21mix_v7 (its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v8_data_build.sh; only the shards the phase needs x 1.5). built in m21mix_v6 (2026-12-20); copied into this folder in S3, never rebuilt here"
+  },
+  {
+   "name": "swallow_code",
+   "kind": "docs",
+   "repo": "allenai/dolma3.5_pool",
+   "list_path": "swallow-code",
+   "files": "swallow-code/shard_*.jsonl.gz",
+   "text_column": "text",
+   "id_column": "blob_id",
+   "target_tokens": 3780000000.0,
+   "domain": "code",
+   "decontaminate": "tokens",
+   "note": "SwallowCode-v2 (Ai2's copy in dolma3.5_pool, ODC-BY; original Apache-2.0): Stack v2 Python files rewritten for clarity by Qwen3-235B-A22B-Instruct-2507 (Apache-2.0), 49.8B tokens; +20.7 HumanEval over Stack-Edu at 8B (its paper). The repo has more than 100,000 files: listed by folder (list_path)."
+  },
+  {
+   "name": "code_concepts",
+   "kind": "docs",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+   "files": "Nemotron-Pretraining-Code-Concepts/*.parquet",
+   "text_column": "text",
+   "id_column": "uuid",
+   "target_tokens": 3024000000.0,
+   "domain": "code",
+   "decontaminate": "tokens",
+   "note": "Nemotron Code-Concepts (CC-BY-4.0; gpt-oss-20b / 120b, Apache-2.0): Python functions with signature, docstring, doctests and solution, seeded from the concepts HumanEval tests (so HumanEval is scored on the items the post-build scan finds and on the rest apart). 7.3B tokens."
+  },
+  {
+   "name": "code_oci",
+   "kind": "trace",
+   "repo": "nvidia/OpenCodeInstruct",
+   "files": "data/train-*.parquet",
+   "question_column": "input",
+   "answer_column": "output",
+   "reasoning": "none",
+   "id_column": "id",
+   "filter": [
+    {
+     "column": "average_test_score",
+     "min": 1.0
+    },
+    {
+     "column": "llm_judgement",
+     "json": "logical_correctness.score",
+     "min": 5
+    }
+   ],
+   "target_tokens": 1260000000.0,
+   "domain": "code",
+   "decontaminate": "tokens",
+   "min_question_chars": 20,
+   "note": "OpenCodeInstruct (CC-BY-4.0; Qwen2.5-32B-Instruct and Qwen2.5-Coder-32B-Instruct, both Apache-2.0: v6's rule left out Qwen2.5 for the Qwen licence of the 72B and 3B models, which these are not): request -> solution, kept when every unit test passes and the judge gives full marks for logic. MBPP's shape."
+  },
+  {
+   "name": "code_io",
+   "kind": "trace",
+   "repo": "hkust-nlp/CodeIO-PyEdu-Reasoning",
+   "files": "pyedur_full.jsonl",
+   "question_column": "prompt",
+   "answer_column": "turn_1",
+   "reasoning": "none",
+   "filter": [
+    {
+     "column": "feedback_1",
+     "prefix": [
+      "Correct output",
+      "Feasible input"
+     ]
+    }
+   ],
+   "target_tokens": 1008000000.0,
+   "domain": "code",
+   "decontaminate": "tokens",
+   "note": "CodeI/O PyEdu (ODC-BY; DeepSeek-V2.5): a program and an input (or output), reasoning in words, the predicted output (or a feasible input); kept only when the first prediction was checked correct by running the code (about 40 % of rows). CRUXEval's skill."
+  },
+  {
+   "name": "code_kaggle",
+   "kind": "docs",
+   "repo": "HuggingFaceTB/issues-kaggle-notebooks",
+   "files": "kaggle/*.parquet",
+   "text_column": "text",
+   "id_column": "file_id",
+   "target_tokens": 504000000.0,
+   "domain": "code",
+   "decontaminate": "tokens",
+   "note": "Kaggle notebooks as Markdown + code (Apache-2.0 card text), 1.7B tokens."
+  },
+  {
+   "name": "tc_nemo_v4",
+   "kind": "tools",
+   "repo": "nvidia/Nemotron-SFT-Agentic-v4",
+   "parts": [
+    {
+     "share": 0.6,
+     "files": "data/tool_calling.jsonl",
+     "label": "tool_calling"
+    },
+    {
+     "share": 0.4,
+     "files": "data/knowledge_agent.jsonl",
+     "label": "knowledge_agent"
+    }
+   ],
+   "id_column": "uuid",
+   "target_tokens": 670000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Nemotron-SFT-Agentic-v4 (OpenMDW-1.1; Qwen3.5-397B-A17B, GLM-5.2): multi-step tool use with parallel calls; knowledge_agent: policy-bound support agents that search a document base."
+  },
+  {
+   "name": "tc_toucan",
+   "kind": "tools",
+   "repo": "Agent-Ark/Toucan-1.5M",
+   "files": [
+    "SFT/*.parquet",
+    "Kimi-K2/*.parquet",
+    "Qwen3/*.parquet"
+   ],
+   "id_column": "uuid",
+   "target_tokens": 504000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Toucan-1.5M (Apache-2.0; Qwen3-32B, Kimi-K2): real tool runs on 495 MCP servers (2,000+ tools); messages and tools as JSON strings, tool calls as tool_call turns. The OSS config (gpt-oss) is left out only to keep the plan's sources."
+  },
+  {
+   "name": "tc_nemo_v1",
+   "kind": "tools",
+   "repo": "nvidia/Nemotron-Agentic-v1",
+   "files": "data/tool_calling.jsonl",
+   "id_column": "uuid",
+   "target_tokens": 113000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Nemotron-Agentic-v1 tool_calling (CC-BY-4.0; Qwen3-235B, Qwen3-32B, DeepSeek-V3.2, GLM-4.6, gpt-oss-120b). Not deduplicated against Toucan (the plan's dedup is left out: different generators, small share)."
+  },
+  {
+   "name": "tc_nemo_v2",
+   "kind": "tools",
+   "repo": "nvidia/Nemotron-SFT-Agentic-v2",
+   "files": "data/tool_calling.jsonl",
+   "id_column": "metadata.uuid",
+   "target_tokens": 113000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Nemotron-SFT-Agentic-v2 tool_calling (CC-BY-4.0; GLM-4.6 and others named in metadata.sdg_model)."
+  },
+  {
+   "name": "tc_when2call",
+   "kind": "tools",
+   "repo": "nvidia/When2Call",
+   "files": "train/when2call_train_sft.jsonl",
+   "target_tokens": 1000000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "When2Call train SFT (CC-BY-4.0): when NOT to call a tool (ask, answer, or decline); all of it (about 6M tokens), read twice. Its test split is in the test filter."
+  },
+  {
+   "name": "swe_open",
+   "kind": "tools",
+   "repo": "nvidia/Open-SWE-Traces",
+   "files": [
+    "data/minisweagent/qwen36_27b/*.parquet",
+    "data/sweagent/minimax_m25/*.parquet",
+    "data/opencode/qwen38_27b/*.parquet",
+    "data/minisweagent/qwen38_27b/*.parquet",
+    "data/sweagent/qwen35_122b/*.parquet",
+    "data/opencode/qwen38_flash_next/*.parquet",
+    "data/minisweagent/qwen38_flash_next/*.parquet",
+    "data/sweagent/qwen36_27b/*.parquet",
+    "data/sweagent/qwen38_27b/*.parquet",
+    "data/sweagent/qwen38_flash_next/*.parquet"
+   ],
+   "filter": {
+    "column": "resolved",
+    "in": [
+     1
+    ]
+   },
+   "id_column": "trajectory_id",
+   "system": "drop",
+   "max_tool_desc_chars": 400,
+   "max_result_chars": 6000,
+   "target_tokens": 605000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Open-SWE-Traces (CC-BY-4.0; MiniMax-M2.5, Qwen3.5 / 3.6 / 3.8, DeepSeek-V4-Flash), solved runs only, the mini-swe-agent, SWE-agent and OpenCode harnesses (the Claude Code harness split is left out: Claude Code's own system prompt). System prompts dropped (boilerplate repeated in every run), tool descriptions cut to 400 characters, tool results to 6,000. One glob per harness and model, read in turn (the builder reads a source's globs round-robin), so every model and harness is in the sample."
+  },
+  {
+   "name": "swe_r2e",
+   "kind": "tools",
+   "repo": "nvidia/Nemotron-SWE-v1",
+   "files": "data/r2e_gym.jsonl",
+   "id_column": "uuid",
+   "system": "drop",
+   "max_tool_desc_chars": 400,
+   "max_result_chars": 6000,
+   "target_tokens": 202000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Nemotron-SWE-v1 R2E-Gym (CC-BY-4.0; Qwen3-Coder-480B): OpenHands runs checked by running tests."
+  },
+  {
+   "name": "swe_hero",
+   "kind": "tools",
+   "repo": "nvidia/SWE-Hero-openhands-trajectories",
+   "files": "data/train-*.parquet",
+   "messages_column": "trajectory",
+   "tools_file": "tools.json",
+   "id_column": "trajectory_id",
+   "system": "drop",
+   "max_tool_desc_chars": 400,
+   "max_result_chars": 6000,
+   "target_tokens": 126000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "SWE-Hero OpenHands trajectories (CC-BY-4.0; Qwen3-Coder-480B); the tools are the repo's tools.json."
+  },
+  {
+   "name": "swe_rebench",
+   "kind": "tools",
+   "repo": "nebius/SWE-rebench-openhands-trajectories",
+   "files": "trajectories.parquet",
+   "messages_column": "trajectory",
+   "filter": {
+    "column": "resolved",
+    "in": [
+     1
+    ]
+   },
+   "id_column": "trajectory_id",
+   "system": "drop",
+   "max_tool_desc_chars": 400,
+   "max_result_chars": 6000,
+   "target_tokens": 176000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "SWE-rebench OpenHands trajectories (CC-BY-4.0; Qwen3-Coder-480B), solved only: real issues from 1,823 repositories."
+  }
+ ],
+ "phases": {
+  "main": {
+   "seq_len": 4096,
+   "tokens": 45000000000.0,
+   "rule": "stream",
+   "train": [
+    {
+     "name": "dm_tinygsm_mind",
+     "weight": 0.08
+    },
+    {
+     "name": "nemotron_cc_math",
+     "weight": 0.04
+    },
+    {
+     "name": "dm_mathcoder2",
+     "weight": 0.03
+    },
+    {
+     "name": "trace_omi2",
+     "weight": 0.025
+    },
+    {
+     "name": "math_textbooks",
+     "weight": 0.017
+    },
+    {
+     "name": "dm_tulu_math",
+     "weight": 0.005,
+     "repeat": 1.3
+    },
+    {
+     "name": "dm_metamath",
+     "weight": 0.002,
+     "repeat": 1.3
+    },
+    {
+     "name": "dm_math_synth",
+     "weight": 0.0008,
+     "repeat": 1.5
+    },
+    {
+     "name": "dm_gsm8k_train",
+     "weight": 0.0002,
+     "repeat": 3.5
+    },
+    {
+     "name": "swallow_code",
+     "weight": 0.07
+    },
+    {
+     "name": "code_concepts",
+     "weight": 0.06
+    },
+    {
+     "name": "code_oci",
+     "weight": 0.025,
+     "fill": "swallow_code"
+    },
+    {
+     "name": "code_io",
+     "weight": 0.02,
+     "fill": "swallow_code"
+    },
+    {
+     "name": "code_kaggle",
+     "weight": 0.01,
+     "fill": "swallow_code"
+    },
+    {
+     "name": "code_files",
+     "weight": 0.04
+    },
+    {
+     "name": "trace_ln_code",
+     "weight": 0.01
+    },
+    {
+     "name": "trace_ot3_code",
+     "weight": 0.005
+    },
+    {
+     "name": "tc_nemo_v4",
+     "weight": 0.0133
+    },
+    {
+     "name": "tc_toucan",
+     "weight": 0.01,
+     "fill": "tc_nemo_v4"
+    },
+    {
+     "name": "tc_nemo_v1",
+     "weight": 0.00225,
+     "fill": "tc_nemo_v4"
+    },
+    {
+     "name": "tc_nemo_v2",
+     "weight": 0.00225,
+     "fill": "tc_nemo_v4"
+    },
+    {
+     "name": "tc_when2call",
+     "weight": 0.0002,
+     "repeat": 2.0,
+     "fill": "tc_nemo_v4"
+    },
+    {
+     "name": "swe_open",
+     "weight": 0.012
+    },
+    {
+     "name": "swe_r2e",
+     "weight": 0.004,
+     "fill": "swe_open"
+    },
+    {
+     "name": "swe_hero",
+     "weight": 0.0025,
+     "fill": "swe_open"
+    },
+    {
+     "name": "swe_rebench",
+     "weight": 0.0035,
+     "fill": "swe_open"
+    },
+    {
+     "name": "dm_flan",
+     "weight": 0.08
+    },
+    {
+     "name": "dm_stackexchange",
+     "weight": 0.015
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "weight": 0.12
+    },
+    {
+     "name": "nemotron_cc_dqa",
+     "weight": 0.05
+    },
+    {
+     "name": "dclm_edu",
+     "weight": 0.05
+    },
+    {
+     "name": "trace_synth",
+     "weight": 0.055
+    },
+    {
+     "name": "rqa",
+     "weight": 0.03
+    },
+    {
+     "name": "wiki_rewrite",
+     "weight": 0.015
+    },
+    {
+     "name": "trace_stem",
+     "weight": 0.045
+    },
+    {
+     "name": "trace_omr",
+     "weight": 0.03
+    },
+    {
+     "name": "trace_ot3_math",
+     "weight": 0.015
+    },
+    {
+     "name": "trace_ot3_science",
+     "weight": 0.003
+    },
+    {
+     "name": "trace_ln_science",
+     "weight": 0.002
+    }
+   ],
+   "eval": [
+    {
+     "name": "dm_tinygsm_mind",
+     "rows": 64
+    },
+    {
+     "name": "dm_mathcoder2",
+     "rows": 64
+    },
+    {
+     "name": "trace_omi2",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_math",
+     "rows": 64
+    },
+    {
+     "name": "dm_flan",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "rows": 64
+    },
+    {
+     "name": "nemotron_cc_dqa",
+     "rows": 64
+    },
+    {
+     "name": "dclm_edu",
+     "rows": 64
+    },
+    {
+     "name": "trace_synth",
+     "rows": 64
+    },
+    {
+     "name": "code_files",
+     "rows": 64
+    },
+    {
+     "name": "trace_ln_code",
+     "rows": 64
+    },
+    {
+     "name": "trace_omr",
+     "rows": 64
+    },
+    {
+     "name": "trace_stem",
+     "rows": 64
+    },
+    {
+     "name": "swallow_code",
+     "rows": 64
+    },
+    {
+     "name": "code_concepts",
+     "rows": 64
+    },
+    {
+     "name": "code_oci",
+     "rows": 64
+    },
+    {
+     "name": "code_io",
+     "rows": 64
+    },
+    {
+     "name": "tc_nemo_v4",
+     "rows": 64
+    },
+    {
+     "name": "tc_toucan",
+     "rows": 64
+    },
+    {
+     "name": "swe_open",
+     "rows": 64
+    }
+   ]
+  }
+ }
+}

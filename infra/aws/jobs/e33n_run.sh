@@ -45,6 +45,8 @@
 #   draw of rows with manifest seed E33N_COOL_DATA_SEED, default 2042, read from its start: no data cursor),
 #   E33N_COOL_FLOOR (the decay's end, a fraction of the peak; default 0.1), E33N_COOL_NOTE (added to its W&B name).
 #   E42a (2026-12-24): E33N_COOL_ROWS_PHASE reads another phase of the mix (m21mix_v7's mid), from its start.
+#   E42a main stage (2026-12-25): E33N_COOL_DECAY_FRAC (the share of steps the decay takes; default 0.97, no stable
+#   part) and E33N_COOL_WARMUP (warm-up steps; default 3 % of the phase) make the cool-down a warmup-stable-decay run.
 # E33N_TRUNK_SET (E41 continued pre-training, 2026-12-05): extra `scripts/run_e33n.py cmd` words for the trunk phase
 #   only, e.g. "--set tree_row_mix=1.0,0.0,0.0 --set tree_sparse=false" (the arm's settings changed in the trunk).
 # E33N_LATE_NOTE (e.g. "with recall questions"): added to the W&B name of stages 2 and 3 only, for a run whose
@@ -199,10 +201,11 @@ if [ -n "${E33N_COOL_TOKENS:-}" ]; then
       WHY="the trunk's rows from its data cursor $CUR (${TCK##*/})"
     fi
     CMD=$(uv run python scripts/run_e33n.py cmd --arm "$ARM" --size "$SIZE" --phase cool --name "$CN" $CX \
-          ${E33N_COOL_FLOOR:+--lr_floor $E33N_COOL_FLOOR} --data "$D" --out "$R" \
+          ${E33N_COOL_FLOOR:+--lr_floor $E33N_COOL_FLOOR} ${E33N_COOL_DECAY_FRAC:+--decay_frac $E33N_COOL_DECAY_FRAC} \
+          ${E33N_COOL_WARMUP:+--warmup $E33N_COOL_WARMUP} --data "$D" --out "$R" \
           ${LR:+--lr $LR} --tokens "$E33N_COOL_TOKENS" ${E33N_MICRO_TRUNK:+--micro $E33N_MICRO_TRUNK} --init "$TRUNK" --eval_every 200 --wandb ${E33N_SEED:+--seed $E33N_SEED} --gpus "$G" ${E33N_CMD_EXTRA:-} ${E33N_TRUNK_SET:-})
     echo "$START$CMD" > "$R/$CN.cmd"
-    log "$CN start: $E33N_COOL_TOKENS tokens, $WHY, the rate to ${E33N_COOL_FLOOR:-0.1} of the peak"
+    log "$CN start: $E33N_COOL_TOKENS tokens, $WHY, the rate to ${E33N_COOL_FLOOR:-0.1} of the peak${E33N_COOL_DECAY_FRAC:+ over the last $E33N_COOL_DECAY_FRAC of the steps}"
     phase "$CN" "${CMD:+$START$CMD}" || { log "$CN FAILED"; tail -40 "$R/$CN.log"; finish; exit 1; }
     COOL=$(ls -d "$R/$CN"/*/final | tail -1)
   fi

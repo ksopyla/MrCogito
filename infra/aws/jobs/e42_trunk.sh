@@ -31,7 +31,9 @@ export E38_SIZE="$SIZE" E38_MIX="${E42_MIX:-m21mix_v6}" E38_OPT="muon:$PEAK" E38
 # the TCP pair and both EFA pairs 256), 128 a step after it on one node, and the next row to read 5,617,152 (past
 # every row the earlier stretches read; the rows they skipped stay unread, 2.0B tokens were read twice).
 NODES="${MC_NODES:-1}"
-export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16 E38_SAVE_EVERY=$((954 / NODES))
+# E42_SAVE_EVERY (E42a main stage): steps between checkpoints instead of 954 / nodes (0.5B tokens at 128 rows a
+# node; at 256 rows on one node that is 1B tokens)
+export E33N_STOP_AFTER=trunk E38_MICRO_TRUNK=16 E38_SAVE_EVERY=${E42_SAVE_EVERY:-$((954 / NODES))}
 export MC_PROGRESS_LEGACY="21942:3297024:128:5617152"
 # Author 2026-12-22: "Relaunch the trunk to reach 80B tokens". The trunk ends at 80B tokens trained (19,531,250 rows of
 # 4,096; training/rows_progress.py MC_ROWS_STOP): same run folder and constant rate, final weights and trunk_done.json
