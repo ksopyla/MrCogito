@@ -504,11 +504,24 @@ def refresh_code(folder: str | Path) -> dict:
 
     Writes the two code files again, adds to `config.json` only the fields this export sets that the folder lacks
     (an older export has no `fast_read`; its existing values stay as they are), and updates the manifest: the new
-    source commit, the earlier one under `code_history`, the config fields added, and the sha256 of every file it
-    lists that is present (a listed file absent from the folder keeps its entry). Returns the manifest."""
+    source commit, the earlier one under `code_history`, the config fields added, and the sha256 of the files it
+    wrote (and of the card, which may change after a release). Refuses a folder whose `auto_map` / `architectures`
+    are not the exporter's, or whose other listed files (weights, tokenizer) differ from the manifest's sha256.
+    Returns the manifest."""
     out = Path(folder)
     man = json.loads((out / "export_manifest.json").read_text())
     cfg = json.loads((out / "config.json").read_text())
+    # the code this folder loads is the exporter's: a release whose config points elsewhere is not ours to refresh
+    if cfg.get("auto_map") != AUTO_MAP or cfg.get("architectures") != [MODEL_CLASS]:
+        raise SystemExit(f"{out}/config.json: auto_map / architectures are not the exporter's; not refreshing")
+    # every listed file this does not write must be the one the manifest recorded (the card may change after a
+    # release: its entry is refreshed, not checked)
+    regenerated = {CONFIG_FILE, MODELING_FILE, "config.json"}
+    bad = [name for name, f in man.get("files", {}).items()
+           if name not in regenerated | {"README.md"} and (out / name).is_file()
+           and ((out / name).stat().st_size != f["bytes"] or _sha256(out / name) != f["sha256"])]
+    if bad:
+        raise SystemExit(f"{out}: {bad} differ from the manifest's sha256; not refreshing")
     modules = vendored_modules(cfg)
     prov = _provenance()
 
@@ -533,7 +546,7 @@ def refresh_code(folder: str | Path) -> dict:
     man["config_changes"] = dict(man.get("config_changes", {}), **{k: [None, v] for k, v in added.items()})
     man["exported_with"] = {"transformers": transformers.__version__, "torch": torch.__version__}
     files = dict(man.get("files", {}))
-    for name in set(files) | {CONFIG_FILE, MODELING_FILE, "config.json"}:
+    for name in regenerated | ({"README.md"} & set(files)):
         if (out / name).is_file():
             files[name] = {"bytes": (out / name).stat().st_size, "sha256": _sha256(out / name)}
     man["files"] = dict(sorted(files.items()))

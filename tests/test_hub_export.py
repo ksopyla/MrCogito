@@ -149,7 +149,8 @@ def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tm
     """`--refresh_code` on a downloaded release made with older code: the two code files become a fresh export's,
     `config.json` keeps every value it had and gains only the fields it lacked (`fast_read` for a tree model), the
     manifest keeps the earlier source in `code_history` and the hashes of the files it lists, and the weights and
-    the card stay as they were."""
+    the card stay as they were. A folder whose config loads other code, or whose weights are not the manifest's, is
+    refused before anything is written."""
     import shutil
 
     ex = _exporter()
@@ -179,6 +180,22 @@ def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tm
     assert (rel / "README.md").read_text() == "the card\n"
     a, b = _load(rel).state_dict(), _load(out).state_dict()
     assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+    # refused: a config that loads other code, weights that are not the manifest's
+    bad = tmp_path / f"other_code_{arm}"
+    shutil.copytree(out, bad)
+    c = json.loads((bad / "config.json").read_text())
+    c["auto_map"]["AutoModelForCausalLM"] = "other_code.Model"
+    (bad / "config.json").write_text(json.dumps(c))
+    with pytest.raises(SystemExit, match="auto_map"):
+        ex.refresh_code(bad)
+    bad = tmp_path / f"other_weights_{arm}"
+    shutil.copytree(out, bad)
+    with open(bad / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.refresh_code(bad)
+    assert (bad / "modeling_perceiver_ar.py").read_text() == (out / "modeling_perceiver_ar.py").read_text()
 
 
 @pytest.mark.parametrize("arm", ["tree", "tree_think"])
