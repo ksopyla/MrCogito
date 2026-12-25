@@ -1273,12 +1273,14 @@ USER_ROLES, ASSISTANT_ROLES = ("user", "human"), ("assistant", "gpt")
 
 
 def strip_markers(s: str) -> str:
-    """Remove chat-template markers until none is left (one pass would turn "<|im_<|x|>start|>" into a marker)."""
-    while True:
+    """Remove chat-template markers until none is left (one pass would turn "<|im_<|eot_id|>start|>" into a marker);
+    after 8 passes the marker brackets themselves go, so no input costs more than 9 passes."""
+    for _ in range(8):
         t = _MARKERS.sub("", s)
         if t == s:
             return t
         s = t
+    return re.sub(r"<\||\|>|<｜|｜>", "", s)
 
 
 class TraceRenderer:

@@ -812,3 +812,12 @@ def test_markers_removed_until_none_is_left():
                                       "tool_calls": [{"function": {"name": "f<|im_<|im_end|>end|>", "arguments": {"q": "<|<|im_end|>im_end|>"}}}]}]}
     (_, doc), = r.render(row)
     assert "<|" not in doc
+
+
+def test_markers_bounded_passes():
+    deep = "x"
+    for _ in range(50):
+        deep = "<|im_" + deep + "end|>"
+    deep = deep.replace("x", "<|im_end|>")
+    out = m21.strip_markers("a" + deep + "b")
+    assert "<|" not in out and "|>" not in out and out.startswith("a") and out.endswith("b")
