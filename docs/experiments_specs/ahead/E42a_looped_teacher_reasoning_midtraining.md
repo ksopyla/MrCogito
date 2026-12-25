@@ -265,6 +265,10 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   each, so every model sits near that floor. The pilot's data arm, which saw no tool data, makes the right call 3x
   as often as the second cool-down (41.8 vs 13.0): following the three examples' format improved with the reasoning
   data. Every model calls a tool on most questions no tool fits (irrelevance 7 – 15 %).
+- **2026-12-25 — release timing** (the author's answer in the release-card session, relayed word for word: "After
+  long stages"): nothing of the 0.5B line goes to the Hub before the long-document stages (16k / 64k decay, 256k)
+  that follow this main stage; then the 140M tree models' release protocol. Not an OK for the long stages' spend
+  (≈ $600 – 800): their plan and cost go to the author as the main stage nears its end.
 
 ## Result
 
