@@ -335,7 +335,13 @@ def main() -> int:
            "scanned": {"shards": len(results), "tokens": tok_total,
                        "per_source_tokens": {s: sum(r["tokens"] for r in results if r["source"] == s)
                                              for s in sorted({r["source"] for r in results})}},
-           "totals": totals, "per_source": report, "examples": examples, "utc": time.strftime("%FT%TZ", time.gmtime())}
+           "totals": totals, "per_source": report, "examples": examples,
+           # every (item, source) with half or more of the item's n-grams in one document: score models on these
+           # items apart from the rest (their per-question replies carry the item index as doc_id)
+           "hits": sorted(({"test": items[i]["test"], "field": items[i]["field"], "index": items[i]["index"],
+                            "source": s, "frac": r["frac"]} for (s, i), r in best.items() if r["frac"] >= 0.5),
+                          key=lambda h: (h["test"], h["field"], h["index"], h["source"])),
+           "utc": time.strftime("%FT%TZ", time.gmtime())}
     Path(a.out).write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     for name in tests:
         for field, t in totals[name].items():
