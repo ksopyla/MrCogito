@@ -33,7 +33,8 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   spent on more tokens. Our MATH-500 figures run ≈ 3 points above clean (118 of 500 problems are in the training
   text). BBH (31.0 → 26.3, chance 26.1) and BoolQ (64.5 → 53.0) fell in the data arm.
   **2026-12-25 main stage planned** (author: "plan the main stage, add more code to increase the coding and agentic
-  work"; plan [E42a_plan](../experiments_specs/ahead/E42a_plan.md), waits for the OK to build and launch): 45B
+  work"; plan [E42a_plan](../experiments_specs/ahead/E42a_plan.md); **launched 2026-12-25 18:59 UTC** after the
+  author's "Build and launch", the new data rescanned clean first, ≈ 24 h on two H100 nodes, kill check at 12B): 45B
   tokens from the 80B trunk, no teacher, warmup-stable-decay, ≈ $1,300; m21mix_v8 with code 11 → 24 % (8.3B new
   tokens: rewritten Python files, HumanEval-shaped functions, request → solution pairs, output prediction,
   notebooks) and 5 % agentic data (tool calling, coding-agent trajectories) in one plain-text tool format; a
