@@ -113,7 +113,7 @@ Both arms: m21mix_v7 phase `mid`, the second cool-down's schedule shape (3 % war
 
 | arm | tokens | ≈ cost |
 |---|---|---|
-| new data only | 2.4B | $82 |
+| new data only | 2.4B → 3.4B (00:23 UTC, equal dollars at the measured speeds) | $82 → ≈ $88 |
 | new data + loop-matched teacher (kd_weight 1.0, one exit deeper) | 1.5B (≈ $54 a billion tokens, measured basis) | $85 |
 
 Data build on one CPU node first: ≈ $20 – 40.
@@ -166,6 +166,17 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   mix, rows a step and extra settings (`E42_MIX`, `E42_ROWS`, `E42_EXTRA_SET`, `E42_CKSKIP_MAX_GB`), the pilot
   wrapper and the v7 build job (`infra/aws/jobs/m21v7_data_build.sh`). The v6 sources are being copied into the v7
   folder in S3 (server side, from the laptop) before the build node starts.
+
+- **2026-12-25 00:07 UTC** — m21mix_v7 built (1.3 h on one CPU node, ≈ $4): every new source at its target except
+  OpenMathInstruct-2 (1.15B of 3B: a few solutions per problem, and 418k documents dropped for 13-gram overlap with
+  the tests, 378k of them with the MATH test set) and the GSM8K train split (3.15M of 3.2M); over the 35B main phase
+  they would be read 1.2 and 2.2 times. MetaMath lost 8,824 documents to the same check.
+- **2026-12-25 00:09 UTC** — both arms launched, one spot p5.48xlarge each (us-east-1f, $26.09/h). First steps: the
+  data arm 277k tokens/s (69.5 GB peak), the teacher arm 123k tokens/s (67.8 GB, 20 of the 24 lower layers keep
+  their activations; KL to the teacher 0.61 nats at step 30, mean exit 3.05). The teacher makes a step 2.25× as long
+  (the pre-flight estimate was ≈ 1.6×), so 2.4B against 1.5B tokens would have cost ≈ $63 against ≈ $88. **Protocol
+  change, 00:23 UTC, to keep the pre-registered equal dollars:** the data arm stopped at step ~90 (no checkpoint) and
+  relaunched at **3.4B tokens** (≈ $88); the teacher arm unchanged at 1.5B. The read-out rules are unchanged.
 
 ## Result
 <Filled in after, by experiment-track.>

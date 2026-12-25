@@ -2,11 +2,12 @@
 # E42a pilot (docs/experiments_specs/ahead/E42a_looped_teacher_reasoning_midtraining.md; author 2026-12-24: "Commit and
 # run two arm test"): two short cool-downs from E42's 80B trunk weights on m21mix_v7's reasoning-dense phase `mid`, one
 # arm per node, launched at the same time:
-#   data — the new data alone, 2.4B tokens;
+#   data — the new data alone, 3.4B tokens (2026-12-25 00:23 UTC: 2.4B as first launched; the first steps measured
+#          277k tokens/s here against 123k for the teacher arm, so 3.4B costs what the teacher arm's 1.5B costs);
 #   kd   — the new data + a loop-matched teacher (ByteDance/Ouro-1.4B, pinned, loaded from a clean folder by
 #          nn/kd_teacher.py): KL(teacher || student) at 1,024 positions a row, weight 1.0; the student's T passes pulled
-#          toward the teacher's exit after T + 1 passes; 1.5B tokens (E42A_KD_TOKENS), the teacher's measured cost
-#          making the two arms cost about the same.
+#          toward the teacher's exit after T + 1 passes; 1.5B tokens (E42A_KD_TOKENS); the teacher (on average 3
+#          of its 4 passes over 16 rows of 4,096) makes a step 2.25x as long, so both arms cost about $88.
 # Both: 256 rows of 4,096 a step (one node, two passes a step), the second cool-down's schedule (3 % warm-up to the
 # trunk's peak 0.01, 1-sqrt to a hundredth), T from {1, 2, 3}; folders pilot_data/ and pilot_kd/ in the trunk's run
 # folder, markers pilot_data_done.json / pilot_kd_done.json. The teacher arm keeps more layers recomputed (kept-layer
@@ -23,7 +24,7 @@ export E42_STAGE=cool E42_MIX=m21mix_v7 E42_ROWS=256 E33N_COOL_ROWS_PHASE=mid E3
 export E33N_COOL_NAME="pilot_$PILOT"
 case "$PILOT" in
   data)
-    export E42_COOL_TOKENS="${E42A_DATA_TOKENS:-2.4e9}" E33N_COOL_NOTE="E42a pilot, new data only" ;;
+    export E42_COOL_TOKENS="${E42A_DATA_TOKENS:-3.4e9}" E33N_COOL_NOTE="E42a pilot, new data only" ;;
   kd)
     export E42_COOL_TOKENS="${E42A_KD_TOKENS:-1.5e9}" E33N_COOL_NOTE="E42a pilot, new data + looped teacher"
     export E42_CKSKIP_MAX_GB="${E42_CKSKIP_MAX_GB:-56}"
