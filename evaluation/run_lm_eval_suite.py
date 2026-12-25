@@ -119,7 +119,7 @@ def build_model(args):
         ), "perceiver_ar", args.checkpoint
     from lm_eval.models.huggingface import HFLM
 
-    return HFLM(
+    lm = HFLM(
         pretrained=args.hf_model,
         tokenizer=args.tokenizer,
         max_length=args.max_length,
@@ -127,7 +127,16 @@ def build_model(args):
         device=args.device,
         dtype=args.dtype or ("bfloat16" if args.device.startswith("cuda") else "float32"),
         trust_remote_code=True,
-    ), "hf", args.hf_model
+    )
+    # A model's generation_config.max_new_tokens (Qwen3: 2048) overrides the max_length lm-eval passes, so every batch
+    # with one row that never meets a stop string ran to 2048 new tokens whatever the task's max_gen_toks (Odra,
+    # 2026-12-25: 5.8 s a request). Cleared, each task's max_gen_toks holds again.
+    gc = getattr(getattr(lm, "model", None), "generation_config", None)
+    if gc is not None and getattr(gc, "max_new_tokens", None) is not None:
+        print(f"[lm_eval] {args.hf_model}: generation_config max_new_tokens={gc.max_new_tokens} cleared "
+              "(each task's max_gen_toks applies)")
+        gc.max_new_tokens = None
+    return lm, "hf", args.hf_model
 
 
 def main(argv=None):
