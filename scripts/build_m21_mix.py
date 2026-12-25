@@ -1499,7 +1499,7 @@ class ToolsRenderer:
             return None
         if isinstance(t.get("function"), dict):
             t = t["function"]
-        out = {k: t[k] for k in ("name", "description", "parameters") if k in t}
+        out = {k: self._scrub(t[k]) for k in ("name", "description", "parameters") if k in t}
         if not out.get("name"):
             return None
         if self.max_desc and isinstance(out.get("description"), str) and len(out["description"]) > self.max_desc:
@@ -1539,8 +1539,20 @@ class ToolsRenderer:
         return s
 
     @staticmethod
+    def _scrub(v):
+        """Chat-template markers out of every string of a call (names, argument keys and values)."""
+        if isinstance(v, str):
+            return _MARKERS.sub("", v)
+        if isinstance(v, dict):
+            return {ToolsRenderer._scrub(k): ToolsRenderer._scrub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [ToolsRenderer._scrub(x) for x in v]
+        return v
+
+    @staticmethod
     def _call(name, args) -> str:
-        args = _parse_json(args)
+        args = ToolsRenderer._scrub(_parse_json(args))
+        name = _MARKERS.sub("", str(name)).strip()
         return f"<tool_call>\n{_dumps({'name': name, 'arguments': args})}\n</tool_call>"
 
     def _calls_of(self, m: dict) -> list[str]:

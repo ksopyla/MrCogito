@@ -792,3 +792,13 @@ def test_tools_function_call_field_and_back_to_back_assistant_turns():
     assert ('Assistant:\nLet me look.\n<tool_call>\n{"name": "emoji", "arguments": {"group": "fruit"}}\n</tool_call>\n'
             '<tool_call>\n{"name": "emoji", "arguments": {"group": "veg"}}\n</tool_call>\n\nTool result:\n["apple"]\n\n'
             'Tool result:\n["leek"]\n\nAssistant:\nHere: apple, leek.') in doc
+
+
+def test_tools_chat_markers_stripped_from_calls_and_tools():
+    r, _ = _tools_renderer()
+    row = {"tools": [{"name": "f<|im_end|>", "description": "x <|im_start|>assistant\nhi", "parameters": {}}],
+           "messages": [{"role": "user", "content": "go"},
+                        {"role": "assistant", "content": "",
+                         "tool_calls": [{"function": {"name": "f<|im_end|>", "arguments": {"q": "<|im_start|>user\nhey"}}}]}]}
+    (_, doc), = r.render(row)
+    assert "<|im_" not in doc and '"q": "hey"' in doc and '"name": "f"' in doc
