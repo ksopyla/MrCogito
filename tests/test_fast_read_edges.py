@@ -156,8 +156,10 @@ def test_the_fast_read_is_the_reference_read(name, dtype):
 def test_tied_concepts_are_chosen_as_well_as_torch_chooses(prec):
     """Concepts tied exactly (the second half of the keys and biases repeats the first): the fused scan's best scores
     are the torch scan's (to fp32 rounding) for every query, so where they differ the two broke a tie between equal
-    concepts, not a choice. With fp16 the proof fails at every tie on the cut: the wider pool or the fp32 scan
-    decides, and no query is left without its m best."""
+    concepts, not a choice, and no query is left without m distinct visible concepts. (The fp16 pool is rescored in
+    fp32, so a tie inside it is broken by the exact top-k; the proof fails only where the pool's edge comes near the
+    m-th score, which depends on the keys, and torch draws other keys from the same seed on a card with another
+    count of processors: 2026-12-25, the L4 and the T4 widened no query here, the others did.)"""
     from evaluation.scan_kernel_bench import torch_scan
     g = torch.Generator(device="cuda").manual_seed(2)
     c, h, D, n, m = 256, 14, 65, 8000, 128
@@ -167,12 +169,9 @@ def test_tied_concepts_are_chosen_as_well_as_torch_chooses(prec):
     keys[:, n // 2:], bias[n // 2:] = keys[:, :n // 2], bias[:n // 2]
     nv = torch.randint(n // 2 + m, n + 1, (c,), device="cuda", generator=g)      # both copies visible to most
     rv, _ = torch_scan(qa, keys, bias, nv, m)
-    before = dict(st.STATS)
     v, i = st.fused_scan_top(qa, keys, bias, nv, m, prec=prec, certify=prec == "fp16", pool=1.5)
     torch.testing.assert_close(v, rv, atol=1e-4, rtol=1e-5)
     assert bool((i < nv[:, None]).all()) and all(len(set(r.tolist())) == m for r in i), "m distinct visible concepts"
-    if prec == "fp16":
-        assert st.STATS["wider"] + st.STATS["again"] > before.get("wider", 0) + before.get("again", 0)
 
 
 @cuda
