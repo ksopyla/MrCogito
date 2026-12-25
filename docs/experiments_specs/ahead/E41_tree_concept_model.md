@@ -5864,6 +5864,78 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the two together is owed before the one-page recipe is rewritten: it checks that N14's rows hold the long ID
   while the plot rows hold the passage tasks. **Next.** N13 (statements only, to 16k) took card 2 at 21:37:13 UTC;
   N17's tests run on card 0.
+- **2026-12-25 00:06 UTC, N17 (summaries people wrote, a quarter of the long rows) not kept: on held-out reports the summaries
+  carry 59.6 % of the far gain (48.6) and 77.2 % at 4 tokens a summary (68.7 untrained), but the far gain falls
+  under its guard, the one-report marks miss by 1.0 and 2.3 points, nothing reaches plain text, and plain text
+  pays.** Marks of 2026-12-23 22:30 and 22:59 UTC, against the control. Trained 11:54 – 18:06 UTC 24 Dec on card 0,
+  tests to 23:38:37 UTC (release tests `release/cpt_N17reports`, pulled to `Cache/e41/release_pull/cpt_N17reports`).
+  **(1)** Held-out report rows (16 rows, 170 summaries; `report_eval.py`), as trained / far read off / summaries only:
+  1.336 / 2.204 / 1.686 nats a token (the control 1.513 / 2.468 / 2.004). The summaries' share 59.6 % (≥ 56; 48.6;
+  direct 60.6 against 49.6, delayed 57.6 against 46.6) with the far gain 0.868 (0.955; guard: not under 0.90):
+  the share met, the guard missed by 0.032, so the mark is not met as written. All three reads fall; the read with
+  the far past off falls most (−0.264): the page's form (GAO's headings and phrasing) is now predicted from the
+  window, which takes 0.09 nats of what the far past was worth, the case the guard was set for. The part the
+  summaries alone recover still rose (0.464 → 0.518 nats a token) and the gap from the summaries-only read to the
+  full read fell 0.491 → 0.350 (−29 %); the first choice through the summaries alone 61.4 % of tokens (56.5). At 4
+  tokens a summary (N17's weights switched, `room/ck_N17n128p16`, `Cache/ops/n17_extra.sh`, 23:47 – 23:59 UTC
+  24 Dec): 1.337 / 2.204 / 1.535, share **77.2 %** (the control switched 68.7; direct 77.9, delayed 75.8), the gap
+  0.198 (0.299): training and size add.
+  **(2)** One report a read (32 validation reports of 8k – 32k tokens; `gao_use.py`): GAO 1.254 / 2.117 / 1.556,
+  far gain 0.864 (0.909), share 65.0 % (≥ 66; 60.3): missed by 1.0; a swapped report gives 0.047. CRS, an agency no
+  row trains on: 1.442 / 2.399 / 1.828, far gain 0.958 (0.962), share 59.7 % (≥ 62; 57.3): missed by 2.3.
+  **(3)** Text with no summary page: the summaries' share on the 64k documents 57.5 % (≥ 60; the control 56.7 read
+  the same way), by source gutenberg 62.3 (62.5), arXiv 59.5 (59.8), DOAB 59.2 (58.5), US GPO 53.5 (52.6), Hansard
+  54.4 (51.8); RULER at 16k through the summaries alone 7.3 (≥ 10.7; 7.7): missed. Held-out worked solutions 0.9044
+  against 0.9003 nats a token, share 62.5 % (62.7).
+  **(4)** No harm: RULER 16k, mean of 13, 49.10 against 48.77, +0.33 paired [−0.80, +1.51] (within 1.0: met); core
+  47.29 against 47.86 (−0.57; ARC-Easy 49.6 → 48.1, LAMBADA 35.0 → 33.3, PIQA 64.8 → 64.0): missed (within 0.3);
+  the 64k documents +0.0061 [+0.0044, +0.0080] normal, worse on 47 of 55 documents, and +0.0048 [+0.0028,
+  +0.0067] summaries-only: missed (+0.002 / +0.003), as large with a 1k window (+0.0035 – +0.0108 by source), so
+  it is local text, the other sources read at three quarters of their rows; the far read 28 / 27 / 26 later digits
+  of 28 at 512k / 1M / 2M (28 / 26 / 26): met.
+  **Also reported.** RULER by task: the one long ID 28 → 43 (+15.0 [+7.0, +23.0]; replies opening with the
+  question's words 69 → 55), several values 66.0 → 58.8 (−7.2 [−14.2, −0.8]), common words 33.0 → 36.5, frequent
+  words 38.0 → 33.7, SQuAD 18.1 → 21.4, HotpotQA 14 → 15, the rest within 3. The rare-word split (8 held-out rows,
+  the same 43,780 content tokens; `report_token_source.py`, done 00:04:19 UTC): words the report uses at most four
+  times 51.8 % (41.4; the mark set outside the keep rule, ≥ 48: met), once 48.3 (38.6), 2 – 4 times 53.6 (42.8),
+  20 times or more 70.0 (61.1): rare and frequent words gain alike, about ten points, and the order stays.
+  **Verdict.** Kept = (1) with (2) or (3): (1) holds on the share and misses its guard, (2) misses narrowly, (3)
+  misses, and no harm misses on core and the 64k documents. Not kept: report rows do not join the last stage.
+  **Reading.** The rows teach the summaries to carry more of the kind of text they train on (+11 points at 8 tokens,
+  +8.5 at 4), a little of another agency's reports (+2.4), and nothing of plain text (+0.8 on the 64k documents,
+  −0.4 on RULER through the summaries), at a plain-text cost that a quarter of the rows makes visible. The pre-set
+  reading "a skill of the summary page, not yet of the summaries" fits, with (2) short. With nothing trained, the
+  size switch gives more on these rows (68.7 against 59.6) and also on plain text, where the training gives nothing
+  (56.7 → 74.4 on the 64k documents). Summary-page rows close as a last-stage ingredient at this budget; the
+  summary's size stays the one lever found. Their other sources (CRS's training file, NarrativeQA's story
+  summaries, BillSum) are not queued.
+- **2026-12-25 00:06 UTC, N19 set before it runs: the composed last stage, N14's cold items and N16's film plots together.**
+  **Why.** Each was kept against the control alone; N16's rows cost the one long ID (28 → 15, replies opening with
+  the question's words 69 → 84), the habit N14's rows fix (28 → 63, 31). Protocol v2.7 puts both in the last stage
+  and owes this screen before its one-page recipe is rewritten. **N19 = the control with a tenth of the long rows
+  as cold-item rows (recallcold2_128k) and a tenth as plot rows (plots_128k)**, the other sources scaled by 0.80,
+  nothing else changed (C2rep50, 600 rows of 128k, 1,200 steps, two fifths summaries-only, seed 42; mix
+  `m21xl128_mixcomp_home`, `Cache/ops/make_comp_pool.py`: books .36, US GPO .16, DOAB .12, PDFs .08, repository
+  code .056, arXiv .024, each new source .10, every other field of the phases equal to N16's mix; about 60 rows of
+  each of the 92 built; `Cache/ops/queue_n19.sh`, checkpoint `ckpt_N19comp`). Tests: N16's, plus both held-out
+  sets, N16's weights on the cold rows, and the plots read straight after (`plot_near.sh`). The label N19 is unused
+  on every branch and on Odra (checked 23:52 UTC 24 Dec). **Marks, set before it runs.** (1) Each gain survives the
+  other's rows: the one long ID ≥ 50 (N14 63, N16 15, the control 28) with at most 45 of 100 replies opening with
+  the question's words (31 / 84 / 69); RULER's SQuAD at 16k ≥ 27 (N16 30.4, the control 18.1) and HotpotQA ≥ 22
+  (27 / 14); the RULER 16k mean of 13 ≥ 56.0 (N14 55.6, N16 51.9, the control 48.8) and paired against N14 not under
+  −1.0. (2) Held-out sets, whole right: cold items asked ≥ 76.5 %, statements ≥ 77.3, quiz form ≥ 81.2 (N14 81.5 /
+  82.3 / 86.2: within 5); plot questions from far ≥ 25 % (N16 29.5, the control 12.8), the end block ≥ 18 (22.7),
+  straight after the plot ≥ 30 (33.0). (3) The passage probe: the gold passage alone ≥ 65 % (N16 70, the control
+  52), the swapped-in answer copied ≥ 35 % (42.7, 20). (4) No harm against the control: core within 0.3, the far
+  read within 1 later digit at each length, the 64k documents within +0.002 normal and +0.003 summaries-only.
+  **Kept** as the composed last stage = (1) and (4), with (2) and (3). **Readings.** The long ID under 50 with SQuAD
+  held = at equal shares the plot rows' answer habit wins: next, plot questions in N14's form (the question with
+  its answer line) instead of the quiz form. SQuAD under 27 with the long ID held = the cold items crowd out the
+  passage reading: next, plot rows at 0.15. Both held with the mean under 56 = they do not add on the other tasks:
+  the recipe still takes both and states the mean measured. **Order.** Card 2: N13 (training since 21:37 UTC 24
+  Dec), then N19, then N15 (`gate_line.sh` at 23:55:17 UTC on the line "N13: done", or 26 December 18:00 UTC, in
+  place of the 21:37 gate that ran N15 alone). Card 0: docs256 (a reading probe, since 23:38 UTC), N12, the
+  control's second seed.
 
 ## Result
 <Filled in after, by experiment-track.>
