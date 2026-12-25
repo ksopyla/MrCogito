@@ -198,6 +198,86 @@ def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tm
     assert (bad / "modeling_perceiver_ar.py").read_text() == (out / "modeling_perceiver_ar.py").read_text()
 
 
+# SmolLM2's splitting in miniature: digits apart first, then GPT-2's byte-level rules. 🤗 Transformers 5 builds a
+# `GPT2Tokenizer` with GPT-2's rules alone, so a blank line before a digit comes out as two newline tokens there
+_TOK_TEXT = "Total:\n\n2024 was long.\n\n3 items, 12 rows.\n\nThe end:\n\n7\n"
+
+
+def _smollm2_like_tokenizer(folder: Path) -> None:
+    from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+    from transformers import GPT2TokenizerFast
+
+    tk = Tokenizer(models.BPE())
+    tk.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Digits(individual_digits=True),
+                                                pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=True)])
+    tk.decoder = decoders.ByteLevel()
+    tk.train_from_iterator([_TOK_TEXT] * 20, trainers.BpeTrainer(
+        vocab_size=320, special_tokens=["<|endoftext|>"], initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+    GPT2TokenizerFast(tokenizer_object=tk, bos_token="<|endoftext|>", eos_token="<|endoftext|>").save_pretrained(folder)
+
+
+def test_export_writes_the_tokenizer_class_both_transformers_read_alike(tmp_path):
+    """A checkpoint saved with `tokenizer_class: GPT2Tokenizer` (SmolLM2's) is exported with
+    `PreTrainedTokenizerFast`, the rest of tokenizer_config.json as it was: the folder's tokenizer gives the ids of
+    its tokenizer.json (the one training used), under 🤗 Transformers 4 and 5 alike. `--refresh_tokenizer` makes the
+    same change in a release exported before it and nothing else (bytes of every other file kept, manifest hash of
+    the new file), changes nothing a second time, and refuses a release whose weights are not the manifest's."""
+    import shutil
+
+    from tokenizers import Tokenizer
+    from transformers import AutoTokenizer
+
+    ex = _exporter()
+    ckpt = tmp_path / "ckpt"
+    _tiny("concept").save_pretrained(ckpt)
+    _smollm2_like_tokenizer(ckpt)
+    tc0 = json.loads((ckpt / "tokenizer_config.json").read_text())
+    assert tc0["tokenizer_class"] == "GPT2Tokenizer"
+    out = tmp_path / "export"
+    man = ex.export(ckpt, out)
+    tc = json.loads((out / "tokenizer_config.json").read_text())
+    inputs = ["input_ids", "attention_mask"]  # what GPT2Tokenizer returns; no token_type_ids for the forward
+    assert tc == dict(tc0, tokenizer_class="PreTrainedTokenizerFast", model_input_names=inputs)
+    want = {"tokenizer_class": ["GPT2Tokenizer", "PreTrainedTokenizerFast"], "model_input_names": [None, inputs]}
+    assert man["tokenizer_changes"] == want
+    assert man["files"]["tokenizer_config.json"]["sha256"] == ex._sha256(out / "tokenizer_config.json")
+    ref = Tokenizer.from_file(str(out / "tokenizer.json")).encode(_TOK_TEXT).ids
+    tok = AutoTokenizer.from_pretrained(str(out))
+    assert tok(_TOK_TEXT).input_ids == ref
+    assert tok.decode(ref) == _TOK_TEXT
+    enc = tok(_TOK_TEXT, return_tensors="pt")
+    assert list(enc) == list(AutoTokenizer.from_pretrained(str(ckpt))(_TOK_TEXT)) == inputs
+    enc["input_ids"] = enc["input_ids"] % 97  # the tiny model's vocabulary; the forward takes every input returned
+    with torch.no_grad():
+        assert torch.isfinite(_load(out)(**enc, labels=enc["input_ids"]).loss)
+
+    # a release exported before the change: the checkpoint's tokenizer_config.json, the manifest recording it
+    rel = tmp_path / "release"
+    shutil.copytree(out, rel)
+    shutil.copy2(ckpt / "tokenizer_config.json", rel / "tokenizer_config.json")
+    old = json.loads((rel / "export_manifest.json").read_text())
+    old.pop("tokenizer_changes")
+    old["files"]["tokenizer_config.json"] = {"bytes": (rel / "tokenizer_config.json").stat().st_size,
+                                             "sha256": ex._sha256(rel / "tokenizer_config.json")}
+    (rel / "export_manifest.json").write_text(json.dumps(old, indent=2) + "\n")
+    before = {p.name: p.read_bytes() for p in rel.iterdir()}
+    man = ex.refresh_tokenizer(rel)
+    after = {p.name: p.read_bytes() for p in rel.iterdir()}
+    assert {n for n in before if before[n] != after[n]} == {"tokenizer_config.json", "export_manifest.json"}
+    assert after["tokenizer_config.json"] == (out / "tokenizer_config.json").read_bytes()
+    assert man["tokenizer_changes"] == want
+    assert man["files"]["tokenizer_config.json"]["sha256"] == ex._sha256(rel / "tokenizer_config.json")
+    assert {k: v for k, v in man.items() if k not in ("tokenizer_changes", "tokenizer_changed_at", "files")} == \
+        {k: v for k, v in old.items() if k != "files"}
+    ex.refresh_tokenizer(rel)
+    assert {p.name: p.read_bytes() for p in rel.iterdir()} == after
+    with open(rel / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.refresh_tokenizer(rel)
+    assert (rel / "export_manifest.json").read_bytes() == after["export_manifest.json"]
+
+
 @pytest.mark.parametrize("arm", ["tree", "tree_think"])
 def test_fast_read_off_the_card_is_the_reference(exported, arm):
     """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, off

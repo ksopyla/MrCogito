@@ -15,6 +15,37 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-25] - The two published tree models' tokenizer reads the same under 🤗 Transformers 4 and 5; `export_hub_model --refresh_tokenizer`
+
+**Why:**
+- Under 🤗 Transformers 5, the published tree models' tokenizer (`tokenizer_class: GPT2Tokenizer`, as SmolLM2's is
+  saved) is built with GPT-2's own pre-tokenizer in place of the one in `tokenizer.json`, the tokenizer the models
+  were trained with: SmolLM2 splits digits apart first, so a blank line before a digit is one token there and two
+  under Transformers 5 (6,650 of the first 8,192 tokens of a markdown text shift). Readers on Transformers 5 gave
+  the models text they were not trained on. The author approved publishing the fix on 2026-12-25.
+
+**Impact:**
+- Both Hub models carry it (Hub commits `e7307f03` for concept-tree-140m-12.2bt and `516e4b18` for 66.1bt, 17:29
+  UTC): `tokenizer_class: PreTrainedTokenizerFast`, which reads `tokenizer.json` as it is, and `model_input_names:
+  [input_ids, attention_mask]`. Checked on both models under 4.57.6 and 5.27.1, from the Hub: every common call
+  (single and batched text, left and right padding, truncation, offsets, decoding, the chat template, special
+  tokens, 163,113 tokens of a markdown text) gives what the earlier tokenizer gave under 4.57.6; the Hub smoke test
+  passes with the published loss and sample. Weights, code and cards unchanged.
+- **A two-minute break, fixed:** the first upload (17:24:51 UTC, the class line alone) made Transformers 4 return
+  `token_type_ids` too, which the model's forward rejects; the smoke test caught it, both repos were reverted at
+  17:26:45 and the fix with `model_input_names` went up at 17:29:06. The earlier check had compared token ids only.
+
+**What changed:**
+- [changed] `scripts/export_hub_model.py` — an export writes `PreTrainedTokenizerFast` and the earlier class's
+  `model_input_names` into `tokenizer_config.json` when the folder has a `tokenizer.json`, the rest of the file
+  byte for byte as it was (the manifest's `tokenizer_changes`); `--refresh_code` does the same.
+- [added] `--refresh_tokenizer FOLDER` — the same change in a published export and nothing else (the manifest
+  records it and the file's new sha256); refuses a folder whose listed files differ from the manifest's.
+- [added] `tests/test_hub_export.py` — a miniature SmolLM2-style tokenizer: the export's tokenizer gives
+  `tokenizer.json`'s ids and only the inputs the forward takes; `--refresh_tokenizer` changes two files only, a
+  second run nothing, and refuses changed weights. Passes under 4.57.6 and 5.27.1; under 5.27.1 the old class
+  fails it (30 tokens for 27).
+
 ## [2026-12-25] - The two published tree models' code updated for 🤗 Transformers 5; `export_hub_model --refresh_code`
 
 **Why:**
@@ -35,7 +66,7 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
   `GPT2Tokenizer`, which merges blank lines differently from the fast tokenizer the models were trained with (6,650
   of the first 8,192 tokens of a long markdown text shift; SmolLM2-135M's own tokenizer does the same under 5.27.1).
   `"tokenizer_class": "PreTrainedTokenizerFast"` in `tokenizer_config.json` gives identical ids under 4.57.6 and
-  5.27.1 (163,113 tokens).
+  5.27.1 (163,113 tokens). Published later that day (the entry above).
 
 **What changed:**
 - [added] `scripts/export_hub_model.py` `--refresh_code FOLDER` — regenerates a downloaded release's two code files
