@@ -15,6 +15,34 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-25] - The two published tree models' code updated for 🤗 Transformers 5; `export_hub_model --refresh_code`
+
+**Why:**
+- Under 🤗 Transformers 5, the published concept-tree-140m-12.2bt and concept-tree-140m-66.1bt models' `generate`
+  re-read the whole prompt for every new token: their code predated the cache-name fix of 2026-12-24 (the
+  generation cache is called `cache` in Transformers 5). The author approved re-publishing the code on 2026-12-25.
+
+**Impact:**
+- Both Hub models run the current code (the Hub commits `49b48443` and `d831459b`, 09:48 UTC): `generate` uses the
+  cache under Transformers 4.57 and 5.x; the faster streamed read of 2026-12-22/24 comes with it, its Triton kernels
+  behind `fast_read` (off by default; `config.json` gains `fast_read: false`). Weights, tokenizer and cards unchanged.
+- Checked on a CPU in fp32 with an 8,192-token text: the new code gives the old code's outputs (12.2bt identical to
+  the bit; 66.1bt per-token log-probabilities within 1.2e-5, the same top token at all 8,192 positions) and the same
+  32 greedy tokens; under Transformers 5.27.1, on the same token ids, identical to 4.57.6 to the bit. 32 tokens after
+  the 8k prompt under 5.27.1: 366 s with the old code, 12 s with the new. The Hub smoke test passes from both Hub
+  ids under 4.57.6 and 5.27.1 (66.1bt: the published sentence loss 2.0986 and sample again).
+- **Found, not changed (a Hub tokenizer change needs the author's yes):** Transformers 5 loads these tokenizers as
+  `GPT2Tokenizer`, which merges blank lines differently from the fast tokenizer the models were trained with (6,650
+  of the first 8,192 tokens of a long markdown text shift; SmolLM2-135M's own tokenizer does the same under 5.27.1).
+  `"tokenizer_class": "PreTrainedTokenizerFast"` in `tokenizer_config.json` gives identical ids under 4.57.6 and
+  5.27.1 (163,113 tokens).
+
+**What changed:**
+- [added] `scripts/export_hub_model.py` `--refresh_code FOLDER` — regenerates a downloaded release's two code files
+  from the current source without its checkpoint: config values kept, fields the release lacks added, the earlier
+  source kept in the manifest's `code_history`; refuses a folder whose config loads other code or whose weights and
+  tokenizer differ from the manifest's sha256. Test in `tests/test_hub_export.py`.
+
 ## [2026-12-24] - The streamed read 10.8× faster again: the scan and the read's gathers as Triton kernels, chunks by the card
 
 **Why:** the author asked for the 10M read another 10× faster with the same results ("keep the same results on fixed
