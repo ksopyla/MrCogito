@@ -909,3 +909,13 @@ P1 – P3 gate the trunk launch; P4 – P5 run during the trunk and gate only th
   issue already flagged, not the model). **Test-time loop, one pass against two:** GSM8K 7.5 against 7.2 (4 of 1,319
   items), MATH-500 10.8 against 12.0 (6 of 500): both inside noise, so the probe's likelihood penalty on final answers
   does not reach generated answers; the default stays at two passes.
+- **2026-12-25 05:30 UTC, E42a pilot read-out** (spec `E42a_looped_teacher_reasoning_midtraining.md`; two short
+  cool-downs from the 80B trunk on m21mix_v7's reasoning-dense phase, equal dollars ≈ $95 each): the data-only arm
+  (3.4B tokens) reaches **GSM8K 36.2** (second cool-down 7.2), MATH-500 14.0 (12.0), MMLU 31.9 (31.9), core-7 57.71
+  (57.80), MBPP 7.6 (10.0); the arm with the Ouro-1.4B teacher (1.5B tokens) 27.3 / 12.6 / 29.1 / 57.26 / 4.4. The
+  data works and the teacher does not, by the pre-set rule. A 13-token overlap scan of all 154B tokens of the phase
+  rules out test contamination for GSM8K (none of its 55 found questions is in a new source; 36.2 % on the 1,264
+  never seen) and shows **our MATH-500 figures run ≈ 3 points above their clean value** (118 of 500 problems are in
+  Nemotron-CC maths web text, traces and MathCoder2; the second cool-down scores 22.9 % on them and 8.6 % on the
+  rest). The data arm is the best E42 model on maths so far; E42a's main stage (without the teacher) waits for the
+  author's OK. Pilot spend ≈ $199; E42 total ≈ $3,251 of $6,000.

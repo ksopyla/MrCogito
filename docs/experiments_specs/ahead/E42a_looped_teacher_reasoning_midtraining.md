@@ -1,7 +1,7 @@
 # E42a — a looped teacher teaches the looped student: reasoning-dense mid-training with distillation
 
-- **Status:** pilot approved by the author on 2026-12-24 ("Commit and run two arm test"); data build and pilot
-  under way (log below). The main stage waits for the pilot's read-out and a new OK.
+- **Status:** pilot done 2026-12-25 05:03 UTC (log and Result below): **the data works, the teacher does not** (at
+  equal dollars). By the pre-set rule the main stage runs without the teacher; it waits for the author's OK.
 - **Serves:** the author's request of 2026-12-24 ("think about how to increase our evaluation metric. You can do
   better. You need to beat Qwen with our architecture … you can test crazy ideas, this is reserach work"), and the
   meridian21 release: a 0.5B concept tree whose maths and code scores are worth showing next to Qwen3-0.6B-Base.
@@ -178,5 +178,49 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   change, 00:23 UTC, to keep the pre-registered equal dollars:** the data arm stopped at step ~90 (no checkpoint) and
   relaunched at **3.4B tokens** (≈ $88); the teacher arm unchanged at 1.5B. The read-out rules are unchanged.
 
+- **2026-12-25 03:44 / 04:18 UTC** — the teacher arm and the data arm done (spot nodes ≈ $94 and ≈ $95, the
+  stopped first data launch $6, the v7 build $9 at the tracker's CPU price). Scored on Odra card 1, 03:46 – 05:03 UTC.
+- **2026-12-25 05:03 UTC — pilot read-out** (our harness; ± is one standard error):
+
+  | | second cool-down (v6 mix) | teacher arm (1.5B) | data arm (3.4B) |
+  |---|---|---|---|
+  | GSM8K 8-shot, strict | 7.2 ± 0.7 | 27.3 ± 1.2 | **36.2 ± 1.3** |
+  | MATH-500 4-shot | 12.0 ± 1.5 | 12.6 ± 1.5 | 14.0 ± 1.6 |
+  | MBPP 3-shot | 10.0 ± 1.3 | 4.4 ± 0.9 | 7.6 ± 1.2 |
+  | MMLU 5-shot | 31.9 ± 0.4 | 29.1 ± 0.4 | 31.9 ± 0.4 |
+  | core-7 | 57.80 | 57.26 | 57.71 |
+  | held-out bits per byte, 14 v6 sources (mean) | 0.560 | 0.590 | 0.580 |
+
+  **The data works** (36.2 ≥ 11.2, core-7 57.7 ≥ 56.4). **The teacher does not**: the teacher arm is 5.1 points
+  below the data arm on the mean of GSM8K and MATH-500 (19.9 against 25.1; the bar was 3 points above) and 2.8 below
+  on MMLU. At this speed the teacher costs 2.25× per token, and the extra tokens of the data arm beat it. By the
+  pre-set rule: the main stage without the teacher. Not answered here: whether the teacher wins per TOKEN (its arm
+  read 1.5B tokens, the data arm 3.4B; only equal dollars was tested). MBPP fell in both arms (the mix has less code
+  than v6's cool-down mix): the main stage needs more code.
+- **2026-12-25 05:01 / 05:29 UTC — test-set overlap** (asked by the tree-concept session before the GSM8K jump is
+  used; `scripts/check_test_overlap.py`, `infra/aws/jobs/e42a_overlap_check.sh`, two CPU nodes ≈ $4): every 13-token
+  window of every shard the phase `mid` reads (25 sources, 154B tokens, a superset of the pilot's rows) looked up
+  among the windows of the test questions and solutions. Positive control first: 20 GSM8K and 10 MATH-500 items
+  planted in a shard, all found with their answers, nothing else flagged. An item counts as found when half or more
+  of its windows stand in one document.
+  - GSM8K: 55 of 1,319 questions found (35 in Nemotron-CC's QA rewrites, 12 in its maths web text, 8 in its
+    high-quality web, 2 in DCLM), **none in a source new to the pilot**; 2 solutions. Scored apart, the data arm gets
+    36.4 % of the 55 and **36.2 % of the 1,264 not found**; the teacher arm 38.2 / 26.8; the second cool-down 5.5 /
+    7.3. The jump is on questions the model never saw: not contamination.
+  - MATH-500: 118 of 500 found, 57 of them in MathCoder2 (new in v7: its "write a story inspired by this snippet"
+    documents quote PRM800K solutions with the MATH problem verbatim), the rest in Nemotron-CC maths web text and
+    traces the trunk already read. Every model scores ≈ 23 % on the found items and 8.6 / 9.2 / 11.3 % on the rest
+    (cool-down / teacher / data): **our MATH-500 figures are ≈ 3 points above their clean value** (12.0 → 8.6 for
+    the second cool-down); the pilot's gain is on clean items. The full MATH test: 1,286 of 4,911 questions found,
+    585 in MathCoder2. The build's filter missed them because most MATH problems are under 13 words, the length
+    its word n-grams need; a token-level filter is needed before the main stage.
+  - MBPP: 18 of 500 prompts found (code files, web, a code trace set), none in a new source; no score effect.
+  - The teacher writes no text: it gives next-token probabilities on these same rows, so the rows are all it saw.
+
 ## Result
-<Filled in after, by experiment-track.>
+
+**Pilot (2026-12-25):** reasoning-dense mid-training data lifts GSM8K from 7.2 to 36.2 % (5×) in 3.4B tokens
+(≈ $95) with core-7 and MMLU unchanged; the overlap scan rules out test contamination as its cause. The
+loop-matched Ouro-1.4B teacher loses to the same dollars spent on more tokens. Next, after the author's OK: the main
+stage without the teacher (≈ 40B tokens, ≈ $1,400), with MathCoder2 and the build filtered at the token level and
+more code in the mix.

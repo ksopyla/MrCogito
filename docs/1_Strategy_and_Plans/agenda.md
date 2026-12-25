@@ -20,14 +20,18 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
-- **2026-12-24 — E42a, a looped teacher teaches the looped student (proposed; asked for by the author: "think about
-  how to increase our evaluation metric … You need to beat Qwen with our architecture"; waiting for his OK).** From
+- **2026-12-24 — E42a, a looped teacher teaches the looped student (pilot done 2026-12-25; asked for by the author: "think about
+  how to increase our evaluation metric … You need to beat Qwen with our architecture").** From
   E42's 80B trunk, mid-training on reasoning-dense public data (maths 25 %, question formats 13.5 %, code 11 %, worked
   solutions 12.5 %) with distillation from Ouro-1.4B (a looped 1.4B model that uses our tokenizer), the student's
   T-pass forward pulled toward the teacher's exit after T passes. A two-arm pilot at equal dollars (≈ $200 with the
   data build) decides whether the teacher pays; the main stage (≈ $1,400) would replace E42's web trunk extension.
   Aim: GSM8K 5.3 → ≥ 30, MATH-500 8.6 → ≥ 16, MBPP 4.4 → ≥ 15. Spec
   [E42a](../experiments_specs/ahead/E42a_looped_teacher_reasoning_midtraining.md).
+  **2026-12-25 pilot (≈ $199):** the new data alone lifts GSM8K 7.2 → 36.2 in 3.4B tokens (MMLU and core-7 flat;
+  a 13-token overlap scan of the whole phase rules out test contamination); the teacher loses to the same dollars
+  spent on more tokens. Next: the main stage without the teacher, after the author's OK. Our MATH-500 figures run
+  ≈ 3 points above clean (118 of 500 problems are in the training text).
 - **2026-12-19 — E42, the 0.5B concept tree from scratch (asked for by the author: "train on AWS the 0.5B model from
   scratch ... add the reasoning data ... aim high"; spec drafted, waiting for his go-ahead and a budget cap).** About
   0.49B weights, deeper and thinner than the 141.5M (proposed 40 layers of width 1,024, decided by a free shape screen on
