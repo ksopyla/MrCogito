@@ -821,3 +821,12 @@ def test_markers_bounded_passes():
     deep = deep.replace("x", "<|im_end|>")
     out = m21.strip_markers("a" + deep + "b")
     assert "<|" not in out and "|>" not in out and out.startswith("a") and out.endswith("b")
+
+
+def test_markers_fallback_cannot_splice():
+    s = "<<||" * 3 + "im_end" + "|>" * 3
+    for _ in range(10):
+        s = "<|im_end|>" + s
+    s = "<|im_" * 9 + "x" + "end|>" * 9 + "<<||im_end|>|>"
+    out = m21.strip_markers(s)
+    assert not m21._MARKERS.search(out) and "<|" not in out and "|>" not in out
