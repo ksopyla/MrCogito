@@ -144,6 +144,43 @@ def test_export_folder(exported, arm):
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
 
 
+@pytest.mark.parametrize("arm", ["tree", "concept"])
+def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tmp_path):
+    """`--refresh_code` on a downloaded release made with older code: the two code files become a fresh export's,
+    `config.json` keeps every value it had and gains only the fields it lacked (`fast_read` for a tree model), the
+    manifest keeps the earlier source in `code_history` and the hashes of the files it lists, and the weights and
+    the card stay as they were."""
+    import shutil
+
+    ex = _exporter()
+    _, out, man0 = exported[arm]
+    rel = tmp_path / f"release_{arm}"
+    shutil.copytree(out, rel)
+    old = (out / "modeling_perceiver_ar.py").read_text() + "\n# older code\n"
+    (rel / "modeling_perceiver_ar.py").write_text(old)
+    cfg = json.loads((rel / "config.json").read_text())
+    cfg.pop("fast_read", None)
+    cfg["attn_backend"] = "flex"  # a value the release chose stays
+    (rel / "config.json").write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n")
+    (rel / "README.md").write_text("the card\n")  # a file the manifest does not list
+
+    man = ex.refresh_code(rel)
+    for f in ("modeling_perceiver_ar.py", "configuration_perceiver_ar.py"):
+        assert (rel / f).read_text() == (out / f).read_text()
+    assert json.loads((rel / "config.json").read_text()) == dict(cfg, **({"fast_read": False} if arm == "tree"
+                                                                          else {}))
+    assert ("fast_read" in man["config_changes"]) == (arm == "tree")
+    assert man["code_history"][-1]["source"] == man0["source"]
+    assert man["code_history"][-1]["exported_at"] == man0["exported_at"]
+    assert set(man["files"]) == set(man0["files"])
+    for name, f in man["files"].items():
+        assert f["sha256"] == ex._sha256(rel / name)
+    assert man["files"]["model.safetensors"] == man0["files"]["model.safetensors"]
+    assert (rel / "README.md").read_text() == "the card\n"
+    a, b = _load(rel).state_dict(), _load(out).state_dict()
+    assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+
 @pytest.mark.parametrize("arm", ["tree", "tree_think"])
 def test_fast_read_off_the_card_is_the_reference(exported, arm):
     """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, off

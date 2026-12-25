@@ -27,6 +27,11 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
 
 Usage:
     uv run python scripts/export_hub_model.py <checkpoint_dir> <out_dir> [--card README.md] [--check]
+    uv run python scripts/export_hub_model.py --refresh_code <downloaded_release> [--check]
+
+`--refresh_code` regenerates the code of a release already on the Hub from the current source (weights, tokenizer,
+card and config values kept; config fields the release lacks added; the manifest's earlier source in
+`code_history`); upload the changed files after the tests.
 
 `--check` loads the folder with `AutoModelForCausalLM.from_pretrained(..., local_files_only=True)` on the CPU and
 runs one forward and a 4-token `generate`. The full equivalence tests are tests/test_hub_export.py.
@@ -494,6 +499,48 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
     return manifest
 
 
+def refresh_code(folder: str | Path) -> dict:
+    """Regenerate a published export's code from the current source, keeping its weights, tokenizer and card.
+
+    Writes the two code files again, adds to `config.json` only the fields this export sets that the folder lacks
+    (an older export has no `fast_read`; its existing values stay as they are), and updates the manifest: the new
+    source commit, the earlier one under `code_history`, the config fields added, and the sha256 of every file it
+    lists that is present (a listed file absent from the folder keeps its entry). Returns the manifest."""
+    out = Path(folder)
+    man = json.loads((out / "export_manifest.json").read_text())
+    cfg = json.loads((out / "config.json").read_text())
+    modules = vendored_modules(cfg)
+    prov = _provenance()
+
+    (out / CONFIG_FILE).write_text(_public(build_configuration(prov)), encoding="utf-8")
+    (out / MODELING_FILE).write_text(_public(build_modeling(modules, prov)), encoding="utf-8")
+    requires = sorted(set(check_code(out / CONFIG_FILE)) | set(check_code(out / MODELING_FILE)))
+
+    full, _ = export_config(cfg, cfg.get("tokenizer_name", HUB_TOKENIZER), cfg.get("attn_backend", "sdpa"))
+    added = {k: v for k, v in full.items() if k not in cfg}
+    if added:
+        (out / "config.json").write_text(json.dumps(dict(cfg, **added), indent=2, sort_keys=True) + "\n")
+    import torch
+    import transformers
+
+    man["code_history"] = man.get("code_history", []) + [
+        {k: man.get(k) for k in ("exported_at", "source", "vendored_modules", "exported_with")}]
+    man["exported_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    man["source"] = prov
+    man["vendored_modules"] = [f"nn/{m}.py" for m in modules]
+    man["left_out"] = [f"nn/{m}.py" for m in SOURCE_ORDER if m not in modules]
+    man["remote_code_requires"] = requires
+    man["config_changes"] = dict(man.get("config_changes", {}), **{k: [None, v] for k, v in added.items()})
+    man["exported_with"] = {"transformers": transformers.__version__, "torch": torch.__version__}
+    files = dict(man.get("files", {}))
+    for name in set(files) | {CONFIG_FILE, MODELING_FILE, "config.json"}:
+        if (out / name).is_file():
+            files[name] = {"bytes": (out / name).stat().st_size, "sha256": _sha256(out / name)}
+    man["files"] = dict(sorted(files.items()))
+    (out / "export_manifest.json").write_text(json.dumps(man, indent=2) + "\n")
+    return man
+
+
 def quick_check(out_dir: str | Path) -> dict:
     """Load the folder as a reader would (local files only, CPU, fp32): one forward with labels, 4 greedy tokens."""
     import torch
@@ -511,8 +558,11 @@ def quick_check(out_dir: str | Path) -> dict:
 
 def main(argv: Optional[list[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("checkpoint", help="perceiver_ar checkpoint directory (config.json + weights)")
-    ap.add_argument("out_dir", help="the Hub folder to write")
+    ap.add_argument("checkpoint", nargs="?", help="perceiver_ar checkpoint directory (config.json + weights)")
+    ap.add_argument("out_dir", nargs="?", help="the Hub folder to write")
+    ap.add_argument("--refresh_code", default=None, metavar="FOLDER",
+                    help="regenerate the code of an existing export (a downloaded Hub release) from the current "
+                         "source, keeping its weights, tokenizer and card; no checkpoint needed")
     ap.add_argument("--tokenizer_name", default=HUB_TOKENIZER, help="config.tokenizer_name in the export")
     ap.add_argument("--attn_backend", default="sdpa", choices=("sdpa", "flex"),
                     help="default attention backend of the export (from_pretrained(attn_backend=...) overrides)")
@@ -524,6 +574,14 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--overwrite", action="store_true", help="write into a non-empty out_dir")
     ap.add_argument("--check", action="store_true", help="load the export on the CPU and generate 4 tokens")
     a = ap.parse_args(argv)
+    if a.refresh_code:
+        man = refresh_code(a.refresh_code)
+        print(json.dumps({k: man[k] for k in ("source", "config_changes", "code_history")}, indent=2))
+        if a.check:
+            print(json.dumps(quick_check(a.refresh_code), indent=2))
+        return
+    if not (a.checkpoint and a.out_dir):
+        ap.error("checkpoint and out_dir are required (or pass --refresh_code FOLDER)")
     man = export(a.checkpoint, a.out_dir, tokenizer_name=a.tokenizer_name, attn_backend=a.attn_backend,
                  link=a.link, card=a.card, overwrite=a.overwrite, fast_read=a.fast_read)
     print(json.dumps({k: man[k] for k in ("vendored_modules", "left_out", "remote_code_requires", "config_changes",
