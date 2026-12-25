@@ -1,11 +1,14 @@
 # E42a — a looped teacher teaches the looped student: reasoning-dense mid-training with distillation
 
 - **Status:** pilot done 2026-12-25 05:03 UTC (log and Result below): **the data works, the teacher does not** (at
-  equal dollars). By the pre-set rule the main stage runs without the teacher; it waits for the author's OK.
+  equal dollars). By the pre-set rule the main stage runs without the teacher. **Main stage planned 2026-12-25**
+  (author: "Yes plan the main stage, add more code to increase the coding and agentic work"): 45B tokens, more code
+  and agentic data, ≈ $1,300; plan in [E42a_plan.md](E42a_plan.md); it waits for the author's OK to build and launch.
 - **Serves:** the author's request of 2026-12-24 ("think about how to increase our evaluation metric. You can do
   better. You need to beat Qwen with our architecture … you can test crazy ideas, this is reserach work"), and the
   meridian21 release: a 0.5B concept tree whose maths and code scores are worth showing next to Qwen3-0.6B-Base.
-- **Implementation plan:** in this spec (Plan, below). The architecture is E42's; the change is the data and one loss.
+- **Implementation plan:** the pilot's in this spec (Plan, below); the main stage's in [E42a_plan.md](E42a_plan.md).
+  The architecture is E42's; the change is the data (and, in the pilot, one loss).
 - **Owner / dates:** tree-concept research sessions · opened 2026-12-24
 
 ## Where we stand (cooled E42 0.5B, 83B tokens; our harness, % correct)
@@ -128,6 +131,11 @@ Data build on one CPU node first: ≈ $20 – 40.
 
 ## Main stage (only after the pilot's read-out)
 
+> **2026-12-25:** planned without the teacher at 45B tokens (≈ $1,300 at the pilot's measured speed), with code at
+> ≈ 24 % and 5 % agentic data at the author's request; the plan's read-out (E42a_plan.md §8) replaces the gates
+> below where they differ (GSM8K ≥ 42, MATH-500 on clean items ≥ 16, MBPP ≥ 20, HumanEval ≥ 15, BFCL ≥ half of
+> Qwen3-0.6B-Base's, CRUXEval-O ≥ 15, MMLU ≥ 35, core-7 ≥ 57, BBH ≥ 29, BoolQ ≥ 60; kill at 12B tokens).
+
 From the 80B trunk, the winning arm, a warmup-stable-decay run of ≈ $1,400: ≈ 25B tokens with the teacher, ≈ 40B
 without. It replaces E42's planned +50B web trunk extension (≈ $1,700) and its final cool-down. Then E42's long stages
 (16k / 64k decay, 256k; ≈ $600 – 700) on the result.
@@ -197,6 +205,11 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   pre-set rule: the main stage without the teacher. Not answered here: whether the teacher wins per TOKEN (its arm
   read 1.5B tokens, the data arm 3.4B; only equal dollars was tested). MBPP fell in both arms (the mix has less code
   than v6's cool-down mix): the main stage needs more code.
+- **2026-12-25 08:14 UTC — the rest of the tier** (Odra, both arms; second cool-down → teacher arm → data arm):
+  BBH 3-shot 31.0 → 29.0 → **26.3** (guessing 26.1); BoolQ 64.5 → 67.6 → **53.0** (always "yes" gives 62: a yes/no
+  bias in the data arm); TriviaQA 12.9 → 12.5 → 12.9; the full MATH test 12.9 → 14.0 → 13.3; MMLU-Pro (280 items)
+  11.1 → 15.0 → 13.9; BBH with worked steps 31.1 → 28.0 → 29.8 (± 1.8). HumanEval 0 for every model: 135 – 154 of
+  164 replies empty, a harness fault (the prompt's last newline; E42a_plan.md §7), not the models.
 - **2026-12-25 05:01 / 05:29 UTC — test-set overlap** (asked by the tree-concept session before the GSM8K jump is
   used; `scripts/check_test_overlap.py`, `infra/aws/jobs/e42a_overlap_check.sh`, two CPU nodes ≈ $4): every 13-token
   window of every shard the phase `mid` reads (25 sources, 154B tokens, a superset of the pilot's rows) looked up

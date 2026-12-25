@@ -30,8 +30,15 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   [E42a](../experiments_specs/ahead/E42a_looped_teacher_reasoning_midtraining.md).
   **2026-12-25 pilot (≈ $199):** the new data alone lifts GSM8K 7.2 → 36.2 in 3.4B tokens (MMLU and core-7 flat;
   a 13-token overlap scan of the whole phase rules out test contamination); the teacher loses to the same dollars
-  spent on more tokens. Next: the main stage without the teacher, after the author's OK. Our MATH-500 figures run
-  ≈ 3 points above clean (118 of 500 problems are in the training text).
+  spent on more tokens. Our MATH-500 figures run ≈ 3 points above clean (118 of 500 problems are in the training
+  text). BBH (31.0 → 26.3, chance 26.1) and BoolQ (64.5 → 53.0) fell in the data arm.
+  **2026-12-25 main stage planned** (author: "plan the main stage, add more code to increase the coding and agentic
+  work"; plan [E42a_plan](../experiments_specs/ahead/E42a_plan.md), waits for the OK to build and launch): 45B
+  tokens from the 80B trunk, no teacher, warmup-stable-decay, ≈ $1,300; m21mix_v8 with code 11 → 24 % (8.3B new
+  tokens: rewritten Python files, HumanEval-shaped functions, request → solution pairs, output prediction,
+  notebooks) and 5 % agentic data (tool calling, coding-agent trajectories) in one plain-text tool format; a
+  token-level test filter on every source; new measures (fixed HumanEval, BFCL function calls, When2Call,
+  CRUXEval) with Qwen3-0.6B-Base scored in the same harness.
 - **2026-12-19 — E42, the 0.5B concept tree from scratch (asked for by the author: "train on AWS the 0.5B model from
   scratch ... add the reasoning data ... aim high"; spec drafted, waiting for his go-ahead and a budget cap).** About
   0.49B weights, deeper and thinner than the 141.5M (proposed 40 layers of width 1,024, decided by a free shape screen on
