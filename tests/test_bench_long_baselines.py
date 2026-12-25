@@ -1,12 +1,13 @@
 """evaluation/bench_long_baselines.py without vLLM (2026-12-25): the document is exactly the asked length with each
-needle at its depth, and the cache each layer kind keeps a token (full attention, a sliding window, a fixed state)."""
+needle at its depth, the cache each layer kind keeps a token (full attention, a sliding window, a fixed state),
+and the position settings past a window (vLLM's rotary table ends at max_position_embeddings)."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 import pytest
 
-from evaluation.bench_long_baselines import build_document, cache_bytes_per_token, cache_gb
+from evaluation.bench_long_baselines import build_document, cache_bytes_per_token, cache_gb, position_overrides
 
 
 @pytest.mark.parametrize("length", [100, 1000, 4097])
@@ -43,3 +44,21 @@ def test_cache_per_token_by_layer_kind():
     assert (per["full_layers"], per["linear_layers"]) == (1, 3)
     assert per["fixed_bytes"] == 3 * 16 * 128 * 128 * 4
     assert cache_gb(per, 0) == pytest.approx(per["fixed_bytes"] / 2**30, abs=1e-3)
+
+
+def test_position_overrides_past_the_window():
+    qwen25 = SimpleNamespace(max_position_embeddings=32768, rope_parameters={"rope_type": "default", "rope_theta": 1e6})
+    assert position_overrides(qwen25, 32768, "extend") == {}  # inside the window: the model as published
+    assert position_overrides(qwen25, 2**21 + 1024, "table") == {}
+    assert position_overrides(qwen25, 2**21 + 1024, "extend") == {"max_position_embeddings": 2**21 + 1024}
+    rp = {"mrope_interleaved": True, "mrope_section": [11, 11, 10], "rope_type": "default", "rope_theta": 10000000,
+          "partial_rotary_factor": 0.25}
+    qwen35 = SimpleNamespace(text_config=SimpleNamespace(max_position_embeddings=262144, rope_parameters=dict(rp)))
+    assert position_overrides(qwen35, 2**20 + 1024, "extend") == {"text_config": {"max_position_embeddings": 2**20 + 1024}}
+    y = position_overrides(qwen35, 2**21 + 1024, "yarn")["text_config"]["rope_parameters"]
+    assert y == dict(rp, rope_type="yarn", factor=8.01, original_max_position_embeddings=262144)
+    assert y["factor"] * 262144 >= 2**21 + 1024  # the stretched table covers every position asked
+    assert qwen35.text_config.rope_parameters == rp  # the config itself untouched
+    old = SimpleNamespace(max_position_embeddings=32768)  # no rope_parameters (transformers 4): rope_scaling
+    assert position_overrides(old, 2**19, "yarn") == {
+        "rope_scaling": {"rope_type": "yarn", "factor": 16.0, "original_max_position_embeddings": 32768}}

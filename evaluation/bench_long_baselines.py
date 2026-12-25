@@ -16,6 +16,10 @@ Per length, through one vLLM engine with prefix caching (greedy, bf16, one reque
 4. the memory this length's cache needs, from the config: a full-attention layer keeps 2 x kv_heads x head_dim
    values a token, a sliding-window layer at most its window, a linear-attention layer a state of fixed size.
 
+Past the model's window vLLM's rotary table ends (it is built to max_position_embeddings) and later positions read
+outside it, so by default (--positions extend) the table is built to the longest length: plain RoPE past the
+window, the model as it is. --positions yarn stretches the positions with YaRN instead (position_overrides).
+
 A length the card's memory cannot hold makes vLLM refuse to start: the row says so with vLLM's message, and the
 exit code is 3 (the driver tries again with the lengths below it). Runs in its own environment with vllm
 installed, not the repo's (it imports nothing from the repo):
@@ -123,6 +127,28 @@ def cache_gb(per: dict, length: int) -> float:
     return round((b + per.get("fixed_bytes", 0)) / 2**30, 3)
 
 
+def position_overrides(cfg, max_len: int, mode: str) -> dict:
+    """vLLM hf_overrides for positions up to max_len past the model's window ({} inside it, or with mode 'table').
+    vLLM builds a model's rotary table from max_position_embeddings (YaRN: original x factor), and a position past
+    the table reads outside it; a model with a text_config (Qwen3.5) takes the change there."""
+    sub = getattr(cfg, "text_config", None)
+    text_cfg = sub or cfg
+    window = getattr(text_cfg, "max_position_embeddings", None)
+    if mode == "table" or not window or max_len <= window:
+        return {}
+    if mode == "extend":
+        part = {"max_position_embeddings": max_len}
+    else:
+        factor = float(np.ceil(max_len / window * 100) / 100)
+        rp = getattr(text_cfg, "rope_parameters", None)
+        if isinstance(rp, dict) and "rope_type" in rp:  # transformers 5: the whole dict, every other key kept
+            part = {"rope_parameters": dict(rp, rope_type="yarn", factor=factor,
+                                            original_max_position_embeddings=window)}
+        else:
+            part = {"rope_scaling": {"rope_type": "yarn", "factor": factor, "original_max_position_embeddings": window}}
+    return {"text_config": part} if sub is not None else part
+
+
 def _card() -> tuple:
     """The first card's name and memory (GB) from nvidia-smi; (None, None) without one."""
     import subprocess
@@ -145,8 +171,13 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--gpu_mem", type=float, default=0.92, help="vLLM's gpu_memory_utilization")
     ap.add_argument("--chunk", type=int, default=16384, help="vLLM's max_num_batched_tokens (the prefill's chunk)")
-    ap.add_argument("--yarn", action="store_true", help="stretch the positions past the model's window with YaRN "
-                    "(factor = longest / window), as cards that document an extension describe")
+    ap.add_argument("--positions", choices=("extend", "yarn", "table"), default="extend",
+                    help="positions past the model's window (its max_position_embeddings). extend: vLLM's rotary "
+                    "table is built to the longest length (plain RoPE past the window). yarn: YaRN with factor = "
+                    "longest / window rounded up to 0.01, the extension some cards document. table: vLLM's own table, "
+                    "which ends at the window: positions past it read outside it (a CUDA assert on some models, "
+                    "values from outside the table on others), so past the window only the times mean anything")
+    ap.add_argument("--name", default=None, help="the model's name in the rows (default: MODEL), for a local copy")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     lengths = sorted(int(x) for x in a.lengths.split(","))
@@ -178,14 +209,15 @@ def main(argv=None) -> int:
               gpu_memory_utilization=a.gpu_mem, max_num_seqs=1, max_num_batched_tokens=a.chunk, seed=0)
     if any("ConditionalGeneration" in x for x in getattr(cfg, "architectures", None) or []):
         kw["limit_mm_per_prompt"] = {"image": 0, "video": 0}  # text only: no room kept for the vision encoder
-    rope = None
-    if a.yarn and window and max_len > window:
-        rope = {"rope_type": "yarn", "factor": float(2 ** int(np.ceil(np.log2(max_len / window)))),
-                "original_max_position_embeddings": window}
-        kw["hf_overrides"] = {"rope_scaling": rope}
+    over = position_overrides(cfg, max_len, a.positions)
+    if over:
+        kw["hf_overrides"] = over
+    part = over.get("text_config", over)
+    rope = part.get("rope_parameters") or part.get("rope_scaling")
     # the card from nvidia-smi: CUDA stays unopened in this process, vLLM's engine owns the card
     gpu, card_gb = _card()
-    base = {"model": a.model, "vllm": vllm_version, "gpu": gpu, "window": window, "rope": rope,
+    base = {"model": a.name or a.model, "vllm": vllm_version, "gpu": gpu, "window": window, "rope": rope,
+            "positions": a.positions, "hf_overrides": over or None,
             "max_model_len": max_len, "cache_per_token": per, "chunk": a.chunk, "gpu_mem": a.gpu_mem}
     if card_gb and cache_gb(per, max_len) > a.gpu_mem * card_gb:  # vLLM would refuse after loading: skip the start
         row = dict(base, lengths=lengths, cache_gb_needed=cache_gb(per, max_len), card_gb=round(card_gb, 1),
@@ -246,7 +278,7 @@ def main(argv=None) -> int:
                    cache_gb_needed=cache_gb(per, L), replies=[r1, r2], found=[v1 in r1, v2 in r2])
         with open(a.out, "a") as f:
             f.write(json.dumps(row) + "\n")
-        print(f"{a.model} {L:,}: read {row['read_s']} s ({row['read_tok_s']:,} tok/s), follow-up {t_follow:.2f} s, "
+        print(f"{a.name or a.model} {L:,}: read {row['read_s']} s ({row['read_tok_s']:,} tok/s), follow-up {t_follow:.2f} s, "
               f"step {row['step_ms']} ms, cache {row['cache_gb_needed']} GB, found {row['found']} "
               f"{[r1[:40], r2[:40]]}", flush=True)
     return 0
