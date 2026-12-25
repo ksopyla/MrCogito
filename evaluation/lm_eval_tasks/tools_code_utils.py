@@ -512,14 +512,24 @@ def _mrc_blocked(*a, **k):
     raise OSError("disabled by the evaluation guard")
 for _mrc_n in ("kill", "killpg", "system", "putenv", "remove", "removedirs", "rmdir", "unlink", "rename", "renames",
                "replace", "truncate", "chmod", "fchmod", "lchmod", "chown", "fchown", "lchown", "lchflags", "chroot",
-               "setuid", "fork", "forkpty", "execv", "execve", "execvp", "execvpe", "spawnv", "spawnve", "popen"):
+               "setuid", "fork", "forkpty", "execv", "execve", "execvp", "execvpe", "execl", "execle", "execlp",
+               "execlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe", "spawnl", "spawnle", "spawnlp", "spawnlpe",
+               "posix_spawn", "posix_spawnp", "popen", "setsid", "setpgid"):
     if hasattr(_mrc_os, _mrc_n):
         setattr(_mrc_os, _mrc_n, _mrc_blocked)
+import posix as _mrc_px, _socket as _mrc_ls
+for _mrc_m, _mrc_ns in ((_mrc_px, ("system", "fork", "forkpty", "execv", "execve", "posix_spawn", "posix_spawnp",
+                                   "kill", "killpg", "setsid", "setpgid", "remove", "unlink", "rmdir", "rename",
+                                   "replace", "truncate", "chmod", "chown")),
+                        (_mrc_ls, ("socket", "socketpair", "getaddrinfo", "fromfd"))):
+    for _mrc_n in _mrc_ns:
+        if hasattr(_mrc_m, _mrc_n):
+            setattr(_mrc_m, _mrc_n, _mrc_blocked)
 _mrc_sh.rmtree = _mrc_sh.move = _mrc_sh.chown = _mrc_blocked
 _mrc_sp.Popen = _mrc_blocked
 _mrc_so.socket = _mrc_so.create_connection = _mrc_so.getaddrinfo = _mrc_so.socketpair = _mrc_blocked
 _mrc_b.exit = _mrc_b.quit = None
-del _mrc_n
+del _mrc_n, _mrc_m, _mrc_ns
 """
 
 
@@ -566,15 +576,18 @@ def run_program(program: str, timeout: float = 5.0) -> bool:
                                     preexec_fn=_limits(timeout))
         except OSError:
             return False
+        rc = None
         try:
             rc = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
+            pass
+        finally:  # the whole process group, on every path (a child left behind by the program goes too)
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
-                proc.kill()
+                if proc.poll() is None:
+                    proc.kill()
             proc.wait()
-            return False
         if rc != 0 or not os.path.exists(done):
             return False
         with open(done, encoding="utf-8") as f:
