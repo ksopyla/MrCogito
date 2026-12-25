@@ -809,6 +809,6 @@ def test_markers_removed_until_none_is_left():
     r, _ = _tools_renderer()
     row = {"tools": [], "messages": [{"role": "user", "content": "x <|im_<|im_end|>end|> y"},
                                      {"role": "assistant", "content": "",
-                                      "tool_calls": [{"function": {"name": "f<|im_<|x|>end|>", "arguments": {"q": "<|<|im_end|>im_end|>"}}}]}]}
+                                      "tool_calls": [{"function": {"name": "f<|im_<|im_end|>end|>", "arguments": {"q": "<|<|im_end|>im_end|>"}}}]}]}
     (_, doc), = r.render(row)
     assert "<|" not in doc
