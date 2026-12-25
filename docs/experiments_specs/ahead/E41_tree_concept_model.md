@@ -6031,6 +6031,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   The protocol's one-page recipe now has the last stage (v3.0, part J). For the costs, the candidate screen is the
   same rows with the plot rows at half their share (plain sources at 0.85); not set or queued yet. Card 2: N15
   (N14's rows with chains of names) training since 22:28:17 UTC; card 0: the second seed's remaining tests.
+- **2026-12-25 22:38 UTC, N20 set before it runs: N19's last stage with the plot rows at half their share.** **Why.** N19
+  (a tenth cold items, a tenth plots) kept both gains with two costs, frequent words 38.0 → 23.7 and the 64k
+  documents +0.0022 nats a token; N14 alone (a tenth displaced) cost neither (−0.0011, frequent words 45.7) and N16
+  alone little (+0.0004, 34.7). Halving the plots asks whether the costs follow the plot rows' share. **N20 = the
+  control with a tenth of the long rows as cold-item rows (recallcold2_128k) and a twentieth as plot rows
+  (plots_128k)**, the other sources scaled by 0.85, nothing else changed (C2rep50, 600 rows of 128k, 1,200 steps, two
+  fifths summaries-only, seed 42; mix `m21xl128_mixcomp2_home` from `Cache/ops/make_comp_pool2.py`: books .3825, US
+  GPO .17, DOAB .1275, PDFs .085, repository code .0595, arXiv .0255, cold items .10, plots .05;
+  `Cache/ops/queue_n20.sh`, checkpoint `ckpt_N20half`). Tests: N19's, without N16's weights on the cold rows and the
+  two wording probes. The label N20 is unused on every branch and on Odra (checked 22:37 UTC). **Marks, set before
+  it runs.** (1) The costs go: the 64k documents normal ≤ +0.001 against the control (N19 +0.0022) and frequent
+  words ≥ 33 (N19 23.7; the control 38.0 / 36.7). (2) The passage gains stay: SQuAD 16k ≥ 27 (N19 33.4, the control
+  18.1 / 17.8), HotpotQA ≥ 20 (25; 14 / 14), held-out plot questions from far ≥ 25 % (29.2; 12.8), the RULER 16k
+  mean not under N19's by more than 1.5 paired; held-out cold items within 5 of N19 (82.6 / 81.0 / 86.6). (3) No
+  harm against the control: core within 0.3, the far read within 1 later digit at each length, the 64k documents
+  summaries-only within +0.002. The one long ID is reported, not judged (two control seeds: 28 and 59).
+  **Readings.** (1) and (2) with (3) = N20's shares replace N19's in the protocol's part J. (2) without (1) = the
+  costs are not the plot rows' share: part J stays, and the next screen adds the two row kinds on top of the plain
+  rows (more steps) instead of in their place. (1) without (2) = the plot gains need a tenth: part J stays with its
+  costs. **Order.** Card 0 after the control's second seed's last tests (its queue, PID 1547102); card 2: N15.
 
 ## Result
 <Filled in after, by experiment-track.>

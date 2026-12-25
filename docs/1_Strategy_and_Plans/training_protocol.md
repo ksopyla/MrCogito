@@ -583,7 +583,7 @@ against 38.0 / 36.7, and plain long documents +0.002 nats a token at 64k on the 
 far dependency (N9). **Left out after their screens:** report summaries (N17), near restatements (N13), woven rows
 (N11); long-ID recall rows alone (N12) are inside item 2. **Measuring rule:** the one long ID flips between seeds (the
 control 28 and 59), so a row kind is judged on the paired mean and the other twelve tasks. **Next:** N15 (chains of
-names on N14's rows, training), and the plot rows at half their share against the two costs.
+names on N14's rows, training), and the plot rows at half their share against the two costs (N20, marks in the E41 log, queued on card 0).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
