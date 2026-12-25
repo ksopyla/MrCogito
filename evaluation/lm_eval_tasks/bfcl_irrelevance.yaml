@@ -1,0 +1,23 @@
+# Berkeley Function-Calling Leaderboard v3, "irrelevance" category (240 items: no given tool fits the question).
+# Same prompt and generation as bfcl_simple_ast; acc = 1 when the reply holds no parsable tool call
+# (tools_code_utils.parse_tool_call: a <tool_call> JSON block, a bare JSON call, or a Python-style call).
+task: bfcl_irrelevance
+custom_dataset: !function tools_code_utils.load_bfcl_irrelevance
+dataset_kwargs:
+  revision: 61fc0608cfd831fcfbbaa676ebdfef0ed963eeda
+output_type: generate_until
+test_split: test
+doc_to_text: !function tools_code_utils.bfcl_doc_to_text
+doc_to_target: id
+process_results: !function tools_code_utils.bfcl_irrelevance_process_results
+generation_kwargs:
+  until: ["</tool_call>", "\n\nUser:", "\n\nTools:"]
+  max_gen_toks: 256
+  do_sample: false
+num_fewshot: 0
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

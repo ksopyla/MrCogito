@@ -42,8 +42,10 @@ LEADERBOARD_TASKS = ["blimp", "arc_easy", "wikitext"]
 LEADERBOARD_METRIC = {"blimp": "acc", "arc_easy": "acc", "wikitext": "byte_perplexity"}
 
 # Task yamls that override built-in harness tasks of the same name (later include paths win in
-# `TaskManager`). Currently: `social_iqa` read from the Hub's parquet branch because datasets>=4
-# refuses the dataset's loading script.
+# `TaskManager`), and our own tasks. Overrides: `social_iqa` read from the Hub's parquet branch because
+# datasets>=4 refuses the dataset's loading script. Own tasks (lm_eval_tasks/tools_code_utils.py): tool calling
+# in our plain-text layout (bfcl_simple_ast, bfcl_irrelevance, when2call_mcq) and code (cruxeval_o,
+# cruxeval_i, humaneval_nl); the code tasks execute model output and need HF_ALLOW_CODE_EVAL=1.
 TASK_OVERRIDES_DIR = Path(__file__).resolve().parent / "lm_eval_tasks"
 
 # Metric reported per task in the summary row (the one the model cards quote).
@@ -52,6 +54,9 @@ MAIN_METRIC = {
     "winogrande": "acc", "openbookqa": "acc_norm", "boolq": "acc", "social_iqa": "acc",
     "commonsense_qa": "acc", "lambada_openai": "acc", "wikitext": "word_perplexity",
     "mmlu": "acc", "sciq": "acc_norm", "copa": "acc",
+    # tools and code (not in avg_acc)
+    "bfcl_simple_ast": "acc", "bfcl_irrelevance": "acc", "when2call_mcq": "acc_norm",
+    "cruxeval_o": "pass@1", "cruxeval_i": "pass@1", "humaneval": "pass@1", "humaneval_nl": "pass@1",
 }
 # Tasks averaged into `avg_acc` (accuracy-like only; perplexities are reported but not averaged).
 ACC_TASKS = [t for t in CORE_TASKS + FULL_EXTRA if MAIN_METRIC[t] != "word_perplexity"]
@@ -147,7 +152,14 @@ def main(argv=None):
                         "ARC-Easy 37.5 %% in bf16 vs 43.6 %% in fp32 (EleutherAI publish 43.5 %%), 2026-11-18")
     p.add_argument("--out_dir", default="Cache/Evaluation_reports/lm_eval")
     p.add_argument("--seed", type=int, default=1234)
+    p.add_argument("--confirm_run_unsafe_code", action="store_true",
+                   help="let tasks marked unsafe_code (humaneval, humaneval_nl, cruxeval_o/_i) run model-written "
+                        "code; on by default when HF_ALLOW_CODE_EVAL=1, which those tasks also require")
+    p.add_argument("--log_samples", action="store_true",
+                   help="also write every prompt, reply and per-row score to <out_dir>/<tag>_samples.jsonl")
     args = p.parse_args(argv)
+    if os.environ.get("HF_ALLOW_CODE_EVAL") == "1":
+        args.confirm_run_unsafe_code = True
 
     import torch
 
@@ -175,7 +187,8 @@ def main(argv=None):
         numpy_random_seed=args.seed,
         torch_random_seed=args.seed,
         fewshot_random_seed=args.seed,
-        log_samples=False,
+        log_samples=args.log_samples,
+        confirm_run_unsafe_code=args.confirm_run_unsafe_code,
     )
     elapsed = time.time() - t0
     if res is None:  # non-zero rank in a distributed harness run
@@ -189,6 +202,11 @@ def main(argv=None):
         "n_samples": res.get("n-samples"), "lm_eval_config": res.get("config"),
     }
     (out_dir / f"{args.tag}.json").write_text(json.dumps(payload, indent=2, default=str))
+    if args.log_samples and res.get("samples"):
+        with (out_dir / f"{args.tag}_samples.jsonl").open("w") as f:
+            for task_name, rows in res["samples"].items():
+                for s in rows:
+                    f.write(json.dumps({"task": task_name, **s}, default=str, ensure_ascii=False) + "\n")
 
     metrics = LEADERBOARD_METRIC if args.tier == "leaderboard" else MAIN_METRIC
     row = {"tag": args.tag, "model": model_ref, "num_fewshot": args.num_fewshot,

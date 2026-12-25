@@ -1,0 +1,47 @@
+# NVIDIA When2Call, test MCQ (3,652 rows from BFCL v2 Live): pick one of four replies by log-likelihood, in a fixed
+# order: direct answer, tool call (rendered as a <tool_call> block), ask for missing information, cannot answer.
+# Context: the row's tools in our plain-text layout (no Tools block when a row has none, as in training), the
+# question, "Assistant:\n"; zero-shot. acc / acc_norm as lm-eval's multiple_choice (acc_norm: log-likelihood over the
+# reply's character length, the When2Call paper's length-normalised score), and both per correct-answer class
+# (no row's answer is "direct"; a class absent from a --limit run reads NaN).
+# Length: 107 rows (2.9 %) need more than 2,048 SmolLM2 tokens (context + longest reply; max 5,328, median 700), and
+# the harness cuts the start of a longer row, so run it with --max_length 8192 where the model allows.
+task: when2call_mcq
+custom_dataset: !function tools_code_utils.load_when2call
+dataset_kwargs:
+  revision: 0582f7749df63a96fdc3070932e83e72396ace53
+output_type: multiple_choice
+test_split: test
+doc_to_text: !function tools_code_utils.when2call_doc_to_text
+doc_to_choice: !function tools_code_utils.when2call_doc_to_choice
+doc_to_target: !function tools_code_utils.when2call_doc_to_target
+target_delimiter: ""
+process_results: !function tools_code_utils.when2call_process_results
+num_fewshot: 0
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_norm
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_tool_call
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+  - metric: acc_request_for_info
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+  - metric: acc_cannot_answer
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+  - metric: acc_norm_tool_call
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+  - metric: acc_norm_request_for_info
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+  - metric: acc_norm_cannot_answer
+    aggregation: !function tools_code_utils.class_mean
+    higher_is_better: true
+metadata:
+  version: 1.0

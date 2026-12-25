@@ -1,0 +1,24 @@
+# CRUXEval output prediction (800 functions): the official direct 2-shot prompt (facebookresearch/cruxeval,
+# prompts.py make_direct_output_prompt), greedy, scored as the official evaluate_score: the predicted output is run
+# as `code + "\nassert <true output> == <prediction>"` (pass@1). Executes code: needs HF_ALLOW_CODE_EVAL=1 and
+# confirm_run_unsafe_code (evaluation/run_lm_eval_suite.py sets the latter when the variable is set).
+task: cruxeval_o
+dataset_path: cruxeval-org/cruxeval
+unsafe_code: true
+output_type: generate_until
+test_split: test
+process_docs: !function tools_code_utils.cruxeval_process_docs
+doc_to_text: !function tools_code_utils.cruxeval_o_doc_to_text
+doc_to_target: output
+process_results: !function tools_code_utils.cruxeval_o_process_results
+generation_kwargs:
+  until: ["[/ANSWER]", "\n"]
+  max_gen_toks: 128
+  do_sample: false
+num_fewshot: 0
+metric_list:
+  - metric: "pass@1"
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
