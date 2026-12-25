@@ -248,6 +248,23 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   SmolLM2-360M first (checked against published figures), then the second cool-down, the pilot's data arm and the 80B
   trunk. (A first start at 18:20 ran Qwen at 2,048 new tokens a batch, its generation_config overriding the tasks'
   limits; fixed in the runner and restarted.)
+- **2026-12-25 21:14 UTC — new measures, baselines** (Odra card 1, 2.5 h; % correct, greedy; BFCL rescored from the
+  sample logs with the parser that also reads replies whose `<tool_call>` tags a special-token tokenizer lost):
+
+  | model | HumanEval (fixed prompt / stock) | CRUXEval-O / I | BFCL simple (call made) | BFCL irrelevance | When2Call |
+  |---|---|---|---|---|---|
+  | Qwen3-0.6B-Base | 29.9 / 28.7 | 26.5 / 26.8 | 79.0 (95.8) | 7.1 | 36.0 |
+  | SmolLM2-360M | 12.2 / 0.0 | 19.5 / 31.0 | 61.0 (98.0) | 9.6 | 40.2 |
+  | E42 80B trunk | 5.5 / 0.0 | 8.5 / 5.4 | 12.3 (92.0) | 11.7 | 37.0 |
+  | E42 second cool-down | 13.4 / 0.0 | 18.9 / 18.3 | 13.0 (79.8) | 15.4 | 40.4 |
+  | E42a pilot, data arm | 12.8 / 0.0 | 17.9 / 16.5 | 41.8 (98.0) | 8.3 | 38.6 |
+
+  Checks against published figures: Qwen3's report gives CRUXEval-O 27.0 for Qwen3-0.6B-Base (ours 26.5). The stock
+  HumanEval prompt gives 0 for SmolLM2-360M too (same tokenizer: the prompt's last newline against the merged
+  newline-and-indent token), so the fixed prompt is the one to read. When2Call: the two largest answer kinds are 35.5 %
+  each, so every model sits near that floor. The pilot's data arm, which saw no tool data, makes the right call 3x
+  as often as the second cool-down (41.8 vs 13.0): following the three examples' format improved with the reasoning
+  data. Every model calls a tool on most questions no tool fits (irrelevance 7 – 15 %).
 
 ## Result
 
