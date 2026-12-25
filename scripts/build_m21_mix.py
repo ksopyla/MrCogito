@@ -1272,6 +1272,15 @@ _MARKERS = re.compile(r"<\|im_start\|>(?:system|user|assistant|tool)?\n?"
 USER_ROLES, ASSISTANT_ROLES = ("user", "human"), ("assistant", "gpt")
 
 
+def strip_markers(s: str) -> str:
+    """Remove chat-template markers until none is left (one pass would turn "<|im_<|x|>start|>" into a marker)."""
+    while True:
+        t = _MARKERS.sub("", s)
+        if t == s:
+            return t
+        s = t
+
+
 class TraceRenderer:
     """One row -> (problem text, document) or None, every drop counted in the source's counters."""
 
@@ -1345,7 +1354,7 @@ class TraceRenderer:
         q = self._question(get_path(row, self.q_col))
         if q is None:
             return None
-        q = _MARKERS.sub("", q)
+        q = strip_markers(q)
         for p in self.strip:
             q = p.sub("", q)
         q = q.strip()
@@ -1359,7 +1368,7 @@ class TraceRenderer:
             return None
         if self.plain:  # a request -> solution pair: no reasoning part
             answer = get_path(row, self.answer_col)
-            answer = _MARKERS.sub("", answer).strip() if isinstance(answer, str) else ""
+            answer = strip_markers(answer).strip() if isinstance(answer, str) else ""
             if not answer:
                 c["trace_no_answer"] += 1
                 return None
@@ -1395,8 +1404,8 @@ class TraceRenderer:
             if "<think>" in answer:
                 c["trace_malformed"] += 1
                 return None
-        reasoning = _MARKERS.sub("", reasoning.replace("<think>", "").replace("</think>", "")).strip()
-        answer = _MARKERS.sub("", answer).strip()
+        reasoning = strip_markers(reasoning.replace("<think>", "").replace("</think>", "")).strip()
+        answer = strip_markers(answer).strip()
         if not reasoning:
             c["trace_empty_reasoning"] += 1
             return None
@@ -1512,7 +1521,7 @@ class ToolsRenderer:
         s = _THINK.sub("", s)
         if "<think>" in s:  # a reasoning block that never closes: keep what came before it
             s = s[: s.index("<think>")]
-        return _MARKERS.sub("", s).strip()
+        return strip_markers(s).strip()
 
     _SHELL_KEYS = {"output", "returncode", "exit_code", "error", "stderr", "stdout"}
 
@@ -1530,7 +1539,7 @@ class ToolsRenderer:
             s = "\n".join(str(x.get("text", "")) for x in p)
         else:
             s = v if isinstance(v, str) else _dumps(v)
-        s = _MARKERS.sub("", s).strip()
+        s = strip_markers(s).strip()
         if self.max_result and len(s) > self.max_result:
             head = self.max_result * 2 // 3
             tail = self.max_result - head
@@ -1542,7 +1551,7 @@ class ToolsRenderer:
     def _scrub(v):
         """Chat-template markers out of every string of a call (names, argument keys and values)."""
         if isinstance(v, str):
-            return _MARKERS.sub("", v)
+            return strip_markers(v)
         if isinstance(v, dict):
             return {ToolsRenderer._scrub(k): ToolsRenderer._scrub(x) for k, x in v.items()}
         if isinstance(v, list):
@@ -1552,7 +1561,7 @@ class ToolsRenderer:
     @staticmethod
     def _call(name, args) -> str:
         args = ToolsRenderer._scrub(_parse_json(args))
-        name = _MARKERS.sub("", str(name)).strip()
+        name = strip_markers(str(name)).strip()
         return f"<tool_call>\n{_dumps({'name': name, 'arguments': args})}\n</tool_call>"
 
     def _calls_of(self, m: dict) -> list[str]:

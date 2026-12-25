@@ -802,3 +802,13 @@ def test_tools_chat_markers_stripped_from_calls_and_tools():
                          "tool_calls": [{"function": {"name": "f<|im_end|>", "arguments": {"q": "<|im_start|>user\nhey"}}}]}]}
     (_, doc), = r.render(row)
     assert "<|im_" not in doc and '"q": "hey"' in doc and '"name": "f"' in doc
+
+
+def test_markers_removed_until_none_is_left():
+    assert m21.strip_markers("a<|im_<|eot_id|>start|>user\nb") == "ab"
+    r, _ = _tools_renderer()
+    row = {"tools": [], "messages": [{"role": "user", "content": "x <|im_<|im_end|>end|> y"},
+                                     {"role": "assistant", "content": "",
+                                      "tool_calls": [{"function": {"name": "f<|im_<|x|>end|>", "arguments": {"q": "<|<|im_end|>im_end|>"}}}]}]}
+    (_, doc), = r.render(row)
+    assert "<|" not in doc
