@@ -229,6 +229,25 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
     its word n-grams need; a token-level filter is needed before the main stage.
   - MBPP: 18 of 500 prompts found (code files, web, a code trace set), none in a new source; no score effect.
   - The teacher writes no text: it gives next-token probabilities on these same rows, so the rows are all it saw.
+- **2026-12-25 17:47 – 18:57 UTC — m21mix_v8 built** (author, after 13:23 UTC: "Build and launch"; `infra/aws/jobs/m21v8_data_build.sh`,
+  two CPU-node launches ≈ $12): the token-level test filter (18 test sets, 4.4M windows of 218,603 texts; a document
+  goes when it holds half of one text's windows, at least 6, texts of 3+ windows) scrubbed the 25 reused sources from
+  v7 (527 shards, 52.4B tokens read; most dropped: Nemotron-CC maths 4,481 documents, MathCoder2 1,942, OpenMathInstruct-2
+  1,660) and checked the 15 new sources as they were built. The first launch stopped on Toucan's Kimi-K2 / Qwen3
+  configs (calls in a `function_call` field, no tools column): split into `tc_toucan` (SFT) and `tc_toucan_mt`, rebuilt
+  at 18:45. Short against their targets: OpenCodeInstruct 0.61B of 1.26B (after its test-score and judge filters),
+  OCI-IO 0.81B of 1.01B, When2Call 5.6M (all of it); their shares fill into SwallowCode and Nemotron tool calling; no
+  source is short at 45B. **Rescan of every train shard the phase reads, 18:56 UTC: 63.6B tokens in 651 shards, no
+  test text breaks the rule** (`runs/…/e42a_overlap_v8_main.json`). The tool and coding-agent shards hold no chat
+  special token (first 20M tokens of each checked).
+- **2026-12-25 18:59 UTC — main stage launched**: two spot p5.48xlarge on EFA (us-east-1f, $25.70/h each), 45B tokens
+  of m21mix_v8 `main` from the 80B trunk, fresh optimizer, 430 warm-up steps, peak to 80 %, decay over the last 20 %
+  to a hundredth; checkpoints every 0.5B tokens kept in S3; done marker `main_done.json`. E42 spend at launch $3,261.
+- **2026-12-25 18:44 UTC — new measures on Odra card 1** (`Cache/e42/pnew/run_new_measures.sh`): BFCL simple and
+  irrelevance, When2Call, CRUXEval-O/I, HumanEval as is and without the prompt's last newline, for Qwen3-0.6B-Base and
+  SmolLM2-360M first (checked against published figures), then the second cool-down, the pilot's data arm and the 80B
+  trunk. (A first start at 18:20 ran Qwen at 2,048 new tokens a batch, its generation_config overriding the tasks'
+  limits; fixed in the runner and restarted.)
 
 ## Result
 
