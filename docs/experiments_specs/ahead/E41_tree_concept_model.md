@@ -5936,6 +5936,54 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   Dec), then N19, then N15 (`gate_line.sh` at 23:55:17 UTC on the line "N13: done", or 26 December 18:00 UTC, in
   place of the 21:37 gate that ran N15 alone). Card 0: docs256 (a reading probe, since 23:38 UTC), N12, the
   control's second seed.
+- **2026-12-25 14:12 UTC, N12 (long identifiers in the recall rows) meets its keep mark and neither long-ID mark; N13 (near
+  restatements) is learned and not kept. The question and its back-reference were what RULER's long ID lacked; the
+  last stage is unchanged.** N12 trained 03:00:35 – 09:13:46 UTC 25 Dec on card 0, tests to 14:01:25 UTC (release
+  tests pulled to `Cache/e41/release_pull/cpt_N12longid`), its weights on the near rows 14:05 – 14:09:55 UTC
+  (`Cache/ops/n12_near.sh`, `Cache/e41/near_rows/heldout_N12longid.json`).
+  **N12 against its marks of 2026-12-23 (the control N7ctrl; paired by item, 95 % bootstrap).** *Kept:* RULER 16k,
+  mean of 13, 53.1 against 48.8, +4.34 [+2.74, +6.01]: met (≥ +3.0, clear of zero). *The start of a long value:*
+  the one long ID 32 (28; +4.0 [−4.0, +12.0]): under 40 = not fixed at this share. *Long keys:* the keyed task 13
+  (9; +4.0 [−2.0, +10.0]): under 15 = the read does not address by a long code at this share. The name chain 2.8
+  (2.2). By task: several values +9.2 [+2.8, +15.8] (75.2), several keys at once +5.2 [+1.5, +8.8] (69.0), one key
+  of several +7.0 [+2.0, +13.0], SQuAD +7.2 [−0.3, +14.7], common words +5.4 [+2.4, +8.6], frequent words +4.7
+  [−2.0, +11.3] (42.7), two keys +5.0, HotpotQA +4.0, the two short single lookups 0, the name chain +0.6; the
+  other ten tasks' mean +4.8 (no harm: within 1.5). Readings of 14:45 UTC 23 Dec: *lists* 75.2 and 69.0, between
+  the marks (≥ 76 / 72 carries, under 70 / 67 does not); *what the long ID costs*: frequent words 42.7 (≥ 30): nothing.
+  *The near zone* (12-23 17:33 UTC): of the 7 documents with the ID 0.4 – 1k back 0 (at most 2 expected; 4 or more
+  = novelty), 1 – 3k 4 of 12 (0), beyond 3k 25 of 78 (25; 47 or more if the rows' long values were what the start
+  needs): not. *Held-out rows of its own kinds* (32 rows, other books; whole right, read on; `longid_rows/
+  heldout_N12longid.log`): long codes 84.9 % (the control 66.5; start 87.3 against 71.2), keyed by a code 76.4
+  (48.7), register entries 46.2 (14.3), several values 24.0 whole (14.7; start 78.4 against 59.8), short values
+  96.4 (93.2); with the far read off every kind 0 – 1 %, as the control. *The third reading* (12-23): its own
+  long values ≥ 90 % with RULER's long ID under 40 = the long value was never the obstacle: 84.9 and 32, the ID
+  under 40 holds and the held-out long values fall 5 points short. *On the near rows* (N13's held-out set,
+  restated in prose, whole right; register / keyed / long values): 25.2 / 68.5 / 81.3 % (the control 1.9 / 45.2 /
+  66.5; N13 43.9 / 76.7 / 91.8): training on the end block alone carries most of the way into prose. Their end
+  block: only stated, single facts 87.0 (72.1), restated 91.7 (84.9), beyond 64k 80.7 (65.2), several values 30.1
+  whole (18.9; start 88.8 against 74.0). *No harm:* core 48.16 (47.86; +0.30, within 0.5); the 64k documents −0.0010
+  [−0.0025, +0.0005] normal and −0.0018 [−0.0038, +0.0000] summaries-only (better; marks +0.002 / +0.003); the far
+  read 28 / 26 / 27 later digits of 28 at 512k / 1M / 2M (28 / 26 / 26; within 2): all met. Also: the summaries'
+  share at 64k 57.4 % (56.7), RULER through the summaries alone 6.7 (7.7), held-out solutions' far gain 0.249
+  (0.245) with the share 62.3 % (62.7).
+  **N12, verdict.** Kept by its main mark with no harm, and neither long-ID mark met: the RULER gain is the recall
+  form in the long stage (lists, keys, SQuAD, common words), not the identifiers. The rows teach long values and
+  code keys in their own wording (66.5 → 84.9, 48.7 → 76.4) and RULER's wording does not follow (28 → 32, 9 → 13);
+  the same facts asked cold (N14) took the one long ID to 63. N12's kinds already sit inside N14's rows (v2.6),
+  which score +2.52 [+1.14, +3.94] above it on the RULER mean: nothing changes in the last stage.
+  **N13 against its marks of 2026-12-23 17:33 UTC (against N12).** (1) The near zone, 0.4 – 3k back: 6 of 19
+  against 4 (+2): within ± 2 = the near zone is not a matter of the distances the rows hold. (2) RULER 16k mean
+  52.8 against 53.1, −0.34 [−1.35, +0.62]: under +0.5 = the restatements are not worth their place on RULER.
+  (3) Restated in prose, whole right: register entries 43.9 % (≥ 30), keyed 76.7 (≥ 60), long values 91.8 (≥ 80):
+  learned (N12 25.2 / 68.5 / 81.3). (4) No harm against N12: the held-out end block, only stated, 91.5 (87.0),
+  restated 98.8 (91.7); the far read 28 / 27 / 27 (28 / 26 / 27); core 48.04 (48.16, −0.12); the 64k documents
+  −0.0001 [−0.0006, +0.0004] normal, −0.0000 [−0.0013, +0.0012] summaries-only: all met.
+  **N13, verdict: not kept.** The restatements are learned, cost nothing and give RULER nothing beyond N12's rows.
+  N14's pre-set reading (its entry of 2026-12-23 21:37 UTC) holds: N14 met its mark (1) and N13 is level with
+  N12, so the question and the back-reference were what was missing (N14 − N13 +2.85 [+1.49, +4.30], N14 − N12
+  +2.52 [+1.14, +3.94]). The last stage stays N14's cold-item rows with N16's plot rows, which N19 screens
+  together (training on card 2 since 09:44:21 UTC, tests about 23:00 UTC). Card 0 goes to the control's second
+  seed next (queued behind N12 since 23 Dec), then N15 follows N19 on card 2.
 
 ## Result
 <Filled in after, by experiment-track.>
