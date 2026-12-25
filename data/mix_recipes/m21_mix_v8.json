@@ -543,15 +543,29 @@
    "kind": "tools",
    "repo": "Agent-Ark/Toucan-1.5M",
    "files": [
-    "SFT/*.parquet",
+    "SFT/*.parquet"
+   ],
+   "id_column": "uuid",
+   "target_tokens": 202000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "Toucan-1.5M SFT config (Apache-2.0): real tool runs on 495 MCP servers; messages and tools as JSON strings, tool calls as tool_call turns. The Kimi-K2 and Qwen3 configs (another schema) are tc_toucan_mt."
+  },
+  {
+   "name": "tc_toucan_mt",
+   "kind": "tools",
+   "repo": "Agent-Ark/Toucan-1.5M",
+   "files": [
     "Kimi-K2/*.parquet",
     "Qwen3/*.parquet"
    ],
+   "tools_column": "available_tools",
    "id_column": "uuid",
-   "target_tokens": 504000000.0,
+   "system": "drop",
+   "target_tokens": 302000000.0,
    "domain": "agentic",
    "decontaminate": "tokens",
-   "note": "Toucan-1.5M (Apache-2.0; Qwen3-32B, Kimi-K2): real tool runs on 495 MCP servers (2,000+ tools); messages and tools as JSON strings, tool calls as tool_call turns. The OSS config (gpt-oss) is left out only to keep the plan's sources."
+   "note": "Toucan-1.5M Kimi-K2 and Qwen3 configs (Apache-2.0; Kimi-K2, Qwen3-32B): tools in available_tools, calls as an assistant function_call field (one a turn: back-to-back assistant turns merge into one block), results as function turns; the system prompt repeats the tools in the generator's chat template and is dropped. Split from tc_toucan on 2026-12-25 (the first build stopped on the missing tools column)."
   },
   {
    "name": "tc_nemo_v1",
@@ -716,7 +730,8 @@
     },
     {
      "name": "swallow_code",
-     "weight": 0.07
+     "weight": 0.07,
+     "repeat": 1.15
     },
     {
      "name": "code_concepts",
@@ -755,7 +770,12 @@
     },
     {
      "name": "tc_toucan",
-     "weight": 0.01,
+     "weight": 0.004,
+     "fill": "tc_nemo_v4"
+    },
+    {
+     "name": "tc_toucan_mt",
+     "weight": 0.006,
      "fill": "tc_nemo_v4"
     },
     {

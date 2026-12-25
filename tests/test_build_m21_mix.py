@@ -772,3 +772,23 @@ def test_tools_shell_results_as_plain_output():
                         {"role": "assistant", "content": "Two files."}]}
     (_, doc), = r.render(row)
     assert "Tool result:\na.py\nb.py\n[exit code 0]\n\nTool result:\nline 1\nline 2\n\nAssistant:\nTwo files." in doc
+
+
+def test_tools_function_call_field_and_back_to_back_assistant_turns():
+    """Toucan's Kimi-K2 / Qwen3 configs: a call per assistant turn in a function_call field (a Python-dict string),
+    results as function turns; the text and the calls that follow it form one Assistant block."""
+    r, c = _tools_renderer(tools_column="available_tools", system="drop")
+    row = {"available_tools": json.dumps([{"type": "function", "function": {"name": "emoji", "description": "d", "parameters": {}}}]),
+           "messages": json.dumps([{"role": "system", "content": "<|im_system|>tool_declare<|im_middle|>[...]"},
+                                   {"role": "user", "content": "Fruit emojis please"},
+                                   {"role": "assistant", "content": "Let me look."},
+                                   {"role": "assistant", "content": "", "function_call": "{'name': 'emoji', 'arguments': '{\"group\": \"fruit\"}'}"},
+                                   {"role": "assistant", "content": "", "function_call": "{'name': 'emoji', 'arguments': '{\"group\": \"veg\"}'}"},
+                                   {"role": "function", "content": "[\"apple\"]", "name": "emoji"},
+                                   {"role": "function", "content": "[\"leek\"]", "name": "emoji"},
+                                   {"role": "assistant", "content": "Here: apple, leek."}])}
+    (_, doc), = r.render(row)
+    assert "tool_declare" not in doc and c["tools_calls"] == 2
+    assert ('Assistant:\nLet me look.\n<tool_call>\n{"name": "emoji", "arguments": {"group": "fruit"}}\n</tool_call>\n'
+            '<tool_call>\n{"name": "emoji", "arguments": {"group": "veg"}}\n</tool_call>\n\nTool result:\n["apple"]\n\n'
+            'Tool result:\n["leek"]\n\nAssistant:\nHere: apple, leek.') in doc

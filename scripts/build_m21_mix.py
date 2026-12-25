@@ -1545,6 +1545,9 @@ class ToolsRenderer:
 
     def _calls_of(self, m: dict) -> list[str]:
         out = []
+        fc = _parse_json(m.get("function_call"))  # Toucan's Kimi-K2 / Qwen3 configs: one call a turn, a dict string
+        if isinstance(fc, dict) and fc.get("name"):
+            out.append(self._call(fc["name"], fc.get("arguments", {})))
         for tc in m.get("tool_calls") or []:
             if not isinstance(tc, dict):
                 continue
@@ -1586,10 +1589,14 @@ class ToolsRenderer:
                 else:
                     turns.append("User:\n" + text)
             elif role in ASSISTANT_ROLES:
-                parts = [self._clean(m.get("content"))] + self._calls_of(m)
+                calls = self._calls_of(m)
+                parts = [self._clean(m.get("content"))] + calls
                 body = "\n".join(p for p in parts if p)
-                if body:
+                if body and turns and turns[-1].startswith("Assistant:\n"):
+                    turns[-1] += "\n" + body  # back-to-back assistant turns (text, then a call per turn): one block
+                elif body:
                     turns.append("Assistant:\n" + body)
+                self.c["tools_calls"] += len(calls)
             elif role == "tool_call":  # Toucan: one call per turn, after the assistant's text
                 v = _parse_json(m.get("content"))
                 if isinstance(v, dict) and v.get("name"):
@@ -1601,8 +1608,6 @@ class ToolsRenderer:
                     self.c["tools_calls"] += 1
             elif role in ("tool", "tool_response", "function", "observation", "ipython"):
                 turns.append("Tool result:\n" + self._result(m.get("content")))
-            if role in ASSISTANT_ROLES:
-                self.c["tools_calls"] += len(m.get("tool_calls") or [])
         if not task_seen:
             self.c["tools_no_task"] += 1
             return None
