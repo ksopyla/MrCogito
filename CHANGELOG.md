@@ -60,7 +60,13 @@ was made lazily inside a thread): each thread now makes and reads its own. The r
 memory in fp32 and a T4 has 64 KB (the fp32 read crashed there): it takes fewer candidates a program where the card
 has less. The Hub model under 🤗 Transformers 5 (the generation cache is called `cache` there): a cache handed to
 `generate` was refused, and without one every new token read the whole prompt again; it now takes either name
-(`tests/test_hub_export.py` passes under 4.57.6, 5.0.0, 5.12.0 and 5.27.1).
+(`tests/test_hub_export.py` passes under 4.57.6, 5.0.0, 5.12.0 and 5.27.1; on a card with the real checkpoint under
+5.27.1 too). After the fixes: every card passes the GPU tests (L40S, A10G, L4, T4, RTX PRO 6000 Blackwell); from
+262k to 4M tokens, on each card, the fast read's greedy tokens are as close to the reference's as the reference's
+are to itself with other chunk sizes (bf16); the 0.5B reads 1M tokens 3.2× faster with the same closeness; the 10M
+read on the L40S 782 s (790 s before; the fixes cost nothing in an alternating timing). Not changed: the T4 cannot run
+bf16 (torch's compiler refuses it there, the reference too); it runs in fp32. `evaluation/bench_hub_generate.py
+--chunk_max_div` gives the yardstick for generated text.
 
 **How:** `evaluation/bench_long_session.py --fast_read` (or the five kernel flags with `--scan_elems 30
 --read_threads 2`); `evaluation/bench_hub_generate.py --hub --fast_read` for the exported model. Tools: `--stream_times`, `--kprof_window` (now with the card's
