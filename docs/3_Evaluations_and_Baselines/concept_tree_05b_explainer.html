@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The 0.5B Concept Tree</title>
+<meta name="claude:search" content="An interactive explainer of the 0.5B concept tree language model, which writes a tree of summaries while it reads and answers by walking down that tree. A reader asks a short story questions and steps through the walk, drags a slider to compare reading cost with document length, explores why one summary can stand for many words, steps through the 40-layer model and its two loops, follows the training stages, compares results and takes a short quiz. White page with indigo, ochre and teal diagrams, like an illustrated blog post or visual guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Colour meanings, kept across the page: ochre = read as a summary, teal = exact tokens (opened or in the window),
+   indigo = followed / our model, plum = the thinking loop. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1117);--panel:light-dark(#ffffff,#161a23);
+--field:light-dark(#eceefb,#141833);--field2:light-dark(#e8f4f3,#0f1c1d);
+--ink:light-dark(#141a26,#e8ebf2);--ink2:light-dark(#4b5466,#a9b1c0);--rule:light-dark(#d9dde5,#2a3140);
+--sum:light-dark(#a35c00,#f0a63c);--sums:light-dark(#f6e3c6,#3d2c14);
+--tok:light-dark(#0a777b,#43c7c8);--toks:light-dark(#cdeceb,#0f3333);
+--path:light-dark(#4549be,#9296ff);--paths:light-dark(#dfe0f8,#272a52);
+--think:light-dark(#8a3a9e,#d79bea);--thinks:light-dark(#f1dff5,#3a2242);
+--grey:light-dark(#8b919c,#7c8492);--qf:light-dark(#d4a25a,#b98c4c);--tool:light-dark(#c2417a,#ff7eb0);--long:light-dark(#2b6f9e,#7ab8e6);
+--bad:light-dark(#b3261e,#ff8a80);--good:light-dark(#1d7438,#72d690);--on:light-dark(#ffffff,#0e1117)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,52px)}
+h2{font-size:clamp(26px,3.4vw,38px);max-width:26ch;margin-bottom:14px}
+h3{font-size:19px;line-height:1.25;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--path)}
+.band{padding-block:clamp(30px,4.5vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--field)}
+.tint{background:var(--field)}
+.tint2{background:var(--field2)}
+.kick{font-size:14px;color:var(--ink2);margin-bottom:12px}
+.lede{font-size:18px;color:var(--ink2);margin:14px 0 22px;max-width:62ch}
+.lede b{color:var(--ink)}
+.c{color:var(--sum);font-weight:600}.t{color:var(--tok);font-weight:600}.o{color:var(--path);font-weight:600}.th{color:var(--think);font-weight:600}
+.note{font-size:14px;color:var(--ink2);margin-top:10px}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:clamp(14px,2.2vw,26px)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.lbl{font-size:14px;color:var(--ink2)}
+button{font:500 15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink2)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--path);border-color:var(--path);color:var(--on);font-weight:600}
+button:focus-visible,input:focus-visible,.nd:focus-visible,.blk:focus-visible,.tl button:focus-visible{outline:3px solid var(--path);outline-offset:2px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--rule)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--paths);font-weight:600}
+input[type=range]{width:min(100%,360px);accent-color:var(--path);height:44px;font-size:16px}
+.links{display:flex;gap:20px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:15px;white-space:nowrap;background:var(--bg)}
+.links a{color:var(--ink2);text-decoration:none;flex:none}.links a:hover{color:var(--path)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:clamp(18px,3vw,36px);align-items:start}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink2)}
+svg .lab{font-weight:600;fill:var(--ink)}
+
+/* the walk */
+.walkgrid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:22px;margin-top:16px}
+@media(max-width:860px){.walkgrid{grid-template-columns:minmax(0,1fr)}}
+.rowlab{font-size:13px;color:var(--ink2);margin:10px 0 5px}
+.rowlab:first-child{margin-top:0}
+.trow{display:grid;gap:5px}
+.t2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.t8{grid-template-columns:repeat(8,minmax(0,1fr))}
+.t24{grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}
+.nd{position:relative;border:1.5px solid var(--rule);border-radius:8px;background:var(--panel);min-height:38px;display:flex;align-items:center;justify-content:center;font-size:13px;padding:2px 2px 8px;transition:background .35s,border-color .35s,opacity .35s,color .35s;cursor:default;text-align:center;line-height:1.2}
+.t24 .nd{min-height:24px;border-radius:4px;padding:0}
+.nd .sb{position:absolute;left:4px;right:4px;bottom:4px;height:4px;border-radius:2px;background:var(--rule);overflow:hidden;opacity:0}
+.t24 .nd .sb{left:2px;right:2px;bottom:2px;height:3px}
+.nd .sb i{display:block;height:100%;width:0;background:var(--path);transition:width .45s}
+.nd.read .sb,.nd.follow .sb,.nd.sum .sb,.nd.open .sb{opacity:1}
+.nd.read{border-color:var(--ink2)}
+.nd.follow{border-color:var(--path);background:var(--paths);font-weight:600}
+.nd.sum{border-color:var(--sum);background:var(--sums)}
+.nd.open{border-color:var(--tok);background:var(--tok);color:var(--on)}
+.nd.open .sb i{background:var(--on)}
+.nd.out{opacity:.38;border-style:dashed}
+.doc{font-size:15.5px;line-height:2;margin:14px 0 0;max-width:none}
+.pn{display:inline-block;font-size:12px;line-height:1.3;color:var(--ink2);border:1px solid var(--rule);border-radius:4px;padding:0 4px;margin:0 3px 0 6px}
+.w{border-radius:4px;padding:1px 2px;transition:background .35s,color .35s}
+.w.sum{background:var(--sums)}
+.w.open{background:var(--tok);color:var(--on)}
+.w.win{box-shadow:inset 0 -2.5px 0 var(--tok)}
+.w.hl{outline:2px solid var(--path)}
+.qline{font-size:15.5px;margin:4px 0 0;max-width:none}
+.side{display:flex;flex-direction:column;gap:8px}
+.stepn{font-size:14px;color:var(--ink2)}
+.side h3{font-size:22px}
+.side p{min-height:9em;margin:0}
+.readout{margin-top:18px;border-top:1px solid var(--rule);padding-top:14px}
+.counts{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;margin-bottom:10px}
+.counts div{font-size:15px;color:var(--ink2)}
+.counts b{font-family:"Space Grotesk",Inter,sans-serif;font-size:28px;color:var(--path);margin-right:6px}
+.counts .fa b{color:var(--grey)}
+.sbar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--rule)}
+.sbar span{height:100%;transition:width .45s}
+.sbar .so{background:var(--tok)}.sbar .ss{background:var(--sum)}
+.sbl{font-size:14px;color:var(--ink2);margin-top:6px}
+.rl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 52px;gap:6px 12px;align-items:center;margin-top:12px;font-size:14.5px}
+.rl .k{font-size:12.5px;border-radius:999px;padding:1px 8px;margin-right:6px;white-space:nowrap}
+.rl .k.open{background:var(--tok);color:var(--on)}.rl .k.sum{background:var(--sums);color:var(--sum)}.rl .k.win{box-shadow:inset 0 0 0 1.5px var(--tok);color:var(--tok)}
+.rl .bt{height:12px;border-radius:6px;background:var(--rule);overflow:hidden}
+.rl .bt i{display:block;height:100%;background:var(--path)}
+.rl .pc{text-align:right;font-variant-numeric:tabular-nums}
+.rl .rw{display:contents}
+
+/* scale */
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:18px;margin-top:22px}
+.fig b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(30px,3.8vw,42px);line-height:1;color:var(--path)}
+.fig span{display:block;font-size:14.5px;color:var(--ink2);margin-top:6px}
+.lv{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:6px 12px;align-items:center;font-size:14.5px;margin-top:6px}
+.lv .bt{position:relative;height:20px}
+.lv .bt i{position:absolute;left:0;top:0;bottom:0;border-radius:0 5px 5px 0;background:var(--sum);transition:width .4s}
+.lv .bt span{position:absolute;top:0;line-height:20px;font-size:13.5px;white-space:nowrap;font-variant-numeric:tabular-nums;transition:left .4s}
+.lv .no{color:var(--ink2);opacity:.7}
+.slrow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-bottom:12px}
+.slrow label{font-size:17px}
+.slrow b{font-family:"Space Grotesk",Inter,sans-serif;font-size:24px;color:var(--path)}
+
+/* summary maths */
+.gbox{max-width:380px}
+.gb{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin-top:10px;font-size:14.5px}
+.gb .bt{height:14px;border-radius:0 6px 6px 0;margin-bottom:8px;transition:width .2s}
+.formula{font-size:15px;background:var(--sums);border-radius:10px;padding:10px 14px;margin:12px 0;max-width:62ch}
+.formula b{color:var(--sum)}
+
+/* model stack */
+.mgrid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;margin-top:14px;align-items:start}
+@media(max-width:760px){.mgrid{grid-template-columns:minmax(0,1fr)}}
+.stack{display:flex;flex-direction:column;gap:5px}
+.blk{display:grid;grid-template-columns:86px minmax(0,1fr) 44px;align-items:center;gap:8px;cursor:pointer;border-radius:8px}
+.blk .ly{font-size:12.5px;color:var(--ink2);text-align:right}
+.blk .bx{border:1.5px solid var(--rule);border-radius:8px;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:4px 6px;font-size:14px;font-weight:500;text-align:center}
+.blk.mem .bx{border-color:var(--path);background:var(--paths)}
+.blk.think .bx{border-color:var(--think);background:var(--thinks)}
+.blk.sel .bx{box-shadow:0 0 0 3px var(--ink)}
+.blk .lp{font-size:14px;font-weight:600}
+.blk.mem .lp{color:var(--path)}.blk.think .lp{color:var(--think)}
+.pass{font-size:12px;border-radius:999px;padding:0 7px;background:var(--panel);border:1px solid currentColor}
+.blk.mem .pass{color:var(--path)}.blk.think .pass{color:var(--think)}
+.sdet h3{font-size:22px}
+.sdet .ly{font-size:14px;color:var(--ink2);margin-bottom:8px}
+.knows{border-left:3px solid var(--tok);background:var(--toks);padding:8px 12px;border-radius:0 8px 8px 0;font-size:15px;max-width:62ch}
+.depth{font-size:15px;color:var(--ink2)}
+.depth b{font-family:"Space Grotesk",Inter,sans-serif;font-size:24px;color:var(--think)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:18px 20px}
+.card ul{margin:0;padding-left:18px;font-size:15px;color:var(--ink2)}
+.card li{margin-bottom:8px}
+.card li b{color:var(--ink)}
+
+/* training */
+.tl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
+@media(max-width:700px){.tl{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tl button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 10px;min-height:62px;line-height:1.25;border-width:1.5px}
+.tl button small{font-size:12.5px;color:var(--ink2);font-weight:400}
+.tl button[aria-pressed=true]{border-color:var(--path);background:var(--paths)}
+.tl button.now{border-style:solid}
+.tl button.next{border-style:dashed}
+.tdet{margin-top:16px}
+.mix{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:8px 0 6px}
+.mix span{height:100%}
+.mixl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;color:var(--ink2);margin-bottom:12px}
+.mixl i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.got{border-left:3px solid var(--path);padding:2px 0 2px 14px;font-size:15.5px;max-width:68ch}
+.got p{margin-bottom:8px}
+
+/* results */
+.hb{display:grid;grid-template-columns:minmax(118px,190px) minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.hb .nm small{display:block;font-size:12.5px;color:var(--ink2)}
+.hb .bt{height:24px;position:relative}
+.hb .bt i{position:absolute;left:0;top:0;bottom:0;border-radius:0 6px 6px 0;background:var(--grey);transition:width .45s}
+.hb.us .bt i{background:var(--path)}
+.hb.us .nm{color:var(--path);font-weight:600}
+.hb .bt span{position:absolute;top:0;line-height:24px;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink)}
+.hb .bt .na{color:var(--ink2);position:static;display:block;white-space:normal;line-height:1.3}
+.hb .bt .in{color:var(--on);font-weight:600}
+
+/* quiz */
+.qz{display:grid;gap:16px;margin-top:10px}
+.qi{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:16px 18px}
+.qi h3{font-size:18px;font-family:Inter,system-ui,sans-serif;font-weight:600}
+.qo{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.qo button{text-align:left;padding:8px 14px;line-height:1.35}
+.qo button.right{border-color:var(--good);box-shadow:inset 0 0 0 1.5px var(--good)}
+.qo button.wrong{border-color:var(--bad);opacity:.8}
+.qe{margin-top:10px;font-size:15px;color:var(--ink2);display:none;max-width:70ch}
+.qi.done .qe{display:block}
+.score{font-size:16px;color:var(--ink2);margin-top:8px}
+.method p{font-size:14.5px;color:var(--ink2);max-width:92ch}
+footer{font-size:13.5px;color:var(--ink2)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<div class="kick">Draft for teaching · numbers as of 26 December 2026 · the model is not released yet</div>
+<h1>The 0.5B Concept Tree</h1>
+<p class="lede">A language model of 0.49 billion weights that <b>writes a tree of summaries while it reads</b>, like a student keeping a notebook, and answers by <b>walking down that tree</b> instead of rereading every page. Ask the little story below a question and step through the walk: <span class="o">indigo</span> is followed deeper, <span class="c">ochre</span> is read as one summary, <span class="t">teal</span> is read word for word.</p>
+
+<div class="panel" id="walk">
+<div class="ctl">
+<div class="seg" id="qseg" role="group" aria-label="Question to ask">
+<button type="button" data-q="0" aria-pressed="true">What code opens the vault?</button>
+<button type="button" data-q="1" aria-pressed="false">Who fixed the broken lamp?</button>
+<button type="button" data-q="2" aria-pressed="false">What did the supply boat bring?</button>
+</div>
+<span class="lbl">Follow per level</span>
+<div class="seg" id="fseg" role="group" aria-label="Nodes followed per level">
+<button type="button" data-f="1" aria-pressed="true">1</button>
+<button type="button" data-f="2" aria-pressed="false">2</button>
+<button type="button" data-f="99" aria-pressed="false">all</button>
+</div>
+</div>
+<div class="walkgrid">
+<div>
+<div class="rowlab">Parts · in the real model, containers of 4k, 32k, 256k and 2M tokens</div>
+<div class="trow t2" id="r0"></div>
+<div class="rowlab">Pages · real blocks hold 512 tokens</div>
+<div class="trow t8" id="r1"></div>
+<div class="rowlab">Concepts · words grouped by meaning; real blocks get 64, about 8 tokens each</div>
+<div class="trow t24" id="r2"></div>
+<p class="doc" id="doc"></p>
+<p class="qline" id="qline"></p>
+</div>
+<div class="side">
+<div class="stepn" id="stepn"></div>
+<h3 id="steph"></h3>
+<p id="stept"></p>
+<div class="ctl">
+<button type="button" id="wprev">← Back</button>
+<button type="button" id="wnext" class="pri">Next step →</button>
+<button type="button" id="wplay">Replay</button>
+</div>
+</div>
+</div>
+<div class="readout">
+<div class="counts"><div><b id="cnt"></b><span id="cntl">entries the next word reads</span></div><div class="fa"><b id="cfa"></b>with full attention, in every layer</div></div>
+<div class="sbar" aria-hidden="true"><span class="so" id="sbo"></span><span class="ss" id="sbs"></span></div>
+<div class="sbl" id="sbl"></div>
+<div id="rlist"></div>
+</div>
+<p class="note">A toy, built by hand: the story, the groups and the scores are illustrative, chosen to show the mechanism. The real model does the same with learned keys, at the sizes named beside each row. Hover a box to see its words.</p>
+</div>
+</div>
+</header>
+
+<nav class="links" aria-label="Sections">
+<a href="#scale">Why it scales</a><a href="#summary">How a summary works</a><a href="#model">The model</a><a href="#train">Training</a><a href="#where">Where it stands</a><a href="#quiz">Check yourself</a><a href="#method">How we measured</a>
+</nav>
+
+<section class="band" id="scale">
+<div class="wrap">
+<h2>The read stays almost flat as the book grows</h2>
+<p>A full-attention model compares every new token with every earlier token, in every layer, and keeps all of them in memory. The concept tree keeps a notebook that gains one level each time the text grows eightfold, and its walk follows at most 64 nodes a level. Drag the slider.</p>
+<div class="panel">
+<div class="slrow"><label for="len">Document length</label><b id="lenv"></b></div>
+<input type="range" id="len" min="0" max="7" step="1" value="4" aria-describedby="lenv">
+<div class="two" style="margin-top:14px">
+<div><h3>What one new token reads</h3><svg id="costc" role="img" aria-label="Entries one new token reads, against document length, log scales. Full attention grows in step with the text; the concept tree's read levels off at about two to three thousand entries; the quick key check grows at one eighth of the text."></svg></div>
+<div><h3>The notebook at this length</h3><p class="note" style="margin-top:0">Nodes at each level of the tree. Merging summaries is exact arithmetic, so a level first reached at 10M tokens needs no new weights.</p><div id="levels"></div></div>
+</div>
+<div class="figs" id="sfigs"></div>
+<p class="note">Entries counted from the design: 128 recent tokens, 4 start tokens, 512 opened tokens and one summary for every node not followed (64 followed a level, 8 nodes a container). Choosing which tokens to open also scores each concept's key once, the one cost that still grows with the text. Memory scaled in proportion from our measurement at 2M tokens; the full-attention model is Qwen3-0.6B.</p>
+</div>
+</div>
+</section>
+
+<section class="band tint2" id="summary">
+<div class="wrap">
+<h2>One summary can stand in for many words</h2>
+<p>A summary is not a vague gist. Each one keeps four numbers about its members: how many there are, their mean key, how far the keys spread, and their mean value. From those, the model can say how much attention all the members would have drawn together, without looking at any of them.</p>
+<div class="formula">Score of a summary = <b>log n</b> + q · mean key / √d + |q|² · spread / (2d). It is the log of the total attention its n members would get if their keys sat in a bell curve around the mean.</div>
+<div class="two" style="margin-top:18px">
+<div class="gbox"><svg id="gauss" viewBox="0 0 320 320" role="img" aria-label="Eight member keys as dots around their mean, the spread as a circle, and the question as an arrow; bigger dots get more attention."></svg></div>
+<div>
+<div class="slrow"><label for="ang">Question direction</label></div>
+<input type="range" id="ang" min="0" max="359" step="1" value="20">
+<div class="slrow" style="margin-top:6px"><label for="spr">How much the words differ</label></div>
+<input type="range" id="spr" min="0" max="100" step="1" value="40">
+<div class="gb" id="gbars"></div>
+<p id="gtext"></p>
+</div>
+</div>
+<p class="note">Two dimensions instead of 64, eight members, keys drawn by hand. In the real model the members of a concept are about 8 tokens whose keys are close, so the estimate is tight; higher nodes hold more members and spread wider.</p>
+</div>
+</section>
+
+<section class="band" id="model">
+<div class="wrap">
+<h2>The model, layer by layer: one notebook, two loops</h2>
+<p>40 layers of 1,024 numbers each and a table of 49,152 tokens that the output reuses: 489.8 million weights in all. Every layer except the reading layer sees only the last 128 tokens. Two blocks run more than once with the same weights: the <span class="o">memory loop</span> rereads the notebook, the <span class="th">thinking loop</span> thinks again over what it found. Click a block.</p>
+<div class="panel">
+<div class="ctl"><label for="tsl" style="font-size:17px">Thinking passes</label><input type="range" id="tsl" min="1" max="4" step="1" value="2" style="width:min(100%,220px)"><span class="depth" id="depth"></span></div>
+<div class="mgrid">
+<div class="stack" id="stack"></div>
+<div class="sdet" id="sdet" aria-live="polite"></div>
+</div>
+</div>
+
+<div class="cards">
+<div class="card">
+<h3 class="o">Memory loop: what we measured</h3>
+<div class="ctl" style="margin:8px 0 4px">
+<span class="lbl">Carry</span>
+<div class="seg" id="cseg" role="group" aria-label="Carry"><button type="button" data-c="0" aria-pressed="false">off</button><button type="button" data-c="1" aria-pressed="true">on</button></div>
+<span class="lbl">Passes</span>
+<div class="seg" id="pseg" role="group" aria-label="Passes shown"><button type="button" data-p="1" aria-pressed="false">1</button><button type="button" data-p="2" aria-pressed="false">2</button><button type="button" data-p="3" aria-pressed="false">3</button><button type="button" data-p="4" aria-pressed="true">4</button></div>
+</div>
+<svg id="farc" role="img" aria-label="Where each of four reading passes looks in a 4M-token document for a planted 7-digit number; without the carry later passes drift to look-alike numbers."></svg>
+<p class="note" id="fart" style="margin-top:4px"></p>
+<ul>
+<li><b>Passes drift.</b> On our 141.5M concept tree at 4M tokens, the first pass finds a planted 7-digit number; later passes slide to look-alike numbers. 29 of 56 later digits right.</li>
+<li><b>The carry holds the place.</b> Switched on at use time, later passes also reread the places earlier passes opened: 48 of 56.</li>
+<li><b>Training with the carry has not paid yet.</b> 300 long rows with it tied the same rows without it, 45 and 46 of 56. It stays on for the long stages, which will decide.</li>
+</ul>
+<p class="note">Picture drawn by hand to show the pattern; the counts are measured.</p>
+</div>
+<div class="card">
+<h3 class="th">Thinking loop: what we measured</h3>
+<ul>
+<li><b>Free per token, not per second.</b> At a small test size, the loop matched the plain stack on next-word loss at equal tokens and trained about 9 % slower.</li>
+<li><b>A head start that faded.</b> In the 0.5B's long first stage, a second pass helped on arithmetic and maths probes at 20 to 50B tokens; by 60 to 80B one pass had caught up.</li>
+<li><b>No gain at use time yet.</b> After the first cool-down, 1, 2, 3 or 4 passes gave the same school-maths score: 5.1, 5.3, 5.3 and 5.2 %, each ± 0.6.</li>
+<li><b>Why we keep it.</b> Published loop gains come from maths-, code- and science-rich data; our first stage was mostly web text, with little reasoning for extra passes to deepen. The main stage, a quarter code and a fifth maths, is the loop's real test.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band tint" id="train">
+<div class="wrap">
+<h2>Training: the data decided each skill</h2>
+<p>The same weights went through several stages. Each one changed one thing, and the scores show which skill each change bought. Click a stage.</p>
+<div class="tl" id="tl" role="group" aria-label="Training stages"></div>
+<div class="panel tdet" id="tdet" aria-live="polite"></div>
+<div class="panel" style="margin-top:18px">
+<div class="ctl" style="justify-content:space-between">
+<h3 style="margin:0">Scores along the way</h3>
+<div class="seg" id="mseg" role="group" aria-label="Score shown"><button type="button" data-m="core" aria-pressed="true">Classic tasks</button><button type="button" data-m="gsm" aria-pressed="false">School maths</button></div>
+</div>
+<svg id="trc" role="img" aria-label="Scores against training tokens. Classic tasks rise to about 53 percent and flatten during the first stage, then jump to 57.8 after the cool-down. School maths stays under 8 percent until the reasoning pilot reaches 36.2."></svg>
+<p class="note" id="trn"></p>
+</div>
+</div>
+</section>
+
+<section class="band" id="where">
+<div class="wrap">
+<h2>Where it stands: fast on long documents, catching up on skills</h2>
+<p>Reading cost is the design's strength today. Knowledge and code track training data, and ours had 83 billion tokens against 2 to 36 trillion for the models it is compared with. Long-document recall is not shown here: the 0.5B has not had its long stages yet.</p>
+<div class="figs" style="margin-bottom:20px">
+<div class="fig"><b>91 s</b><span>to read a 2M-token document on one 48 GB GPU; the fastest outside model here needs 224 s</span></div>
+<div class="fig"><b>5.2 GB</b><span>of memory holds that 2M-token document; a full-attention 0.6B model needs 224 GB</span></div>
+<div class="fig"><b>≈ 110</b><span>tokens a second written on a 24 GB gaming card (RTX 3090) from 1k to 256k of context; 53 at 1M</span></div>
+<div class="fig"><b>36.2 %</b><span>on school maths after 3.4B tokens of reasoning data; the plain cool-down reached 7.2 %</span></div>
+</div>
+<div class="panel">
+<div class="seg" id="rseg" role="group" aria-label="Measure"></div>
+<p class="note" id="ru" style="margin:12px 0 6px"></p>
+<div id="rbars"></div>
+</div>
+<p class="note">Our harness, the same settings for every model. The 0.5B's scores are its reasoning-pilot checkpoint (83B tokens, 25 December); speed and memory were measured on the same design. Training-token counts of other models are from their published reports; Qwen3.5-0.8B publishes none.</p>
+</div>
+</section>
+
+<section class="band tint2" id="quiz">
+<div class="wrap">
+<h2>Check yourself</h2>
+<p>Five questions on the ideas above. Pick an answer to see why.</p>
+<div class="qz" id="qz"></div>
+<div class="score" id="qscore"></div>
+</div>
+</section>
+
+<section class="band method" id="method">
+<div class="wrap">
+<h2 style="font-size:26px">How we measured</h2>
+<p><b>Speed and memory:</b> one 48 GB NVIDIA L40S, bf16, 25 December 2026; outside models on vLLM, ours on its own code; reading time is one pass over the whole document. Writing speed: RTX 3090, greedy decoding with CUDA graphs, two thinking passes.</p>
+<p><b>Benchmarks:</b> our lm-evaluation harness with identical settings for every model. GSM8K 8-shot, strict match; MMLU 5-shot; classic tasks are the mean of ARC-Easy, ARC-Challenge, HellaSwag, LAMBADA, PIQA, SciQ and WinoGrande. GSM8K was checked for overlap with our training data: on the 1,264 questions never found there the score is the same, 36.2 %.</p>
+<p><b>Hidden numbers:</b> 7-digit numbers planted in long documents and asked for at the end, scored digit by digit, on our 141.5M concept trees; the 2-of-2 recall to 2M tokens is the published concept-tree-140m-66.1bt.</p>
+<footer>Meridian21 Lab · draft for teaching and the blog · the 0.5B weights are published after the long stages</footer>
+</div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const NS='http://www.w3.org/2000/svg';
+const sv=(t,a,p)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);if(p)p.appendChild(n);return n};
+const tx=(p,x,y,s,a)=>{const n=sv('text',Object.assign({x,y},a||{}),p);n.textContent=s;return n};
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const pct=x=>Math.round(x*100)+' %';
+const press=(seg,b)=>{for(const o of seg.querySelectorAll('button'))o.setAttribute('aria-pressed',o===b?'true':'false')};
+const lse=a=>{const m=Math.max(...a);return m+Math.log(a.reduce((s,x)=>s+Math.exp(x-m),0))};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+
+/* ---------------- the toy story and its tree ---------------- */
+const PG=[
+'Mara|0 kept|0 the|1 old|1 lighthouse|1 on|1 Gull|1 Island|1 with|2 her|0 grey|2 cat|2 Pepper.|2',
+'Every|0 spring|0 the|0 supply|0 boat|0 brought|0 flour,|1 lamp|1 oil|1 and|2 letters|2 from|2 town.|2',
+'The|0 vault|0 under|0 the|0 tower|0 opened|0 only|0 with|1 the|1 code|1 4719,|1 painted|2 on|2 an|2 oar.|2',
+'In|0 March|0 a|0 storm|0 broke|1 the|1 great|1 lamp|1 and|2 two|2 ships|2 lost|2 their|2 way.|2',
+'Mara|0 rowed|0 to|0 town,|0 bought|1 new|1 glass|1 and|2 met|2 a|2 young|2 engineer|2 named|2 Tomas.|2',
+'Tomas|0 fixed|0 the|0 broken|0 lamp|0 in|1 two|1 nights|1 and|2 stayed|2 for|2 the|2 summer.|2',
+'Pepper|0 caught|0 a|0 fish|0 each|1 morning|1 and|1 slept|2 in|2 the|2 warm|2 lamp|2 room.|2',
+'At|0 the|0 summer|0 fair|0 Mara|1 won|1 first|1 prize|1 for|1 her|1 blackberry|2 jam.|2'];
+const LAB=[['Mara, the keeper','lighthouse on Gull Island','grey cat Pepper'],['the spring supply boat','flour, lamp oil','letters from town'],
+['vault under the tower','the code 4719','painted on an oar'],['a March storm','broke the great lamp','two ships lost'],
+['Mara rowed to town','bought new glass','engineer Tomas'],['Tomas fixed the broken lamp','in two nights','stayed for the summer'],
+['Pepper caught a fish','each morning','slept in the lamp room'],['the summer fair','Mara won first prize','blackberry jam']];
+const TAG=[['mara keeper kept','lighthouse island gull','cat pepper grey'],['boat supply spring brought','flour lamp oil goods','letters town mail'],
+['vault tower opened','code 4719 number','oar painted'],['storm march','lamp broke great broken','ships lost'],
+['mara rowed town','glass bought new','tomas engineer'],['tomas fixed lamp broken repair','nights two','stayed summer'],
+['pepper fish caught cat','morning','slept lamp room warm'],['fair summer','mara prize won','jam blackberry']];
+const QS=[{t:'What code opens the vault?',tags:'code vault number 4719 open',ans:'4719'},
+{t:'Who fixed the broken lamp?',tags:'fixed lamp broken tomas repair',ans:'Tomas'},
+{t:'What did the supply boat bring?',tags:'boat supply bring flour oil goods letters',ans:'flour and lamp oil'}];
+const OPEN=6;
+const WORDS=[],CON=[],PAGE=[];
+PG.forEach((s,pi)=>{const cons=[0,1,2].map(j=>{CON.push({p:pi,label:LAB[pi][j],tags:TAG[pi][j].split(' '),n:0,w:[]});return CON.length-1});
+ PAGE.push({cons,w:[]});
+ s.split(' ').forEach(tok=>{const[word,c]=tok.split('|');const ci=cons[+c];WORDS.push({t:word,p:pi,c:ci,s:pi<4?0:1});CON[ci].n++;CON[ci].w.push(WORDS.length-1);PAGE[pi].w.push(WORDS.length-1)})});
+const TOTAL=WORDS.length;
+const SECW=[0,1].map(si=>WORDS.map((w,i)=>w.s===si?i:-1).filter(i=>i>=0));
+const SNAME=['Part 1','Part 2'],SPAGES=['pages 1–4','pages 5–8'];
+const qWords=q=>QS[q].t.split(' ').concat('Answer:');
+const cscore=(ci,q)=>{const qt=QS[q].tags.split(' ');return 1.2*CON[ci].tags.filter(t=>qt.includes(t)).length+((ci*37+11)%9)/20};
+const walk=(q,F)=>{
+ const s=CON.map((c,i)=>cscore(i,q)),cl=CON.map((c,i)=>Math.log(c.n)+s[i]);
+ const pl=PAGE.map(p=>lse(p.cons.map(ci=>cl[ci]))),sl=[0,1].map(si=>lse([0,1,2,3].map(k=>pl[si*4+k])));
+ const top=(ids,lg)=>ids.slice().sort((a,b)=>lg[b]-lg[a]).slice(0,F);
+ const secF=top([0,1],sl),secS=[0,1].filter(i=>!secF.includes(i));
+ const pRead=secF.slice().sort().flatMap(si=>[0,1,2,3].map(k=>si*4+k));
+ const pF=top(pRead,pl),pS=pRead.filter(i=>!pF.includes(i));
+ const cRead=pF.slice().sort((a,b)=>a-b).flatMap(pi=>PAGE[pi].cons);
+ const open=[];let used=0;
+ for(const ci of cRead.slice().sort((a,b)=>s[b]-s[a])){if(used+CON[ci].n>OPEN)break;open.push(ci);used+=CON[ci].n}
+ const cS=cRead.filter(i=>!open.includes(i));
+ return{s,cl,pl,sl,secF,secS,pRead,pF,pS,cRead,open,cS,used};
+};
+const share=(ids,lg)=>{const z=lse(ids.map(i=>lg[i]));const o={};ids.forEach(i=>o[i]=Math.exp(lg[i]-z));return o};
+
+/* build the tree rows and the text once */
+const mk=(html,cls,attr)=>{const d=document.createElement('div');d.className=cls;d.tabIndex=0;for(const k in attr)d.dataset[k]=attr[k];d.innerHTML=html+'<span class="sb"><i></i></span>';return d};
+const R0=[0,1].map(si=>mk(SNAME[si],'nd',{s:si})),R1=PAGE.map((p,pi)=>mk('p'+(pi+1),'nd',{p:pi})),R2=CON.map((c,ci)=>mk('','nd',{c:ci}));
+R0.forEach(e=>$('#r0').appendChild(e));R1.forEach(e=>$('#r1').appendChild(e));
+R2.forEach((e,ci)=>{e.title='«'+CON[ci].label+'», '+CON[ci].n+' words';e.setAttribute('aria-label','Concept '+CON[ci].label);$('#r2').appendChild(e)});
+R0.forEach((e,si)=>e.setAttribute('aria-label',SNAME[si]+', '+SPAGES[si]));R1.forEach((e,pi)=>e.setAttribute('aria-label','Page '+(pi+1)));
+const doc=$('#doc');const WEL=[];
+PAGE.forEach((p,pi)=>{const n=document.createElement('span');n.className='pn';n.textContent=pi+1;doc.appendChild(n);
+ p.w.forEach(wi=>{const e=document.createElement('span');e.className='w';e.textContent=WORDS[wi].t;WEL[wi]=e;doc.appendChild(e);doc.appendChild(document.createTextNode(' '))})});
+let QEL=[];
+const hl=ids=>{$$('.w.hl').forEach(e=>e.classList.remove('hl'));ids.forEach(e=>e&&e.classList.add('hl'))};
+const nodeWords=d=>d.s!=null?SECW[+d.s]:d.p!=null?PAGE[+d.p].w:CON[+d.c].w;
+[...R0,...R1,...R2].forEach(e=>{const on=()=>hl(nodeWords(e.dataset).map(i=>WEL[i]));e.addEventListener('pointerenter',on);e.addEventListener('focus',on);e.addEventListener('pointerleave',()=>hl([]));e.addEventListener('blur',()=>hl([]))});
+
+let wq=0,wf=1,ws=5,timer=0;
+const setNode=(el,state,w)=>{el.className='nd'+(state?' '+state:'');const i=el.querySelector('.sb i');i.style.width=w==null?'0':(Math.max(4,w*100))+'%'};
+const STEPS=['The question arrives','Score the top of the tree','Follow the best, keep the rest as one entry','One level down','Open the best words','One attention over everything'];
+const stepText=(k,w)=>{const q=QS[wq],nw=qWords(wq).length,S=share([0,1],w.sl),best=w.sl[0]>=w.sl[1]?0:1;
+ const pn=a=>a.map(i=>'page '+(i+1)),cn=i=>'«'+CON[i].label+'»';
+ const E=nw+w.open.reduce((s,c)=>s+CON[c].n,0)+w.secS.length+w.pS.length+w.cS.length;
+ switch(k){
+ case 0:return `The model has read the whole story, ${TOTAL} words on 8 pages, and wrote its notebook as it went: each page's words grouped by meaning into 3 concepts, pages gathered into 2 parts. The question now ends the text, and the next word must be the answer. Full attention would compare that word with all ${TOTAL+nw} earlier words, in every layer.`;
+ case 1:return `Each part is one summary of its words. Its score estimates how much the question would attend to all of its words together (the next section shows the maths). ${SNAME[best]} draws ${pct(S[best])} of the attention, ${SNAME[1-best]} ${pct(S[1-best])}.`;
+ case 2:return w.secS.length?`Following 1 node a level, ${SNAME[w.secF[0]]} opens up. ${SNAME[w.secS[0]]} stays as a single summary entry: its ${SECW[w.secS[0]].length} words are not dropped, they are read as one averaged entry.`:`With only 2 parts, both are followed. When a text is short, every node fits the budget: that is how the model reads rows of 4,096 tokens, all it saw in its 80B-token first stage.`;
+ case 3:return `Inside, ${w.pRead.length} pages are scored. ${cap(andList(pn(w.pF)))} ${w.pF.length>1?'are':'is'} followed${w.pS.length?'; '+andList(pn(w.pS))+(w.pS.length>1?' become one summary entry each.':' becomes one summary entry.'):', nothing is left to summarise at this level.'}`;
+ case 4:return `The concepts below are scored. ${cn(w.open[0])} scores highest, and its ${CON[w.open[0]].n} words are opened word for word (here up to ${OPEN} words; the real model opens 512 tokens). The other ${w.cS.length} concepts become summaries.`;
+ default:return `The next word reads ${E} entries instead of ${TOTAL+nw}: the question, ${w.used} opened words and ${w.secS.length+w.pS.length+w.cS.length} summaries, in one attention. Every story word counts exactly once, opened or inside one summary. The largest share of the attention lands on ${cn(w.open[0])}, so the answer can come out: ${q.ans}.`}};
+const paint=()=>{const w=walk(wq,wf),k=ws,nw=qWords(wq).length;
+ const S0=share([0,1],w.sl),S1=share(w.pRead,w.pl),S2=share(w.cRead,w.s.map((x,i)=>w.cl[i]));
+ R0.forEach((e,si)=>setNode(e,k<1?'':k<2?'read':w.secF.includes(si)?'follow':'sum',k>=1?S0[si]:null));
+ R1.forEach((e,pi)=>{const sec=pi<4?0:1;let st='',b=null;
+  if(k>=2&&w.secS.includes(sec))st='out';
+  if(k>=3&&w.pRead.includes(pi)){st=w.pF.includes(pi)?'follow':'sum';b=S1[pi]}
+  setNode(e,st,b)});
+ R2.forEach((e,ci)=>{const pi=CON[ci].p,sec=pi<4?0:1;let st='',b=null;
+  if((k>=2&&w.secS.includes(sec))||(k>=3&&w.pS.includes(pi))||(k>=3&&!w.pRead.includes(pi)))st='out';
+  if(k>=4&&w.cRead.includes(ci)){st=w.open.includes(ci)?'open':'sum';b=S2[ci]}
+  setNode(e,st,b)});
+ const sumW=new Set(),openW=new Set();
+ if(k>=2)w.secS.forEach(si=>SECW[si].forEach(i=>sumW.add(i)));
+ if(k>=3)w.pS.forEach(pi=>PAGE[pi].w.forEach(i=>sumW.add(i)));
+ if(k>=4){w.cS.forEach(ci=>CON[ci].w.forEach(i=>sumW.add(i)));w.open.forEach(ci=>CON[ci].w.forEach(i=>openW.add(i)))}
+ WEL.forEach((e,i)=>{e.className='w'+(openW.has(i)?' open':sumW.has(i)?' sum':'')});
+ const ql=$('#qline');ql.textContent='';QEL=[];
+ const qn=document.createElement('span');qn.className='pn';qn.textContent='?';ql.appendChild(qn);
+ ['Question:',...qWords(wq)].forEach(t=>{const e=document.createElement('span');e.className='w'+(t==='Question:'?'':' win');e.textContent=t;ql.appendChild(e);ql.appendChild(document.createTextNode(' '));if(t!=='Question:')QEL.push(e)});
+ const ent=nw+(k>=2?w.secS.length:0)+(k>=3?w.pS.length:0)+(k>=4?w.cS.length+w.used:0);
+ $('#cnt').textContent=ent;$('#cntl').textContent=k<5?'entries the next word reads so far':'entries the next word reads';$('#cfa').textContent=TOTAL+nw;
+ $('#sbo').style.width=(openW.size/TOTAL*100)+'%';$('#sbs').style.width=(sumW.size/TOTAL*100)+'%';
+ const und=TOTAL-openW.size-sumW.size;
+ $('#sbl').innerHTML=`Story words: <span class="t">${openW.size} opened</span> · <span class="c">${sumW.size} inside summaries</span>${und?` · ${und} still to decide`:''}`;
+ $('#stepn').textContent='Step '+(k+1)+' of 6';$('#steph').textContent=STEPS[k];$('#stept').textContent=stepText(k,w);
+ $('#wprev').disabled=k===0;$('#wnext').disabled=k===5;
+ const rl=$('#rlist');rl.textContent='';
+ if(k===5){const E=[{k:'win',lab:'the question itself',n:nw,lg:Math.log(nw)+0.8,el:()=>QEL}];
+  w.open.forEach(ci=>E.push({k:'open',lab:'«'+CON[ci].label+'»',n:CON[ci].n,lg:w.cl[ci],el:()=>CON[ci].w.map(i=>WEL[i])}));
+  w.secS.forEach(si=>E.push({k:'sum',lab:SNAME[si]+', '+SPAGES[si],n:SECW[si].length,lg:w.sl[si],el:()=>SECW[si].map(i=>WEL[i])}));
+  w.pS.forEach(pi=>E.push({k:'sum',lab:'page '+(pi+1),n:PAGE[pi].w.length,lg:w.pl[pi],el:()=>PAGE[pi].w.map(i=>WEL[i])}));
+  w.cS.forEach(ci=>E.push({k:'sum',lab:'«'+CON[ci].label+'»',n:CON[ci].n,lg:w.cl[ci],el:()=>CON[ci].w.map(i=>WEL[i])}));
+  const z=lse(E.map(e=>e.lg));E.forEach(e=>e.p=Math.exp(e.lg-z));E.sort((a,b)=>b.p-a.p);
+  const shown=E.slice(0,8),rest=E.slice(8);
+  const g=document.createElement('div');g.className='rl';
+  const KN={win:'window',open:'opened',sum:'summary'};
+  shown.forEach(e=>{const r=document.createElement('div');r.className='rw';
+   r.innerHTML=`<div><span class="k ${e.k}">${KN[e.k]}</span>${e.lab} <span class="lbl">· ${e.n} word${e.n>1?'s':''}${e.k==='sum'?', 1 entry':''}</span></div><div class="bt"><i style="width:${Math.max(1,e.p*100)}%"></i></div><div class="pc">${e.p<0.005?'< 1 %':pct(e.p)}</div>`;
+   const on=()=>hl(e.el());r.firstChild.addEventListener('pointerenter',on);r.firstChild.addEventListener('pointerleave',()=>hl([]));
+   g.appendChild(r)});
+  if(rest.length){const p=rest.reduce((s,e)=>s+e.p,0);const r=document.createElement('div');r.className='rw';r.innerHTML=`<div class="lbl">${rest.length} more summaries</div><div class="bt"><i style="width:${Math.max(1,p*100)}%"></i></div><div class="pc">${p<0.005?'< 1 %':pct(p)}</div>`;g.appendChild(r)}
+  const h=document.createElement('div');h.className='lbl';h.style.marginTop='14px';h.textContent='Share of the next word\'s attention, by entry';
+  rl.appendChild(h);rl.appendChild(g)}
+};
+const stop=()=>{clearInterval(timer);timer=0;$('#wplay').textContent='Replay'};
+$('#wnext').addEventListener('click',()=>{stop();if(ws<5){ws++;paint()}});
+$('#wprev').addEventListener('click',()=>{stop();if(ws>0){ws--;paint()}});
+$('#wplay').addEventListener('click',()=>{if(timer){stop();return}ws=0;paint();$('#wplay').textContent='Pause';timer=setInterval(()=>{ws++;paint();if(ws>=5)stop()},1900)});
+for(const b of $$('#qseg button'))b.addEventListener('click',()=>{press($('#qseg'),b);wq=+b.dataset.q;paint()});
+for(const b of $$('#fseg button'))b.addEventListener('click',()=>{press($('#fseg'),b);wf=+b.dataset.f;paint()});
+paint();
+
+/* ---------------- why it scales ---------------- */
+const LENS=[4096,16384,65536,262144,1048576,2097152,4194304,10485760],LLAB=['4k','16k','64k','256k','1M','2M','4M','10M'];
+const tree=N=>{const nb=Math.max(0,Math.floor((N-128)/512));const c=l=>Math.floor(nb/8**(l-2));let L=2;while(c(L+1)>=1)L++;
+ let fol=0,sums=0;for(let l=L;l>=2;l--){const roots=8*(c(l)-8*c(l+1));const rd=roots+8*fol;const f=Math.min(64,rd);sums+=rd-f;fol=f}
+ const cr=8*fol,op=Math.min(64,cr);sums+=cr-op;
+ return{nb,L,entries:128+4+8*op+sums,c}};
+const GB=x=>x>=1000?(x/1000).toFixed(x>=10000?0:1)+' TB':x>=10?Math.round(x)+' GB':x.toFixed(1)+' GB';
+const fits=g=>g<=24?'fits a 24 GB gaming card':g<=48?'fits one 48 GB card':g<=80?'needs an 80 GB card':'more than any single card';
+const LEVS=[['Concepts, ≈ 8 tokens each',t=>64*t.nb],['Block nodes, 8 per 512 tokens',t=>8*t.nb],['4k-token container nodes',t=>8*t.c(3)],['32k-token container nodes',t=>8*t.c(4)],['256k-token container nodes',t=>8*t.c(5)],['2M-token container nodes',t=>8*t.c(6)]];
+const LMAX=Math.log10(64*tree(LENS[7]).nb);
+const drawCost=()=>{const svg=$('#costc'),i=+$('#len').value,N=LENS[i];const W=svg.clientWidth||520,H=Math.max(250,Math.min(330,W*.62));
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);svg.textContent='';
+ const narrow=W<480,l=50,r=narrow?92:150,t=12,b=34,x0=12,x1=Math.log2(LENS[7]),y0=2.5,y1=7.2;
+ const X=n=>l+(Math.log2(n)-x0)/(x1-x0)*(W-l-r),Y=v=>t+(y1-Math.log10(v))/(y1-y0)*(H-t-b);
+ [[1e3,'1k'],[1e4,'10k'],[1e5,'100k'],[1e6,'1M'],[1e7,'10M']].forEach(([v,s])=>{sv('line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),stroke:'var(--rule)'},svg);tx(svg,l-8,Y(v)+4,s,{'text-anchor':'end'})});
+ LENS.forEach((n,j)=>{if(narrow&&j%2)return;tx(svg,X(n),H-10,LLAB[j],{'text-anchor':'middle'})});
+ sv('line',{x1:l,x2:W-r,y1:H-b,y2:H-b,stroke:'var(--grey)'},svg);
+ const grid=[];for(let e=12;e<=x1+1e-9;e+=0.1)grid.push(2**e);grid.push(LENS[7]);
+ const line=(f,c,w,dash)=>{const pts=grid.map(n=>[X(n),Y(Math.max(f(n),320))]);sv('path',{d:'M'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L'),fill:'none',stroke:c,'stroke-width':w,'stroke-dasharray':dash||'','stroke-linejoin':'round'},svg);return pts[pts.length-1]};
+ const a=line(n=>n,'var(--grey)',2.5),bq=line(n=>n/8,'var(--sum)',2,'5 4'),cq=line(n=>tree(n).entries,'var(--path)',3.2);
+ tx(svg,a[0]+8,a[1]+4,narrow?'full attention':'full attention',{class:'lab'});
+ tx(svg,bq[0]+8,bq[1]+4,narrow?'key checks':'quick key checks',{});
+ tx(svg,cq[0]+8,cq[1]+4,narrow?'concept tree':'concept tree read',{class:'lab',fill:'var(--path)',style:'fill:var(--path)'});
+ sv('line',{x1:X(N),x2:X(N),y1:t,y2:H-b,stroke:'var(--ink2)','stroke-dasharray':'3 3'},svg);
+ [[N,'var(--grey)'],[N/8,'var(--sum)'],[tree(N).entries,'var(--path)']].forEach(([v,c])=>sv('circle',{cx:X(N),cy:Y(Math.max(v,320)),r:5,fill:c,stroke:'var(--panel)','stroke-width':2},svg));
+};
+const drawScale=()=>{const i=+$('#len').value,N=LENS[i],T=tree(N);$('#lenv').textContent=LLAB[i]+' tokens';
+ $('#levels').innerHTML=LEVS.map(([nm,f])=>{const v=f(T);const w=v?Math.max(2,Math.log10(v+1)/LMAX*78):0;
+  return `<div class="lv"><div class="${v?'':'no'}">${nm}</div><div class="bt">${v?`<i style="width:${w}%"></i><span style="left:calc(${w}% + 8px)">${fmt(v)}</span>`:'<span class="no" style="left:0">not built yet</span>'}</div></div>`}).join('');
+ const ours=5.2*N/2097152,full=224*N/2097152;
+ $('#sfigs').innerHTML=`<div class="fig"><b>${fmt(T.entries)}</b><span>entries one new token reads in the reading layer; full attention compares it with ${fmt(N)} earlier tokens in every layer</span></div>
+<div class="fig"><b>${GB(ours)}</b><span>of memory for the document, ${fits(ours)}; a full-attention 0.6B model: ${GB(full)}, ${fits(full)}</span></div>
+<div class="fig"><b>${LEVS.filter(([n,f])=>f(T)>0).length}</b><span>levels in the notebook above the words; one more each time the text grows 8 times</span></div>`;
+ drawCost()};
+$('#len').addEventListener('input',drawScale);
+
+/* ---------------- how a summary works ---------------- */
+const ZP=(()=>{const p=[[1.1,0.3],[-0.8,0.9],[0.2,-1.3],[-1.2,-0.4],[0.9,1.1],[-0.3,0.2],[1.4,-0.7],[-1.3,-0.1]];
+ const m=[0,1].map(d=>p.reduce((s,a)=>s+a[d],0)/8),c=p.map(a=>[a[0]-m[0],a[1]-m[1]]);
+ const sd=[0,1].map(d=>Math.sqrt(c.reduce((s,a)=>s+a[d]**2,0)/8));return c.map(a=>[a[0]/sd[0],a[1]/sd[1]])})();
+const MU=[0.55,0.35],QR=1.5;
+const drawGauss=()=>{const svg=$('#gauss');svg.textContent='';const sg=+$('#spr').value/100*1.1,th=+$('#ang').value*Math.PI/180;
+ const q=[QR*Math.cos(th),QR*Math.sin(th)],K=ZP.map(z=>[MU[0]+sg*z[0],MU[1]+sg*z[1]]);
+ const e=K.map(k=>Math.exp(q[0]*k[0]+q[1]*k[1])),exact=e.reduce((a,b)=>a+b,0),qm=q[0]*MU[0]+q[1]*MU[1];
+ const est=8*Math.exp(qm+QR*QR*sg*sg/2),mean=8*Math.exp(qm);
+ const P=v=>160+v*58,PY=v=>160-v*58;
+ sv('rect',{x:0,y:0,width:320,height:320,rx:12,fill:'var(--panel)',stroke:'var(--rule)'},svg);
+ sv('line',{x1:16,x2:304,y1:160,y2:160,stroke:'var(--rule)'},svg);sv('line',{x1:160,x2:160,y1:16,y2:304,stroke:'var(--rule)'},svg);
+ if(sg>0.02)sv('circle',{cx:P(MU[0]),cy:PY(MU[1]),r:2*sg*58,fill:'var(--sums)',stroke:'var(--sum)','stroke-dasharray':'4 3'},svg);
+ const em=Math.max(...e);
+ K.forEach((k,i)=>sv('circle',{cx:P(k[0]),cy:PY(k[1]),r:3+9*e[i]/em,fill:'var(--tok)','fill-opacity':.85},svg));
+ sv('circle',{cx:P(MU[0]),cy:PY(MU[1]),r:6,fill:'var(--sum)',stroke:'var(--panel)','stroke-width':2},svg);
+ const d=sv('defs',{},svg),mk=sv('marker',{id:'ah',viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},d);sv('path',{d:'M0 0L10 5L0 10z',fill:'var(--path)'},mk);
+ sv('line',{x1:160,y1:160,x2:P(q[0]),y2:PY(q[1]),stroke:'var(--path)','stroke-width':3,'marker-end':'url(#ah)'},svg);
+ tx(svg,P(q[0]*1.12)+(q[0]<0?-4:4),PY(q[1]*1.12)+4,'question',{class:'lab','text-anchor':q[0]<0?'end':'start'});
+ tx(svg,14,306,'dots: the 8 member keys; bigger = more attention',{style:'font-size:12px'});
+ const mx=Math.max(exact,est,mean);
+ const row=(nm,v,c)=>`<div>${nm} <b style="font-variant-numeric:tabular-nums">${v.toFixed(1)}</b></div><div class="bt" style="width:${Math.max(1,v/mx*100)}%;background:${c}"></div>`;
+ $('#gbars').innerHTML=row('The 8 words scored one by one, added up (exact):',exact,'var(--tok)')+row('The summary\'s estimate, from n, mean and spread:',est,'var(--sum)')+row('The mean alone, spread ignored:',mean,'var(--grey)');
+ const r1=est/exact,r2=mean/exact;
+ $('#gtext').textContent=`The summary's estimate is ${pct(r1)} of the exact total; the mean alone gives ${pct(r2)}. ${sg<0.15?'When the words are alike, any summary works.':'The spread term matters most when the question points at a few outlying members: it adds back the attention they would draw.'} Turn the question and widen the spread to see where the estimate holds and where it starts to miss.`;
+};
+$('#ang').addEventListener('input',drawGauss);$('#spr').addEventListener('input',drawGauss);
+
+/* ---------------- the model, layer by layer ---------------- */
+const STG=[
+{id:'tab',nm:'Token table',ly:'',h:1,k:'',what:'Each of the 49,152 tokens of the SmolLM2 tokenizer maps to 1,024 numbers. The same table is used again at the very top to turn the final state into a guess for the next token (50M of the 490M weights).',knows:'each token by itself, with no context yet.'},
+{id:'pre',nm:'Prelude',ly:'layers 0–3',h:4,k:'',what:'Four ordinary layers, each looking at the last 128 tokens only. They shape the key and value every token will be filed under in the notebook: one key of 64 numbers and one value of 64 numbers per token.',knows:'its last 128 neighbours.'},
+{id:'mem',nm:'Memory loop',ly:'layers 4–5',h:2,k:'mem',loop:'× 4',what:'The reading layer and one local layer, run four times with the same weights. The reading layer files every closed 512-token block into 64 concepts and the tree above them, then each token reads the tree as in the story at the top: its last 128 tokens, 4 start tokens, 512 opened tokens and the summaries, in one attention, with no word positions. Each pass can look somewhere new, because the token now carries what the last pass found. Later passes also reread the first 64 tokens each earlier pass opened, the carry, so a found place is not lost. In rows of 4,096 tokens every node is followed; the walk itself is trained in the long stages, where 2 rows in 5 may open nothing so the summaries must carry the document.',knows:'the far past: exact words where the walk pointed, summaries everywhere else.'},
+{id:'mid',nm:'Middle',ly:'layers 6–29',h:24,k:'',what:'24 local layers (128-token windows) work over what the memory brought in. Skip links join lower and upper layers, a U-shaped stack; every fourth layer drops word positions.',knows:'the same tokens, now holding the far context.'},
+{id:'think',nm:'Thinking loop',ly:'layers 30–37',h:8,k:'think',loop:'× T',what:'Eight local layers run T times with the same weights. Before each pass a learned pass marker is added, and the block\'s input is mixed back in through a gate that starts closed, so one pass is exactly the plain stack. Training drew T from 1 to 3 at every step, so the model works at each depth; at use time T trades speed for depth. No new information enters here: it is more thinking over the same facts.',knows:'the same facts, worked over T times.'},
+{id:'coda',nm:'Coda',ly:'layers 38–39',h:2,k:'',what:'Two local layers after the loop, so the output reads a finished state rather than a pass marker.',knows:'its final state.'},
+{id:'head',nm:'Output',ly:'',h:1,k:'',what:'A norm, then the token table again, turned around, scores all 49,152 tokens for the next position.',knows:'a probability for every possible next token.'}];
+let sel='mem';
+const drawStack=()=>{const T=+$('#tsl').value;
+ $('#stack').innerHTML=STG.map(s=>{const hgt=Math.max(36,s.h*8);const passes=s.k==='mem'?[1,2,3,4]:s.k==='think'?Array.from({length:T},(_,i)=>i+1):[];
+  return `<div class="blk ${s.k}${s.id===sel?' sel':''}" data-id="${s.id}" tabindex="0" role="button" aria-pressed="${s.id===sel}"><div class="ly">${s.ly}</div><div class="bx" style="min-height:${hgt}px"><span>${s.nm}</span>${passes.map(p=>`<span class="pass">pass ${p}</span>`).join('')}</div><div class="lp">${s.loop?(s.k==='think'?'× '+T:s.loop):''}</div></div>`}).join('');
+ for(const b of $$('#stack .blk')){const go=()=>{sel=b.dataset.id;drawStack()};b.addEventListener('click',go);b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})}
+ const s=STG.find(x=>x.id===sel);
+ $('#sdet').innerHTML=`<h3>${s.nm}</h3><div class="ly">${s.ly||'&nbsp;'}${s.k==='think'?' · '+T+' pass'+(T>1?'es':'')+' now':s.k==='mem'?' · 4 passes':''}</div><p>${s.what}</p><div class="knows"><b>After this stage, each token knows</b> ${s.knows}</div>`;
+ const D=40+6+8*(T-1);
+ $('#depth').innerHTML=`<b>${D}</b> layer passes per token: 40 layers, +6 for the memory loop's extra passes, +${8*(T-1)} for the thinking loop${T===4?'; 4 passes were never drawn in training':''}`};
+$('#tsl').addEventListener('input',drawStack);
+
+/* far read, passes and the carry (hand-drawn pattern) */
+let car=1,fp=4;
+const PLANT=2.61,LOOK=[0.74,1.93,3.42];
+const OWN={1:[PLANT,1.2,3.9],2:[LOOK[1],0.4,3.1],3:[LOOK[2],LOOK[0],2.0],4:[LOOK[0],LOOK[2],3.7]};
+const OWNC={1:[PLANT,1.2,3.9],2:[PLANT+0.05,3.1,LOOK[1]],3:[PLANT+0.1,2.0,0.9],4:[PLANT+0.15,3.7,1.5]};
+const drawFar=()=>{const svg=$('#farc');const W=svg.clientWidth||420,H=176;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);svg.textContent='';
+ const x0=W<420?96:116,x1=W-8,N=4.19,X=m=>x0+(x1-x0)*m/N;
+ sv('rect',{x:x0,y:22,width:x1-x0,height:12,rx:3,fill:'var(--sums)'},svg);
+ tx(svg,x0,14,'a 4M-token document, all in the notebook',{style:'font-size:12px'});
+ [0,1,2,3,4].forEach(m=>tx(svg,X(m),50,m+'M',{'text-anchor':'middle',style:'font-size:12px'}));
+ LOOK.forEach(m=>sv('rect',{x:X(m)-2,y:19,width:4,height:18,fill:'var(--bad)'},svg));
+ sv('rect',{x:X(PLANT)-3,y:16,width:6,height:24,fill:'var(--sum)'},svg);
+ let hits=0;
+ for(let p=1;p<=4;p++){const y=68+(p-1)*27,on=p<=fp;
+  sv('line',{x1:x0,x2:x1,y1:y,y2:y,stroke:'var(--rule)','stroke-dasharray':'2 4'},svg);
+  if(!on)continue;
+  const own=(car?OWNC:OWN)[p];own.forEach(m=>sv('circle',{cx:X(m),cy:y,r:5,fill:'var(--tok)'},svg));
+  let ok=own.some(m=>Math.abs(m-PLANT)<0.2);
+  if(car&&p>1){sv('circle',{cx:X(PLANT),cy:y,r:8,fill:'none',stroke:'var(--path)','stroke-width':2.5},svg);ok=true}
+  if(ok)hits++;
+  tx(svg,x0-8,y+4,'pass '+p+(ok?': on it':': drifted'),{'text-anchor':'end',style:`font-size:12px;fill:${ok?'var(--good)':'var(--bad)'}`})}
+ for(let p=fp+1;p<=4;p++)tx(svg,x0-8,68+(p-1)*27+4,'pass '+p,{'text-anchor':'end',style:'font-size:12px'});
+ $('#fart').innerHTML=(car?'Carry on: later passes also reread the place pass 1 opened (indigo ring), so each pass can look just next to it for the following digits (teal).':'Carry off: pass 1 opens the planted number (ochre), but later passes choose afresh and slide to look-alike numbers (red).')+` On the number: ${hits} of ${fp} passes.`};
+for(const b of $$('#cseg button'))b.addEventListener('click',()=>{press($('#cseg'),b);car=+b.dataset.c;drawFar()});
+for(const b of $$('#pseg button'))b.addEventListener('click',()=>{press($('#pseg'),b);fp=+b.dataset.p;drawFar()});
+
+/* ---------------- training ---------------- */
+const MC={web:['web text','var(--grey)'],rea:['worked reasoning','var(--think)'],math:['maths','var(--path)'],code:['code','var(--tok)'],know:['encyclopedia and knowledge','var(--sum)'],qf:['questions and exercises','var(--qf)'],tool:['tool use','var(--tool)'],long:['long documents','var(--long)']};
+const TR=[
+{k:'trunk',nm:'First stage',sub:'80B tokens',mix:[['web',62],['rea',15],['math',8.5],['code',7.6],['know',6.9]],
+ what:'80 billion tokens in rows of 4,096, at a constant learning rate, from scratch. Mostly web text, with worked reasoning from the very first step. Short rows meant every tree node was followed: this stage taught the model to write and read its notebook, not yet to walk it far.',
+ got:['Classic tasks rose from 51.1 % at 20B tokens to 53.4 % at 60B, then went flat: 52.8 % at 80B.','School maths: 1.9 %. Knowledge quiz near guessing.']},
+{k:'cool',nm:'Cool-down',sub:'6B tokens',mix:[['web',44],['rea',20],['math',15],['code',10],['know',11]],
+ what:'From the 80B weights: the learning rate falls to a hundredth over 6 billion tokens, with more maths, code and worked reasoning than before. A first try with 3B tokens of the old mix gave 57.4 %; this one replaced it.',
+ got:['Classic tasks 52.8 → 57.8 %, the jump a falling learning rate always gives.','Knowledge quiz 31.9 %, our first clear score above guessing (25 %).','School maths only 7.2 %: the skill was not in the data yet.']},
+{k:'pilot',nm:'Reasoning pilot',sub:'3.4B tokens',mix:[['math',25],['qf',13.5],['rea',12.5],['code',11],['know',12],['web',26]],
+ what:'From the 80B weights again: 3.4 billion tokens of reasoning-dense data the model had never seen, from maths word problems and exam-style questions to short worked solutions. A second arm also learned from a larger looped teacher model, at equal cost.',
+ got:['School maths 7.2 → 36.2 %, level with Qwen3.5-0.8B (36.4 %). Classic tasks and knowledge flat.','The teacher arm reached 27.3 %: the data did the work, not the teacher.','Checked for leakage: 36.2 % also on the 1,264 test questions never found in training.']},
+{k:'main',nm:'Main stage',sub:'45B tokens · now',now:1,mix:[['code',24],['math',20],['web',22],['know',10],['qf',9.5],['rea',9.5],['tool',5]],
+ what:'The pilot\'s recipe at full size, 45 billion tokens, with a quarter code and a new 5 % of tool use. Running now and due to finish tonight; its learning rate is falling, and its loss on held-out text with it, from 1.34 to 1.22 so far.',
+ got:['At 12B tokens, at full learning rate: school maths 18.5 % and Python 7.8 %, both well up on the first stage; scores rise further as the rate falls.','A lesson: tool calls fell to zero. One small dataset had the test\'s exact layout, and every reply in it asks the user a question instead of calling a tool, so the model learned "this layout means ask". The fix: examples that do call, in the same layout, in the long stages.']},
+{k:'long',nm:'Long stages',sub:'next',next:1,mix:[['long',75],['web',25]],
+ what:'Rows of 16k and 64k tokens, then 256k, so the walk down the tree is finally trained. In 2 rows of 5 nothing may be opened, so the summaries must carry the document alone. Nothing short may come after: a short polish once erased most of the long reading. The same-layout tool calls join here.',
+ got:['Planned. This stage gave our 141.5M concept tree its recall: it finds 2 of 2 hidden numbers at every length up to 2M tokens.','The 0.5B today finds 1 of 2 at 16k and none from 64k on.']},
+{k:'rel',nm:'Release',sub:'after the long stages',next:1,mix:[],
+ what:'Weights, model card and evaluation, published after the long stages. The target beyond: reading and answering over 10 million tokens on one card.',
+ got:['Our 141.5M concept tree already reads 10.5M tokens in about 13 minutes on one 48 GB card.']}];
+let tsel='pilot',msel='core';
+const drawTL=()=>{$('#tl').innerHTML=TR.map(s=>`<button type="button" data-k="${s.k}" aria-pressed="${s.k===tsel}" class="${s.now?'now':s.next?'next':''}">${s.nm}<small>${s.sub}</small></button>`).join('');
+ for(const b of $$('#tl button'))b.addEventListener('click',()=>{tsel=b.dataset.k;drawTL();drawTrain()});
+ const s=TR.find(x=>x.k===tsel);const tot=s.mix.reduce((a,m)=>a+m[1],0);
+ $('#tdet').innerHTML=`<h3>${s.nm} <span class="lbl" style="font-weight:400">· ${s.sub}</span></h3>${s.mix.length?`<div class="mix">${s.mix.map(([c,v])=>`<span style="width:${v/tot*100}%;background:${MC[c][1]}" title="${MC[c][0]} ${v} %"></span>`).join('')}</div><div class="mixl">${s.mix.map(([c,v])=>`<span><i style="background:${MC[c][1]}"></i>${MC[c][0]} ${v} %</span>`).join('')}</div>`:''}<p>${s.what}</p><div class="got">${s.got.map(g=>`<p>${g}</p>`).join('')}</div>`};
+const TP={core:{trunk:[[20,51.13],[40,51.63],[50,52.75],[60,53.37],[70,53.28],[80,52.84]],cool:[[86,57.8]],pilot:[[83.4,57.71]],main:[[92,51.15]],lo:48,hi:60,u:'% correct, mean of 7 classic tasks',n:'The main-stage point is mid-run at full learning rate; scores rise when the rate falls, as the cool-down shows.'},
+ gsm:{trunk:[[80,1.9]],cool:[[86,7.2]],pilot:[[83.4,36.2]],main:[[92,18.5]],lo:0,hi:40,u:'% of school-maths word problems right (GSM8K)',n:'Not measured during the first stage before 80B tokens. The main-stage point is mid-run at full learning rate.'}};
+const drawTrain=()=>{const svg=$('#trc'),D=TP[msel];const W=svg.clientWidth||600,H=Math.max(240,Math.min(320,W*.5));
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);svg.textContent='';
+ const narrow=W<480,l=44,r=18,t=16,b=36,X=v=>l+v/130*(W-l-r),Y=v=>t+(D.hi-v)/(D.hi-D.lo)*(H-t-b);
+ const st=(D.hi-D.lo)>20?10:2;for(let v=D.lo;v<=D.hi;v+=st){sv('line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),stroke:'var(--rule)'},svg);tx(svg,l-6,Y(v)+4,v+' %',{'text-anchor':'end'})}
+ (narrow?[0,40,80,120]:[0,20,40,60,80,100,120]).forEach(v=>tx(svg,X(v),H-12,v?v+'B':'0',{'text-anchor':'middle'}));
+ sv('rect',{x:X(80),y:t,width:X(125)-X(80),height:H-t-b,fill:'var(--paths)',opacity:.5},svg);
+ if(!narrow)tx(svg,X(102.5),t+14,'main stage, 80 → 125B',{'text-anchor':'middle',style:'font-size:12px'});
+ const tp=D.trunk;if(tp.length>1)sv('path',{d:'M'+tp.map(p=>X(p[0])+','+Y(p[1])).join('L'),fill:'none',stroke:'var(--grey)','stroke-width':2.5},svg);
+ const base=tp[tp.length-1];
+ const C={trunk:'var(--grey)',cool:'var(--sum)',pilot:'var(--think)',main:'var(--path)'},NM={trunk:'first stage',cool:'cool-down',pilot:'reasoning pilot',main:'main stage at 12B'};
+ ['cool','pilot','main'].forEach(k=>D[k].forEach(p=>sv('line',{x1:X(base[0]),y1:Y(base[1]),x2:X(p[0]),y2:Y(p[1]),stroke:C[k],'stroke-width':1.5,'stroke-dasharray':'4 3'},svg)));
+ const lab={core:{cool:[8,-10,'start'],pilot:[-8,-10,'end'],main:[8,14,'start'],trunk:[-6,18,'end']},gsm:{cool:[8,4,'start'],pilot:[-8,-8,'end'],main:[8,4,'start'],trunk:[-8,-10,'end']}}[msel];
+ ['trunk','cool','pilot','main'].forEach(k=>D[k].forEach((p,i)=>{const big=(k===tsel)||(k==='trunk'&&tsel==='trunk');
+  sv('circle',{cx:X(p[0]),cy:Y(p[1]),r:big?7:4.5,fill:C[k],stroke:'var(--panel)','stroke-width':2},svg);
+  if(k!=='trunk'||i===D[k].length-1){const[dx,dy,an]=lab[k];tx(svg,X(p[0])+dx,Y(p[1])+dy,(narrow&&!big?'':NM[k]+' ')+p[1],{class:big?'lab':'','text-anchor':an})}}));
+ $('#trn').textContent=D.u+'. '+D.n};
+for(const b of $$('#mseg button'))b.addEventListener('click',()=>{press($('#mseg'),b);msel=b.dataset.m;drawTrain()});
+
+/* ---------------- where it stands ---------------- */
+const fmtS=s=>s<60?Math.round(s)+' s':Math.floor(s/60)+' min '+String(Math.round(s%60)).padStart(2,'0')+' s';
+const TK={'Concept tree 0.5B':'83B tokens','Qwen3-0.6B':'36T tokens','Qwen3.5-0.8B':'tokens not published','Qwen2.5-0.5B':'18T tokens','Gemma 3 1B':'2T tokens','Gemma 3 270M':'6T tokens','SmolLM2-135M':'2T tokens','SmolLM2-360M':'4T tokens'};
+const RS=[
+{k:'read',nm:'Reading a 2M-token document',u:'Seconds to read the whole document once, one 48 GB GPU; lower is better.',v:[['Concept tree 0.5B',91.4],['Gemma 3 1B',224.3],['Qwen3.5-0.8B',616.5],['Qwen2.5-0.5B',1108.3],['Qwen3-0.6B',null,'out of memory after 256k tokens']],f:fmtS},
+{k:'mem',nm:'Memory at 2M tokens',u:'Memory kept for a 2M-token document, GB; lower is better. One card holds 48 GB.',v:[['Concept tree 0.5B',5.2],['Gemma 3 1B',8],['Qwen3.5-0.8B',24],['Qwen2.5-0.5B',24],['Qwen3-0.6B',224]],f:v=>v+' GB',cap:60},
+{k:'gsm',nm:'School maths',u:'GSM8K: % of word problems answered exactly right, 8 worked examples shown first.',v:[['Concept tree 0.5B',36.2],['Qwen3.5-0.8B',36.4],['Qwen3-0.6B',55.3],['SmolLM2-135M',1.8],['Gemma 3 270M',1.2]],f:v=>v+' %'},
+{k:'core',nm:'Classic tasks',u:'Mean % correct over 7 classic tasks (ARC, HellaSwag, LAMBADA, PIQA, SciQ, WinoGrande); guessing gives about 29 %.',v:[['Concept tree 0.5B',57.7],['Qwen3.5-0.8B',62.5],['SmolLM2-360M',62.0],['Qwen3-0.6B',60.5],['SmolLM2-135M',53.5]],f:v=>v+' %'},
+{k:'mmlu',nm:'Knowledge quiz',u:'MMLU: % correct on four-choice questions over 57 subjects; guessing gives 25 %.',v:[['Concept tree 0.5B',31.9],['Qwen3-0.6B',52.5],['Qwen3.5-0.8B',48.3],['Gemma 3 270M',26.6],['SmolLM2-135M',25.1]],f:v=>v+' %'}];
+let rsel='read';
+$('#rseg').innerHTML=RS.map(m=>`<button type="button" data-k="${m.k}" aria-pressed="${m.k===rsel}">${m.nm}</button>`).join('');
+const drawRes=()=>{const m=RS.find(x=>x.k===rsel);const nums=m.v.map(x=>x[1]).filter(x=>x!=null);const mx=m.cap||Math.max(...nums)*1.12;
+ $('#ru').textContent=m.u;
+ $('#rbars').innerHTML=m.v.map(([n,v,why])=>{const us=n==='Concept tree 0.5B';const over=v!=null&&v>mx;const w=v==null?0:Math.min(v,mx)/mx*72;
+  const lab=w>42?`<span class="in" style="right:calc(${100-w}% + 8px)">${m.f(v)}</span>`:`<span style="left:calc(${w}% + 8px)">${m.f(v)}</span>`;
+  return `<div class="hb${us?' us':''}"><div class="nm">${n}<small>${TK[n]||''}${over?' · too big for one 48 GB card':''}</small></div><div class="bt">${v==null?`<span class="na">${why}</span>`:`<i style="width:${w}%"></i>${lab}`}</div></div>`}).join('')};
+for(const b of $$('#rseg button'))b.addEventListener('click',()=>{press($('#rseg'),b);rsel=b.dataset.k;drawRes()});
+
+/* ---------------- quiz ---------------- */
+const QZ=[
+{q:'A document grows from 1M to 8M tokens. How much more does each new token read in the reading layer?',o:['About 8 times more','Nearly the same: one more tree level, a few hundred more summaries','About 64 times more'],a:1,e:'Each level of the tree covers 8 times more text, and the walk follows at most 64 nodes a level, so 8 times more text adds one level and a few hundred summary entries. Only the quick key check, one per concept, grows with the text.'},
+{q:'Why can one summary entry stand in for many words?',o:['Its score is what its members would draw together, computed from their count, mean key and spread','It keeps the single most important word','It averages the values, so its score does not matter'],a:0,e:'A summary keeps n, the mean key, the spread and the mean value. log n + q · mean / √d + |q|² · spread / (2d) is the log of the attention its n members would get together if their keys sat in a bell curve.'},
+{q:'The first stage trained on rows of 4,096 tokens. What did it teach the walk down the tree?',o:['Everything it needs','Nothing: the tree is off in short rows','Little: in short rows every node is followed, so the walk is trained in the long stages'],a:2,e:'A 4k row has 8 closed blocks, far under the 64 nodes the walk may follow, so everything is followed and the read is the flat concept read. The notebook is written and read; choosing what to follow is trained once rows get long.'},
+{q:'After the cool-down, 1, 2, 3 or 4 thinking passes gave the same school-maths score. Most likely why?',o:['The loop is broken','Small models cannot loop','Its data had little reasoning to deepen: the first stage was mostly web text'],a:2,e:'Published loop gains come from maths-, code- and science-rich training. Our first stage was mostly web text. The main stage, a quarter code and a fifth maths, is the loop\'s real test.'},
+{q:'Midway through the main stage, tool calls fell to zero. What caused it?',o:['One small dataset had the test\'s exact layout, and every reply in it asks a question instead of calling a tool','Too much code in the mix','The tree forgot the list of tools'],a:0,e:'The model learned "this layout means ask for details". The fix is examples in the same layout that do call a tool, so asking and calling become a real choice; they join the long stages.'}];
+const qs=QZ.map(()=>null);
+const drawQuiz=()=>{$('#qz').innerHTML=QZ.map((x,i)=>`<div class="qi${qs[i]!=null?' done':''}"><h3>${x.q}</h3><div class="qo">${x.o.map((o,j)=>`<button type="button" data-i="${i}" data-j="${j}" class="${qs[i]==null?'':j===x.a?'right':j===qs[i]?'wrong':''}">${o}</button>`).join('')}</div><div class="qe">${qs[i]===x.a?'<b class="t">Right.</b> ':'<b class="c">Not quite.</b> '}${x.e}</div></div>`).join('');
+ for(const b of $$('#qz button'))b.addEventListener('click',()=>{qs[+b.dataset.i]=+b.dataset.j;drawQuiz()});
+ const n=qs.filter(v=>v!=null).length,r=qs.filter((v,i)=>v===QZ[i].a).length;
+ $('#qscore').textContent=n?`${r} of ${n} answered right so far.`:''};
+drawQuiz();
+
+/* ---------------- draw and redraw ---------------- */
+drawScale();drawGauss();drawStack();drawFar();drawTL();drawTrain();drawRes();
+const roCost=new ResizeObserver(()=>drawCost());roCost.observe($('#costc'));
+const roFar=new ResizeObserver(()=>drawFar());roFar.observe($('#farc'));
+const roTrain=new ResizeObserver(()=>drawTrain());roTrain.observe($('#trc'));
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
