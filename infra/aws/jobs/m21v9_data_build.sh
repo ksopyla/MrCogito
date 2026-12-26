@@ -29,6 +29,10 @@ done_logs() { aws s3 sync --only-show-errors "$D/_logs/" "$V9/_logs/" || true; }
 fail() { echo "[m21v9] $(now) !! $*"; done_logs; sudo shutdown -h now; exit 2; }
 echo "[m21v9] $(now) start on $(nproc) cores, $(free -g | awk '/Mem/ {print $2}') GB"
 
+# a rebuild starts without pass marks: a folder gets its mark again only from this launch's rescan (step 4)
+aws s3 rm --only-show-errors "$V9/_rescan_pass.json" 2>/dev/null || true
+aws s3 rm --only-show-errors "s3://$MC_BUCKET/data/m21mix_v9_256k/_rescan_pass.json" 2>/dev/null || true
+
 # 1. the test-set index
 for f in decontam_tok13.npz decontam_tok13.json decontam_13gram.npz decontam_13gram.json; do
   aws s3 cp --only-show-errors "$V9/$f" "$D/" 2>/dev/null || aws s3 cp --only-show-errors "$V8/$f" "$D/" 2>/dev/null
@@ -57,8 +61,9 @@ scrub "$V6" long "" multihop_64k lookup_64k recall_64k
 scrub "$V8" decay 3 dm_tinygsm_mind nemotron_cc_math dm_mathcoder2 trace_omi2 math_textbooks swallow_code code_concepts \
   code_files trace_omr trace_ot3_math trace_stem trace_ln_code rqa dm_flan nemotron_cc_dqa wiki_rewrite dm_stackexchange \
   nemotron_cc_hq dclm_edu tc_nemo_v4 tc_when2call
+NAMES=$("${BUILD[@]}" --names external) && [ -n "$NAMES" ] || fail "could not list v9's reused sources"
 MISSING=""
-for n in $("${BUILD[@]}" --names external); do aws s3 ls "$V9/$n.done.json" >/dev/null 2>&1 || MISSING="$MISSING $n"; done
+for n in $NAMES; do aws s3 ls "$V9/$n.done.json" >/dev/null 2>&1 || MISSING="$MISSING $n"; done
 [ -z "$MISSING" ] || fail "not scrubbed into v9:$MISSING"
 
 # 3. the new sources and mix.json (m21_data_build.sh fetches the reused sources' done.json files from v9)
@@ -73,8 +78,10 @@ R256=data/mix_recipes/m21_mix_v9_256k.json; V256="s3://$MC_BUCKET/data/m21mix_v9
 mkdir -p "$D256/_logs"; cp "$D"/decontam_tok13.* "$D"/decontam_13gram.* "$D256/" 2>/dev/null || true
 scrub_into "$R256" "$V256" "s3://$MC_BUCKET/data/m21mix_xl1_natrep" long "" books usgpo doab pdfs code_repos arxiv \
   dclm_edu nemotron_cc_hq
+NAMES=$("${PY[@]}" python scripts/build_m21_mix.py --recipe "$R256" --out "$D256" --names external) && [ -n "$NAMES" ] \
+  || fail "could not list v9_256k's sources"
 MISSING=""
-for n in $("${PY[@]}" python scripts/build_m21_mix.py --recipe "$R256" --out "$D256" --names external); do
+for n in $NAMES; do
   aws s3 ls "$V256/$n.done.json" >/dev/null 2>&1 || MISSING="$MISSING $n"
 done
 [ -z "$MISSING" ] || fail "not scrubbed into v9_256k:$MISSING"

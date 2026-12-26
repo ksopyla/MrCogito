@@ -91,22 +91,29 @@ finish() { [ -n "$SYNC" ] && kill "$SYNC" 2>/dev/null; sync_up; }
 # a multi-node job (E42 long stages, 2026-12-26): only the first node's process writes a phase's final weights, so the
 # next phase on the other nodes would start from nothing. The first node marks the phase in S3 once its run folder is
 # there (NAME_final.json); the others wait for the mark (up to 40 min) and take the phase's folder, checkpoints left out.
-mark_final() {   # only once the phase's final weights are in S3
+mark_final() {   # only once the phase's final weights are in S3; the mark names the exact folder
   [ -n "$S3R" ] && [ "${MC_NODE_RANK:-0}" = 0 ] && [ "${MC_NODES:-1}" -gt 1 ] || return 0
-  aws s3 ls --recursive "$S3R/$1/" | grep -q "/final/model.safetensors$" \
-    || { log "$1: final weights not in S3 after the sync: no mark"; return 1; }
-  echo "{\"phase\": \"$1\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/${1}_final.json"
+  local f rel
+  f=$(ls -d "$R/$1"/*/final 2>/dev/null | tail -1); rel="${f#$R/}"
+  [ -n "$f" ] && aws s3 ls "$S3R/$rel/model.safetensors" >/dev/null 2>&1 \
+    || { log "$1: final weights ${rel:-(none)} not in S3 after the sync: no mark"; return 1; }
+  echo "{\"phase\": \"$1\", \"final\": \"$rel\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/${1}_final.json"
   aws s3 cp --only-show-errors "$R/${1}_final.json" "$S3R/${1}_final.json"
 }
-await_final() {  # fails when the mark never comes or the weights do not arrive (the job then ends; the keeper relaunches)
+await_final() {  # fails when the mark never comes or its weights do not arrive (the job then ends; the keeper relaunches)
   [ -n "$S3R" ] && [ "${MC_NODE_RANK:-0}" != 0 ] || return 0
-  ls "$R/$1"/*/final/model.safetensors >/dev/null 2>&1 && return 0
-  local i ok=""
-  for i in $(seq 1 240); do aws s3 ls "$S3R/${1}_final.json" >/dev/null 2>&1 && { ok=1; break; }; sleep 10; done
-  [ -n "$ok" ] || { log "$1: no final mark from the first node in 40 min"; return 1; }
+  local i rel=""
+  for i in $(seq 1 240); do
+    aws s3 cp --only-show-errors "$S3R/${1}_final.json" "$R/${1}_final.json" 2>/dev/null && break; sleep 10
+  done
+  [ -f "$R/${1}_final.json" ] || { log "$1: no final mark from the first node in 40 min"; return 1; }
+  rel=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['final'])" "$R/${1}_final.json") \
+    || { log "$1: unreadable final mark"; return 1; }
+  case "$rel" in "$1"/*/final) ;; *) log "$1: final mark names '$rel', not a folder of this phase"; return 1;; esac
   aws s3 sync --only-show-errors "$S3R/$1/" "$R/$1/" --exclude "*/checkpoint-*" || { log "$1: sync of the final weights failed"; return 1; }
-  ls "$R/$1"/*/final/model.safetensors >/dev/null 2>&1 || { log "$1: no final weights after the sync"; return 1; }
-  log "$1: final weights taken from S3 ($(ls -d "$R/$1"/*/final | tail -1))"
+  [ -f "$R/$rel/model.safetensors" ] && [ "$(ls -d "$R/$1"/*/final | tail -1)" = "$R/$rel" ] \
+    || { log "$1: the marked weights $rel are not the newest final here"; return 1; }
+  log "$1: final weights taken from S3 ($rel)"
 }
 
 # newest complete checkpoint of a phase (trainer_state.json is written last; a half-copied one from S3 has none)
