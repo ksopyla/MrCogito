@@ -616,7 +616,11 @@ far dependency (N9; +2.5 and +1.9 RULER at matched seeds on plain rows) add +0.8
 top of these rows and cost the 64k documents +0.0025 (N21): not taken. **Left out after their screens:** chains of names (N15),
 report summaries (N17), near restatements (N13), woven rows (N11); long-ID recall rows alone (N12) are inside item 2. **Measuring rule:** the one long ID flips between seeds (the
 control 28 and 59), so a row kind is judged on the paired mean and the other twelve tasks. **Open:** no row kind on this page has made the summaries carry more on their own: their share at 64k stays
-57 – 58.5 % and RULER read through them 8.0 – 9.5 in N19 – N22 (E41 log, 26 December 22:22 UTC).
+57 – 58.5 % and RULER read through them 8.0 – 9.5 in N19 – N22 (E41 log, 26 December 22:22 UTC). Read through the
+summaries alone, held-out cold items more than 64k back are right 13.7 – 14.9 % (the control 12.6; the normal read
+72.5 – 73.8 against 60.3) and plot questions 4.6 – 5.2 % (1.3; normal 23.6 – 24.5 against 11.3): the question rows
+teach the exact read. At the summaries' present size the data levers are spent; a summary that carries the answer
+needs a change to what it holds (E41 log, 26 December 22:55 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

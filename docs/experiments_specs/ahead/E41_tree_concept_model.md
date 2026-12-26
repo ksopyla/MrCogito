@@ -6174,5 +6174,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   documents +0.0022 and core −0.58), not the summaries: across N19 – N22 the summaries' share at 64k stays 57 – 58.5 %
   and RULER through the summaries 8.0 – 9.5, so no row kind on this page has yet made the summaries carry more.
 
+- **2026-12-26 22:55 UTC, the held-out items read through the summaries alone: part J's question rows teach the exact read, not
+  the summaries.** Test-time probe on card 2, 22:25:12 – 22:47:33 UTC (`Cache/ops/sum_heldout.sh`, `cold2_eval.py
+  --modes sumonly`: every level read, nothing opened; `cold2_rows/heldout_sum_T.json`, `plot_rows/heldout_sum_T.json`),
+  the same 32 cold-item rows and 16 plot rows as each run's own held-out test. Whole answers right, normal read →
+  summaries only:
+
+  | | cold items, all | cold items > 64k back | plots, all | plots from far |
+  |---|---|---|---|---|
+  | control (N7ctrl) | 65.9 → 16.4 | 60.3 → 12.6 | 11.3 → 1.3 | 12.8 → 1.8 |
+  | N20 (part J v3.1) | 83.2 → 22.4 | 72.5 → 13.7 | 23.7 → 4.6 | 26.5 → 6.4 |
+  | N21 (selected rows) | 83.4 → 22.3 | 73.8 → 14.9 | 24.5 → 5.2 | 27.3 → 7.2 |
+  | N22 (part J v3.2) | 82.8 → 21.4 | 73.8 → 14.9 | 23.6 → 4.8 | 26.7 → 6.7 |
+
+  Cold items asked once more inside the document (asked / quiz / statement) read summaries-only 22 – 32 % against the
+  control's 14 – 27; the near items (< 16k back) 30 – 33 against 21. **Reading.** The question rows lift the normal
+  read by 12 – 13 points on far cold items and 12 – 13 on plots; the summaries-only read gains 1 – 2 points on far cold items
+  and 3 – 4 on plots (from 1 – 2 %). Every lever of part J, and the selected rows, teach the reader to open and copy;
+  what a summary holds of a planted fact or a plot answer stays where the control has it, as the share at 64k (57 %)
+  and RULER through the summaries (8 – 9.5) said. With the end-to-end screens of 1 – 2 December (share, KL teacher,
+  wide writer, the share's schedule, gap weighting) this closes the data and objective levers at the summaries'
+  present size: a summary is a signpost the reader follows, not a store of the answer. Making it carry the answer
+  needs a change to what a summary holds (its width or the tokens per summary), an architecture change.
+
 ## Result
 <Filled in after, by experiment-track.>
