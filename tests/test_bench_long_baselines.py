@@ -11,7 +11,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from evaluation.bench_long_baselines import (DEPTHS, build_document, cache_bytes_per_token, cache_gb,
+from evaluation.bench_long_baselines import (DEPTHS, build_document, main, cache_bytes_per_token, cache_gb,
                                              causal_tail_attention, length_prompts, position_overrides,
                                              prealloc_cache_class)
 
@@ -131,3 +131,10 @@ def test_length_prompts_are_what_the_vllm_loop_read():
     assert [s / 2000 for s in p["starts"]] == list(DEPTHS)
     assert p["follow"][:100] == text[2000:2100]  # the text after the document, then the second question
     assert "magic number" in "".join(chr(t) for t in p["q1"]) and p == length_prompts(2000, 1234, tok, text)
+
+
+def test_the_transformers_engine_needs_a_pinned_hub_commit(tmp_path):
+    for rev in ([], ["--revision", "main"]):  # a Hub id runs its own code: only a full commit id is accepted
+        with pytest.raises(SystemExit, match="--revision"):
+            main(["allenai/olmicro-810m-base", "--engine", "transformers", "--mix", str(tmp_path), "--out",
+                  str(tmp_path / "x.jsonl"), *rev])

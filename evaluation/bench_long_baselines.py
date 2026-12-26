@@ -35,7 +35,8 @@ length, the linear layers through the model's own kernels (fla's on CUDA). The f
 document, as vLLM's prefix cache does: the attention cache cut back to the document's length, the fixed-size states
 (recurrent and convolution) restored from a copy taken there. Greedy decoding is a Python loop of one-token steps
 (no CUDA graphs), so its step times are not vLLM's; the read is the prefill to the first answer token. Each row also
-gives the peak memory PyTorch allocated. `--check_len N` first compares the last-token logits of one N-token forward
+gives the peak memory PyTorch allocated. A Hub id needs `--revision` (a full commit id) with this engine, so the
+remote code that runs is the commit that was read; a local folder runs as it is. `--check_len N` first compares the last-token logits of one N-token forward
 with the same text read in pieces (a check of the cache's continuation; it also warms the kernels up).
 """
 from __future__ import annotations
@@ -292,7 +293,7 @@ def greedy(model, cache, logits, n: int, dev, sync) -> tuple[list, list]:
     return out, steps
 
 
-def load_hybrid(model_id: str, dev: str):
+def load_hybrid(model_id: str, dev: str, revision: str | None = None):
     """The model in bf16 on CUDA (fp32 on a CPU) through its remote code, its full-attention layers on
     causal_tail_attention, and the preallocating subclass of the cache class its module defines."""
     import torch
@@ -302,6 +303,7 @@ def load_hybrid(model_id: str, dev: str):
     AttentionInterface.register("causal_tail", causal_tail_attention)
     AttentionMaskInterface.register("causal_tail", lambda *args, **kwargs: None)  # no mask: causal in the kernel
     model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, attn_implementation="causal_tail",
+                                                 revision=revision, code_revision=revision,
                                                  dtype=torch.bfloat16 if dev == "cuda" else torch.float32).to(dev)
     model.eval()
     mod = sys.modules[type(model).__module__]
@@ -320,7 +322,7 @@ def run_transformers(a, per: dict, tok, text_ids: list, lengths: list, window) -
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     sync = torch.cuda.synchronize if dev == "cuda" else (lambda: None)
     t0 = time.perf_counter()
-    model, Cache = load_hybrid(a.model, dev)
+    model, Cache = load_hybrid(a.model, dev, a.revision)
     versions = {"transformers": transformers.__version__, "torch": torch.__version__}
     for name in ("fla", "flash_attn"):
         try:
@@ -330,7 +332,8 @@ def run_transformers(a, per: dict, tok, text_ids: list, lengths: list, window) -
     attn = "flash-attn" if versions["flash_attn"] and dev == "cuda" else "sdpa"
     base = {"model": a.name or a.model, "engine": "transformers", "versions": versions, "attention": attn,
             "gpu": torch.cuda.get_device_name() if dev == "cuda" else "cpu", "window": window,
-            "revision": getattr(model.config, "_commit_hash", None), "cache_per_token": per, "chunk": a.chunk,
+            "revision": a.revision or getattr(model.config, "_commit_hash", None), "cache_per_token": per,
+            "chunk": a.chunk,
             "load_s": round(time.perf_counter() - t0, 1)}
     print(f"{a.model}: transformers {versions}, attention {attn}, loaded in {base['load_s']} s", flush=True)
 
@@ -419,6 +422,8 @@ def main(argv=None) -> int:
     ap.add_argument("--name", default=None, help="the model's name in the rows (default: MODEL), for a local copy")
     ap.add_argument("--engine", choices=("vllm", "transformers"), default="vllm",
                     help="transformers: a hybrid model vLLM cannot serve, through its remote code (module docstring)")
+    ap.add_argument("--revision", default=None, help="the Hub commit to load (a full commit id); required with "
+                    "--engine transformers for a Hub id, since that engine runs the repository's own code")
     ap.add_argument("--check_len", type=int, default=0,
                     help="transformers: first compare one forward of this many tokens with the pieces")
     ap.add_argument("--out", required=True)
@@ -429,8 +434,12 @@ def main(argv=None) -> int:
     from transformers import AutoConfig, AutoTokenizer
 
     remote = a.engine == "transformers"
-    cfg = AutoConfig.from_pretrained(a.model, trust_remote_code=remote)
-    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=remote)
+    if remote and not Path(a.model).is_dir() and not (a.revision and len(a.revision) == 40):
+        raise SystemExit(f"{a.model}: --engine transformers runs the repository's code; pin it with --revision "
+                         "<full commit id>")
+    pin = dict(revision=a.revision, code_revision=a.revision) if remote else {"revision": a.revision}
+    cfg = AutoConfig.from_pretrained(a.model, trust_remote_code=remote, **pin)
+    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=remote, revision=a.revision)
     per = cache_bytes_per_token(cfg)
     text_cfg = getattr(cfg, "text_config", None) or cfg
     window = getattr(text_cfg, "max_position_embeddings", None)
