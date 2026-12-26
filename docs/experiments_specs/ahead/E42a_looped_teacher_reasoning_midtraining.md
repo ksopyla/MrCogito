@@ -295,6 +295,20 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   data and called on 98 % of questions. The fix belongs with calls in the same layout (so ask-or-call is a
   choice), not with dropping When2Call; open question to the author: add such a source to the long stages, or
   relaunch now without When2Call.
+- **2026-12-26 ≈ 09:30 UTC — author: "Fix in long stages"** (the main stage runs on unchanged). Checked first:
+  all 15,000 rows of When2Call's train SFT are one user turn with no system text, 12,777 with tools, and none
+  ends in a call (the 02:31 read had looked at 7 rows). Prepared the fix: the tool renderer's new `first_call`
+  mode (`scripts/build_m21_mix.py`, two tests) turns one agent conversation into one test-shaped document —
+  tools, the first user turn, the first assistant turn when it calls a tool and comes straight after the task;
+  system text and everything after the call dropped. A rendered document is the BFCL prompt plus a
+  `<tool_call>` block (a test asserts it). Sample of real rows (Hub row viewer, 2026-12-26): Toucan Kimi-K2 300
+  of 300 rows give a document, Nemotron-SFT-Agentic-v4 297 of 300, Toucan SFT 100 of 200; ≈ 1,000 tokens
+  median (90th percentile 2,200 – 4,800), one call in 85 – 96 % (Toucan SFT 55 %), median 5 – 7 tools listed;
+  40 – 55 % of scalar argument values appear verbatim in the question (most of the rest are reformatted: dates,
+  lists). Same licences and the same 13-token test filter as the main stage's tool sources (BFCL and When2Call
+  test questions are in it). For the long-stage plan: two sources, Toucan Kimi-K2 + Qwen3 and Nemotron v4
+  tool_calling with `"first_call": true`, ≈ 60M tokens (≈ 60k documents, about four call documents per
+  When2Call row), When2Call kept once; checked by BFCL simple and irrelevance and When2Call after the decay.
 
 ## Result
 

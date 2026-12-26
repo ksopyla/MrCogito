@@ -703,6 +703,54 @@ def test_tools_toucan_strings_and_when2call_tool_strings():
     assert doc.startswith('Tools:\n<tools>\n[{"name": "stations"') and doc.endswith("Assistant:\nI cannot look that up.")
 
 
+def test_tools_first_call_keeps_tools_task_and_the_calling_turn_only():
+    r, c = _tools_renderer(id_column="uuid", first_call=True)
+    tools = [{"type": "function", "function": {"name": "area", "description": "Triangle area.",
+                                               "parameters": {"type": "object", "properties": {"base": {"type": "number"}}}}}]
+    row = {"uuid": "u1", "tools": tools,
+           "messages": [{"role": "system", "content": "You are a helpful agent with a long policy."},
+                        {"role": "user", "content": "Area of a triangle with base 10 and height 5?"},
+                        {"role": "assistant", "reasoning_content": "SECRET", "content": "",
+                         "tool_calls": [{"function": {"name": "area", "arguments": "{\"base\": 10, \"height\": 5}"}}]},
+                        {"role": "tool", "content": "25"},
+                        {"role": "assistant", "content": "The area is 25."}]}
+    (key, doc), = r.render(row)
+    assert key == "u1"
+    assert doc == ('Tools:\n<tools>\n[{"name": "area", "description": "Triangle area.", "parameters": {"type": '
+                   '"object", "properties": {"base": {"type": "number"}}}}]\n</tools>\n\nUser:\nArea of a triangle with '
+                   'base 10 and height 5?\n\nAssistant:\n<tool_call>\n{"name": "area", "arguments": {"base": 10, '
+                   '"height": 5}}\n</tool_call>')
+    assert "policy" not in doc and "SECRET" not in doc and "25" not in doc
+    # the same layout as the test prompt: the document is the prompt plus the call
+    from evaluation.lm_eval_tasks.tools_code_utils import render_context
+    prompt = render_context([{"name": "area", "description": "Triangle area.",
+                              "parameters": {"type": "object", "properties": {"base": {"type": "number"}}}}],
+                            [("user", "Area of a triangle with base 10 and height 5?")])
+    assert doc.startswith(prompt) and doc[len(prompt):].startswith("<tool_call>\n")
+    # a first reply without a call, a clarifying question first, and no tools at all: skipped
+    no_call = dict(row, messages=row["messages"][:2] + [{"role": "assistant", "content": "Which units?"}])
+    asks_first = dict(row, messages=row["messages"][:2] + [{"role": "assistant", "content": "Units?"},
+                                                           {"role": "user", "content": "cm"}] + row["messages"][2:])
+    no_tools = dict(row, tools=[])
+    assert r.render(no_call) == [] and r.render(asks_first) == [] and r.render(no_tools) == []
+    assert c["tools_first_call_skipped"] == 3 and c["tools_kept"] == 1
+
+
+def test_tools_first_call_keeps_back_to_back_calls_and_the_text_before_them():
+    r, _ = _tools_renderer(tools_column="available_tools", first_call=True)
+    row = {"available_tools": [{"name": "rhyme", "description": "d", "parameters": {}}],
+           "messages": [{"role": "user", "content": "Rhymes for smile and for cat"},
+                        {"role": "assistant", "content": "Two lookups.",
+                         "function_call": "{'name': 'rhyme', 'arguments': '{\"word\": \"smile\"}'}"},
+                        {"role": "assistant", "content": "", "function_call": {"name": "rhyme", "arguments": {"word": "cat"}}},
+                        {"role": "function", "content": "['aisle']"}]}
+    (_, doc), = r.render(row)
+    assert doc.endswith('User:\nRhymes for smile and for cat\n\nAssistant:\nTwo lookups.\n<tool_call>\n{"name": "rhyme", '
+                        '"arguments": {"word": "smile"}}\n</tool_call>\n<tool_call>\n{"name": "rhyme", "arguments": '
+                        '{"word": "cat"}}\n</tool_call>')
+    assert "aisle" not in doc
+
+
 def test_tools_long_run_split_at_turns_each_piece_keeps_the_task(tmp_path):
     r, c = _tools_renderer(messages_column="trajectory", tools_column="tools", system="drop", split_chars=400,
                            max_result_chars=60)

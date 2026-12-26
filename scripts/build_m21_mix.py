@@ -1485,13 +1485,20 @@ class ToolsRenderer:
     every piece of a conversation on one side), system ("keep" or "drop"), max_result_chars (8,000: a longer tool
     result keeps its first two thirds and last third), max_tool_desc_chars (0: whole), split_chars (48,000, about 16k
     tokens): a longer conversation is split at turn boundaries (an assistant turn with its tool results stays whole),
-    every piece starting again with the tools, the system text and the task (the first user turn)."""
+    every piece starting again with the tools, the system text and the task (the first user turn).
+
+    first_call (false): one short document a conversation, the layout of a single-question tool test (BFCL's): the
+    tools, the task and the first assistant turn, kept only when that turn calls a tool and comes straight after the
+    task; system text and everything after the call are dropped. E42a, 2026-12-26: When2Call's 15,000 rows are this
+    layout and every one of them ends without a call; the main stage's model learned to ask for values it was given
+    (BFCL simple 12.3 % -> 0 at 12B tokens). These rows make calling and not calling a choice in that layout."""
 
     def __init__(self, spec: dict, raw: Raw, c: Counter):
         self.msg_col = spec.get("messages_column", "messages")
         self.tools_col = spec.get("tools_column", "tools") if not spec.get("tools_file") else None
         self.id_col = spec.get("id_column")
-        self.keep_system = spec.get("system", "keep") == "keep"
+        self.first_call = bool(spec.get("first_call", False))
+        self.keep_system = spec.get("system", "keep") == "keep" and not self.first_call
         self.max_result = int(spec.get("max_result_chars", 8000))
         self.max_desc = int(spec.get("max_tool_desc_chars", 0))
         self.split = int(spec.get("split_chars", 48000))
@@ -1648,6 +1655,13 @@ class ToolsRenderer:
         head = "\n\n".join(header)
         key = get_path(row, self.id_col) if self.id_col else None
         key = str(key) if key not in (None, "") else head
+        if self.first_call:
+            first = turns[0]
+            if not head.startswith("Tools:\n") or not first.startswith("Assistant:\n") or "<tool_call>\n" not in first:
+                self.c["tools_first_call_skipped"] += 1
+                return []
+            self.c["tools_kept"] += 1
+            return [(key, head + "\n\n" + first)]
         # units: an assistant or user turn with the tool results that follow it
         units: list[str] = []
         for t in turns:
