@@ -316,6 +316,14 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-26 21:51 – 22:07 UTC — long stages launched, stopped at step ≈ 100, re-sized, relaunched.** The data
+  build passed its rescan at 21:45 (v9 decay 9.0B tokens / 102 shards, v9 long 5.6B / 63, v9_256k 3.8B / 44; no test
+  text breaks the rule); the keeper launched the EFA pair at 21:51 (spot, us-east-1f, $25.22/h each). The 16k stage
+  ran ≈ 109k tokens/s on the pair (4.8 s a step of 32 rows; peak 12.6 GB a card; W&B run `…_20261226_215339_…_decay`):
+  the top-down read costs ≈ 4.6× a token against the main stage's 4k rows (≈ 500k), as the 141.5M's 4.4×. At that
+  speed 3B / 1B / 0.5B would take ≈ 13 h, past the keeper's 7 h limit and the $650 stop, so both nodes were
+  terminated at 22:04 (≈ $11, no checkpoint) and the stages re-sized to 1.2B at 16k, 0.4B at 64k, 0.25B at 256k
+  (≈ 6 h, ≈ $300; budget guard: $4,606 spent + 2 × 7 h × $43 max spot ≤ $5,250). Keeper relaunched 22:06 UTC.
 - **2026-12-26 21:41 UTC — final read-out of the 125B main-stage model** (Odra card 1, tag `e42a-main-125b`):
   core-7 57.70 (second cool-down 57.80; flat), WikiText perplexity 22.20. GSM8K 44.8 % strict / 45.0 last number
   (pilot data arm 36.2, the 12B checkpoint 18.5, second cool-down 7.2); MBPP 23.2 % (pilot 7.6, second cool-down 10.0);
