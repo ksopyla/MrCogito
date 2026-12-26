@@ -269,6 +269,32 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   long stages"): nothing of the 0.5B line goes to the Hub before the long-document stages (16k / 64k decay, 256k)
   that follow this main stage; then the 140M tree models' release protocol. Not an OK for the long stages' spend
   (≈ $600 – 800): their plan and cost go to the author as the main stage nears its end.
+- **2026-12-25 23:51 UTC — the kill check's bars** (Odra card 1, `Cache/e42/pk12/run_k12.sh`): the undecayed 80B
+  trunk (checkpoint 86788), never scored on generation before, gives GSM8K 1.9 % (strict, n = 1,319) and MBPP 1.8 %
+  (n = 500) in the comparison tier; its core-7 is 52.84 and its held-out bits per byte at T = 2 on v6's seven web,
+  code and maths shards 0.7126 (2026-12-23). Bars at 12B: GSM8K ≥ 11.9, MBPP > 1.8, core-7 ≥ 50.84, bits per byte
+  ≤ 0.7426. Spend passed $3,500 at 23:38 UTC (≈ $51/h, ≈ $4,500 at the stage's end).
+- **2026-12-26 02:31 UTC — 12B kill check: passes, keep training** (checkpoint 11448, undecayed, peak learning rate;
+  in S3 02:05, scored 02:09 – 02:31 UTC):
+
+  | measure | 80B trunk | 12B into the main stage | bar | verdict |
+  |---|---|---|---|---|
+  | GSM8K 8-shot, strict | 1.9 | 18.5 ± 1.1 | ≥ 11.9 | pass |
+  | MBPP 3-shot | 1.8 | 7.8 ± 1.2 | > 1.8 | pass |
+  | core-7 | 52.84 | 51.15 | ≥ 50.84 | pass (−1.7) |
+  | bits per byte, web shards, T = 2 | 0.7126 | 0.7324 | ≤ 0.7426 | pass (+0.020) |
+  | BFCL simple / irrelevance (rescored) | 12.3 / 11.7 | 0.0 / 100.0 | — | regression |
+
+  **Function calls collapsed:** the model calls no tool on any of the 400 simple questions; it asks for the values
+  the question already gives ("To proceed with the calculation, I'll need the height of the triangle. Could you
+  please provide the height?"), on 400 of 400, even after the one-shot example's call. The 100 % on irrelevance is
+  the same habit, not judgement. Likely cause: When2Call's train SFT split (`tc_when2call`, 0.02 % of the stage,
+  ≈ 2.4M tokens seen by 12B) holds only no-call replies (ask, decline), in the same single-turn
+  "Tools: … User: … Assistant:" layout as the test and with the same wording; no other v8 source shows that layout
+  (the others are multi-turn agent runs), so the model learned "this layout → ask". The pilot's mix had no tool
+  data and called on 98 % of questions. The fix belongs with calls in the same layout (so ask-or-call is a
+  choice), not with dropping When2Call; open question to the author: add such a source to the long stages, or
+  relaunch now without When2Call.
 
 ## Result
 
