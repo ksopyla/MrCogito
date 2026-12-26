@@ -316,6 +316,29 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-26 21:00 – 21:30 UTC — long stages built; author: "Build and launch"** (asked "Build and launch the
+  long-document stages (≈ $500, hard stop $650)?"; the keeper's guard is $5,250 over every `e42*` node). From the main
+  stage's final weights, arm `e42_testread40` (the e42 model; only the read differs: two fifths of the rows read the
+  past through the summaries only), Muon peak 1e-3 (warm-up 3 %, to a tenth), AdamW part 4.5e-5, layer recompute +
+  Liger, on the EFA pair: (1) rows of 16,384, 3B tokens of `m21mix_v9` decay — half long documents and long-context
+  tasks (m21mix_v6's pdfs, books, arXiv, open-access books, US government documents, Hansard, code repositories,
+  multihop / lookup / recall at 16k), half the main stage's maths, code, traces, questions and web packed in
+  (m21mix_v8's shards), plus the function-call fix: `tc_fc_toucan_mt` and `tc_fc_nemo_v4` (first_call mode, 33M tokens
+  each, 18,764 and 28,349 single-call documents; 55 Nemotron rows dropped for BFCL overlap) and When2Call once
+  (0.15 %); 5,722 steps of 32 rows. (2) rows of 65,536, 1B tokens (three quarters long documents and long tasks, a
+  quarter packed short text), 954 steps of 16 rows (two nodes double the 8-row step). (3) rows of 262,144, 0.5B
+  tokens of `m21mix_v9_256k` (m21mix_xl1_natrep: three quarters natural long documents, a quarter short web text),
+  ≈ 119 steps of 16 rows; written FAILED in the done marker if it does not fit (the pre-flight's 48 GB at 65k tokens
+  a card suggests 262k may not fit 80 GB) so the keeper stops. Every reused shard scrubbed by the main stage's 13-token
+  test filter (`infra/aws/jobs/m21v9_data_build.sh`, CPU node `e42-v9data2` from 21:23 UTC; a first node at 21:19
+  was restarted on the security-review fixes); each folder gets `_rescan_pass.json` only from a clean rescan and the
+  job refuses a folder without it. `e33n_run.sh` now hands a phase's final weights from the first node to the other
+  through S3 (`NAME_final.json` naming the folder), failing closed. Checks: dry run of both commands on a stand-in mix
+  (steps, rates, arm); a laptop scrub of one source through the real index; the combination (loop + carry +
+  summaries-only rows + recompute) trained 4 CPU steps at small scale with identical loss under recompute (the 0.5B
+  cannot train on the laptop: FlexAttention has no MPS or CPU backward). Keeper `Cache/keepers/e42-long.*`
+  (`Cache/ops/e42_long_launch.sh`, max 7 h a launch, at most 4 launches) waits for both pass marks; done marker
+  `runs/e42/e33n_m490d_e42_testread40_muon0.001-long_tok1.25e11_seed42/long_done.json`. Estimate ≈ 5.5 h, ≈ $300.
 
 ## Result
 
