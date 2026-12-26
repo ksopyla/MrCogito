@@ -1,4 +1,13 @@
-# The training protocol for our 150M memory models (v3.1, 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+
+> **v3.2 (2026-12-26): part J takes a tenth worked maths solutions (N22), the plain rows at 0.75.** Against N20 at the
+> same seed: RULER 16k 59.7, +2.5 [+1.0, +4.0] on the twelve tasks without the coin-flip long ID (frequent words
+> 36 → 52, multiquery +5, common words +3; the same tasks rose with a fifth, N7), the 64k documents +0.0010 against the
+> control, core 50.1, the far read, passages, cold items and plots within their marks. The summaries' share on held-out
+> solutions 62 → 69 % is a ratio: the full read's gain falls and the summaries carry the same (0.152 against 0.153 nats
+> a token). Selected rows on part J (N21) are not kept: +0.8 [−0.5, +2.0] on the twelve, the 64k documents +0.0025.
+> Open: no row kind on this page has made the summaries carry more (share at 64k 57 – 58.5 %, RULER through the
+> summaries 8.0 – 9.5 in N19 – N22).
 
 > **v3.1 (2026-12-26): part J takes N20's shares, plot rows at a twentieth; both of N19's costs are gone.** N20
 > (cold items a tenth, plots a twentieth, plain rows 0.85) against the control: the 64k documents +0.0002 nats a token
@@ -501,7 +510,7 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    | N19 | the composed last stage: N14's cold-item rows and N16's film-plot rows, a tenth of the long rows each, the other sources scaled by 0.80 (`Cache/ops/make_comp_pool.py`, mix `m21xl128_mixcomp_home`). The control with a fifth of the long rows changed and nothing else. **Done 2026-12-25, kept with its costs: RULER 16k 57.2 (the control 48.8 / 50.1), SQuAD 33.4, HotpotQA 25, held-out cold items and plots held, core +2.3; the 64k documents +0.0022 against the +0.002 bar, frequent words 23.7 against 38.0; part J, E41 log 2026-12-25** | Odra, free | each was kept against the control alone, and N16's rows cost the one long ID that N14's rows fix: do the two gains hold together, and do they add | the one long ID ≥ 50 with ≤ 45 replies opening with the question's words; RULER SQuAD 16k ≥ 27 and HotpotQA ≥ 22; RULER 16k mean ≥ 56.0 and not under N14 by more than 1.0; held-out cold items within 5 of N14, plot questions from far ≥ 25 %, straight after ≥ 30; the passage probe ≥ 65 / 35 %; no harm as N14. Kept = the long ID, the reading and the mean held, with no harm |
    | N20 | N19 with the plot rows at half their share (a twentieth), the other sources scaled by 0.85 (`Cache/ops/make_comp_pool2.py`, mix `m21xl128_mixcomp2_home`). **Done 2026-12-26, kept: part J's shares (v3.1)** | Odra, free | do N19's two costs follow the plot rows' share | the 64k documents ≤ +0.001 against the control and frequent words ≥ 33; SQuAD ≥ 27, HotpotQA ≥ 20, plot questions from far ≥ 25 %, the RULER mean within 1.5 of N19's, cold items within 5; no harm. Met: +0.0002, 36.0; 29.1, 21, 26.5 %, −0.50 |
    | N21 | part J's rows with the plain rows taken from N9's selected rows (selected .85, cold items .10, plots .05; `Cache/ops/make_comp_pool3.py sel`). **Done 2026-12-26, not kept: RULER 16k 59.3, +2.55 against N20 over 13 tasks but +0.77 [−0.48, +1.99] on the twelve without the long ID (81, the coin flip); the 64k documents +0.0025 against the control; part J stays (E41 log 2026-12-26 21:48)** | Odra, free | does the selection lever add on top of the cold and plot rows | the RULER 16k mean ≥ N20's + 1.0 paired; part J's gains within 5; no harm (core ≥ N20 − 0.5, the 64k documents ≤ +0.002, frequent words ≥ 33) |
-   | N22 | part J's rows with N7's worked maths solutions at a tenth (plain .75, cold items .10, plots .05, solutions .10; `Cache/ops/make_comp_pool3.py trace`). **Trained 2026-12-26 10:41 – 17:00 UTC on card 2, tests running** | Odra, free | do worked solutions at a tenth still raise what the summaries carry, on part J's rows | the summaries' share on held-out solutions ≥ 65 % (N20 62.0); part J's gains within 5, the RULER mean within 1.5 of N20's; no harm as N21 |
+   | N22 | part J's rows with N7's worked maths solutions at a tenth (plain .75, cold items .10, plots .05, solutions .10; `Cache/ops/make_comp_pool3.py trace`). **Done 2026-12-26, kept: part J (v3.2). RULER 16k 59.7, +2.49 [+1.02, +4.02] on the twelve tasks without the long ID; no harm; the summaries' share 68.8 % from a smaller full-read gain, the summaries' own carry unchanged (0.152 against 0.153)** | Odra, free | do worked solutions at a tenth still raise what the summaries carry, on part J's rows | the summaries' share on held-out solutions ≥ 65 % (N20 62.0); part J's gains within 5, the RULER mean within 1.5 of N20's; no harm as N21 |
    | S1 | scale by grafting the memory onto a pretrained base with our tokenizer (SmolLM2-360M: 4T tokens, Apache-2.0), then the decay and one 256k stage | ≈ $700 – 1,000 | does the recipe carry to a stronger base; short skill bought, not trained | core above SmolLM2-135M's 53.5; far read at 512k / 1M / 2M above Qwen3.5-0.8B's 31 / 15 / 6 of 56 |
    | S2 | a from-scratch ≈ 0.5B model (shape picked by a free deep-and-thin screen on Odra; reasoning traces 10 – 15 % of the trunk from the start), 60 – 100B tokens, then the same long stages | ≈ $4,000 – 5,500 | the architecture's own scaling | core ≥ 55 with the far read of the interim model |
 
@@ -575,18 +584,20 @@ model (600 rows of 128k each) and the test-time probes on the control's weights:
    evals' words or shapes. The chain task is left out of it: state rows taught the form of a chain's answer and
    not the tracking (part E), so it needs its own design (short worked chains first, then stretched).
 
-**J. The last long stage, on one page (v3.1, 2026-12-26; v3.0 2026-12-25; measured on home cards; E41 log of 24 – 26 December).**
+**J. The last long stage, on one page (v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; measured on home cards; E41 log of 24 – 26 December).**
 600 rows of 128k from the interim model (C2rep50), 1,200 steps, Muon 3e-4 / AdamW 2e-5 decaying, two fifths of the
 rows read through the summaries alone (B2), read at 4 tokens a summary in the long stages and in the 0.5B (v2.6).
-1. **Rows, 0.85 natural long documents** as in B3 (books .3825, US GPO .17, open-access books .1275, PDFs .085,
-   repository code .0595, arXiv .0255: the control's weights × 0.85; v3.0 had 0.80).
+1. **Rows, 0.75 natural long documents** as in B3 (books .3375, US GPO .15, open-access books .1125, PDFs .075,
+   repository code .0525, arXiv .0225: the control's weights × 0.75; v3.1 had 0.85, v3.0 0.80).
 2. **A tenth cold-item rows** (N14): facts planted in public-domain books, long identifiers among the values and
    keys, three quarters of a row's single facts asked once more inside the document (a statement to complete, our
    quiz form, or a question with its answer line; half with a back-reference in our own words), lists and keys at
    the row's end. None of the tests' words or templates.
 3. **A twentieth plot rows** (N16; a tenth in v3.0, halved by N20): DuoRC SelfRC film plots (MIT) under their titles, two to four of a plot's questions
    people wrote, asked cold between later plots or at the row's end. Never SQuAD, HotpotQA, TriviaQA, BoolQ or MuSiQue.
-4. **At test time** the reading layer's log-length scale and the carry (part F, R2).
+4. **A tenth worked maths solutions** (N22; N7 had a fifth): OpenMathReasoning solutions, each a long written chain
+   of steps and its answer (`m21xl128_mixcomp4_home`, source `trace_omr`).
+5. **At test time** the reading layer's log-length scale and the carry (part F, R2).
 
 **Measured** (N20 against the control's two seeds): RULER 16k 56.7 against 48.8 / 50.1 (+7.9 [+6.1, +9.8] and
 +6.6 [+4.9, +8.5] paired); SQuAD 29.1 against 18.1 / 17.8, HotpotQA 21 against 14 / 14; held-out cold items 83 – 86 %
@@ -594,13 +605,18 @@ whole right, held-out plot questions 26.5 % from far (12.8); core 50.16 against 
 27 later digits of 28 at 512k / 1M / 2M (28 / 26 / 26); the summaries' share at 64k 57 % (57); the frequent-words task
 36.0 (38.0 / 36.7) and the 64k documents +0.0002 nats a token, both at the control. **Against v3.0's tenth of plots
 (N19):** the passages about four points lower (SQuAD 33.4, HotpotQA 25), the plot questions from far 29.2, the costs
-gone (frequent words 23.7, the 64k documents +0.0022).
-**Kept elsewhere, not yet composed with these rows:** worked solutions as 10 % of the rows (N7). Rows chosen by their
+gone (frequent words 23.7, the 64k documents +0.0022). **With the worked solutions (N22, v3.2, against N20 at the
+same seed):** RULER 16k 59.7, +2.99 [+1.53, +4.53] paired, +2.49 [+1.02, +4.02] on the twelve tasks without the long
+ID (frequent words 36.0 → 51.7, multiquery +5.2, common words +2.6); the 64k documents +0.0010 against the control;
+core 50.10; cold items 80 – 86 %, plot questions from far 26.7 %, SQuAD 29.8, HotpotQA 24. The summaries' share on
+held-out solutions 62 → 69 % comes from the full read's gain falling (0.247 → 0.221 nats a token on solution text the
+model now predicts better); what the summaries carry stays 0.152 against 0.153.
+**Tried on these rows and not taken:** rows chosen by their
 far dependency (N9; +2.5 and +1.9 RULER at matched seeds on plain rows) add +0.8 [−0.5, +2.0] on the twelve tasks on
 top of these rows and cost the 64k documents +0.0025 (N21): not taken. **Left out after their screens:** chains of names (N15),
 report summaries (N17), near restatements (N13), woven rows (N11); long-ID recall rows alone (N12) are inside item 2. **Measuring rule:** the one long ID flips between seeds (the
-control 28 and 59), so a row kind is judged on the paired mean and the other twelve tasks. **Next:** N22 (worked solutions at a tenth on these rows), marks in the E41 log of
-26 December.
+control 28 and 59), so a row kind is judged on the paired mean and the other twelve tasks. **Open:** no row kind on this page has made the summaries carry more on their own: their share at 64k stays
+57 – 58.5 % and RULER read through them 8.0 – 9.5 in N19 – N22 (E41 log, 26 December 22:22 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

@@ -6148,5 +6148,31 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   N9 (+0.0015). Part J's plain rows stay. Its small lifts in the summaries' read (share +1.3 points, RULER through the
   summaries +1.0) are reported only: no mark was set on them.
 
+- **2026-12-26 22:22 UTC, N22 kept: a tenth worked solutions on part J's rows lift RULER's twelve tasks +2.5 with no harm, so they
+  join part J (protocol v3.2); the summaries' share on held-out solutions rises only because the full read's gain
+  falls.** Trained 10:41:17 – 17:00:08 UTC on card 2, tests done 22:18:48 UTC (`Cache/e41/release_pull/cpt_N22trace`).
+  **(1) Met as written:** the summaries' share on held-out solutions 68.8 % (≥ 65; N20 62.0). Read per token on the
+  last 2,048 tokens of the held-out solutions (`traces/out/trace_use_N22trace.json`): memory off 0.957, summaries only
+  0.804, the full read 0.735 nats (N20 1.149 / 0.996 / 0.902). What the summaries carry (off − summaries only) is 0.152
+  against N20's 0.153; the full read's gain (off − on) falls 0.247 → 0.221, so the share rises with no more carried.
+  N7 at a fifth was the same (0.149 against its control's 0.154): the share lever read on 20 December was this ratio,
+  not a stronger summary. **(2) Met:** SQuAD 16k 29.8 (N20 29.1), HotpotQA 24 (21), held-out cold items asked /
+  statement / quiz 80.1 / 82.7 / 85.8 (83.0 / 84.0 / 86.2), plot questions from far 26.7 % (26.5), in the end block
+  20.1 (20.5), straight after 31.7 (32.0); the RULER 16k mean 59.7, +2.99 [+1.53, +4.53] against N20 over all 13 (same
+  1,300 targets, the mark asked not under −1.5), +2.49 [+1.02, +4.02] on the twelve without the one long ID (66; N20
+  57). The gains: frequent words +15.7 [+9.0, +22.0] (36.0 → 51.7), multiquery +5.2 [+1.8, +8.8], common words +2.6
+  [+0.1, +5.0]; nothing paired below zero. N7 at a fifth on plain rows gave multiquery +5.2 [+1.5, +9.0], common words
+  +7.1 [+4.2, +9.9], frequent words +4.0 [−2.0, +9.7] and +2.05 [+0.55, +3.56] on the twelve: the same tasks move both
+  times. **(3) No harm, met:** core 50.10 (N20 50.16; SciQ 83.4), the 64k documents +0.0010 [−0.0004, +0.0023] nats a
+  token normal and +0.0008 [−0.0010, +0.0026] summaries-only against the control (+0.0007 / +0.0010 against its second
+  seed; +0.0008 [−0.0002, +0.0019] against N20), the far read 28 / 26 / 27 later digits of 28 at 512k / 1M / 2M (28 /
+  27 / 27), frequent words 51.7 (≥ 33). **Reported:** keyed long IDs 30 (29), the name chain 1.0 (2.0; 508 / 6 names
+  of three / five letters), the summaries' share at 64k 56.9 % (57.2), RULER through the summaries 8.0 (8.5), the
+  passage probe gold passage 72 % (71), the swapped answer copied 45.3 (34.7), the full prompt 33 (31). **Reading**
+  (the 10:32 entry's): all met, so a tenth worked solutions join part J with the plain rows at 0.75. The reason to
+  keep them is RULER's aggregation and multi-question tasks with no cost at a tenth (at a fifth N7 cost the 64k
+  documents +0.0022 and core −0.58), not the summaries: across N19 – N22 the summaries' share at 64k stays 57 – 58.5 %
+  and RULER through the summaries 8.0 – 9.5, so no row kind on this page has yet made the summaries carry more.
+
 ## Result
 <Filled in after, by experiment-track.>
