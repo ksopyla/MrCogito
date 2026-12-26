@@ -6115,5 +6115,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   paired. (3) No harm as for N21. **Readings.** All met = a tenth worked solutions joins part J (plain rows 0.75).
   (1) missed = at a tenth the summaries' gain is gone: part J stays. (3) missed = a stated cost, the same choice as N19.
 
+- **2026-12-26 10:43 UTC, N15's name chain with the worked example cut: 0.0, the control's filler loop. The barrier is not
+  the example: the model does not read RULER's question as a chain lookup at all.** `ruler_noexample.sh` on card 2,
+  10:25:53 – 10:41:17 UTC (`Cache/e41/evals/uuid/noexample_N15chain.json`, `_answers.jsonl`), the same 100 documents
+  scored as built and with the example cut. As built 0.4 (505 names of three letters, 9 of five, a right name in 2
+  documents; the control 477 / 28 / 10); example cut 0.0, 100 of 100 replies the filler's nouns in a loop
+  (" grass, sky, sun, …"), as the control's 100 of 100. Common words 40.6 in both passes. **Reading.** Chains in our
+  wording (natural sentences, invented names) do not reach RULER's form (`VAR ABCDE = 12345` lines in a repeated
+  filler): without the example the question is read as "list what the text repeats", with it the names are taken
+  from the example. A chain row in RULER's syntax would train the test's form, which the fairness rule keeps out of
+  training; the name chain stays the one RULER task no row of ours moves.
+
 ## Result
 <Filled in after, by experiment-track.>
