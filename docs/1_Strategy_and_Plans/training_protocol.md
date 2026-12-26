@@ -660,8 +660,9 @@ to hand its tree to another.
   summaries-only 0.032 worse, the normal read 0.022 worse, in every source), so the cause is the objective, not
   the extra losses. Run 8's 256k stage already trained these reads with every weight learning; through a frozen
   reader the next word gives the writer little signal (summaries alone are worth 0.052 of the far read's 0.294).
-  KL and reading-layer distillation pending; an oracle ceiling (summaries tuned per document) decides whether the
-  format or the writer is the limit.
+  The KL and distillation writer screens missed as well (E41 log, 2026-11-30 02:55 UTC). The oracle ceiling
+  (summaries tuned per document) ran on 2026-11-30 and gave none: free per-document corrections overfit both
+  next-word and KL tuning (held-out summaries-only −0.032 at step 5, +0.022 at step 40; E41 log 15:20 UTC, §3).
 - **Wide summaries** (a value per head): home screen, no harm and no gain in 230 steps.
 - **Data:** planted-fact share 0.25 against 0.05 moves single lookups by ≤ 0.02 at full scale (runs 8, 9).
 
