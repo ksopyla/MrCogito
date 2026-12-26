@@ -32,6 +32,10 @@ case "$(aws s3 ls --recursive "$S1/trunk/" 2>/dev/null)" in
   *final/model.safetensors*) echo "[e42-long] $(ts) the main stage's weights are in $S1/trunk/" ;;
   *) echo "[e42-long] no weights under $S1/trunk/ (seed the folder from the laptop first)"; exit 3 ;;
 esac
+for m in m21mix_v9 m21mix_v9_256k; do   # fail closed: a mix trains only with its rescan's pass mark (m21v9_data_build.sh)
+  aws s3 ls "s3://$MC_BUCKET/data/$m/_rescan_pass.json" >/dev/null 2>&1 \
+    || { echo "[e42-long] $(ts) $m has no rescan pass mark: not training on it"; exit 3; }
+done
 export MC_DETAIL_LOG=1 E38_SIZE=m490d E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS=1.25e11 E38_NO_TESTS=1 \
   E38_EXTRA_FLAGS="--grad_ckpt --liger --muon_adamw_lr 4.5e-5" E38_MICRO_DECAY=2
 # stages 1 and 2

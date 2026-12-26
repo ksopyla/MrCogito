@@ -73,26 +73,41 @@ R256=data/mix_recipes/m21_mix_v9_256k.json; V256="s3://$MC_BUCKET/data/m21mix_v9
 mkdir -p "$D256/_logs"; cp "$D"/decontam_tok13.* "$D"/decontam_13gram.* "$D256/" 2>/dev/null || true
 scrub_into "$R256" "$V256" "s3://$MC_BUCKET/data/m21mix_xl1_natrep" long "" books usgpo doab pdfs code_repos arxiv \
   dclm_edu nemotron_cc_hq
+MISSING=""
+for n in $("${PY[@]}" python scripts/build_m21_mix.py --recipe "$R256" --out "$D256" --names external); do
+  aws s3 ls "$V256/$n.done.json" >/dev/null 2>&1 || MISSING="$MISSING $n"
+done
+[ -z "$MISSING" ] || fail "not scrubbed into v9_256k:$MISSING"
 M21_RECIPE="$R256" M21_DATA="$D256" M21_S3="$V256" bash infra/aws/jobs/m21_data_build.sh 1 2>&1 | tee -a "$D/_logs/build_256k.log"
 [ "${PIPESTATUS[0]}" = 0 ] || fail "the 256k folder's mix.json failed (see _logs/build_256k.log)"
 
-# 4. the rescan of every train shard of both phases
-rc=0
-for ph in decay long; do
-  echo "[m21v9] $(now) rescanning every train shard of the phase $ph"
-  "${PY[@]}" python scripts/check_test_overlap.py --recipe "$RECIPE" --phase $ph --shards "$V9" --index "$D" \
-    --list_frac 0.25 --workers "${SCRUB_WORKERS:-48}" --tmp /dev/shm --out "$D/_logs/rescan_v9_$ph.json" 2>&1 \
-    | tee -a "$D/_logs/rescan.log"
-  [ "${PIPESTATUS[0]}" = 0 ] || rc=1
-  python3 - "$D/_logs/rescan_v9_$ph.json" $ph <<'PY' 2>&1 | tee -a "$D/_logs/rescan.log"
+# 4. the rescan of every train shard each phase reads (both v9 phases and the 256k folder). Fail closed: a folder gets
+#    its pass mark (_rescan_pass.json, which infra/aws/jobs/e42_long.sh requires) only when the scan ran and no test
+#    text breaks the rule in any document.
+rescan() {  # rescan RECIPE FOLDER_S3 PHASE TAG
+  local rec=$1 dest=$2 ph=$3 tag=$4 out="$D/_logs/rescan_$4.json"
+  echo "[m21v9] $(now) rescanning every train shard of ${dest##*/} phase $ph"
+  "${PY[@]}" python scripts/check_test_overlap.py --recipe "$rec" --phase "$ph" --shards "$dest" --index "$D" \
+    --list_frac 0.25 --workers "${SCRUB_WORKERS:-48}" --tmp /dev/shm --out "$out" 2>&1 | tee -a "$D/_logs/rescan.log"
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "[m21v9] !! rescan $tag did not run to the end"; return 1; }
+  aws s3 cp --only-show-errors "$out" "$RUN/e42_long_overlap_$tag.json" || true
+  python3 - "$out" "$tag" <<'PY' 2>&1 | tee -a "$D/_logs/rescan.log"
 import json, sys
 r = json.load(open(sys.argv[1]))
 bad = {k: v["texts_flagged"] for k, v in r["totals"].items() if v["texts_flagged"]}
 print(f"[m21v9] rescan {sys.argv[2]}: {r['scanned']['tokens'] / 1e9:.1f}B tokens in {r['scanned']['shards']} shards; "
       + ("PASS: no test text breaks the rule" if not bad else f"!! texts still breaking the rule: {bad}"))
+sys.exit(1 if bad else 0)
 PY
-  aws s3 cp --only-show-errors "$D/_logs/rescan_v9_$ph.json" "$RUN/e42_long_overlap_v9_$ph.json" || true
-done
+  [ "${PIPESTATUS[0]}" = 0 ]
+}
+rescan "$RECIPE" "$V9" decay v9_decay && rescan "$RECIPE" "$V9" long v9_long || fail "v9 did not pass its rescan (no pass mark)"
+echo "{\"rescans\": [\"v9_decay\", \"v9_long\"], \"done\": \"$(now)\"}" > "$D/_rescan_pass.json"
+aws s3 cp --only-show-errors "$D/_rescan_pass.json" "$V9/_rescan_pass.json" || fail "could not write v9's pass mark"
+rescan "$R256" "$V256" long v9_256k || fail "v9_256k did not pass its rescan (no pass mark)"
+echo "{\"rescans\": [\"v9_256k\"], \"done\": \"$(now)\"}" > "$D256/_rescan_pass.json"
+aws s3 cp --only-show-errors "$D256/_rescan_pass.json" "$V256/_rescan_pass.json" || fail "could not write v9_256k's pass mark"
+rc=0
 done_logs
 echo "[m21v9] $(now) done (rescan exit $rc)"
 sudo shutdown -h now
