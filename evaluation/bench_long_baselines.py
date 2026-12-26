@@ -25,6 +25,18 @@ exit code is 3 (the driver tries again with the lengths below it). Runs in its o
 installed, not the repo's (it imports nothing from the repo):
 
   python evaluation/bench_long_baselines.py Qwen/Qwen2.5-0.5B --mix DIR --lengths 262144,524288,1048576 --out x.jsonl
+
+--engine transformers (2026-12-26) is for a model vLLM cannot serve, written for a hybrid of linear-attention and
+full-attention layers with its own cache class in its remote code (Ai2's Olmicro: OlmicroDynamicCache). The model is
+loaded with trust_remote_code in bf16 and read the same way: the document in pieces of --chunk tokens (vLLM's
+chunked prefill), the full-attention layers through flash-attn's causal kernel (the queries are the last positions
+of the keys; PyTorch's SDPA with an explicit mask off CUDA or without flash-attn) into a cache allocated once to the
+length, the linear layers through the model's own kernels (fla's on CUDA). The follow-up goes back to the end of the
+document, as vLLM's prefix cache does: the attention cache cut back to the document's length, the fixed-size states
+(recurrent and convolution) restored from a copy taken there. Greedy decoding is a Python loop of one-token steps
+(no CUDA graphs), so its step times are not vLLM's; the read is the prefill to the first answer token. Each row also
+gives the peak memory PyTorch allocated. `--check_len N` first compares the last-token logits of one N-token forward
+with the same text read in pieces (a check of the cache's continuation; it also warms the kernels up).
 """
 from __future__ import annotations
 
@@ -149,6 +161,95 @@ def position_overrides(cfg, max_len: int, mode: str) -> dict:
     return {"text_config": part} if sub is not None else part
 
 
+def length_prompts(L: int, seed: int, tok, text_ids: list) -> dict:
+    """One length's prompts, as every engine reads them: the document with its two needles (the tokenizer's own
+    start of text first, when it adds one), the question on the first number, the follow-up (512 new tokens: the text
+    after the document, then the question on the second number)."""
+    rng = random.Random(seed + L)
+    w1, w2 = rng.sample(WORDS, 2)
+    (s1, q1, v1), (s2, q2, v2) = needle(rng, w1), needle(rng, w2)
+    n1, n2 = (tok(s, add_special_tokens=False).input_ids for s in (s1, s2))
+    q1_ids, q2_ids = (tok(q, add_special_tokens=False).input_ids for q in (q1, q2))
+    doc, starts = build_document(text_ids, L, [n1, n2])
+    bos = [tok.bos_token_id] if tok.bos_token_id is not None and tok("a").input_ids[:1] == [tok.bos_token_id] \
+        else []
+    doc = bos + doc[:L - len(bos)]
+    return {"doc": doc, "starts": [s + len(bos) for s in starts], "values": [v1, v2], "q1": q1_ids,
+            "follow": text_ids[L:L + 512 - len(q2_ids)] + q2_ids}
+
+
+def causal_tail_attention(module, query, key, value, attention_mask=None, scaling=None, dropout=0.0, **kwargs):
+    """Causal attention whose queries are the last query.shape[2] positions of the keys (a piece of a chunked read,
+    or one decoding step); (batch, heads, length, dim) in, (batch, length, heads, dim) out, as transformers' attention
+    functions. flash-attn's kernel on CUDA (causal there is aligned to the end of the keys; grouped heads natively),
+    else PyTorch's SDPA with the mask written out (small inputs: the laptop's tests)."""
+    import torch
+    import torch.nn.functional as F
+
+    try:
+        from flash_attn import flash_attn_func
+    except ImportError:
+        flash_attn_func = None
+    if flash_attn_func is not None and query.is_cuda:
+        out = flash_attn_func(query.transpose(1, 2), key.transpose(1, 2), value.transpose(1, 2), softmax_scale=scaling,
+                              causal=True)
+        return out, None
+    m, n = query.shape[2], key.shape[2]
+    rep = query.shape[1] // key.shape[1]
+    key, value = key.repeat_interleave(rep, 1), value.repeat_interleave(rep, 1)
+    mask = torch.ones(m, n, dtype=torch.bool, device=query.device).tril(n - m)
+    out = F.scaled_dot_product_attention(query, key, value, attn_mask=mask, scale=scaling)
+    return out.transpose(1, 2).contiguous(), None
+
+
+STATE_LISTS = ("recurrent_states", "conv_states", "conv_states_q", "conv_states_k", "conv_states_v")
+
+
+def prealloc_cache_class(base):
+    """A subclass of a hybrid model's cache class (key_cache / value_cache lists for the full-attention layers, fixed
+    states for the linear ones) that writes the attention cache into buffers allocated once to `max_len`, so a long
+    read does not copy the whole cache at every piece, and that can go back to a point: snapshot() copies the fixed
+    states and notes each layer's length, restore() cuts the attention cache back and puts the copies in place."""
+
+    class PreallocCache(base):
+        def __init__(self, config, max_len: int):
+            super().__init__(config)
+            self.max_len, self.kbuf, self.vbuf, self.filled = max_len, {}, {}, {}
+
+        def update(self, key_states, value_states, layer_idx, cache_kwargs=None):
+            if layer_idx not in self.kbuf:
+                b, h, _, d = key_states.shape
+                self.kbuf[layer_idx] = key_states.new_empty(b, h, self.max_len, d)
+                self.vbuf[layer_idx] = value_states.new_empty(b, value_states.shape[1], self.max_len,
+                                                              value_states.shape[3])
+                self.filled[layer_idx] = 0
+            n, m = self.filled[layer_idx], key_states.shape[2]
+            if n + m > self.max_len:
+                raise ValueError(f"cache of {self.max_len} tokens is full ({n} + {m})")
+            self.kbuf[layer_idx][:, :, n:n + m] = key_states
+            self.vbuf[layer_idx][:, :, n:n + m] = value_states
+            self._cut(layer_idx, n + m)
+            return self.key_cache[layer_idx], self.value_cache[layer_idx]
+
+        def _cut(self, layer_idx, n):
+            self.filled[layer_idx] = n
+            self.key_cache[layer_idx] = self.kbuf[layer_idx][:, :, :n]
+            self.value_cache[layer_idx] = self.vbuf[layer_idx][:, :, :n]
+
+        def snapshot(self) -> dict:
+            return {"filled": dict(self.filled),
+                    "states": {k: [None if s is None else s.clone() for s in getattr(self, k)]
+                               for k in STATE_LISTS if hasattr(self, k)}}
+
+        def restore(self, snap: dict) -> None:
+            for i, n in snap["filled"].items():
+                self._cut(i, n)
+            for k, saved in snap["states"].items():
+                setattr(self, k, [None if s is None else s.clone() for s in saved])
+
+    return PreallocCache
+
+
 def _card() -> tuple:
     """The first card's name and memory (GB) from nvidia-smi; (None, None) without one."""
     import subprocess
@@ -160,6 +261,144 @@ def _card() -> tuple:
         return name.strip(), int(mib) / 1024
     except (OSError, subprocess.CalledProcessError, IndexError, ValueError):
         return None, None
+
+
+def _next_logits(model, cache, ids: list, dev):
+    import torch
+
+    with torch.no_grad():
+        x = torch.tensor([ids], device=dev)
+        return model(input_ids=x, past_key_values=cache, use_cache=cache is not None, logits_to_keep=1).logits[0, -1]
+
+
+def read_pieces(model, cache, ids: list, chunk: int, dev):
+    """`ids` read into `cache` in pieces of `chunk` tokens; the last token's logits."""
+    logits = None
+    for s in range(0, len(ids), chunk):
+        logits = _next_logits(model, cache, ids[s:s + chunk], dev)
+    return logits
+
+
+def greedy(model, cache, logits, n: int, dev, sync) -> tuple[list, list]:
+    """n greedy tokens from the prompt's last logits, one step at a time; the tokens and each step's seconds."""
+    out, steps = [], []
+    for i in range(n):
+        out.append(int(logits.argmax()))
+        if i + 1 < n:
+            t = time.perf_counter()
+            logits = _next_logits(model, cache, [out[-1]], dev)
+            sync()
+            steps.append(time.perf_counter() - t)
+    return out, steps
+
+
+def load_hybrid(model_id: str, dev: str):
+    """The model in bf16 on CUDA (fp32 on a CPU) through its remote code, its full-attention layers on
+    causal_tail_attention, and the preallocating subclass of the cache class its module defines."""
+    import torch
+    from transformers import AttentionInterface, AutoModelForCausalLM
+    from transformers.masking_utils import AttentionMaskInterface
+
+    AttentionInterface.register("causal_tail", causal_tail_attention)
+    AttentionMaskInterface.register("causal_tail", lambda *args, **kwargs: None)  # no mask: causal in the kernel
+    model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, attn_implementation="causal_tail",
+                                                 dtype=torch.bfloat16 if dev == "cuda" else torch.float32).to(dev)
+    model.eval()
+    mod = sys.modules[type(model).__module__]
+    bases = [getattr(mod, n) for n in dir(mod) if n.endswith("DynamicCache") and isinstance(getattr(mod, n), type)]
+    if len(bases) != 1:
+        raise SystemExit(f"{model_id}: expected one *DynamicCache class in its modeling code, found {len(bases)}")
+    return model, prealloc_cache_class(bases[0])
+
+
+def run_transformers(a, per: dict, tok, text_ids: list, lengths: list, window) -> int:
+    """--engine transformers: each length read in pieces, then the answers, the follow-up from the document's end,
+    the steps (module docstring)."""
+    import torch
+    import transformers
+
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    sync = torch.cuda.synchronize if dev == "cuda" else (lambda: None)
+    t0 = time.perf_counter()
+    model, Cache = load_hybrid(a.model, dev)
+    versions = {"transformers": transformers.__version__, "torch": torch.__version__}
+    for name in ("fla", "flash_attn"):
+        try:
+            versions[name] = __import__(name).__version__
+        except ImportError:
+            versions[name] = None
+    attn = "flash-attn" if versions["flash_attn"] and dev == "cuda" else "sdpa"
+    base = {"model": a.name or a.model, "engine": "transformers", "versions": versions, "attention": attn,
+            "gpu": torch.cuda.get_device_name() if dev == "cuda" else "cpu", "window": window,
+            "revision": getattr(model.config, "_commit_hash", None), "cache_per_token": per, "chunk": a.chunk,
+            "load_s": round(time.perf_counter() - t0, 1)}
+    print(f"{a.model}: transformers {versions}, attention {attn}, loaded in {base['load_s']} s", flush=True)
+
+    if a.check_len:  # one forward against the pieces, and going back to a point (also warms the kernels up)
+        ids = text_ids[:a.check_len]
+        piece = max(1, min(a.chunk, a.check_len // 4))
+        whole = _next_logits(model, None, ids, dev).float()
+        cache = Cache(model.config, max_len=a.check_len + 8)
+        pieces = read_pieces(model, cache, ids[:-512], piece, dev)
+        snap = cache.snapshot()
+        first = read_pieces(model, cache, ids[-512:], piece, dev).float()
+        cache.restore(snap)
+        again = read_pieces(model, cache, ids[-512:], piece, dev).float()
+        top = lambda x: set(x.topk(5).indices.tolist())  # noqa: E731
+        row = dict(base, check={"length": a.check_len, "piece": piece,
+                                "whole_vs_pieces_max_abs": round(float((whole - first).abs().max()), 4),
+                                "logit_scale": round(float(whole.abs().max()), 2),
+                                "same_top1": int(whole.argmax()) == int(first.argmax()),
+                                "top5_overlap": len(top(whole) & top(first)),
+                                "restore_max_abs": float((first - again).abs().max())})
+        del cache, snap, pieces
+        with open(a.out, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        print("check", row["check"], flush=True)
+
+    for L in lengths:
+        p = length_prompts(L, a.seed, tok, text_ids)
+        if dev == "cuda":
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+        row = dict(base, length=L, needles={"depths": DEPTHS, "starts": p["starts"], "values": p["values"]},
+                   cache_gb_needed=cache_gb(per, L))
+        try:
+            cache = Cache(model.config, max_len=L + 1024)
+            sync()
+            t = time.perf_counter()
+            read_pieces(model, cache, p["doc"], a.chunk, dev)
+            snap = cache.snapshot()
+            logits = read_pieces(model, cache, p["q1"], a.chunk, dev)
+            sync()
+            t_read = time.perf_counter() - t
+            o1, steps1 = greedy(model, cache, logits, 16, dev, sync)
+            cache.restore(snap)
+            sync()
+            t = time.perf_counter()
+            logits = read_pieces(model, cache, p["follow"], a.chunk, dev)
+            o2, steps2 = greedy(model, cache, logits, 64, dev, sync)
+            sync()
+            t_follow = time.perf_counter() - t
+        except torch.cuda.OutOfMemoryError as e:
+            row["error"] = f"OutOfMemoryError: {str(e)[:600]}"
+            with open(a.out, "a") as f:
+                f.write(json.dumps(row) + "\n")
+            print(f"{a.name or a.model} {L:,}: DOES NOT FIT ({row['error'][:200]})", flush=True)
+            return 3
+        r1, r2 = tok.decode(o1), tok.decode(o2[:16])
+        step = float(np.median(steps2))
+        row.update(read_s=round(t_read, 2), read_tok_s=round(L / t_read), followup_s=round(t_follow, 2),
+                   step_ms=round(1000 * step, 2), step_note="median of the follow-up's 63 one-token steps",
+                   peak_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2) if dev == "cuda" else None,
+                   replies=[r1, r2], found=[p["values"][0] in r1, p["values"][1] in r2])
+        del cache, snap, logits
+        with open(a.out, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        print(f"{a.name or a.model} {L:,}: read {row['read_s']} s ({row['read_tok_s']:,} tok/s), follow-up "
+              f"{t_follow:.2f} s, step {row['step_ms']} ms, cache {row['cache_gb_needed']} GB, peak {row['peak_gb']} "
+              f"GB, found {row['found']} {[r1[:40], r2[:40]]}", flush=True)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -178,6 +417,10 @@ def main(argv=None) -> int:
                     "which ends at the window: positions past it read outside it (a CUDA assert on some models, "
                     "values from outside the table on others), so past the window only the times mean anything")
     ap.add_argument("--name", default=None, help="the model's name in the rows (default: MODEL), for a local copy")
+    ap.add_argument("--engine", choices=("vllm", "transformers"), default="vllm",
+                    help="transformers: a hybrid model vLLM cannot serve, through its remote code (module docstring)")
+    ap.add_argument("--check_len", type=int, default=0,
+                    help="transformers: first compare one forward of this many tokens with the pieces")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     lengths = sorted(int(x) for x in a.lengths.split(","))
@@ -185,8 +428,9 @@ def main(argv=None) -> int:
 
     from transformers import AutoConfig, AutoTokenizer
 
-    cfg = AutoConfig.from_pretrained(a.model)
-    tok = AutoTokenizer.from_pretrained(a.model)
+    remote = a.engine == "transformers"
+    cfg = AutoConfig.from_pretrained(a.model, trust_remote_code=remote)
+    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=remote)
     per = cache_bytes_per_token(cfg)
     text_cfg = getattr(cfg, "text_config", None) or cfg
     window = getattr(text_cfg, "max_position_embeddings", None)
@@ -200,6 +444,8 @@ def main(argv=None) -> int:
     text_ids = tok(text, add_special_tokens=False).input_ids
     print(f"text: {len(text):,} characters, {len(text_ids):,} {a.model} tokens "
           f"({len(text_ids) / need:.3f} a SmolLM2 token), {time.perf_counter() - t0:.1f} s", flush=True)
+    if remote:
+        return run_transformers(a, per, tok, text_ids, lengths, window)
 
     from vllm import LLM, SamplingParams, __version__ as vllm_version
     from vllm.inputs import TokensPrompt
@@ -246,19 +492,10 @@ def main(argv=None) -> int:
         return time.perf_counter() - t, out.outputs[0]
 
     for L in lengths:
-        rng = random.Random(a.seed + L)
-        w1, w2 = rng.sample(WORDS, 2)
-        (s1, q1, v1), (s2, q2, v2) = needle(rng, w1), needle(rng, w2)
-        n1, n2 = (tok(s, add_special_tokens=False).input_ids for s in (s1, s2))
-        q1_ids, q2_ids = (tok(q, add_special_tokens=False).input_ids for q in (q1, q2))
-        doc, starts = build_document(text_ids, L, [n1, n2])
-        bos = [tok.bos_token_id] if tok.bos_token_id is not None and tok("a").input_ids[:1] == [tok.bos_token_id] \
-            else []
-        doc = bos + doc[:L - len(bos)]  # the model's own start of text, when its tokenizer adds one
-        starts = [s + len(bos) for s in starts]
-        follow = text_ids[L:L + 512 - len(q2_ids)] + q2_ids  # 512 new tokens: the text after, then question 2
+        p = length_prompts(L, a.seed, tok, text_ids)
+        doc, q1_ids, follow, (v1, v2) = p["doc"], p["q1"], p["follow"], p["values"]
         llm.reset_prefix_cache()
-        row = dict(base, length=L, needles={"depths": DEPTHS, "starts": starts, "values": [v1, v2]})
+        row = dict(base, length=L, needles={"depths": DEPTHS, "starts": p["starts"], "values": [v1, v2]})
         t_read, o1 = run(doc + q1_ids, 16)
         t_follow, o2 = run(doc + follow, 64)
         reuse = t_follow < 0.5 * t_read  # the document's cache served the follow-up (not so for every layer kind)

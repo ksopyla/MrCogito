@@ -1,13 +1,19 @@
 """evaluation/bench_long_baselines.py without vLLM (2026-12-25): the document is exactly the asked length with each
 needle at its depth, the cache each layer kind keeps a token (full attention, a sliding window, a fixed state),
-and the position settings past a window (vLLM's rotary table ends at max_position_embeddings)."""
+and the position settings past a window (vLLM's rotary table ends at max_position_embeddings). 2026-12-26, the
+transformers engine: the causal attention of a piece against the cache, the cache that is allocated once and goes
+back to a point, the prompts both engines read."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 import pytest
+import torch
+import torch.nn.functional as F
 
-from evaluation.bench_long_baselines import build_document, cache_bytes_per_token, cache_gb, position_overrides
+from evaluation.bench_long_baselines import (DEPTHS, build_document, cache_bytes_per_token, cache_gb,
+                                             causal_tail_attention, length_prompts, position_overrides,
+                                             prealloc_cache_class)
 
 
 @pytest.mark.parametrize("length", [100, 1000, 4097])
@@ -62,3 +68,66 @@ def test_position_overrides_past_the_window():
     old = SimpleNamespace(max_position_embeddings=32768)  # no rope_parameters (transformers 4): rope_scaling
     assert position_overrides(old, 2**19, "yarn") == {
         "rope_scaling": {"rope_type": "yarn", "factor": 16.0, "original_max_position_embeddings": 32768}}
+
+
+@pytest.mark.parametrize("m", [1, 7, 64])
+def test_causal_tail_attention_is_the_last_rows_of_full_causal_attention(m):
+    torch.manual_seed(0)
+    n, hq, hk, d = 64, 4, 2, 16
+    q, k, v = torch.randn(1, hq, n, d), torch.randn(1, hk, n, d), torch.randn(1, hk, n, d)
+    full = F.scaled_dot_product_attention(q, k.repeat_interleave(2, 1), v.repeat_interleave(2, 1), is_causal=True,
+                                          scale=0.3)
+    out, w = causal_tail_attention(None, q[:, :, -m:], k, v, None, scaling=0.3)
+    assert w is None and out.shape == (1, m, hq, d)  # (batch, length, heads, dim), as transformers' functions
+    torch.testing.assert_close(out, full[:, :, -m:].transpose(1, 2), rtol=1e-5, atol=1e-5)
+
+
+class _Hybrid:  # the shape of a hybrid model's cache (OlmicroDynamicCache): attention lists and fixed states
+    def __init__(self, config):
+        n = config.num_hidden_layers
+        self.key_cache, self.value_cache = [None] * n, [None] * n
+        self.recurrent_states, self.conv_states_q = [None] * n, [None] * n
+
+    def get_seq_length(self, layer_idx=0):
+        return 0 if self.key_cache[layer_idx] is None else self.key_cache[layer_idx].shape[-2]
+
+
+def test_prealloc_cache_appends_and_goes_back():
+    Cache = prealloc_cache_class(_Hybrid)
+    c = Cache(SimpleNamespace(num_hidden_layers=3), max_len=10)
+    kv = lambda t, fill: torch.full((1, 2, t, 4), float(fill))  # noqa: E731
+    k, v = c.update(kv(4, 1), kv(4, -1), 2)
+    assert k.shape == (1, 2, 4, 4) and c.get_seq_length(2) == 4
+    assert k.data_ptr() == c.kbuf[2].data_ptr()  # a view of the buffer allocated once, no copy of the past
+    c.recurrent_states[1], c.conv_states_q[1] = torch.ones(2), torch.zeros(3)
+    snap = c.snapshot()
+    k, v = c.update(kv(3, 2), kv(3, -2), 2)
+    assert k.shape[2] == 7 and k[0, 0, :, 0].tolist() == [1] * 4 + [2] * 3 and v[0, 0, 6, 0] == -2
+    c.recurrent_states[1] = torch.full((2,), 5.0)  # the model puts a new state in place at each step
+    c.restore(snap)
+    assert c.get_seq_length(2) == 4 and c.recurrent_states[1].tolist() == [1, 1]
+    c.recurrent_states[1].add_(1)  # restored states are copies: the snapshot stays as it was taken
+    c.restore(snap)
+    assert c.recurrent_states[1].tolist() == [1, 1] and c.conv_states_q[1].tolist() == [0, 0, 0]
+    k, _ = c.update(kv(1, 3), kv(1, -3), 2)  # after going back, new tokens overwrite the old continuation
+    assert k[0, 0, :, 0].tolist() == [1] * 4 + [3]
+    with pytest.raises(ValueError, match="full"):
+        c.update(kv(6, 4), kv(6, -4), 2)
+
+
+class _CharTok:  # a tokenizer of characters, no start-of-text token
+    bos_token_id = None
+
+    def __call__(self, s, add_special_tokens=False):
+        return SimpleNamespace(input_ids=[ord(ch) for ch in s])
+
+
+def test_length_prompts_are_what_the_vllm_loop_read():
+    tok, text = _CharTok(), list(range(10_000, 14_000))
+    p = length_prompts(2000, 1234, tok, text)
+    assert len(p["doc"]) == 2000 and len(p["follow"]) == 512
+    for start, value in zip(p["starts"], p["values"]):
+        assert value in "".join(chr(t) for t in p["doc"][start:start + 80])
+    assert [s / 2000 for s in p["starts"]] == list(DEPTHS)
+    assert p["follow"][:100] == text[2000:2100]  # the text after the document, then the second question
+    assert "magic number" in "".join(chr(t) for t in p["q1"]) and p == length_prompts(2000, 1234, tok, text)
