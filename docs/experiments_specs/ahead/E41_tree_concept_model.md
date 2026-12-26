@@ -6126,5 +6126,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   from the example. A chain row in RULER's syntax would train the test's form, which the fairness rule keeps out of
   training; the name chain stays the one RULER task no row of ours moves.
 
+- **2026-12-26 21:48 UTC, N21 not kept: on top of part J the selected rows add +0.8 on RULER's twelve tasks, with the
+  interval through zero, and cost the 64k documents +0.0025; part J's plain rows stay.** Trained 10:29:50 – 16:40:29 UTC
+  on card 0, tests done 21:42:08 UTC (`Cache/e41/release_pull/cpt_N21sel`). **(1) Missed on the twelve tasks:** the
+  RULER 16k mean 59.3, +2.55 [+1.30, +3.75] against N20 over all 13 (same 1,300 targets); without the one long ID
+  +0.77 [−0.48, +1.99]. The one long ID 81 (N20 57) is the coin flip: selection alone moved it 28 → 27 at seed 42 and
+  59 → 38 at seed 43, while on the twelve it added +2.75 [+1.50, +3.96] and +3.79 [+2.62, +4.99] at matched seeds on
+  plain rows. Paired against N20: the first multikey task +6.0 [+2.0, +11.0], variable tracking +2.2 [+0.8, +4.0],
+  multivalue −6.8 [−11.8, −2.0], multiquery −3.5 [−6.5, −0.8]. **(2) Met:** SQuAD 16k 31.8 (N20 29.1; +2.7 [−1.3,
+  +7.0]), HotpotQA 23 (21), held-out cold items asked / statement / quiz 83.0 / 81.9 / 87.8 (83.0 / 84.0 / 86.2), plot
+  questions from far 27.3 % (26.5), in the end block 21.4 (20.5), straight after 32.2 (32.0). **(3) Missed by a hair on
+  the 64k documents:** +0.0025 [+0.0011, +0.0038] nats a token normal against the control (+0.0021 [+0.0007, +0.0036]
+  against its second seed, +0.0023 [+0.0009, +0.0037] against N20; mark ≤ +0.002), summaries-only −0.0009
+  [−0.0039, +0.0016]; met: core 50.11 (N20 50.16; SciQ 84.2), the far read 28 / 27 / 26 later digits of 28 at 512k /
+  1M / 2M (28 / 27 / 27), frequent words 36.7 (36.0). **Reported:** keyed long IDs 32 (29), the name chain 4.2 (2.0;
+  463 / 37 names of three / five letters), the summaries' share at 64k 58.5 % (57.2), RULER through the summaries 9.5
+  (8.5), held-out solutions 0.250 / 63.2 % (0.247 / 62.0), the passage probe gold passage 71 % (71), the swapped answer
+  copied 37.3 (34.7), the full prompt 31 (31). **Reading** (the 10:32 entry's): (1) missed with (2) met and a stated
+  64k cost. Selection's RULER gain on a bare last stage (≈ +3 on the twelve) mostly overlaps what the cold-item and
+  plot rows already give; on top of them it is +0.8 with an interval through zero, and it keeps the 64k cost read for
+  N9 (+0.0015). Part J's plain rows stay. Its small lifts in the summaries' read (share +1.3 points, RULER through the
+  summaries +1.0) are reported only: no mark was set on them.
+
 ## Result
 <Filled in after, by experiment-track.>
