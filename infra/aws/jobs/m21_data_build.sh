@@ -108,8 +108,12 @@ df -h "$D" | tail -1
 
 NAMES=$("${BUILD[@]}" --names ${ONLY:+--only "$ONLY"}) || { echo "[m21] the recipe could not be read"; exit 2; }
 echo "[m21] $(now) sources, largest first: $(echo $NAMES)"
-printf '%s\n' $NAMES | xargs -P "$JOBS" -n 1 bash "$SELF" --one
-XRC=$?
+if [ -n "$NAMES" ]; then   # a recipe of reused sources only builds nothing (empty input still runs xargs' command once)
+  printf '%s\n' $NAMES | xargs -P "$JOBS" -n 1 bash "$SELF" --one
+  XRC=$?
+else
+  XRC=0
+fi
 
 if [ -n "$S3" ]; then   # sources built by other scripts (kind "external"): their numbers go into mix.json when in S3
   for n in $("${BUILD[@]}" --names external); do
