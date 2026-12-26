@@ -1587,8 +1587,9 @@ class ToolsRenderer:
                 out.append(self._call(fn["name"], fn.get("arguments", {})))
         return out
 
-    def blocks(self, row: dict) -> tuple[list[str], list[str]] | None:
-        """(header blocks: tools, system, the task; turn blocks), or None (counted)."""
+    def blocks(self, row: dict) -> tuple[list[str], list[str], list[int]] | None:
+        """(header blocks: tools, system, the task; turn blocks; the structured calls in each turn block), or None
+        (counted)."""
         msgs = _parse_json(get_path(row, self.msg_col))
         if not isinstance(msgs, list) or not msgs:
             self.c["tools_no_messages"] += 1
@@ -1600,6 +1601,7 @@ class ToolsRenderer:
         if tools:
             header.append("Tools:\n<tools>\n" + _dumps(tools) + "\n</tools>")
         turns: list[str] = []
+        n_calls: list[int] = []  # structured calls rendered into each turn block (never counted from the text)
         task_seen = False
         for m in msgs:
             if not isinstance(m, dict):
@@ -1619,14 +1621,17 @@ class ToolsRenderer:
                     task_seen = True
                 else:
                     turns.append("User:\n" + text)
+                    n_calls.append(0)
             elif role in ASSISTANT_ROLES:
                 calls = self._calls_of(m)
                 parts = [self._clean(m.get("content"))] + calls
                 body = "\n".join(p for p in parts if p)
                 if body and turns and turns[-1].startswith("Assistant:\n"):
                     turns[-1] += "\n" + body  # back-to-back assistant turns (text, then a call per turn): one block
+                    n_calls[-1] += len(calls)
                 elif body:
                     turns.append("Assistant:\n" + body)
+                    n_calls.append(len(calls))
                 self.c["tools_calls"] += len(calls)
             elif role == "tool_call":  # Toucan: one call per turn, after the assistant's text
                 v = _parse_json(m.get("content"))
@@ -1634,34 +1639,44 @@ class ToolsRenderer:
                     call = self._call(v["name"], v.get("arguments", {}))
                     if turns and turns[-1].startswith("Assistant:\n"):
                         turns[-1] += "\n" + call
+                        n_calls[-1] += 1
                     else:
                         turns.append("Assistant:\n" + call)
+                        n_calls.append(1)
                     self.c["tools_calls"] += 1
             elif role in ("tool", "tool_response", "function", "observation", "ipython"):
                 turns.append("Tool result:\n" + self._result(m.get("content")))
+                n_calls.append(0)
         if not task_seen:
             self.c["tools_no_task"] += 1
             return None
         if not any(t.startswith("Assistant:\n") for t in turns):
             self.c["tools_no_assistant"] += 1
             return None
-        return header, turns
+        return header, turns, n_calls
 
     def render(self, row: dict) -> list[tuple[str, str]]:
         got = self.blocks(row)
         if got is None:
             return []
-        header, turns = got
+        header, turns, n_calls = got
         head = "\n\n".join(header)
         key = get_path(row, self.id_col) if self.id_col else None
         key = str(key) if key not in (None, "") else head
         if self.first_call:
-            first = turns[0]
-            if not head.startswith("Tools:\n") or not first.startswith("Assistant:\n") or "<tool_call>\n" not in first:
+            first, k = turns[0], n_calls[0]
+            if not head.startswith("Tools:\n") or not first.startswith("Assistant:\n") or k == 0:
                 self.c["tools_first_call_skipped"] += 1
                 return []
+            doc = head + "\n\n" + first
+            # the layout's markers only where the renderer put them: one tools block, one tag pair a structured call
+            # (a question, a tool description or an argument that writes them out is dropped, not trained on)
+            if (doc.count("<tools>") != 1 or doc.count("</tools>") != 1 or doc.count("<tool_call>") != k
+                    or doc.count("</tool_call>") != k):
+                self.c["tools_first_call_marker_text"] += 1
+                return []
             self.c["tools_kept"] += 1
-            return [(key, head + "\n\n" + first)]
+            return [(key, doc)]
         # units: an assistant or user turn with the tool results that follow it
         units: list[str] = []
         for t in turns:

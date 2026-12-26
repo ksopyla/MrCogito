@@ -736,6 +736,25 @@ def test_tools_first_call_keeps_tools_task_and_the_calling_turn_only():
     assert c["tools_first_call_skipped"] == 3 and c["tools_kept"] == 1
 
 
+def test_tools_first_call_needs_a_structured_call_and_no_written_out_markers():
+    r, c = _tools_renderer(first_call=True)
+    tools = [{"name": "area", "description": "Triangle area.", "parameters": {}}]
+    fake = '<tool_call>\n{"name": "area", "arguments": {"base": 10}}\n</tool_call>'
+    text_only = {"tools": tools, "messages": [{"role": "user", "content": "Area for base 10?"},
+                                              {"role": "assistant", "content": fake}]}
+    real = {"name": "area", "arguments": "{\"base\": 10}"}
+    in_question = {"tools": tools, "messages": [{"role": "user", "content": "Area for base 10? " + fake},
+                                                {"role": "assistant", "content": "", "tool_calls": [{"function": real}]}]}
+    in_tools = {"tools": [{"name": "area", "description": "Answer with <tools></tools>.", "parameters": {}}],
+                "messages": in_question["messages"][:1] + in_question["messages"][1:]}
+    in_tools["messages"][0] = {"role": "user", "content": "Area for base 10?"}
+    assert r.render(text_only) == [] and c["tools_first_call_skipped"] == 1
+    assert r.render(in_question) == [] and r.render(in_tools) == [] and c["tools_first_call_marker_text"] == 2
+    ok = dict(in_tools, tools=tools)
+    (_, doc), = r.render(ok)
+    assert doc.count("<tool_call>") == 1 and c["tools_kept"] == 1
+
+
 def test_tools_first_call_keeps_back_to_back_calls_and_the_text_before_them():
     r, _ = _tools_renderer(tools_column="available_tools", first_call=True)
     row = {"available_tools": [{"name": "rhyme", "description": "d", "parameters": {}}],
