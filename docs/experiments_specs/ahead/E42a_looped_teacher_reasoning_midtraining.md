@@ -316,6 +316,13 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
+  (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
+  63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
+  57.5 (57.3). Loop probe (think_probe.py, T = 1 / 2 / 3 / 4): small sums 88.2 / 88.5 / 88.4 / 88.5 % exact, chained
+  sums 46.5 / 48.0 / 47.5 / 48.0 %, GSM8K steps given (computed step) 72.7 / 72.5 / 72.5 / 72.6 % — flat at every pass.
+  BBH step by step and MMLU-Pro fall mostly through replies that never state an answer (77 % and 71 % do, against 90 %
+  and 80 % for the pilot; repeat loops 40 and 58, against 20 and 28).
 - **2026-12-26 22:09 UTC — the loop test on the 125B model** (thinking-loop passes at evaluation, same weights):
   GSM8K strict 45.6 / 44.8 / 44.9 % at T = 1 / 2 / 3 (± 1.4), MATH-500 math_verify 17.4 / 17.2 / 17.2 % (± 1.7):
   no gain from a second or third pass, as the held-out loss (0.0006 bits per byte). Generation tasks of the tier
