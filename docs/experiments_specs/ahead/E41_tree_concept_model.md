@@ -6197,5 +6197,48 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   present size: a summary is a signpost the reader follows, not a store of the answer. Making it carry the answer
   needs a change to what a summary holds (its width or the tokens per summary), an architecture change.
 
+- **2026-12-26 23:05 UTC (read; files written 24 Dec 23:39 – 25 Dec 02:51 UTC), the yardstick at 512k – 1M on held-out real
+  text: the far past pays more with distance, the opened tokens carry most of it, and the 4-token summaries pay in
+  the normal read where 64k could not see it.** `Cache/e41/docs256.sh` on card 0 (queue lines "docs256 …"), N7's
+  control as trained (8 tokens a summary) and switched to 4 tokens with 16 nodes a block (`room/ck_n128p16`), read
+  window by window (`doc_stream.py`, the far read's log-length scale past 262,144); files `Cache/e41/room/
+  stream{131072_parity,524288_lbv2b,1048576_lbv2c,524288_usgpo}_{base,n128p16}.json`, read with a bucket table
+  (off − on = the far gain; opened tokens alone = (off − nosum) / gain; only the summaries = (nosum − on) / gain;
+  summaries alone = (off − sumonly) / gain). Never logged until now. **Parity, met:** on the two 128k books the
+  streamed normal read equals the release tests' whole forward within 0.0010 nats a token in every bucket (summaries
+  only within 0.0031). **By distance back, 8 tokens a summary** (LongBench v2's prose: 12 texts read at 524,288, 3 at
+  1,048,576; nats a token):
+
+  | bucket | far gain, 12 / 3 texts | opened alone | only the summaries | summaries alone | 4 tokens − 8, normal read |
+  |---|---|---|---|---|---|
+  | 32k – 64k | 0.290 / 0.534 | 83 / 90 % | 17 / 10 % | 55 / 66 % | −0.0015 / −0.0020 |
+  | 64k – 128k | 0.337 / 0.637 | 75 / 86 % | 25 / 14 % | 51 / 64 % | −0.0003 / −0.0022 |
+  | 128k – 256k | 0.354 / 0.695 | 69 / 83 % | 31 / 17 % | 40 / 54 % | −0.0041 / −0.0061 |
+  | 256k – 512k | 0.372 / 1.032 | 69 / 90 % | 31 / 10 % | 24 / 49 % | −0.0123 / −0.0122 |
+  | 512k – 1M | — / 0.824 | — / 88 % | — / 12 % | — / 32 % | — / −0.0181 |
+
+  At 4 tokens the summaries alone keep more with distance: 73 → 68 → 58 → 44 % (12 texts) and 81 → 78 → 72 → 68 →
+  53 % (3 texts). The one US GPO document of 554k: only the summaries 14 → 29 → 35 % from 64k – 128k to 256k – 512k,
+  the 4-token normal read −0.0010 / −0.0082 in the last two buckets. The log-length scale: −0.0104 nats a token on
+  the normal read at 256k – 512k (onraw 2.1340 against 2.1236). **Against the marks (2026-12-23 10:22).** *The trend:*
+  only the summaries at 256k – 512k are 1.23 × their 64k – 128k value on the 12 texts (mark ≥ 1.5 ×, opened alone
+  under 55 %; measured 69 %): between, reported; on the 3 texts of 1M they fall back (0.75 ×, opened alone 90 %).
+  *The size:* the 4-token normal read is 0.0041 better at 128k – 256k (mark ≥ 0.003): met, and the gain grows to
+  0.012 at 256k – 512k and 0.018 at 512k – 1M. **Reading.** The prediction that the summaries become the main
+  carrier past 256k is not borne out: on real text to 1M the read the summaries route (the opened tokens) carries
+  69 – 90 % of a far gain that keeps growing (1.03 nats a token at 256k – 512k on the 1M texts). The summaries' job
+  past 256k is the routing, and finer summaries route better the further back the text is: the size judged at 64k
+  ("no move in the normal read") undersold it by an order of magnitude. Part J v2.6's 4 tokens a summary is right
+  where it matters; every later screen of the summaries is judged at 512k – 1M as well.
+- **2026-12-26 23:05 UTC, queued, marks first: part J v3.2 at 512k – 1M, and 2 tokens a summary.** `Cache/ops/docs1m_partj.sh`
+  on card 2 from 22:56:37 UTC (≈ 4 h; queue lines "docs1m …"): N22 as trained (8 tokens) and switched to 4 tokens
+  with 16 nodes a block (`room/ck_N22n128p16`, built just before the probe: the checkpoint's files linked, `concept_per_block`
+  128, `tree_probes` 16), and the control switched to 2 tokens with 32 (`room/ck_n256p32`), on the same 12 texts at
+  524,288 and 3 at 1,048,576. **Marks.** (a) *Part J at length*, N22 against the control, 8 tokens, normal read in the
+  256k – 512k bucket (12 texts): ≥ 0.005 nats a token better = part J's rows pay at length; ≥ 0.005 worse = a cost at
+  length that the 64k test (+0.0010) hid; between = level. (b) *2 tokens a summary*, the control at 2 against 4, normal
+  read in 256k – 512k (12 texts) and 512k – 1M (3 texts): ≥ 0.005 better in both = finer still pays, and the read at
+  ≥ 512k moves to 2 tokens (a test-time switch); under 0.002 in both = 4 tokens stay; between = reported.
+
 ## Result
 <Filled in after, by experiment-track.>

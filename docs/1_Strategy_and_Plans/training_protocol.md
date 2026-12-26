@@ -621,6 +621,11 @@ summaries alone, held-out cold items more than 64k back are right 13.7 – 14.9 
 72.5 – 73.8 against 60.3) and plot questions 4.6 – 5.2 % (1.3; normal 23.6 – 24.5 against 11.3): the question rows
 teach the exact read. At the summaries' present size the data levers are spent; a summary that carries the answer
 needs a change to what it holds (E41 log, 26 December 22:55 UTC).
+**At 512k – 1M on held-out real text** (the control, E41 log 26 December 23:05 UTC): the far gain keeps growing
+with distance (0.29 → 0.37 nats a token from 32k – 64k to 256k – 512k back on 12 texts; 1.03 on 3 texts of 1M),
+the opened tokens carry 69 – 90 % of it, and 4 tokens a summary beat 8 in the normal read by 0.004 / 0.012 / 0.018
+at 128k – 256k / 256k – 512k / 512k – 1M (nothing at 64k). The summaries' job at length is the routing; screens of
+the summaries are judged at 512k – 1M from now on.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
