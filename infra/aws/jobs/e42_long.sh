@@ -4,10 +4,13 @@
 # (checkpoint-42915, 125B tokens in all), on the EFA pair of p5.48xlarge as the main stage ran. Only the first node's
 # process writes a stage's final weights; e33n_run.sh's other node waits for them in S3 (NAME_final.json) before the
 # next stage, so the three stages chain on both nodes.
-#   1. rows of 16,384, 3B tokens (m21mix_v9 phase decay: half long documents and long-context tasks, half the main
+# Re-sized 2026-12-26 22:05 UTC to fit the $650 hard stop: the first launch measured ≈ 109k tokens/s on the pair at
+# 16k rows (4.8 s a step; the main stage's 4k rows ran ≈ 500k: the top-down read costs ≈ 4.5× a token at 16k, as the
+# 141.5M's 4.4×), so 3B / 1B / 0.5B would take ≈ 13 h. Now 1.2B / 0.4B / 0.25B, ≈ 6 h.
+#   1. rows of 16,384, 1.2B tokens (m21mix_v9 phase decay: half long documents and long-context tasks, half the main
 #      stage's maths / code / traces / questions packed, plus test-shaped single tool calls and When2Call once);
-#   2. rows of 65,536, 1B tokens (phase long: three quarters long documents and tasks, a quarter packed short text);
-#   3. rows of 262,144, 0.5B tokens (m21mix_v9_256k: three quarters books, US government documents, open-access books,
+#   2. rows of 65,536, 0.4B tokens (phase long: three quarters long documents and tasks, a quarter packed short text);
+#   3. rows of 262,144, 0.25B tokens (m21mix_v9_256k: three quarters books, US government documents, open-access books,
 #      pdfs, code repositories, arXiv; a quarter short web text; the 141.5M model's interim 256k recipe, scrubbed by
 #      the main stage's test filter), in a second run folder seeded on the node with stage 2's final weights.
 # Arm e42_testread40: the trunk's model and loops with the bounded top-down read, the re-ranked opening, the trained
@@ -39,7 +42,7 @@ done
 export MC_DETAIL_LOG=1 E38_SIZE=m490d E38_OPT="muon:$PEAK" E38_EXPERIMENT=E42 E38_TRUNK_TOKENS=1.25e11 E38_NO_TESTS=1 \
   E38_EXTRA_FLAGS="--grad_ckpt --liger --muon_adamw_lr 4.5e-5" E38_MICRO_DECAY=2
 # stages 1 and 2
-export E38_MIX=m21mix_v9 E38_TAG=long E38_SAVE_EVERY=1000 E33N_DECAY_TOKENS=3e9 E33N_LONG_TOKENS=1e9 \
+export E38_MIX=m21mix_v9 E38_TAG=long E38_SAVE_EVERY=1000 E33N_DECAY_TOKENS=1.2e9 E33N_LONG_TOKENS=4e8 \
   E38_PLAIN_NOTE="after the main stage (125B tokens), rows of 16k then 64k" E33N_LONG_STAGE="64k stage"
 bash "$HERE/e38_full.sh" 42 "$ARM"
 L64=$(ls -d "$R1"/long/*/final 2>/dev/null | tail -1)
@@ -50,7 +53,7 @@ if ! ls -d "$R2"/long/*/final >/dev/null 2>&1; then
   for ph in trunk decay; do
     [ -f "$R2/$ph/seed64k/final/model.safetensors" ] || { mkdir -p "$R2/$ph/seed64k"; cp -r "$L64" "$R2/$ph/seed64k/final"; }
   done
-  export E38_MIX=m21mix_v9_256k E38_TAG=long256 E38_SAVE_EVERY=40 E33N_LONG_TOKENS=5e8 E33N_LONG_STAGE="256k stage" \
+  export E38_MIX=m21mix_v9_256k E38_TAG=long256 E38_SAVE_EVERY=40 E33N_LONG_TOKENS=2.5e8 E33N_LONG_STAGE="256k stage" \
     E38_PLAIN_NOTE="after the main stage (125B tokens), rows of 256k"
   bash "$HERE/e38_full.sh" 42 "$ARM"
 fi
