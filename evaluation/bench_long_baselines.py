@@ -439,7 +439,7 @@ def main(argv=None) -> int:
                          "<full commit id>")
     pin = dict(revision=a.revision, code_revision=a.revision) if remote else {"revision": a.revision}
     cfg = AutoConfig.from_pretrained(a.model, trust_remote_code=remote, **pin)
-    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=remote, revision=a.revision)
+    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=remote, **pin)
     per = cache_bytes_per_token(cfg)
     text_cfg = getattr(cfg, "text_config", None) or cfg
     window = getattr(text_cfg, "max_position_embeddings", None)
