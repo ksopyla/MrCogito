@@ -15,6 +15,37 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-26] - Tree exports read fast by default (`fast_read: true`); `export_hub_model --set_fast_read`
+
+**Why:**
+- The fast read (the five Triton kernels, two read threads; 10.9× on a 10M read, as close to the reference as the
+  reference with another chunk size) was off by default in the Hub export, so `from_pretrained` users got the slow
+  read unless they knew the switch. The author's word on 2026-12-26: "switch to fast decoding".
+
+**Impact:**
+- A tree export's `config.json` now has `fast_read: true`: on a CUDA card with Triton the read's kernels run
+  around each forward; elsewhere (CPU, no Triton, other head sizes, under a gradient) each switch takes the torch
+  read, the same numbers to the bit. `from_pretrained(..., fast_read=False)` gives the reference read.
+- Both published tree models read fast by default since 08:31 UTC (Hub commits `287fc333` for
+  concept-tree-140m-12.2bt, `5bfcdc04` for 66.1bt; only `config.json` and `export_manifest.json` changed).
+  Checked first on an L40S from the 66.1bt release as downloaded plus `--set_fast_read`: the export and fast-read
+  tests with the real weights pass (72 passed, 1 skipped); `generate` at 300,007 tokens runs the kernels by default
+  (1.36M queries; none with `fast_read=False`), first call 22.6 s against 32.2 s, a follow-up 14.8 s against
+  32.8 s, peak 11.6 against 13.9 GB; its 32 answer tokens are the 25 Dec fast read's and the reference read's with
+  a quarter-size chunk (the yardstick), all three parting from the plain reference at token 12, a near-tie.
+
+**What changed:**
+- [changed] `scripts/export_hub_model.py` — `export_config` / `export` default `fast_read=True`; `--fast_read` /
+  `--no-fast_read` (default on); `--refresh_code` adds `fast_read: true` to an older export that lacks it.
+- [added] `--set_fast_read FOLDER` — sets only a published tree release's default (`config.json`; the manifest's
+  `config_changes`, `fast_read_changed_at` and the file's sha256); refuses a non-tree export or changed weights.
+- [changed] `evaluation/bench_hub_generate.py` — `--fast_read [on|off|config]` (config: the folder's own value);
+  rows record the value used and how many queries went through the read's kernels.
+- [fixed] `tests/test_build_reasoning_rows.py::test_list_facts_and_templates` expected the list sets before
+  `recall_512k` (added 2026-12-06); stale on dev since then.
+- [changed] `tests/test_hub_export.py`, `tests/test_fast_read_edges.py` — the default is on; a test of
+  `--set_fast_read`.
+
 ## [2026-12-25] - The two published tree models' tokenizer reads the same under 🤗 Transformers 4 and 5; `export_hub_model --refresh_tokenizer`
 
 **Why:**
