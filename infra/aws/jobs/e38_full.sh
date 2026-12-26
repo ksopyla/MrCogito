@@ -60,6 +60,7 @@ for ARM in "$@"; do
     tree_xl_scan_rr_open) ARMP="tree concept model, re-ranked opening, every row a bounded read";;
     tree_xl_learn) ARMP="tree concept model, learned summaries and next-concept loss";;
     e42) ARMP="concept tree with a thinking loop and a trained carry";;
+    e42_testread40) ARMP="concept tree with a thinking loop and a trained carry, two fifths of rows read through summaries";;
     *) ARMP="$ARM";; esac
   export E33N_PLAIN="$SZP $ARMP${E38_PLAIN_NOTE:+ $E38_PLAIN_NOTE}, $OPTP"
   export MC_WANDB_TAGS="$EXPT,$SIZE,$MIX,$ARM,opt-$OPT,seed$SEED${E38_BOARD:+,leaderboard}"
@@ -73,6 +74,10 @@ for ARM in "$@"; do
   DECAY=$(ls -d "$R"/decay/*/final 2>/dev/null | tail -1)
   LONG=$(ls -d "$R"/long/*/final 2>/dev/null | tail -1)
   [ -n "$LONG" ] || { echo "[e38_full] $ARM has no 64k model"; continue; }
+  # E38_NO_TESTS (E42 long stages, 2026-12-26): stop after training; the tests run at home (Odra), not on the node
+  if [ -n "${E38_NO_TESTS:-}" ]; then   # (the run folder is in S3 already: e33n_run.sh's first node keeps it there)
+    echo "[e38_full] $(ts) $ARM trained; tests left to home (E38_NO_TESTS)"; continue
+  fi
   export E33N_TOKENIZER="$D/$MIX/tokenizer" E33N_LONGDOCS="$D/$MIX" \
     E33N_LONGDOC_ARGS="--sources books,arxiv,doab,usgpo,hansard,pdfs,code_repos --eot 0 --tokenizer $D/$MIX/tokenizer"
   echo "[e38_full] $(ts) $ARM tests"

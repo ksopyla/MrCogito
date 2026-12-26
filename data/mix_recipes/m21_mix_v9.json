@@ -1,0 +1,772 @@
+{
+ "name": "m21mix_v9",
+ "tokenizer": "HuggingFaceTB/SmolLM2-135M",
+ "vocab_size": 49152,
+ "eot": 0,
+ "shard_tokens": 100000000,
+ "defaults": {
+  "val_fraction": 0.005,
+  "val_tokens": 2000000,
+  "val_min_docs": 40,
+  "min_chars_per_token": 2.0
+ },
+ "description": "E42 long stages (2026-12-26; author: \"Build and launch\"), from the E42a main stage's final weights: rows of 16,384 (phase decay, 3B tokens) then 65,536 (phase long, 1B), then m21mix_xl1_nat's rows of 262,144 in their own launch. About half of every 16k row is long single documents (m21mix_v6's pdfs, books, arXiv, open-access books, US government documents, Hansard, code repositories) and synthetic long-context tasks; the other half packs the main stage's reasoning-dense short text (maths, code, worked traces, questions, knowledge, web; m21mix_v8's scrubbed shards) and test-shaped single tool calls (first_call) with When2Call read once, so the long stages keep the main stage's skills and fix its function calls. The 64k rows: three quarters long documents and long tasks, a quarter packed short text.",
+ "decontamination": {
+  "ngram": 13,
+  "note": "v8 (2026-12-25, E42a main stage): v7's 15 test sets + BFCL (every category's questions, live ones too), When2Call's test and CRUXEval (code, input, output). The word 13-gram rule (\"ngram\") stays for the sources built with it; every source of the phase main is checked by 13-TOKEN windows (\"token_ngram\"): new sources as they are built (\"decontaminate\": \"tokens\"), reused ones scrubbed from their shards. A document is dropped when it holds half (\"token_frac\") of one test text's distinct windows. Short texts (2026-12-25 smoke build): a text is checked when it has at least 3 windows (15 tokens), and a document must hold at least min(its windows, 6) of them; CRUXEval's input and output fields (number lists such as [1, 2, 3, 4, 5]) are left out, its code is checked.",
+  "tests": [
+   {
+    "name": "arc_easy",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Easy/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "arc_challenge",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Challenge/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "sciq",
+    "repo": "allenai/sciq",
+    "files": "data/test-*.parquet",
+    "fields": [
+     "question",
+     "correct_answer",
+     "distractor1",
+     "distractor2",
+     "distractor3"
+    ],
+    "note": "not the support passage: the harness gives it in the prompt, and its textbook sentences (Graham's law, ...) matched 4 of 700 science traces on 2026-12-19 without any question or answer in common"
+   },
+   {
+    "name": "hellaswag",
+    "repo": "Rowan/hellaswag",
+    "files": "data/validation-*.parquet",
+    "fields": [
+     "ctx",
+     "endings"
+    ]
+   },
+   {
+    "name": "piqa",
+    "repo": "baber/piqa",
+    "files": "piqa_validation.parquet",
+    "fields": [
+     "goal",
+     "sol1",
+     "sol2"
+    ]
+   },
+   {
+    "name": "winogrande",
+    "repo": "allenai/winogrande",
+    "files": "winogrande_xl/validation-*.parquet",
+    "fields": [
+     "sentence",
+     "option1",
+     "option2"
+    ]
+   },
+   {
+    "name": "lambada",
+    "repo": "EleutherAI/lambada_openai",
+    "files": "default/test/*.parquet",
+    "fields": [
+     "text"
+    ]
+   },
+   {
+    "name": "gsm8k",
+    "repo": "openai/gsm8k",
+    "files": "main/test-*.parquet",
+    "fields": [
+     "question",
+     "answer"
+    ]
+   },
+   {
+    "name": "math500",
+    "repo": "HuggingFaceH4/MATH-500",
+    "files": "test.jsonl",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mmlu",
+    "repo": "cais/mmlu",
+    "files": "all/test-*.parquet",
+    "fields": [
+     "question",
+     "choices"
+    ]
+   },
+   {
+    "name": "math_test",
+    "repo": "EleutherAI/hendrycks_math",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mbpp",
+    "repo": "google-research-datasets/mbpp",
+    "files": "full/test-*.parquet",
+    "fields": [
+     "text",
+     "code"
+    ]
+   },
+   {
+    "name": "humaneval",
+    "repo": "openai/openai_humaneval",
+    "files": "openai_humaneval/test-*.parquet",
+    "fields": [
+     "prompt",
+     "canonical_solution"
+    ]
+   },
+   {
+    "name": "triviaqa",
+    "repo": "mandarjoshi/trivia_qa",
+    "files": "rc.nocontext/validation-*.parquet",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "bbh",
+    "repo": "lukaemon/bbh",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "input"
+    ]
+   },
+   {
+    "name": "bfcl",
+    "repo": "gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+    "files": "BFCL_v3_*.json",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "when2call",
+    "repo": "nvidia/When2Call",
+    "files": "test/*.jsonl",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "cruxeval",
+    "repo": "cruxeval-org/cruxeval",
+    "files": "test.jsonl",
+    "fields": [
+     "code"
+    ]
+   }
+  ],
+  "token_ngram": 13,
+  "token_frac": 0.5,
+  "token_min_windows": 6,
+  "token_min_size": 3
+ },
+ "sources": [
+  {
+   "name": "pdfs",
+   "repo": "allenai/dolma3_longmino_pool",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "books",
+   "repo": "common-pile/project_gutenberg_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "arxiv",
+   "repo": "common-pile/arxiv_papers_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "doab",
+   "repo": "common-pile/doab_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "usgpo",
+   "repo": "common-pile/usgpo_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "hansard",
+   "repo": "common-pile/uk_hansard_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "code_repos",
+   "repo": "common-pile/stackv2_edu_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "multihop_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "lookup_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "recall_16k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "multihop_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "lookup_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "recall_64k",
+   "kind": "external",
+   "built_in": "m21mix_v6",
+   "note": "reused from m21mix_v6 (built in m21mix_v5); its shards scrubbed by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, all of them"
+  },
+  {
+   "name": "dm_tinygsm_mind",
+   "repo": "allenai/dolmino-mix-1124",
+   "domain": "maths",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "nemotron_cc_math",
+   "repo": "nvidia/Nemotron-CC-Math-v1",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "dm_mathcoder2",
+   "repo": "allenai/dolmino-mix-1124",
+   "domain": "maths",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "trace_omi2",
+   "repo": "nvidia/OpenMathInstruct-2",
+   "domain": "maths",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "math_textbooks",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "swallow_code",
+   "repo": "allenai/dolma3.5_pool",
+   "domain": "code",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "code_concepts",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+   "domain": "code",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "code_files",
+   "repo": "common-pile/stackv2_edu_filtered",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "trace_omr",
+   "repo": "nvidia/OpenMathReasoning",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "trace_ot3_math",
+   "repo": "open-thoughts/OpenThoughts3-1.2M",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "trace_stem",
+   "repo": "nvidia/Nemotron-Post-Training-Dataset-v1",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "trace_ln_code",
+   "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "rqa",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "dm_flan",
+   "repo": "allenai/dolmino-mix-1124",
+   "domain": "qa",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "nemotron_cc_dqa",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "wiki_rewrite",
+   "repo": "nvidia/Nemotron-Pretraining-Specialized-v1",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "dm_stackexchange",
+   "repo": "allenai/dolmino-mix-1124",
+   "domain": "qa",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "nemotron_cc_hq",
+   "repo": "nvidia/Nemotron-CC-v2",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "dclm_edu",
+   "repo": "HuggingFaceTB/dclm-edu",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "tc_nemo_v4",
+   "repo": "nvidia/Nemotron-SFT-Agentic-v4",
+   "domain": "agentic",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "tc_when2call",
+   "repo": "nvidia/When2Call",
+   "domain": "agentic",
+   "kind": "external",
+   "built_in": "m21mix_v8",
+   "decontaminate": true,
+   "note": "reused from m21mix_v8 (already scrubbed there); scrubbed again by the 13-token rule into this folder by infra/aws/jobs/m21v9_data_build.sh, only the shards the phase decay needs x 3"
+  },
+  {
+   "name": "tc_fc_toucan_mt",
+   "kind": "tools",
+   "repo": "Agent-Ark/Toucan-1.5M",
+   "files": [
+    "Kimi-K2/*.parquet",
+    "Qwen3/*.parquet"
+   ],
+   "tools_column": "available_tools",
+   "id_column": "uuid",
+   "system": "drop",
+   "target_tokens": 33000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "tc_toucan_mt's conversations in the tool renderer's first_call mode (scripts/build_m21_mix.py, commit 6baa56ae): one short document a conversation in the layout of a single-question tool test (BFCL's) - tools, the first user turn, the first assistant turn when it calls a tool and comes straight after the task; system text and everything after the call dropped. The function-call fix the author chose on 2026-12-26 (\"Fix in long stages\"): the main stage's calls fell to 0 because When2Call's no-call rows were the only ones in the test's layout. Same licence and test filter as tc_toucan_mt.",
+   "first_call": true
+  },
+  {
+   "name": "tc_fc_nemo_v4",
+   "kind": "tools",
+   "repo": "nvidia/Nemotron-SFT-Agentic-v4",
+   "id_column": "uuid",
+   "target_tokens": 33000000.0,
+   "domain": "agentic",
+   "decontaminate": "tokens",
+   "note": "tc_nemo_v4's conversations in the tool renderer's first_call mode (scripts/build_m21_mix.py, commit 6baa56ae): one short document a conversation in the layout of a single-question tool test (BFCL's) - tools, the first user turn, the first assistant turn when it calls a tool and comes straight after the task; system text and everything after the call dropped. The function-call fix the author chose on 2026-12-26 (\"Fix in long stages\"): the main stage's calls fell to 0 because When2Call's no-call rows were the only ones in the test's layout. Same licence and test filter as tc_nemo_v4.",
+   "first_call": true,
+   "files": "data/tool_calling.jsonl"
+  }
+ ],
+ "phases": {
+  "decay": {
+   "seq_len": 16384,
+   "rule": "doc",
+   "seed": 5042,
+   "tokens": 3000000000.0,
+   "train": [
+    {
+     "name": "pdfs",
+     "weight": 0.14,
+     "rule": "doc"
+    },
+    {
+     "name": "books",
+     "weight": 0.1,
+     "rule": "doc"
+    },
+    {
+     "name": "arxiv",
+     "weight": 0.04,
+     "rule": "doc"
+    },
+    {
+     "name": "doab",
+     "weight": 0.03,
+     "rule": "doc"
+    },
+    {
+     "name": "usgpo",
+     "weight": 0.03,
+     "rule": "doc"
+    },
+    {
+     "name": "hansard",
+     "weight": 0.02,
+     "rule": "doc"
+    },
+    {
+     "name": "code_repos",
+     "weight": 0.09,
+     "rule": "doc"
+    },
+    {
+     "name": "multihop_16k",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "lookup_16k",
+     "weight": 0.015,
+     "rule": "stream"
+    },
+    {
+     "name": "recall_16k",
+     "weight": 0.015,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_tinygsm_mind",
+     "weight": 0.073,
+     "rule": "stream"
+    },
+    {
+     "name": "nemotron_cc_math",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_mathcoder2",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_omi2",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "math_textbooks",
+     "weight": 0.015,
+     "rule": "stream"
+    },
+    {
+     "name": "swallow_code",
+     "weight": 0.04,
+     "rule": "stream"
+    },
+    {
+     "name": "code_concepts",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "code_files",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_omr",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_ot3_math",
+     "weight": 0.01,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_stem",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_ln_code",
+     "weight": 0.01,
+     "rule": "stream"
+    },
+    {
+     "name": "rqa",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_flan",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "nemotron_cc_dqa",
+     "weight": 0.02,
+     "rule": "stream"
+    },
+    {
+     "name": "wiki_rewrite",
+     "weight": 0.015,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_stackexchange",
+     "weight": 0.01,
+     "rule": "stream"
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "weight": 0.04,
+     "rule": "stream"
+    },
+    {
+     "name": "dclm_edu",
+     "weight": 0.0205,
+     "rule": "stream"
+    },
+    {
+     "name": "tc_fc_toucan_mt",
+     "weight": 0.01,
+     "rule": "stream"
+    },
+    {
+     "name": "tc_fc_nemo_v4",
+     "weight": 0.01,
+     "rule": "stream"
+    },
+    {
+     "name": "tc_nemo_v4",
+     "weight": 0.005,
+     "rule": "stream"
+    },
+    {
+     "name": "tc_when2call",
+     "weight": 0.0015,
+     "rule": "stream"
+    }
+   ],
+   "eval": [
+    {
+     "name": "pdfs",
+     "rows": 16
+    },
+    {
+     "name": "books",
+     "rows": 16
+    },
+    {
+     "name": "code_repos",
+     "rows": 16
+    },
+    {
+     "name": "dm_tinygsm_mind",
+     "rows": 16
+    },
+    {
+     "name": "swallow_code",
+     "rows": 16
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "rows": 16
+    }
+   ]
+  },
+  "long": {
+   "seq_len": 65536,
+   "rule": "doc",
+   "seed": 6042,
+   "tokens": 1000000000.0,
+   "train": [
+    {
+     "name": "pdfs",
+     "weight": 0.235,
+     "rule": "doc"
+    },
+    {
+     "name": "books",
+     "weight": 0.22,
+     "rule": "doc"
+    },
+    {
+     "name": "arxiv",
+     "weight": 0.03,
+     "rule": "doc"
+    },
+    {
+     "name": "doab",
+     "weight": 0.03,
+     "rule": "doc"
+    },
+    {
+     "name": "usgpo",
+     "weight": 0.03,
+     "rule": "doc"
+    },
+    {
+     "name": "code_repos",
+     "weight": 0.12,
+     "rule": "doc"
+    },
+    {
+     "name": "multihop_64k",
+     "weight": 0.045,
+     "rule": "stream"
+    },
+    {
+     "name": "lookup_64k",
+     "weight": 0.025,
+     "rule": "stream"
+    },
+    {
+     "name": "recall_64k",
+     "weight": 0.025,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_tinygsm_mind",
+     "weight": 0.05,
+     "rule": "stream"
+    },
+    {
+     "name": "swallow_code",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "trace_stem",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "dm_flan",
+     "weight": 0.03,
+     "rule": "stream"
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "weight": 0.1,
+     "rule": "stream"
+    }
+   ],
+   "eval": [
+    {
+     "name": "pdfs",
+     "rows": 8
+    },
+    {
+     "name": "books",
+     "rows": 8
+    },
+    {
+     "name": "code_repos",
+     "rows": 8
+    }
+   ]
+  }
+ }
+}

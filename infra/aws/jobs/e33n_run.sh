@@ -88,6 +88,23 @@ SYNC=""
 if [ -n "$S3R" ]; then ( while sleep 900; do sync_up; done ) & SYNC=$!; fi
 finish() { [ -n "$SYNC" ] && kill "$SYNC" 2>/dev/null; sync_up; }
 
+# a multi-node job (E42 long stages, 2026-12-26): only the first node's process writes a phase's final weights, so the
+# next phase on the other nodes would start from nothing. The first node marks the phase in S3 once its run folder is
+# there (NAME_final.json); the others wait for the mark (up to 40 min) and take the phase's folder, checkpoints left out.
+mark_final() {
+  [ -n "$S3R" ] && [ "${MC_NODE_RANK:-0}" = 0 ] && [ "${MC_NODES:-1}" -gt 1 ] || return 0
+  echo "{\"phase\": \"$1\", \"done\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "$R/${1}_final.json"
+  aws s3 cp --only-show-errors "$R/${1}_final.json" "$S3R/${1}_final.json" || true
+}
+await_final() {
+  [ -n "$S3R" ] && [ "${MC_NODE_RANK:-0}" != 0 ] || return 0
+  ls "$R/$1"/*/final/model.safetensors >/dev/null 2>&1 && return 0
+  local i
+  for i in $(seq 1 240); do aws s3 ls "$S3R/${1}_final.json" >/dev/null 2>&1 && break; sleep 10; done
+  aws s3 sync --only-show-errors "$S3R/$1/" "$R/$1/" --exclude "*/checkpoint-*" || true
+  log "$1: final weights taken from S3 ($(ls -d "$R/$1"/*/final 2>/dev/null | tail -1))"
+}
+
 # newest complete checkpoint of a phase (trainer_state.json is written last; a half-copied one from S3 has none)
 newest_ck() {
   local d
@@ -226,6 +243,7 @@ if [ -z "$DECAY" ]; then
   echo "$CMD" > "$R/decay.cmd"
   log "decay start"
   phase decay "$CMD" || { log "decay FAILED"; tail -40 "$R/decay.log"; finish; exit 1; }
+  sync_up; mark_final decay; await_final decay
   DECAY=$(ls -d "$R"/decay/*/final | tail -1)
 fi
 log "decay done: $DECAY"
@@ -239,6 +257,7 @@ if [ -n "${E33N_LONG:-}" ]; then
     echo "$CMD" > "$R/long.cmd"
     log "long start"
     phase long "$CMD" || { log "long FAILED"; tail -40 "$R/long.log"; finish; exit 1; }
+    sync_up; mark_final long; await_final long
     LONG=$(ls -d "$R"/long/*/final | tail -1)
   fi
   log "long done: $LONG"

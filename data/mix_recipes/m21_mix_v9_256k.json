@@ -1,0 +1,300 @@
+{
+ "name": "m21mix_v9_256k",
+ "tokenizer": "HuggingFaceTB/SmolLM2-135M",
+ "vocab_size": 49152,
+ "eot": 0,
+ "shard_tokens": 100000000,
+ "defaults": {
+  "val_fraction": 0.005,
+  "val_tokens": 2000000,
+  "val_min_docs": 40,
+  "min_chars_per_token": 2.0
+ },
+ "description": "E42's last long stage (2026-12-26): rows of 262,144 tokens, three quarters natural long documents (books, US government documents, open-access books, pdfs, code repositories, arXiv) and a quarter short web text packed in (DCLM-edu, Nemotron-CC high quality) - the 141.5M model's interim 256k recipe (m21mix_xl1_natrep, 2026-12-16), its shards scrubbed by the main stage's 13-token test filter into this folder (infra/aws/jobs/m21v9_data_build.sh). 0.5B tokens. Not in it: the spec's long worked solutions in 10 % of the rows (protocol N7, never built).",
+ "decontamination": {
+  "ngram": 13,
+  "note": "v8 (2026-12-25, E42a main stage): v7's 15 test sets + BFCL (every category's questions, live ones too), When2Call's test and CRUXEval (code, input, output). The word 13-gram rule (\"ngram\") stays for the sources built with it; every source of the phase main is checked by 13-TOKEN windows (\"token_ngram\"): new sources as they are built (\"decontaminate\": \"tokens\"), reused ones scrubbed from their shards. A document is dropped when it holds half (\"token_frac\") of one test text's distinct windows. Short texts (2026-12-25 smoke build): a text is checked when it has at least 3 windows (15 tokens), and a document must hold at least min(its windows, 6) of them; CRUXEval's input and output fields (number lists such as [1, 2, 3, 4, 5]) are left out, its code is checked.",
+  "tests": [
+   {
+    "name": "arc_easy",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Easy/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "arc_challenge",
+    "repo": "allenai/ai2_arc",
+    "files": "ARC-Challenge/test-*.parquet",
+    "fields": [
+     "question",
+     "choices.text"
+    ]
+   },
+   {
+    "name": "sciq",
+    "repo": "allenai/sciq",
+    "files": "data/test-*.parquet",
+    "fields": [
+     "question",
+     "correct_answer",
+     "distractor1",
+     "distractor2",
+     "distractor3"
+    ],
+    "note": "not the support passage: the harness gives it in the prompt, and its textbook sentences (Graham's law, ...) matched 4 of 700 science traces on 2026-12-19 without any question or answer in common"
+   },
+   {
+    "name": "hellaswag",
+    "repo": "Rowan/hellaswag",
+    "files": "data/validation-*.parquet",
+    "fields": [
+     "ctx",
+     "endings"
+    ]
+   },
+   {
+    "name": "piqa",
+    "repo": "baber/piqa",
+    "files": "piqa_validation.parquet",
+    "fields": [
+     "goal",
+     "sol1",
+     "sol2"
+    ]
+   },
+   {
+    "name": "winogrande",
+    "repo": "allenai/winogrande",
+    "files": "winogrande_xl/validation-*.parquet",
+    "fields": [
+     "sentence",
+     "option1",
+     "option2"
+    ]
+   },
+   {
+    "name": "lambada",
+    "repo": "EleutherAI/lambada_openai",
+    "files": "default/test/*.parquet",
+    "fields": [
+     "text"
+    ]
+   },
+   {
+    "name": "gsm8k",
+    "repo": "openai/gsm8k",
+    "files": "main/test-*.parquet",
+    "fields": [
+     "question",
+     "answer"
+    ]
+   },
+   {
+    "name": "math500",
+    "repo": "HuggingFaceH4/MATH-500",
+    "files": "test.jsonl",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mmlu",
+    "repo": "cais/mmlu",
+    "files": "all/test-*.parquet",
+    "fields": [
+     "question",
+     "choices"
+    ]
+   },
+   {
+    "name": "math_test",
+    "repo": "EleutherAI/hendrycks_math",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "problem",
+     "solution"
+    ]
+   },
+   {
+    "name": "mbpp",
+    "repo": "google-research-datasets/mbpp",
+    "files": "full/test-*.parquet",
+    "fields": [
+     "text",
+     "code"
+    ]
+   },
+   {
+    "name": "humaneval",
+    "repo": "openai/openai_humaneval",
+    "files": "openai_humaneval/test-*.parquet",
+    "fields": [
+     "prompt",
+     "canonical_solution"
+    ]
+   },
+   {
+    "name": "triviaqa",
+    "repo": "mandarjoshi/trivia_qa",
+    "files": "rc.nocontext/validation-*.parquet",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "bbh",
+    "repo": "lukaemon/bbh",
+    "files": "*/test-*.parquet",
+    "fields": [
+     "input"
+    ]
+   },
+   {
+    "name": "bfcl",
+    "repo": "gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+    "files": "BFCL_v3_*.json",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "when2call",
+    "repo": "nvidia/When2Call",
+    "files": "test/*.jsonl",
+    "fields": [
+     "question"
+    ]
+   },
+   {
+    "name": "cruxeval",
+    "repo": "cruxeval-org/cruxeval",
+    "files": "test.jsonl",
+    "fields": [
+     "code"
+    ]
+   }
+  ],
+  "token_ngram": 13,
+  "token_frac": 0.5,
+  "token_min_windows": 6,
+  "token_min_size": 3
+ },
+ "sources": [
+  {
+   "name": "books",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "usgpo",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "doab",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "pdfs",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "code_repos",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "arxiv",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "dclm_edu",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  },
+  {
+   "name": "nemotron_cc_hq",
+   "kind": "external",
+   "built_in": "m21mix_xl1_natrep",
+   "note": "reused from m21mix_xl1_natrep (2026-12-16; its shards re-cut at 262,144 from m21mix_xl1 and m21mix_v6), every shard scrubbed by the 13-token rule into this folder"
+  }
+ ],
+ "phases": {
+  "long": {
+   "seq_len": 262144,
+   "rule": "doc",
+   "seed": 4042,
+   "tokens": 500000000.0,
+   "train": [
+    {
+     "name": "books",
+     "weight": 0.195,
+     "rule": "doc"
+    },
+    {
+     "name": "usgpo",
+     "weight": 0.15,
+     "rule": "doc"
+    },
+    {
+     "name": "doab",
+     "weight": 0.105,
+     "rule": "doc"
+    },
+    {
+     "name": "pdfs",
+     "weight": 0.1875,
+     "rule": "stream"
+    },
+    {
+     "name": "code_repos",
+     "weight": 0.075,
+     "rule": "stream"
+    },
+    {
+     "name": "arxiv",
+     "weight": 0.0375,
+     "rule": "stream"
+    },
+    {
+     "name": "dclm_edu",
+     "weight": 0.108561,
+     "rule": "stream"
+    },
+    {
+     "name": "nemotron_cc_hq",
+     "weight": 0.141439,
+     "rule": "stream"
+    }
+   ],
+   "eval": [
+    {
+     "name": "books",
+     "rows": 4
+    },
+    {
+     "name": "usgpo",
+     "rows": 4
+    },
+    {
+     "name": "doab",
+     "rows": 4
+    }
+   ]
+  }
+ }
+}
