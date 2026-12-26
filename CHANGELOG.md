@@ -15,6 +15,27 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-26] - `bench_long_baselines --engine transformers`: hybrid models vLLM cannot serve (Olmicro)
+
+**Why:**
+- The 0.5B results page lacked Ai2's Olmicro (most of its layers keep a fixed-size state, so it competes on speed and
+  memory) and SmolLM3-3B. vLLM 0.36.0 has no Olmicro, so the long-read comparison needed a second engine.
+
+**Impact:**
+- Olmicro-450M and 810M and SmolLM3-3B-Base measured on one L40S on the 25 Dec text, 256k → 2M tokens (node
+  speed-cmp4-l40s, 21:18–21:46 UTC, ≈ $1). Reads at 2M: Olmicro-450M 163 s, 810M 324 s (24 GB of cache each);
+  SmolLM3 65 s at 256k and does not fit at 512k on 48 GB (vLLM: 36.1 GB of cache needed, 35.4 left at 97 %). None
+  finds the planted numbers past its 64k window; all three find both at 16k. Rows on S3 runs/speed/speed-cmp4-l40s/.
+
+**What changed:**
+- [added] `evaluation/bench_long_baselines.py` `--engine transformers`: the model's remote code pinned to a full
+  commit (`--revision`, refused without one for a Hub id), its document read in `--chunk` pieces into a cache
+  allocated once (a subclass of the model's own cache class), flash-attn's causal kernel against the cache, the
+  follow-up from the document's end (attention cache cut back, fixed states restored); `--check_len` compares one
+  forward with the pieces. The prompts are shared by both engines (`length_prompts`).
+- [added] `tests/test_bench_long_baselines.py`: the attention of a piece is the last rows of full causal attention,
+  the cache appends and goes back, the prompts are the vLLM loop's, a Hub id needs a pinned commit.
+
 ## [2026-12-26] - Tree exports read fast by default (`fast_read: true`); `export_hub_model --set_fast_read`
 
 **Why:**
