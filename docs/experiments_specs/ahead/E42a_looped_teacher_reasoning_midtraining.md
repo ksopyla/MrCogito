@@ -309,6 +309,13 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   test questions are in it). For the long-stage plan: two sources, Toucan Kimi-K2 + Qwen3 and Nemotron v4
   tool_calling with `"first_call": true`, ≈ 60M tokens (≈ 60k documents, about four call documents per
   When2Call row), When2Call kept once; checked by BFCL simple and irrelevance and When2Call after the decay.
+- **2026-12-26 20:52 UTC — main stage done** (checkpoint-42915, 45B tokens from the 80B trunk, 125B in all;
+  25.9 h on the EFA pair, ≈ $1,331, E42 total ≈ $4,592 of the $6,000 cap). Held-out loss (W&B eval) fell through
+  the decay from 1.340 to 1.1193 at step 42,670 (learning rate 2.4e-04); no reclaims after launch, two laptop login
+  expiries waited out by the keeper. The nodes shut themselves down; both Elastic IPs released at 21:00 UTC.
+  Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
+  WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
+  then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
 
 ## Result
 
