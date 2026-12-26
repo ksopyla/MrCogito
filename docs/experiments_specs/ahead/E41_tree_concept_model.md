@@ -6052,5 +6052,68 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   rows (more steps) instead of in their place. (1) without (2) = the plot gains need a tenth: part J stays with its
   costs. **Order.** Card 0 after the control's second seed's last tests (its queue, PID 1547102); card 2: N15.
 
+- **2026-12-26 10:32 UTC, N20 kept: with the plot rows at half their share both of N19's costs go and every gain stays inside
+  its mark, so part J takes N20's shares (plain rows 0.85, cold items 0.10, plots 0.05).** Trained 23:11:57 – 05:21:08
+  UTC on card 0, tests done 10:21:39 UTC (`Cache/e41/release_pull/cpt_N20half`). **(1) The costs go, met:** the 64k
+  documents +0.0002 [−0.0013, +0.0017] nats a token against the control (−0.0001 against its second seed; N19
+  +0.0022), −0.0021 [−0.0032, −0.0010] against N19; frequent words 36.0 (≥ 33; N19 23.7, the control 38.0 / 36.7;
+  +12.3 [+6.3, +18.3] against N19). **(2) The gains stay, met:** SQuAD 16k 29.1 (≥ 27; N19 33.4, −4.3 [−10.0, +1.0];
+  against the control +11.0 [+2.3, +20.0]), HotpotQA 21 (≥ 20; N19 25, −4.0 [−9.0, +0.0]; the control 14); held-out
+  plot questions from far 26.5 % (≥ 25; N19 29.2, the control 12.8), in the end block 20.5 (23.5, 9.6), straight after
+  the plot 32.0 (33.4, 21.0); the RULER 16k mean 56.7, −0.50 [−1.63, +0.68] against N19 (bar −1.5), +7.93 [+6.07,
+  +9.84] and +6.62 [+4.86, +8.45] against the control's two seeds; held-out cold items asked / statement / quiz 83.0 /
+  84.0 / 86.2 (N19 82.6 / 81.0 / 86.6). **(3) No harm, met:** core 50.16 (N19 50.19; the control 47.86 / 47.38; SciQ
+  84.2), the far read 28 / 27 / 27 later digits of 28 at 512k / 1M / 2M (28 / 26 / 26), the 64k documents
+  summaries-only −0.0007 against the control. **Reported:** the one long ID 57 (N19 63; the two control seeds 28 /
+  59), keyed long IDs 29 (27; 9 / 5), the name chain 2.0; against N19 the one task paired below is the first multikey
+  task, −7.0 [−12.0, −2.0]; the passage probe gold passage 72 → 71 %, the swapped answer copied 42.7 → 34.7 %, the full
+  prompt 36 → 31 % (the control 52 / 20 / 21); the summaries' share at 64k 57.2 % (57.3), RULER through the summaries
+  8.5 (8.3), held-out solutions 0.247 / 62.0 %. **Reading** (the 22:38 entry's): (1) and (2) with (3), so N20's shares
+  replace N19's in part J. Halving the plots costs the passages about four points each and the plot questions from far
+  three, inside the marks; the frequent-words task and the plain documents come back to the control.
+- **2026-12-26 10:32 UTC, N15 not kept: the chain rows teach the first step of a chain in our wording and nothing on RULER's
+  name chain, where the reply copies the worked example's names.** Trained 22:28:17 – 04:59:04 UTC on card 2, tests
+  done 10:23:26 UTC (`Cache/e41/release_pull/cpt_N15chain`, `Cache/e41/chain_rows/heldout_N15chain.json`). **(1)
+  Missed:** RULER's name chain at 16k 1.8 (≥ 15; the control 2.2 / 1.6, N14 1.6; +0.2 [−0.4, +1.0] against N14); of the
+  504 names the replies write, 490 have three letters (the worked example's) and 14 five (the document's), as for every
+  model so far. **(2) Half met:** held-out chains asked for the first time (95): the first name right 68.4 % (≥ 60; the
+  control 21.1, N14 29.5), the whole list 12.6 % (≥ 30; 0.0, 2.1), tokens right 88.4 (80.8, 81.5); cold after the last
+  link 12.5 / 63.9 % whole / first name (72), at the end when never asked 13.0 / 82.6 (23); at the end with the list
+  already written in the row 79.2 / 95.8 (the control 70.8 / 83.3, N14 75.0 / 90.3). **(3) Met against N14:** the one
+  long ID 63 (63), the rows' single facts cold 83.0 and at the end 94.8 % (N14 82.1 / 94.2), the RULER 16k mean 55.7,
+  +0.06 [−0.69, +0.84]. **(4) No harm, met:** core 48.47 (the control 47.86), the far read 28 / 27 / 26 (28 / 26 / 26),
+  the 64k documents −0.0008 [−0.0024, +0.0008] normal and −0.0016 summaries-only against the control, the end block
+  94.8 (80.2). Also: the summaries' share at 64k 57.3 % (N14 57.1), RULER through the summaries 8.2 (8.0), held-out
+  solutions 0.250 / 62.6 %, RULER's ID wording 19 % (17). **Reading.** As N14's form: learned in our words, not carried
+  to RULER's text. The model now finds the name that holds the value two times in three and the whole list one time in
+  eight, so it takes the first link and loses the later ones; on RULER the reply's names come from the worked example,
+  not from a lookup. The chain rows stay out of part J. A free check runs the name chain with the worked example cut
+  (`ruler_noexample.sh`, card 2 since 10:25:53 UTC; the control wrote the filler's nouns there, 0.0): if N15 writes the
+  document's names without the example, the barrier is the example, not the step.
+- **2026-12-26 10:32 UTC, the control's second seed settles N9: selection holds at matched seeds.** Selected rows against
+  random rows with the same seed: RULER 16k +2.46 [+1.29, +3.82] at seed 42 and +1.88 [+0.68, +3.08] at seed 43
+  (`N9s2sel` against `N9s2ctrl`); across seeds the gain shrinks to +1.15 [−0.15, +2.50], so the seed is part of a
+  RULER comparison and pairs are matched by seed. At seed 43 core moves −0.18 (47.20 against 47.38, not the −0.66
+  read against the other seed), the 64k documents +0.0014 [−0.0001, +0.0027]. The lever is a retrieval lever as read on
+  22 December, now with its control.
+- **2026-12-26 10:32 UTC, N21 and N22 set before either has a result (N21 started 10:29:50 UTC): part J (N20's shares) with each of the two kept levers not yet
+  composed.** Same start (C2rep50), 600 rows of 128k, 1,200 steps, schedule, seed 42 and tests as N20
+  (`Cache/ops/make_comp_pool3.py`, `queue_n21.sh`, `queue_n22.sh`). The labels N21 and N22 are unused on every
+  branch and on Odra (checked 10:27 UTC; N22 only inside two binary files). **N21 = N9's selected rows as the plain
+  rows** (`m21xl128_mixcomp3_home`: selected .85, cold items .10, plots .05; card 0, training since 10:29:50 UTC).
+  **Marks against N20.** (1) The RULER 16k mean ≥ N20's + 1.0 paired, with the interval above zero (selection gave
+  +2.5 and +1.9 at matched seeds on plain rows). (2) Part J's gains stay: SQuAD and HotpotQA within 5 of N20 (29.1 /
+  21), held-out cold items within 5 (83.0 / 84.0 / 86.2), plot questions from far within 5 (26.5). (3) No harm against
+  the control: core ≥ N20's − 0.5, the 64k documents ≤ +0.002 normal and summaries-only, the far read within 1 later
+  digit, frequent words ≥ 33. **Readings.** All met = part J's plain rows become the selected rows. (1) missed with
+  (2) and (3) met = selection does not add on top of the cold and plot rows: part J stays. (3) missed = a stated cost.
+  **N22 = worked solutions at a tenth** (`m21xl128_mixcomp4_home`: plain rows .75, cold items .10, plots .05, N7's
+  OpenMathReasoning solutions .10; card 2, waiting on its lock behind the no-example check). At a fifth (N7) they lifted
+  the summaries' share on held-out solutions 62.7 → 68.5 % and RULER +1.59 [+0.19, +3.06], and cost the 64k
+  documents +0.0022 [+0.0008, +0.0036] and core −0.58. **Marks against N20.** (1) The summaries' share on held-out
+  solutions ≥ 65 % (N20 62.0). (2) Part J's gains stay as for N21, and the RULER mean not under N20's by more than 1.5
+  paired. (3) No harm as for N21. **Readings.** All met = a tenth worked solutions joins part J (plain rows 0.75).
+  (1) missed = at a tenth the summaries' gain is gone: part J stays. (3) missed = a stated cost, the same choice as N19.
+
 ## Result
 <Filled in after, by experiment-track.>
