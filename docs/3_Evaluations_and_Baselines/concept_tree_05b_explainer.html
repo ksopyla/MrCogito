@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The 0.5B Concept Tree</title>
-<meta name="claude:search" content="An interactive explainer of the 0.5B concept tree language model, which writes a tree of summaries while it reads and answers by walking down that tree. A reader asks a short story questions and steps through the walk, drags a slider to compare reading cost with document length, explores why one summary can stand for many words, steps through the 40-layer model and its two loops, follows the training stages, compares results and takes a short quiz. White page with indigo, ochre and teal diagrams, like an illustrated blog post or visual guide.">
+<meta name="claude:search" content="An interactive explainer of the 0.5B concept tree language model, which writes a tree of summaries while it reads and answers by walking down that tree. A reader asks a short story questions and steps through the walk, drags a slider to compare reading cost with document length, explores why one summary can stand for many words, steps through the 40-layer model and its two loops, follows the training stages, and compares results. White page with indigo, ochre and teal diagrams, like an illustrated blog post or visual guide.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -183,17 +183,6 @@ svg .lab{font-weight:600;fill:var(--ink)}
 .hb .bt .na{color:var(--ink2);position:static;display:block;white-space:normal;line-height:1.3}
 .hb .bt .in{color:var(--on);font-weight:600}
 
-/* quiz */
-.qz{display:grid;gap:16px;margin-top:10px}
-.qi{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:16px 18px}
-.qi h3{font-size:18px;font-family:Inter,system-ui,sans-serif;font-weight:600}
-.qo{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.qo button{text-align:left;padding:8px 14px;line-height:1.35}
-.qo button.right{border-color:var(--good);box-shadow:inset 0 0 0 1.5px var(--good)}
-.qo button.wrong{border-color:var(--bad);opacity:.8}
-.qe{margin-top:10px;font-size:15px;color:var(--ink2);display:none;max-width:70ch}
-.qi.done .qe{display:block}
-.score{font-size:16px;color:var(--ink2);margin-top:8px}
 .method p{font-size:14.5px;color:var(--ink2);max-width:92ch}
 footer{font-size:13.5px;color:var(--ink2)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -203,7 +192,7 @@ footer{font-size:13.5px;color:var(--ink2)}
 
 <header class="band hero">
 <div class="wrap">
-<div class="kick">Draft for teaching · numbers as of 26 December 2026 · the model is not released yet</div>
+<div class="kick">For a lecture and the blog · numbers as of 26 December 2026 · the model is not released yet</div>
 <h1>The 0.5B Concept Tree</h1>
 <p class="lede">A language model of 0.49 billion weights that <b>writes a tree of summaries while it reads</b>, like a student keeping a notebook, and answers by <b>walking down that tree</b> instead of rereading every page. Ask the little story below a question and step through the walk: <span class="o">indigo</span> is followed deeper, <span class="c">ochre</span> is read as one summary, <span class="t">teal</span> is read word for word.</p>
 
@@ -255,7 +244,7 @@ footer{font-size:13.5px;color:var(--ink2)}
 </header>
 
 <nav class="links" aria-label="Sections">
-<a href="#scale">Why it scales</a><a href="#summary">How a summary works</a><a href="#model">The model</a><a href="#train">Training</a><a href="#where">Where it stands</a><a href="#quiz">Check yourself</a><a href="#method">How we measured</a>
+<a href="#scale">Why it scales</a><a href="#summary">How a summary works</a><a href="#model">The model</a><a href="#train">Training</a><a href="#where">Where it stands</a><a href="#method">How we measured</a>
 </nav>
 
 <section class="band" id="scale">
@@ -374,22 +363,13 @@ footer{font-size:13.5px;color:var(--ink2)}
 </div>
 </section>
 
-<section class="band tint2" id="quiz">
-<div class="wrap">
-<h2>Check yourself</h2>
-<p>Five questions on the ideas above. Pick an answer to see why.</p>
-<div class="qz" id="qz"></div>
-<div class="score" id="qscore"></div>
-</div>
-</section>
-
-<section class="band method" id="method">
+<section class="band tint2 method" id="method">
 <div class="wrap">
 <h2 style="font-size:26px">How we measured</h2>
 <p><b>Speed and memory:</b> one 48 GB NVIDIA L40S, bf16, 25 December 2026; outside models on vLLM, ours on its own code; reading time is one pass over the whole document. Writing speed: RTX 3090, greedy decoding with CUDA graphs, two thinking passes.</p>
 <p><b>Benchmarks:</b> our lm-evaluation harness with identical settings for every model. GSM8K 8-shot, strict match; MMLU 5-shot; classic tasks are the mean of ARC-Easy, ARC-Challenge, HellaSwag, LAMBADA, PIQA, SciQ and WinoGrande. GSM8K was checked for overlap with our training data: on the 1,264 questions never found there the score is the same, 36.2 %.</p>
 <p><b>Hidden numbers:</b> 7-digit numbers planted in long documents and asked for at the end, scored digit by digit, on our 141.5M concept trees; the 2-of-2 recall to 2M tokens is the published concept-tree-140m-66.1bt.</p>
-<footer>Meridian21 Lab · draft for teaching and the blog · the 0.5B weights are published after the long stages</footer>
+<footer>Meridian21 Lab · for lectures, the blog and team discussion · the 0.5B weights are published after the long stages</footer>
 </div>
 </section>
 
@@ -705,19 +685,6 @@ const drawRes=()=>{const m=RS.find(x=>x.k===rsel);const nums=m.v.map(x=>x[1]).fi
   return `<div class="hb${us?' us':''}"><div class="nm">${n}<small>${TK[n]||''}${over?' · too big for one 48 GB card':''}</small></div><div class="bt">${v==null?`<span class="na">${why}</span>`:`<i style="width:${w}%"></i>${lab}`}</div></div>`}).join('')};
 for(const b of $$('#rseg button'))b.addEventListener('click',()=>{press($('#rseg'),b);rsel=b.dataset.k;drawRes()});
 
-/* ---------------- quiz ---------------- */
-const QZ=[
-{q:'A document grows from 1M to 8M tokens. How much more does each new token read in the reading layer?',o:['About 8 times more','Nearly the same: one more tree level, a few hundred more summaries','About 64 times more'],a:1,e:'Each level of the tree covers 8 times more text, and the walk follows at most 64 nodes a level, so 8 times more text adds one level and a few hundred summary entries. Only the quick key check, one per concept, grows with the text.'},
-{q:'Why can one summary entry stand in for many words?',o:['Its score is what its members would draw together, computed from their count, mean key and spread','It keeps the single most important word','It averages the values, so its score does not matter'],a:0,e:'A summary keeps n, the mean key, the spread and the mean value. log n + q · mean / √d + |q|² · spread / (2d) is the log of the attention its n members would get together if their keys sat in a bell curve.'},
-{q:'The first stage trained on rows of 4,096 tokens. What did it teach the walk down the tree?',o:['Everything it needs','Nothing: the tree is off in short rows','Little: in short rows every node is followed, so the walk is trained in the long stages'],a:2,e:'A 4k row has 8 closed blocks, far under the 64 nodes the walk may follow, so everything is followed and the read is the flat concept read. The notebook is written and read; choosing what to follow is trained once rows get long.'},
-{q:'After the cool-down, 1, 2, 3 or 4 thinking passes gave the same school-maths score. Most likely why?',o:['The loop is broken','Small models cannot loop','Its data had little reasoning to deepen: the first stage was mostly web text'],a:2,e:'Published loop gains come from maths-, code- and science-rich training. Our first stage was mostly web text. The main stage, a quarter code and a fifth maths, is the loop\'s real test.'},
-{q:'Midway through the main stage, tool calls fell to zero. What caused it?',o:['One small dataset had the test\'s exact layout, and every reply in it asks a question instead of calling a tool','Too much code in the mix','The tree forgot the list of tools'],a:0,e:'The model learned "this layout means ask for details". The fix is examples in the same layout that do call a tool, so asking and calling become a real choice; they join the long stages.'}];
-const qs=QZ.map(()=>null);
-const drawQuiz=()=>{$('#qz').innerHTML=QZ.map((x,i)=>`<div class="qi${qs[i]!=null?' done':''}"><h3>${x.q}</h3><div class="qo">${x.o.map((o,j)=>`<button type="button" data-i="${i}" data-j="${j}" class="${qs[i]==null?'':j===x.a?'right':j===qs[i]?'wrong':''}">${o}</button>`).join('')}</div><div class="qe">${qs[i]===x.a?'<b class="t">Right.</b> ':'<b class="c">Not quite.</b> '}${x.e}</div></div>`).join('');
- for(const b of $$('#qz button'))b.addEventListener('click',()=>{qs[+b.dataset.i]=+b.dataset.j;drawQuiz()});
- const n=qs.filter(v=>v!=null).length,r=qs.filter((v,i)=>v===QZ[i].a).length;
- $('#qscore').textContent=n?`${r} of ${n} answered right so far.`:''};
-drawQuiz();
 
 /* ---------------- draw and redraw ---------------- */
 drawScale();drawGauss();drawStack();drawFar();drawTL();drawTrain();drawRes();
