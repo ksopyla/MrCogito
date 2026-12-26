@@ -138,7 +138,7 @@ def test_export_folder(exported, arm):
             "tree_think": {"nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py"}}.get(arm, set())
     for opt in ("nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
         assert (opt in man["vendored_modules"]) == (opt in want)
-    assert ("fast_read" in cfg) == arm.startswith("tree") and cfg.get("fast_read", False) is False
+    assert ("fast_read" in cfg) == arm.startswith("tree") and cfg.get("fast_read", True) is True  # on by default
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
@@ -168,7 +168,7 @@ def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tm
     man = ex.refresh_code(rel)
     for f in ("modeling_perceiver_ar.py", "configuration_perceiver_ar.py"):
         assert (rel / f).read_text() == (out / f).read_text()
-    assert json.loads((rel / "config.json").read_text()) == dict(cfg, **({"fast_read": False} if arm == "tree"
+    assert json.loads((rel / "config.json").read_text()) == dict(cfg, **({"fast_read": True} if arm == "tree"
                                                                           else {}))
     assert ("fast_read" in man["config_changes"]) == (arm == "tree")
     assert man["code_history"][-1]["source"] == man0["source"]
@@ -280,17 +280,19 @@ def test_export_writes_the_tokenizer_class_both_transformers_read_alike(tmp_path
 
 @pytest.mark.parametrize("arm", ["tree", "tree_think"])
 def test_fast_read_off_the_card_is_the_reference(exported, arm):
-    """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, off
-    by default. Asked for where they cannot run (here: no CUDA card), each switch takes the torch read: the same
-    logits to the bit, and the module's settings as they were after the forward."""
+    """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, on
+    by default since 2026-12-26. Where they cannot run (here: no CUDA card), each switch takes the torch read: the
+    same logits to the bit as `fast_read=False`, and the module's settings as they were after the forward."""
     from transformers import AutoModelForCausalLM
 
     _, out, _ = exported[arm]
     ids = _prompt(150, B=2)
     with torch.no_grad():
-        ref = _load(out)(ids).logits
-        fast = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
-                                                    dtype=torch.float32, fast_read=True).eval()
+        off = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
+                                                   dtype=torch.float32, fast_read=False).eval()
+        assert off.config.fast_read is False
+        ref = off(ids).logits
+        fast = _load(out)
         assert fast.config.fast_read is True
         mod = sys.modules[type(fast).__module__]
         before = mod.SCAN_KERNEL, mod.READ_THREADS
@@ -620,3 +622,38 @@ def test_real_checkpoint_long_document_on_cuda(tmp_path):
         "checkpoint": CKPT, "tokens": n, "loss_export": round(float(got.loss), 5), "loss_eval_loader": round(ref_loss, 5),
         "greedy_16_after_prefix": int(pre.shape[1]), "seconds_score": round(t_score, 1),
         "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1), "gpu": torch.cuda.get_device_name(0)}))
+
+
+def test_set_fast_read_changes_only_the_default(exported, tmp_path):
+    """`--set_fast_read` on a published tree release: config.json's `fast_read` and the manifest (old -> new, when,
+    the file's sha256) change, nothing else; setting it again changes nothing. A non-tree export, or a release whose
+    weights are not the manifest's, is refused before anything is written."""
+    import shutil
+
+    ex = _exporter()
+    rel = tmp_path / "release"
+    shutil.copytree(exported["tree"][1], rel)
+    cfg0 = json.loads((rel / "config.json").read_text())
+    before = {p.name: p.read_bytes() for p in rel.iterdir()}
+    man = ex.set_fast_read(rel, False)
+    after = {p.name: p.read_bytes() for p in rel.iterdir()}
+    assert {n for n in before if before[n] != after[n]} == {"config.json", "export_manifest.json"}
+    assert json.loads((rel / "config.json").read_text()) == dict(cfg0, fast_read=False)
+    assert man["config_changes"]["fast_read"][1] is False and man["fast_read_changed_at"]
+    assert man["files"]["config.json"]["sha256"] == ex._sha256(rel / "config.json")
+    assert _load(rel).config.fast_read is False
+    ex.set_fast_read(rel, False)
+    assert {p.name: p.read_bytes() for p in rel.iterdir()} == after
+    man = ex.set_fast_read(rel, True)
+    assert json.loads((rel / "config.json").read_text()) == cfg0 and man["config_changes"]["fast_read"][1] is True
+
+    other = tmp_path / "concept"
+    shutil.copytree(exported["concept"][1], other)
+    with pytest.raises(SystemExit, match="not a tree model"):
+        ex.set_fast_read(other, True)
+    with open(rel / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    kept = (rel / "config.json").read_bytes()
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.set_fast_read(rel, False)
+    assert (rel / "config.json").read_bytes() == kept

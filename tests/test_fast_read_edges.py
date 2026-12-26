@@ -214,9 +214,9 @@ def test_the_streamed_model_read_with_the_fast_settings(S, window, overlap):
 
 @cuda
 def test_the_hub_export_reads_fast_when_asked(tmp_path):
-    """The exported tree model (the kernels in the flat file): `fast_read` off by default; `from_pretrained(...,
-    fast_read=True)` gives the reference logits to float rounding on the card, through the kernels, and leaves the
-    module's settings as they were."""
+    """The exported tree model (the kernels in the flat file): `fast_read` on by default (2026-12-26), through the
+    kernels, gives the logits of `from_pretrained(..., fast_read=False)` to float rounding on the card, and leaves
+    the module's settings as they were."""
     from transformers import AutoModelForCausalLM
 
     from nn.perceiver_ar_lm import PerceiverARLM
@@ -236,7 +236,7 @@ def test_the_hub_export_reads_fast_when_asked(tmp_path):
     for fast in (False, True):
         hub = AutoModelForCausalLM.from_pretrained(str(tmp_path / "export"), trust_remote_code=True,
                                                    local_files_only=True, dtype=torch.float32,
-                                                   **({"fast_read": True} if fast else {})).cuda().eval()
+                                                   **({} if fast else {"fast_read": False})).cuda().eval()
         assert bool(hub.config.fast_read) is fast
         mod = __import__(type(hub).__module__, fromlist=["_"])
         before = (mod.SCAN_KERNEL, mod.READ_THREADS, dict(mod.STATS))

@@ -19,7 +19,9 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
   `PerceiverARForCausalLM`, `use_liger: false`, `tokenizer_name` → the Hub tokenizer id, `attn_backend: sdpa` and
   `attn_pad_multiple: 1` (the eval loader's settings: flex attention compiles one graph per shape, so short scoring
   and sampling loops run on sdpa; pass `attn_backend="flex"` to `from_pretrained` for long inputs on CUDA), and
-  `tie_word_embeddings: false` (the factorised head reuses the input table itself; 🤗's tying must stay off).
+  `tie_word_embeddings: false` (the factorised head reuses the input table itself; 🤗's tying must stay off), and
+  for a tree model `fast_read: true` (since 2026-12-26: the read's Triton kernels on a CUDA card, the torch read
+  elsewhere; `--no-fast_read` or `from_pretrained(..., fast_read=False)` for the reference read).
 * `generation_config.json` (bos / eos / pad ids), the weights (copied, or hard-linked with --link) and the tokenizer
   files saved with the checkpoint.
 * `export_manifest.json` — the source commit, the vendored modules, every config field changed (old → new) and the
@@ -29,11 +31,13 @@ Usage:
     uv run python scripts/export_hub_model.py <checkpoint_dir> <out_dir> [--card README.md] [--check]
     uv run python scripts/export_hub_model.py --refresh_code <downloaded_release> [--check]
     uv run python scripts/export_hub_model.py --refresh_tokenizer <downloaded_release>
+    uv run python scripts/export_hub_model.py --set_fast_read <downloaded_release> [--no-fast_read]
 
 `--refresh_code` regenerates the code of a release already on the Hub from the current source (weights, tokenizer,
 card and config values kept; config fields the release lacks added; the manifest's earlier source in
 `code_history`); upload the changed files after the tests. `--refresh_tokenizer` sets only the tokenizer class an
 export writes (`PreTrainedTokenizerFast`, which reads tokenizer.json alike under 🤗 Transformers 4 and 5).
+`--set_fast_read` sets only a tree release's default `fast_read` (config.json and the manifest).
 
 `--check` loads the folder with `AutoModelForCausalLM.from_pretrained(..., local_files_only=True)` on the CPU and
 runs one forward and a 4-token `generate`. The full equivalence tests are tests/test_hub_export.py.
@@ -402,7 +406,7 @@ def _public_value(v):
 
 
 # ---------------------------------------------------------------------------------------------- config + files
-def export_config(cfg: dict, tokenizer_name: str, attn_backend: str, fast_read: bool = False) -> tuple[dict, dict]:
+def export_config(cfg: dict, tokenizer_name: str, attn_backend: str, fast_read: bool = True) -> tuple[dict, dict]:
     cfg = dict(cfg)
     changes: dict = {}
 
@@ -418,7 +422,7 @@ def export_config(cfg: dict, tokenizer_name: str, attn_backend: str, fast_read: 
     put("attn_backend", attn_backend)
     put("attn_pad_multiple", 1)
     put("tie_word_embeddings", False)  # TiedFactorizedHead reuses embed.tok itself; 🤗's tying would break it
-    if cfg.get("concept_tree"):        # the tree read's Triton kernels: from_pretrained(..., fast_read=True)
+    if cfg.get("concept_tree"):        # the tree read's Triton kernels; from_pretrained(..., fast_read=False): off
         put("fast_read", bool(fast_read))
     return cfg, changes
 
@@ -500,7 +504,7 @@ def _copy(src: Path, dst: Path, link: bool) -> None:
 
 def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str = HUB_TOKENIZER,
            attn_backend: str = "sdpa", link: bool = False, card: Optional[str | Path] = None,
-           overwrite: bool = False, fast_read: bool = False) -> dict:
+           overwrite: bool = False, fast_read: bool = True) -> dict:
     """Write the Hub folder; returns the manifest."""
     ckpt, out = Path(checkpoint), Path(out_dir)
     cfg = json.loads((ckpt / "config.json").read_text())
@@ -635,6 +639,27 @@ def refresh_tokenizer(folder: str | Path) -> dict:
     return man
 
 
+def set_fast_read(folder: str | Path, on: bool = True) -> dict:
+    """Set a published tree export's default `fast_read` (config.json), changing nothing else: the manifest records
+    the change (old -> new in `config_changes`, when, the file's new sha256). Refuses a folder that is not a tree
+    model of the exporter's, or whose listed files differ from the manifest's sha256 (the card excepted). Returns
+    the manifest."""
+    out = Path(folder)
+    man = json.loads((out / "export_manifest.json").read_text())
+    cfg = json.loads((out / "config.json").read_text())
+    if cfg.get("auto_map") != AUTO_MAP or not cfg.get("concept_tree"):
+        raise SystemExit(f"{out}/config.json: not a tree model of the exporter's; `fast_read` not set")
+    _check_listed(out, man, set())
+    if cfg.get("fast_read") is not bool(on):
+        old = man.get("config_changes", {}).get("fast_read", [None, None])[0]
+        man["config_changes"] = dict(man.get("config_changes", {}), fast_read=[old, bool(on)])
+        man["fast_read_changed_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        (out / "config.json").write_text(json.dumps(dict(cfg, fast_read=bool(on)), indent=2, sort_keys=True) + "\n")
+        _rehash(out, man, {"config.json"})
+        (out / "export_manifest.json").write_text(json.dumps(man, indent=2) + "\n")
+    return man
+
+
 def quick_check(out_dir: str | Path) -> dict:
     """Load the folder as a reader would (local files only, CPU, fp32): one forward with labels, 4 greedy tokens."""
     import torch
@@ -663,14 +688,20 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--tokenizer_name", default=HUB_TOKENIZER, help="config.tokenizer_name in the export")
     ap.add_argument("--attn_backend", default="sdpa", choices=("sdpa", "flex"),
                     help="default attention backend of the export (from_pretrained(attn_backend=...) overrides)")
-    ap.add_argument("--fast_read", action="store_true",
-                    help="a tree model's default `fast_read` (the read's Triton kernels; from_pretrained(fast_read=...) "
-                         "overrides)")
+    ap.add_argument("--set_fast_read", default=None, metavar="FOLDER",
+                    help="set only a published tree export's default `fast_read` (from --fast_read / --no-fast_read)")
+    ap.add_argument("--fast_read", action=argparse.BooleanOptionalAction, default=True,
+                    help="a tree model's default `fast_read`: the read's Triton kernels on a CUDA card, the torch "
+                         "read elsewhere (default on; from_pretrained(fast_read=...) overrides)")
     ap.add_argument("--card", default=None, help="model card to copy as README.md")
     ap.add_argument("--link", action="store_true", help="hard-link the weights instead of copying them")
     ap.add_argument("--overwrite", action="store_true", help="write into a non-empty out_dir")
     ap.add_argument("--check", action="store_true", help="load the export on the CPU and generate 4 tokens")
     a = ap.parse_args(argv)
+    if a.set_fast_read:
+        man = set_fast_read(a.set_fast_read, a.fast_read)
+        print(json.dumps({k: man.get(k) for k in ("config_changes", "fast_read_changed_at")}, indent=2))
+        return
     if a.refresh_tokenizer:
         man = refresh_tokenizer(a.refresh_tokenizer)
         print(json.dumps({k: man.get(k) for k in ("tokenizer_changes", "tokenizer_changed_at")}, indent=2))
