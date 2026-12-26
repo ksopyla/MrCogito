@@ -483,7 +483,7 @@ held-out long documents and the planted-number texts) are not in the training da
 
 ## How to use
 
-Needs `torch` and `transformers` (tested with 4.57.6 and 5.23.0). The modeling code ships in this repository, so
+Needs `torch` and `transformers` (tested with 4.57.6, 5.0.0, 5.12.0 and 5.27.1). The modeling code ships in this repository, so
 loading takes `trust_remote_code=True`. Runs on one CUDA GPU in bf16.
 
 ```python
