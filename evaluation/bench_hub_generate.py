@@ -5,6 +5,9 @@ cache of the first call is handed back (`past_key_values`: the long-session path
     uv run python evaluation/bench_hub_generate.py CHECKPOINT --mix MIX --length 1049008 --out hub.jsonl
     ... --hub         the export's own code (AutoModelForCausalLM, trust_remote_code): no cache hand-over
     ... --fresh 1     how many of the questions are also asked by a fresh call (the comparison and the parity check)
+    ... --fast_read [on|off|config]   the tree read's fast settings: on (`--fast_read` alone), off (the default
+                      here), or config: the loaded folder's own `fast_read` (a tree export's default is on since
+                      2026-12-26); the row records the value used and whether the read's kernels ran
 
 Per question: seconds of the call, whether its tokens equal the fresh call's (where both ran).
 """
@@ -36,7 +39,8 @@ def main() -> None:
     ap.add_argument("--hub", action="store_true")
     ap.add_argument("--attn", default="flex")
     ap.add_argument("--feed_window_from", type=int, default=0)
-    ap.add_argument("--fast_read", action="store_true", help="the tree read's fast settings (config.fast_read)")
+    ap.add_argument("--fast_read", nargs="?", const="on", default="off", choices=("on", "off", "config"),
+                    help="the tree read's fast settings (config.fast_read): on, off, or the folder's own value")
     ap.add_argument("--chunk_max_div", type=int, default=0,
                     help="the read's largest chunk the card's divided by this (the yardstick: the same read with "
                          "other chunks, which moves only the order of float operations)")
@@ -46,7 +50,10 @@ def main() -> None:
 
     t0 = time.perf_counter()
     model, _ = load(a.checkpoint, a.hub, a.attn, 0)
-    model.config.fast_read = bool(a.fast_read)
+    if a.fast_read != "config":
+        model.config.fast_read = a.fast_read == "on"
+    kern = sys.modules[type(model).__module__] if a.hub else __import__("nn.scan_triton", fromlist=["_"])
+    stats = getattr(kern, "STATS", None)  # the read's kernel counters (queries through the Triton re-rank)
     if a.chunk_max_div:
         ct = sys.modules[type(model).__module__] if a.hub else __import__("nn.concept_tree", fromlist=["_"])
         ct.CHUNK_MAX = ct.chunk_max(torch.device("cuda")) // a.chunk_max_div
@@ -70,9 +77,13 @@ def main() -> None:
     with torch.no_grad():
         timed(input_ids=ids[:, :70000])  # kernels and graphs, before any timing
         torch.cuda.reset_peak_memory_stats()
+        q0 = stats.get("queries", 0) if stats is not None else None
         out, first_s = timed(input_ids=ids, return_dict_in_generate=True)
+        kernel_queries = None if stats is None else stats.get("queries", 0) - q0
         cache = getattr(out, "past_key_values", None) or getattr(out, "cache", None)  # 🤗 4.x / 5.x
-        res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub, "fast_read": a.fast_read,
+        res = {"checkpoint": a.checkpoint, "tag": a.tag, "hub_code": a.hub,
+               "fast_read": bool(getattr(model.config, "fast_read", False)), "fast_read_from": a.fast_read,
+               "kernel_queries": kernel_queries,
                "chunk_max_div": a.chunk_max_div,
                "gpu": torch.cuda.get_device_name(0), "length": a.length,
                "first_tokens": out.sequences[0, a.length:].tolist(),
