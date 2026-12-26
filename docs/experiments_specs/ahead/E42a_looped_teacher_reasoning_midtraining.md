@@ -316,6 +316,11 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-26 22:09 UTC — the loop test on the 125B model** (thinking-loop passes at evaluation, same weights):
+  GSM8K strict 45.6 / 44.8 / 44.9 % at T = 1 / 2 / 3 (± 1.4), MATH-500 math_verify 17.4 / 17.2 / 17.2 % (± 1.7):
+  no gain from a second or third pass, as the held-out loss (0.0006 bits per byte). Generation tasks of the tier
+  (same harness): BBH step by step 23.5 % (pilot data arm 29.8, guessing 26.1), MMLU-Pro 9.3 % (pilot 13.9, guessing
+  11.1), TriviaQA 12.5 % (12.9).
 - **2026-12-26 21:51 – 22:07 UTC — long stages launched, stopped at step ≈ 100, re-sized, relaunched.** The data
   build passed its rescan at 21:45 (v9 decay 9.0B tokens / 102 shards, v9 long 5.6B / 63, v9_256k 3.8B / 44; no test
   text breaks the rule); the keeper launched the EFA pair at 21:51 (spot, us-east-1f, $25.22/h each). The 16k stage
