@@ -85,6 +85,8 @@ for n in $NAMES; do
   aws s3 ls "$V256/$n.done.json" >/dev/null 2>&1 || MISSING="$MISSING $n"
 done
 [ -z "$MISSING" ] || fail "not scrubbed into v9_256k:$MISSING"
+# the scrub records no held-out rows at 262,144: mix.json counts them from the held-out shards, so fetch those
+aws s3 sync --only-show-errors "$V256/" "$D256/" --exclude "*" --include "*_val_*.bin" || fail "could not fetch v9_256k's held-out shards"
 M21_RECIPE="$R256" M21_DATA="$D256" M21_S3="$V256" bash infra/aws/jobs/m21_data_build.sh 1 2>&1 | tee -a "$D/_logs/build_256k.log"
 [ "${PIPESTATUS[0]}" = 0 ] || fail "the 256k folder's mix.json failed (see _logs/build_256k.log)"
 

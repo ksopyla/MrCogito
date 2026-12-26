@@ -284,7 +284,7 @@
    "eval": [
     {
      "name": "books",
-     "rows": 4
+     "rows": 2
     },
     {
      "name": "usgpo",
@@ -292,7 +292,7 @@
     },
     {
      "name": "doab",
-     "rows": 4
+     "rows": 2
     }
    ]
   }
