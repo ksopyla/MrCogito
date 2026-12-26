@@ -316,6 +316,14 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-26 21:41 UTC — final read-out of the 125B main-stage model** (Odra card 1, tag `e42a-main-125b`):
+  core-7 57.70 (second cool-down 57.80; flat), WikiText perplexity 22.20. GSM8K 44.8 % strict / 45.0 last number
+  (pilot data arm 36.2, the 12B checkpoint 18.5, second cool-down 7.2); MBPP 23.2 % (pilot 7.6, second cool-down 10.0);
+  MATH-500 9.8 % exact / 17.2 % math_verify (pilot 14.0 / 18.8); MMLU 29.8 % (pilot and second cool-down 31.9);
+  BFCL simple 0.75 % (calls in 0.75 % of replies), irrelevance 100 % — the function-call collapse, as expected (fix in
+  the long stages). Held-out bits per byte, mean of 14 sources at 4k: 0.5710 at T = 2, 0.5716 at T = 1 (the second
+  loop pass worth 0.0006), second cool-down 0.5599, pilot 0.5797. Qwen3-0.6B-Base on our harness: GSM8K 55.3, MMLU
+  52.5, MBPP 39.4, BFCL simple 79.0. The loop test (GSM8K, MATH-500 at T = 1 and 3) and the rest of the tier follow.
 - **2026-12-26 21:00 – 21:30 UTC — long stages built; author: "Build and launch"** (asked "Build and launch the
   long-document stages (≈ $500, hard stop $650)?"; the keeper's guard is $5,250 over every `e42*` node). From the main
   stage's final weights, arm `e42_testread40` (the e42 model; only the read differs: two fifths of the rows read the
