@@ -329,6 +329,20 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   MMLU-Pro (the stuck-reply rate), then the release long tests (real documents 64k / 128k with the read off / no
   summaries / summaries only, RULER 16k, the cross-model 64k test, the board tier), the rest of the tier, the planted
   numbers at 512k / 1M / 2M and 4M (the trained carry from the config, no test-time switch), RULER 32k needles.
+- **2026-12-27 05:10 UTC — the long model's short-skill read-out** (Odra card 1, 03:57 – 05:10 UTC; tag
+  `e42-long-256k`, against the 125B model in brackets): core 7 **57.46** (57.70; S1 ≥ 55 held) — ARC-C 32.7 (34.3),
+  ARC-E 61.2 (61.4), HellaSwag 46.0 (46.4), LAMBADA 46.1 (44.4), PIQA 67.3 (67.8), SciQ 93.1 (92.7), WinoGrande
+  55.8 (56.9); WikiText word perplexity 22.43 (22.20). Held-out bits per byte at 4k, T = 2, mean of 14 sources
+  **0.5744** (0.5710; code 0.424 vs 0.434 and DCLM 0.909 vs 0.913 better, the reasoning traces 0.4 – 1.6 % worse).
+  GSM8K 42.2 % (44.8), MATH-500 math_verify 19.4 % (17.2), MBPP 21.6 % (23.2), MMLU 29.1 % (29.8). BBH step by step
+  (20 a task) 27.4 % (23.5): states an answer 78 % (77 %), repeat loops 43 (40); MMLU-Pro (20 a subject) 12.5 %
+  (9.3): states an answer **86 %** (71 %), repeat loops **32** (58). **The function-call fix did not work:** BFCL
+  simple 0.25 % (0.75 %; one call in 400 replies), irrelevance 100 % (it never calls), When2Call 68.1 % acc_norm /
+  66.2 % acc (Qwen3-0.6B-Base 36.0, pilot data arm 38.6 — in-distribution: When2Call's train set is in both the main
+  and long mixes). The replies still ask for values the question gives ("I need the height. Could you please provide
+  the height?" with the height in the question), also when the prompt holds a solved example; the first-call rows
+  were ≈ 2 % of the cut 16k stage (≈ 26M tokens if drawn in proportion, 1.2B of the planned 3B). Long tests next
+  (release harness, then the rest of the tier, the planted numbers, RULER 32k).
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
