@@ -491,6 +491,75 @@ def test_the_exact_ranking_follows_by_the_mass_a_nodes_concepts_hold(pool, scan,
     torch.testing.assert_close(out_all, base_all, atol=3e-5, rtol=1e-4)
 
 
+@pytest.mark.parametrize("pool", ["max", "mass"])
+@pytest.mark.parametrize("scan", [False, True])
+def test_the_lookahead_ranking_follows_by_the_mass_a_nodes_children_hold(pool, scan, monkeypatch):
+    """`ROUTE_LOOK` (2026-12-27, test time): each node's score is the log-sum-exp of its children's own estimates
+    (the concepts' for a level-2 node, so it equals the exact ranking there), pooled over the heads; following by it
+    changes the read, with every node followed the read is as before, and it refuses to run with ROUTE_EXACT."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B, S, h, d = q.shape
+    C1, E = tree.n_concepts, tree.n_entries
+    assert tree.levels >= 3                                                              # a level above level 2
+    qp = torch.arange(S)
+    qa = torch.cat([q, (q ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
+    keys1 = torch.cat([tree.key[:, :C1].float() / math.sqrt(d), tree.var[:, :C1, None]], -1).transpose(1, 2)
+    keysn = torch.cat([tree.key[:, C1:].float() / math.sqrt(d), tree.var[:, C1:, None]], -1).transpose(1, 2)
+    logn = torch.where(tree.n > 0, tree.n.clamp_min(1.0).log(), torch.zeros_like(tree.n))
+    monkeypatch.setattr(ct, "EXACT_ELEMS", 3 * C1)                                       # several query slices
+    tab = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool, keys_nodes=keysn)     # [B, S, E − C1]
+    exact = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool)
+    # directly: each node's children, through the parent links, each scored by its own estimate
+    lg = ct.node_logit(q, tree, 0, E)                                                    # [B, S, h, E]
+    ref = torch.full_like(tab, -math.inf)
+    for b in range(B):
+        may = ((tree.frm[b][None] <= qp[:, None]) & (tree.n[b][None] > 0)
+               & (tree.doc[b][None] == doc[b][:, None]))                                 # [S, E]
+        child = torch.full((E, E), False)                                                # [child, parent]
+        for e in range(E - 1):
+            if int(tree.pfrm[b, e]) < BIG:
+                child[e, int(tree.par[b, e])] = True
+        own = lg[b].masked_fill(~may[:, None, :], -math.inf)                             # [S, h, E]
+        per_h = torch.logsumexp(own[..., :, None].masked_fill(~child[None, None], -math.inf), -2)[..., C1:]
+        per_h = per_h.masked_fill(~may[:, None, C1:], -math.inf)                         # [S, h, E − C1]
+        if pool == "max":
+            ref[b] = per_h.amax(1)
+        else:
+            sh = torch.empty_like(per_h)
+            for lv in range(2, tree.levels + 1):
+                lo, hi = (o - C1 for o in tree.span(lv))
+                z = torch.logsumexp(per_h[..., lo:hi], -1, keepdim=True)
+                sh[..., lo:hi] = per_h[..., lo:hi] - torch.where(torch.isfinite(z), z, torch.zeros_like(z))
+            ref[b] = torch.logsumexp(sh, 1)
+    fin = torch.isfinite(ref)
+    assert torch.equal(fin, torch.isfinite(tab))
+    torch.testing.assert_close(tab[fin], ref[fin], atol=1e-4, rtol=1e-4)
+    lo2, hi2 = (o - C1 for o in tree.span(2))
+    torch.testing.assert_close(tab[..., lo2:hi2], exact[..., lo2:hi2])                   # level 2: the exact one
+    assert not torch.allclose(tab[..., hi2:].nan_to_num(neginf=0.0), exact[..., hi2:].nan_to_num(neginf=0.0))
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    every = RowReads(follow=torch.full((B, tree.levels + 1), 100, dtype=torch.long),
+                     cap=torch.full((B,), 24, dtype=torch.long), descent=torch.ones(B, dtype=torch.bool))
+    with torch.no_grad():
+        base_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        monkeypatch.setattr(ct, "ROUTE_HEADS", pool)
+        monkeypatch.setattr(ct, "ROUTE_EXACT", True)
+        out_ex = ct.tree_read_sparse(q, k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_LOOK", True)
+        with pytest.raises(ValueError):
+            ct.tree_read_sparse(q, k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_EXACT", False)
+        out = ct.tree_read_sparse(q, k, v, **kw)
+        out_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        with pytest.raises(NotImplementedError):
+            ct.tree_read_stream(q, k, v, route="descent", **kw)
+    assert torch.isfinite(out).all()
+    assert not torch.allclose(out, out_ex, atol=1e-3)                                    # not the exact ranking
+    torch.testing.assert_close(out_all, base_all, atol=3e-5, rtol=1e-4)
+
+
 @pytest.mark.parametrize("scan", [False, True])
 def test_a_width_that_grows_with_the_position_reads_as_each_fixed_width(scan, monkeypatch):
     """`ROUTE_WIDTH` (2026-12-27, test time): with (1, ref) and a read bound of 2, the queries before 2·ref read as

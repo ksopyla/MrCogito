@@ -92,6 +92,11 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
 # logits are unchanged; only which nodes are followed. `EXACT_ELEMS`: concept scores held at once.
 ROUTE_EXACT = False
 EXACT_ELEMS = 1 << 25
+# The lookahead ranking (2026-12-27, the same kind of switch): a node is followed by the mass its children's own
+# estimates hold (log Σ exp of each child's log n + q·key/√d + |q|² σ²/2d), one level down instead of all the way
+# to the concepts; at level 2 the children are the concepts, so it equals the exact ranking there. The read the
+# walk down could make without the scan (the children of the nodes it may follow), measured here over every node.
+ROUTE_LOOK = False
 # A width that grows with the length read (2026-12-27, a test-time switch of `tree_read_sparse`): (base, ref) — a
 # query at position p follows at most floor(base · max(1, p / ref)) nodes a level, within the read's own bound
 # (`tree_follow`, which must be the largest it may reach). None: the read's own bound for every query.
@@ -110,12 +115,14 @@ def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
 
 @torch.no_grad()
 def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
-                    logn: torch.Tensor, pool: str) -> torch.Tensor:
+                    logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None) -> torch.Tensor:
     """For every node of levels ≥ 2: the mass its concepts hold for each query (log Σ exp of their own estimates per
     head), pooled over the heads ("max", or "mass": log Σ_h of each head's share of its own mass at the level).
     qa [B, ch, h, d (+1)] the queries (|q|²/2d last with the variance term), qp [ch] their positions, qd [B, ch] their
     documents, keys1 [B, d (+1), C1] the concepts' keys / √d (and variances), logn [B, E]
-    → [B, ch, E − C1] fp32, −inf where the query may not read the node."""
+    → [B, ch, E − C1] fp32, −inf where the query may not read the node. With `keys_nodes` [B, d (+1), E − C1] (the
+    nodes' own keys / √d and variances, `ROUTE_LOOK`): the mass of a node's children's own estimates instead, one
+    level down (the concepts' for a level-2 node)."""
     B, ch, h = qa.shape[:3]
     off = [int(o) for o in tree.off]
     Lv, C1, E = len(off) - 1, off[1], off[-1]
@@ -142,8 +149,13 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for hh in range(h):
                 x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
+                own = None
+                if keys_nodes is not None:  # every node's own estimate for this head
+                    own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
                 lvl = []
                 for i, lv in enumerate(range(2, Lv + 1)):
+                    if own is not None and lv > 2:  # one level down: the children's own estimates
+                        x = own[..., off[lv - 2] - C1:off[lv - 1] - C1].masked_fill(~vis[i - 1], -math.inf)
                     # a node the query may not read yet has no readable parent either: drop it on the way up
                     x = _lse_into(x, plc[lv], off[lv] - off[lv - 1]).masked_fill(~vis[i], -math.inf)
                     lvl.append(x)
@@ -511,8 +523,8 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
     them, whatever was followed; the followed nodes then bound the summaries only. A node of thousands of tokens
     averages one fact away, so walking down by a node's own estimate loses single facts on long rows; a concept
     (about 8 tokens) does not."""
-    if ROUTE_EXACT or ROUTE_WIDTH is not None:
-        raise NotImplementedError("ROUTE_EXACT and ROUTE_WIDTH are switches of tree_read_sparse only "
+    if ROUTE_EXACT or ROUTE_LOOK or ROUTE_WIDTH is not None:
+        raise NotImplementedError("ROUTE_EXACT, ROUTE_LOOK and ROUTE_WIDTH are switches of tree_read_sparse only "
                                   "(the streamed evaluation's read)")
     B, ch = qd.shape
     cidx = tree.cidx
@@ -1284,6 +1296,14 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             k1 = bigs[KEY][:, :C1].detach().float() * sc
             ex_keys.append((torch.cat([k1, var[:, :C1, None]], -1) if variance else k1).transpose(1, 2).contiguous())
         return ex_keys[0]
+
+    nd_keys: list = []                                                                   # the lookahead's, once
+
+    def node_keys():
+        if not nd_keys:
+            kn = bigs[KEY][:, C1:].detach().float() * sc
+            nd_keys.append((torch.cat([kn, var[:, C1:, None]], -1) if variance else kn).transpose(1, 2).contiguous())
+        return nd_keys[0]
     # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
     # on the tree between calls without a gradient, for as long as the tree holds the same tensors
     scan_sig = (bool(variance), str(q.dtype), id(tree.key), id(tree.route_key), id(tree.var), id(tree.n),
@@ -1684,10 +1704,13 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         n_fixed, opens_at = len(logits), []                                              # for the recorder only
         qq = (qc.detach() ** 2).sum(-1, keepdim=True) / (2 * d) if variance else None     # [B, ch, h, 1]
         ex_tab = None
-        if ROUTE_EXACT:  # the nodes to follow by the mass their concepts hold (a test-time switch)
+        if ROUTE_EXACT or ROUTE_LOOK:  # the nodes to follow by the mass their concepts (or children) hold
+            if ROUTE_EXACT and ROUTE_LOOK:
+                raise ValueError("ROUTE_EXACT and ROUTE_LOOK are two rankings: set one")
             qa_ = torch.cat([qw.detach().float(), qq], -1) if variance else qw.detach().float()
             ex_tab = exact_node_mass(qa_, qp, qd, tree, exact_keys(), logn,
-                                     "max" if ROUTE_HEADS == "max" else "mass")          # [B, ch, E − C1]
+                                     "max" if ROUTE_HEADS == "max" else "mass",
+                                     keys_nodes=node_keys() if ROUTE_LOOK else None)    # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up
