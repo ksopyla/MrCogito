@@ -6470,6 +6470,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the width) = the heads' pooling is a large part of the routing miss (a free fix at test time, and a trained
   routing aims at the per-head mass); ≤ 0.0030 = the miss is not the pooling (each head's own ranking or the
   summaries' estimates); between = reported. The near buckets (32k – 128k) are reported beside it.
+
 - **2026-12-27 17:18 UTC, 1024 nodes a level at 512k: the width's gain ends near 512 nodes, while the near cost
   keeps growing.** `docs_ceiling2.sh 1024` (card 0, 15:27:55 – 17:14:36 UTC;
   `room/stream524288_lbv2b_N22n128p16f1024.json`, the same 12 texts at 524,288, paired). 1024 against 256, normal
@@ -6485,6 +6486,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   summaries add more noise near than gist far. That is the room a better routing has at 512k on these texts, and a
   routing that takes it must not cost the near buckets (512 costs +0.0017 at 64k – 128k against 64, 1024 +0.0034).
   The heads' pooling probe (entry above) started on card 0 at 17:14:52.
+
+- **2026-12-27 18:20 UTC, nodes ranked fairly across the heads at 64: a small free gain in every bucket, about a
+  seventh of the width's (mark: the miss is not the pooling).** `route_heads.sh` (card 0, 17:14:52 – 18:15:39 UTC;
+  `room/stream524288_lbv2b_N22n128p16h{norm,mass}.json`; branch claude/tree-route-heads at 67eb6e33; the 12 texts at
+  524,288, paired with the release's read at 64). Normal read, against amax: "norm" 32k – 64k −0.0009 [−0.0013,
+  −0.0005], 64k – 128k −0.0007, 128k – 256k −0.0013, **256k – 512k −0.0031 [−0.0041, −0.0020]** (11 of 12 better);
+  "mass" −0.0012, −0.0008, −0.0013, **−0.0025 [−0.0032, −0.0017]** (12 of 12 better); mass against norm within
+  ±0.0006 in every bucket. Summaries-only, mass: −0.0032, −0.0064, −0.0118, **−0.0234 [−0.0316, −0.0153]** (11 of
+  12); norm −0.0086 at 256k – 512k. Read time a text as with amax (≈ 106 s against 103 s). Mark (15:38): ≥ 0.0100 =
+  the pooling is a large part of the miss, ≤ 0.0030 = not the pooling: mass **met "not the pooling"** (−0.0025), norm
+  sits on the line (−0.0031). **Reading:** crowding among the heads costs ≈ 0.003 of the ≈ 0.020 the width reaches at
+  512 nodes (entry above). The rest is each head's own ranking: the nodes that hold a head's mass sit beyond its own
+  top 64 under the node's own estimate (log n + q·μ/√d + |q|²σ²/(2d)). Unlike the width, the fairer pooling costs
+  nothing near (better in every bucket) and no time, so it is the free test-time choice at the release's width;
+  adopting it changes the released read (the author's call). For training, a routing loss aims at the estimate
+  itself, per head (which nodes hold each head's mass); the pooling over heads is a small second term.
 
 ## Result
 <Filled in after, by experiment-track.>

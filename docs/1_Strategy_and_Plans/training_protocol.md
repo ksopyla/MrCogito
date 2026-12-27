@@ -675,6 +675,10 @@ fairer pooling at 64 recovers the gain is being measured (E41 log 27 December 15
 1024 nodes add little more (−0.0014 against 512 at 256k – 512k, not resolved; +0.002 in each nearer bucket): the
 width's gain at 512k ends near 512 nodes, ≈ 0.020 nats a token against the release's 64. That is the room a trained
 routing has at this tree, and it has to come without the near cost a wide read pays (E41 log 27 December 17:18 UTC).
+Ranking nodes fairly across the heads (each head's share of its own mass) gains 0.0025 at 256k – 512k at the
+release's 64 (12 of 12 texts, better in every bucket, no time cost): about a seventh of the width's 0.020. The rest of
+the miss is in each head's own ranking, the node's own estimate, which is what a routing loss has to train
+(E41 log 27 December 18:20 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
