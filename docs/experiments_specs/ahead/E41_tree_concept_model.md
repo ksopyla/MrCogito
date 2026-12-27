@@ -6560,5 +6560,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (the lever is a cheaper wide read, not routing training); between = reported. The near buckets and the read time
   are reported beside it.
 
+- **2026-12-27 19:08 UTC, why grouping by keys and values loses at 64k: the reader's fit to key-only groups, not the
+  routing (the visualization session's every-node check; its marks: > +0.001 = mismatch, within ±0.001 = routing).**
+  N7's control, every node followed (`ck_all`), the release's 64k measure, 55 documents, paired by document
+  (bootstrap 4,000); files on Odra `~/dev/cmp_refs/kvg/docs64k_allso_lam0.json`, `docs64k_so_lam0.5.json`, log
+  `kvg/run.log` (that session's own; reported to this one at 19:06 UTC). Summaries-only, value-aware (λ 0.5) minus
+  key-only (λ 0), every node: **+0.0134 [+0.0089, +0.0184]** (better on 3 of 55), against +0.0038 [+0.0018, +0.0062]
+  (19 of 55) with the descent at 64: reading every node makes the value-aware groups worse, so the loss grows with the
+  number of their summaries read (by position 2k – 8k +0.0058 to 32k – 64k +0.0092; per source arxiv +0.0186, doab
+  +0.0227, usgpo +0.0273, hansard +0.0067, gutenberg +0.0028: structured text loses most). Mark: **mismatch**. The
+  key-only baseline, every node against the descent: normal read +0.0070 [+0.0057, +0.0084], summaries-only +0.0035
+  [+0.0019, +0.0053], share 56.9 % against 56.7 %: at 64k following every node is slightly worse than the descent's
+  choice (on 55 documents; the room probe's +0.0007 on 2026-12-22 was summaries-only on the first 18, gutenberg and
+  arxiv, the sources that move least here), so the routing is not what limits the summaries at 64k. **Reading:** a
+  reader trained on key-only groups does not read value-spread groups; only a run trained on them can judge the
+  grouping (a change to how leaves are built: the author's call). Routing stays a limit measured from 256k on.
+
 ## Result
 <Filled in after, by experiment-track.>
