@@ -316,6 +316,19 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   Final scoring on Odra card 1 from 20:56 UTC (`Cache/e42/pmain/run_main.sh`, tag `e42a-main-125b`): 7 core tasks +
   WikiText, held-out bits per byte at T = 2 and 1, GSM8K / MATH-500 / MBPP / MMLU, BFCL simple and irrelevance,
   then the loop test (GSM8K and MATH-500 at T = 1 and 3), the rest of the comparison tier and the loop probes.
+- **2026-12-27 03:46 UTC — long stages done** (from the 125B model, arm `e42_testread40`: two in five rows read the
+  past through the summaries only; one run of 16k then 64k rows, then 256k rows from the 64k final). 16k: 2,289 steps,
+  1.20B tokens, 22:23 – 01:39 UTC, held-out loss (W&B eval, 16k rows) 1.583 → 1.532 falling every 200 steps, peak
+  13.2 GB a card. 64k: 381 steps, 0.40B, 01:39 – 02:53 UTC, eval (64k rows) 1.686 → 1.681, 20.2 GB, ≈ 55k tokens/s.
+  256k: 60 steps, 0.25B, 02:53 – 03:46 UTC, 62.2 GB a card, ≈ 78k tokens/s (no eval rows at this length). Every
+  stage's final in S3; `long_done.json` written 03:46:28 UTC; the pair shut itself down, both EFA Elastic IPs released
+  at 03:58 UTC. Cost ≈ $290 (the stopped first try $11, the relaunch ≈ $276, data builds ≈ $3) of the $650 hard stop;
+  **E42 total ≈ $4,881** of the $6,000 cap. Scoring of the 256k final on Odra card 1 from 03:57 UTC
+  (`Cache/e42/plong/run_long.sh`, tag `e42-long-256k`): core 7 + WikiText, held-out bits per byte at 4k (T = 2),
+  GSM8K / MATH-500 / MBPP / MMLU, BFCL + When2Call (the first-call rows were in the long mix), BBH step by step and
+  MMLU-Pro (the stuck-reply rate), then the release long tests (real documents 64k / 128k with the read off / no
+  summaries / summaries only, RULER 16k, the cross-model 64k test, the board tier), the rest of the tier, the planted
+  numbers at 512k / 1M / 2M and 4M (the trained carry from the config, no test-time switch), RULER 32k needles.
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
