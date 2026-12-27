@@ -666,6 +666,9 @@ At 1M the wider read pays more again (−0.0088 nats a token at 512k – 1M, 3 o
 width set as a share of the tree, and training's routing (16 nodes a level on 128k rows) is the next lever.
 256 nodes add as much again at 256k – 512k (−0.0133 against 64, 10 of 12 texts; 2.4× the read time): the
 trained routing leaves at least 0.013 nats a token on the table at 512k; the ceiling (512, 1024 nodes) is being measured.
+At 4M the wider read (128 nodes) leaves exact recall where it was (11 of 28 later digits against 12; the carry
+gives 23): the width pays in the summaries' gist far back, while exact digits come through the scanned tokens and
+the query, where the carry is the lever.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

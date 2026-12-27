@@ -6436,5 +6436,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   half the first at 512k – 1M (0.0047 against 0.0088); on the 12 texts at 512k nearly all of it (0.0062 against
   0.0071). The ceiling reads (512, 1024 nodes, 12 texts at 512k) are queued (entry above).
 
+- **2026-12-27 14:23 UTC, the wider read does not reach exact recall at 4M (mark: width does not reach it).**
+  `far4m_wide.sh` (card 0, 09:55:53 – 14:19:48 UTC; `far/out/C2rep50f128_L4194304_d8_rr512_qlog262144_xl1_p0of2.json`):
+  the interim model C2rep50 (8 tokens a summary) with `tree_follow` 128, no carry, part 0 of 2. Later digits right by
+  depth 1, 3, 5, 7: 5/7, 7/14, 9/21, **11/28**, against 5/7, 7/14, 9/21, 12/28 at the release's 64 and 23/28 with
+  the carry of 64 (2026-12-19); the first digit 4 of 4, whole numbers 0 of 4 (2 of 4 with the carry); 3,956 s a row
+  against 3,438 s (1.15×). Mark (09:41): ≤ 14 of 28 = width does not reach exact recall at 4M: **met**. Why: this
+  read scans (`tree_scan` true), so tokens are opened from the best concepts of the whole row and the followed nodes
+  bound only the summaries read; the digits come through the opened tokens, which the width does not change. The
+  carry, which changes the query, recovers them. The 4M fade is the query's (drift), not a summary-routing miss; the
+  width's gain is in the summaries' gist far back (nats a token), not in exact digits.
+
 ## Result
 <Filled in after, by experiment-track.>
