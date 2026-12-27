@@ -375,6 +375,11 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   with its trained carry (P4), 48 with the test-time carry — **S2's 4M part met** (≥ 48), at 16× the longest training
   row. 3,800 s a row (3.4× the 2M row), peak 20.3 GB on the card — still inside a 24 GB card, with ≈ 3.7 GB to
   spare. S2 now waits only on the 10M read (≥ 21 of 28), which needs a 48 GB card. RULER 32k needles from 20:07 UTC.
+- **2026-12-27 20:52 UTC — RULER 32k needles; long scoring done** (`release_evals.sh`, `ruler_32k_a`, 100 a task,
+  2,737 s): mean of the five needle tasks **0.902** (published concept-tree-140m-66.1bt 0.776, the 150M full-attention
+  model 0.410). Single needles 1.00 / 1.00 / 0.92 (66.1bt: 1.00 / 1.00 / 0.40), multikey 0.98 / 0.61 (66.1bt: 0.67 /
+  0.81 — the one task where the published model leads). Against its own 16k read: single 1.00 / 1.00 / 0.94, multikey
+  0.92 / 0.62 — no fade from 16k to 32k. Every step of `run_long.sh` exited 0 (03:57 – 20:52 UTC).
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
