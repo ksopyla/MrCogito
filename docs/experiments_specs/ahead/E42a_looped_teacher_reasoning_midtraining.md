@@ -358,6 +358,12 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   −0.008), summaries' share 46 % [41, 51]. The protocol's finding that the last long stage sets the share (training
   protocol, part A2) points at the cut 256k stage (60 steps, 0.25B tokens) as a likely cause; untested. Board tier:
   BLiMP 80.3, ARC-Easy 63.1, WikiText bytes perplexity 1.789. Rest of the tier running from 07:26 UTC.
+- **2026-12-27 08:00 UTC — the long model's tier done** (07:26 – 08:00 UTC; against the 125B model in brackets): full
+  MATH (5,000, math_verify) 18.42 % (18.66), HumanEval 4.9 % (6.1; two problems), BBH without steps 29.6 % (29.9),
+  TriviaQA 13.0 % (12.5), **BoolQ 59.8 % (63.2; ± 0.9, a real drop)**, HellaSwag 46.0 (46.4), PIQA 67.1 (67.8),
+  WinoGrande 55.6 (57.5; ± 1.4), ARC-Easy 63.2 (64.5), ARC-Challenge 32.5 (34.3; ± 1.4). Short skill held within
+  noise except BoolQ and small drops on WinoGrande and ARC-Challenge — the long stages' usual forgetting (training
+  protocol, part A2). Planted numbers at 512k / 1M / 2M from 08:00 UTC, then 4M, then RULER 32k needles.
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
