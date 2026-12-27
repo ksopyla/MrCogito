@@ -6447,5 +6447,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   carry, which changes the query, recovers them. The 4M fade is the query's (drift), not a summary-routing miss; the
   width's gain is in the summaries' gist far back (nats a token), not in exact digits.
 
+- **2026-12-27 15:38 UTC, 512 nodes a level at 512k: the third doubling pays as much as the first two; the heads'
+  pooling in the walk down queued with marks.** `docs_ceiling.sh 0 512` (card 0, 14:19:48 – 15:27:08 UTC;
+  `room/stream524288_lbv2b_N22n128p16f512.json`, N22 at 4 tokens a summary, the 12 texts at 524,288, paired). 512
+  against 256, normal read: 32k – 64k +0.0004 [+0.0000, +0.0009], 64k – 128k +0.0015 [+0.0009, +0.0021] (11 of 12
+  worse: the near cost grows with the width), 128k – 256k +0.0006 [−0.0019, +0.0026], **256k – 512k −0.0064 [−0.0104,
+  −0.0029]** (11 of 12 better); summaries-only −0.0164 there. Against the release's 64: **−0.0197 [−0.0301, −0.0104]**
+  at 256k – 512k (11 of 12), +0.0017 at 64k – 128k; summaries-only −0.093. The doublings 64 → 128 → 256 → 512 pay
+  0.0071, 0.0062 and 0.0064 at 256k – 512k: no sign of a ceiling yet (the 1024 read runs on card 0 since 15:27:55,
+  `docs_ceiling2.sh`, which takes card 0 or 2: card 2 is busy with the results-page session's check to ≈ 18:45). The
+  512 read took 200 s a text alone on card 0 (the 256 read's times were taken beside other jobs: not comparable).
+  **Why a fixed width misses (a reading, tested next):** a query follows one set of nodes for all its 14 heads, ranked
+  by the largest raw estimate over the heads (`tree_read_sparse`, `score = amax(2)`; also `choose_chunk`). A head
+  whose estimates run high takes the places of the others, and every doubling of the width lets in the next heads'
+  choices. **Queued, marks first** (`Cache/ops/route_heads.sh` + `route_stream.py`, the test-time switch
+  `ROUTE_HEADS` on branch claude/tree-route-heads at 67eb6e33 = 28c22295 + the switch, its own checkout
+  ~/dev/MrCogito-treeroute; tests: the dense bounded read and the top-down read pick alike under each pooling): the
+  release's 64 with the nodes ranked by "norm" (each head's estimates less its own largest among the level's
+  candidates, then the largest over the heads) and by "mass" (log Σ_h of each head's softmax share among the
+  candidates), the same 12 texts, normal read and summaries-only, against the release's read (amax) at 64.
+  **Marks** at 256k – 512k, normal read: a pooling ≥ 0.0100 better than amax at 64 (half the 512 gain at an eighth of
+  the width) = the heads' pooling is a large part of the routing miss (a free fix at test time, and a trained
+  routing aims at the per-head mass); ≤ 0.0030 = the miss is not the pooling (each head's own ranking or the
+  summaries' estimates); between = reported. The near buckets (32k – 128k) are reported beside it.
+
 ## Result
 <Filled in after, by experiment-track.>

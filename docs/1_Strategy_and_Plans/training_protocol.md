@@ -669,6 +669,9 @@ trained routing leaves at least 0.013 nats a token on the table at 512k; the cei
 At 4M the wider read (128 nodes) leaves exact recall where it was (11 of 28 later digits against 12; the carry
 gives 23): the width pays in the summaries' gist far back, while exact digits come through the scanned tokens and
 the query, where the carry is the lever.
+512 nodes pay as much again (−0.0197 against 64 at 256k – 512k, 11 of 12; each doubling ≈ 0.0065): a query
+follows one set of nodes for all its heads, ranked by the largest raw estimate over the heads; whether a
+fairer pooling at 64 recovers the gain is being measured (E41 log 27 December 15:38 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
