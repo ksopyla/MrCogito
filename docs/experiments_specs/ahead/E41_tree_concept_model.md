@@ -6291,5 +6291,18 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   before they count; (2) test-time switches on one set of weights (summary size, the read's options) are paired on the
   same model and keep their 12-text intervals, so the 4-token result (0.012 better at 256k – 512k) stands.
 
+- **2026-12-27 04:51 UTC, queued, marks first: two options of the read at 256k – 512k, on one set of weights.** The width of the
+  read was closed at 64k (22 December: 128 or 256 nodes followed gave +1 point of share and a 0.001 worse normal read),
+  but there the opened tokens carried 65 % of the far gain; at 256k – 512k they carry 67 – 70 % of a gain 1.3 times
+  larger, so routing may limit at length where it did not at 64k. `Cache/ops/docs512_read.sh` on card 2 (queued behind
+  a reference job; ≈ 2 h; queue lines "docs512 …"), N22 switched to 4 tokens a summary, the 12 texts at 524,288, against
+  its 00:22 UTC read: *wide*, 128 nodes followed a level (`room/ck_N22n128p16f128`); *scale*, the reading layer's
+  queries scaled from the training length (`--q_scale_log 131072`: × 1.118) instead of from 262,144 (× 1.056).
+  **Marks** (normal read, paired over the texts, test-time switches so the seed rule does not apply): *wide* ≥ 0.005
+  better at 256k – 512k = routing limits at length, and the summaries are next trained to route (an objective on the
+  present architecture); under 0.002 = the width is closed at length too; between = reported. *scale* ≥ 0.003 better
+  at 256k – 512k with no bucket worse by 0.002 = the scale starts at the training length (a release setting); ≥ 0.003
+  worse = the present onset stays; between = reported.
+
 ## Result
 <Filled in after, by experiment-track.>
