@@ -6611,5 +6611,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   through the local layers); between = reported. The mass run is reported against the max run (expected ≈ 0.002 – 0.003 more,
   entry 18:20). Read time reported against 103 s (release) and 305 s (1,024 everywhere).
 
+- **2026-12-27 21:37 UTC, routing past the scan's reach, queued with marks (test time, free).** The release opens
+  tokens from a scan of every concept (its cost grows with the length read: ≈ 5.6 h a text at 10M); a read that only
+  walks down opens the concepts under the nodes it follows, so there the routing chooses the tokens too. Three reads
+  of the 12 texts of lbv2b at 524,288 with the scan off (`ck_N22n128p16ns`, a config copy), heads pooled by mass,
+  64 nodes a level (`route_rank.sh RANK mass ns MODES`, branch `claude/tree-route-heads` 022c0781, cards 0 / 2 as
+  they free): **own** (a node's own estimate, normal read), **look** (`ROUTE_LOOK`, tested: a node scored by the
+  mass its children's own estimates hold, one level down, which a walk can compute from the children of the nodes
+  it may follow; normal read and summaries only) and **exact** (the concepts' mass, normal read: the ceiling).
+  **Marks**, normal read at 256k – 512k: the scan's worth = own against the scanned read pooled by mass (entry
+  18:20), reported; routing's prize past the scan = exact − own, reported; lookahead's share of it ≥ 0.5 = a
+  one-level lookahead is a usable routing without the scan (a candidate for reads past 4M: the author's call; a
+  node with several routing keys trained to its concepts' mass would learn the same), ≤ 0.25 = past the scan the
+  routing needs training (several routing keys a node, trained to the concepts' mass: new code and a run, the
+  author's call), between = reported; exact within 0.003 of the scanned read = the scan's worth is all in which
+  nodes are followed. Summaries only: lookahead's share of the exact ranking's −0.062 (entry 21:22), the same marks.
+  Read time reported (the tables cost a scan here; a walk would score only the candidates' children).
+
 ## Result
 <Filled in after, by experiment-track.>
