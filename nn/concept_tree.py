@@ -96,6 +96,7 @@ EXACT_ELEMS = 1 << 25
 # estimates hold (log Σ exp of each child's log n + q·key/√d + |q|² σ²/2d), one level down instead of all the way
 # to the concepts; at level 2 the children are the concepts, so it equals the exact ranking there. The read the
 # walk down could make without the scan (the children of the nodes it may follow), measured here over every node.
+# An int n ≥ 1 looks n levels down (True = 1): a node scored by its descendants n levels below, summed up.
 ROUTE_LOOK = False
 # A width that grows with the length read (2026-12-27, a test-time switch of `tree_read_sparse`): (base, ref) — a
 # query at position p follows at most floor(base · max(1, p / ref)) nodes a level, within the read's own bound
@@ -115,14 +116,18 @@ def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
 
 @torch.no_grad()
 def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
-                    logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None) -> torch.Tensor:
+                    logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None,
+                    depth: int = 1) -> torch.Tensor:
     """For every node of levels ≥ 2: the mass its concepts hold for each query (log Σ exp of their own estimates per
     head), pooled over the heads ("max", or "mass": log Σ_h of each head's share of its own mass at the level).
     qa [B, ch, h, d (+1)] the queries (|q|²/2d last with the variance term), qp [ch] their positions, qd [B, ch] their
     documents, keys1 [B, d (+1), C1] the concepts' keys / √d (and variances), logn [B, E]
     → [B, ch, E − C1] fp32, −inf where the query may not read the node. With `keys_nodes` [B, d (+1), E − C1] (the
-    nodes' own keys / √d and variances, `ROUTE_LOOK`): the mass of a node's children's own estimates instead, one
-    level down (the concepts' for a level-2 node)."""
+    nodes' own keys / √d and variances, `ROUTE_LOOK`): the mass of its descendants' own estimates `depth` levels down
+    instead (the concepts' where that reaches them: the exact mass)."""
+    if keys_nodes is not None and int(depth) < 1:
+        raise ValueError(f"exact_node_mass: lookahead depth ≥ 1, not {depth}")
+    depth = int(depth)
     B, ch, h = qa.shape[:3]
     off = [int(o) for o in tree.off]
     Lv, C1, E = len(off) - 1, off[1], off[-1]
@@ -149,16 +154,24 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for hh in range(h):
                 x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
-                own = None
-                if keys_nodes is not None:  # every node's own estimate for this head
-                    own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
                 lvl = []
                 for i, lv in enumerate(range(2, Lv + 1)):
-                    if own is not None and lv > 2:  # one level down: the children's own estimates
-                        x = own[..., off[lv - 2] - C1:off[lv - 1] - C1].masked_fill(~vis[i - 1], -math.inf)
                     # a node the query may not read yet has no readable parent either: drop it on the way up
                     x = _lse_into(x, plc[lv], off[lv] - off[lv - 1]).masked_fill(~vis[i], -math.inf)
                     lvl.append(x)
+                if keys_nodes is not None:  # `depth` levels down: the descendants' own estimates, summed up
+                    own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
+                    look = []
+                    for i, lv in enumerate(range(2, Lv + 1)):
+                        b = lv - depth
+                        if b <= 1:  # the concepts themselves: the exact mass
+                            look.append(lvl[i])
+                            continue
+                        t = own[..., off[b - 1] - C1:off[b] - C1].masked_fill(~vis[b - 2], -math.inf)
+                        for m in range(b + 1, lv + 1):
+                            t = _lse_into(t, plc[m], off[m] - off[m - 1]).masked_fill(~vis[m - 2], -math.inf)
+                        look.append(t)
+                    lvl = look
                 if pool == "max":
                     ex = torch.cat(lvl, -1)
                     pooled = ex if pooled is None else torch.maximum(pooled, ex)
@@ -1710,7 +1723,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             qa_ = torch.cat([qw.detach().float(), qq], -1) if variance else qw.detach().float()
             ex_tab = exact_node_mass(qa_, qp, qd, tree, exact_keys(), logn,
                                      "max" if ROUTE_HEADS == "max" else "mass",
-                                     keys_nodes=node_keys() if ROUTE_LOOK else None)    # [B, ch, E − C1]
+                                     keys_nodes=node_keys() if ROUTE_LOOK else None,
+                                     depth=int(ROUTE_LOOK) if ROUTE_LOOK else 1)        # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up
