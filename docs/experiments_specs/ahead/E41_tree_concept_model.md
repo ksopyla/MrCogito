@@ -6428,5 +6428,13 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (a trained routing has ≥ 0.023 nats a token to win at 512k over the release's 64); ≤ 0.0030 = the gain flattens by
   256 (the release reads at 256 at this length; the routing's prize is about 0.013); between = reported.
 
+- **2026-12-27 11:50 UTC, 256 nodes a level at 1M** (`docs1m_wide.sh`'s last pass, card 2, to 11:48:46 UTC;
+  `stream1048576_lbv2c_N22n128p16f256.json`, the 3 texts of 1M, paired). 256 against 128, normal read: 128k – 256k
+  −0.0008 [−0.0021, +0.0008], 256k – 512k −0.0034 [−0.0055, −0.0003], 512k – 1M −0.0047 [−0.0075, −0.0031] (3 of 3);
+  summaries-only −0.034 and −0.060 in the last two buckets. Against the release's 64: 256k – 512k −0.0056, **512k – 1M
+  −0.0135 [−0.0217, −0.0085]** (3 of 3); summaries-only −0.105 and −0.154. On 3 texts the second doubling pays about
+  half the first at 512k – 1M (0.0047 against 0.0088); on the 12 texts at 512k nearly all of it (0.0062 against
+  0.0071). The ceiling reads (512, 1024 nodes, 12 texts at 512k) are queued (entry above).
+
 ## Result
 <Filled in after, by experiment-track.>
