@@ -6352,5 +6352,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   work) for 3.4 points less. A change of what a summary holds is the user's call; on this proxy it is a speed trade,
   not a content win.
 
+- **2026-12-27 08:15 UTC, value-aware grouping (results-page session's proxy, card 0, 07:55 – 08:01 UTC; logged here), and the
+  marks for its test in nats.** The leaves are grouped today by key alone (the Sinkhorn k-means on unit(k)); grouping on
+  unit([unit(k) ; λ·unit(v)]) with the summaries still computed from the original k and v costs no memory and no read
+  time (the grouping carries no gradient). Proxy as in the 07:53 entry (N7's control, 15 held-out 64k documents, the
+  layer-output share; `~/dev/cmp_refs/sumcov_probe4.py` → `sumcov4.json`, `sumcov_probe5.py` → `sumcov5.json`), 8 tokens a
+  summary, against keys alone (63.2 % summaries-only, 87.4 % on a normal-read proxy that opens the 512 tokens of the top
+  groups by summary logit): λ 0.5 +5.4 [+4.8, +6.0] / +2.0 [+1.6, +2.4], both 15 of 15 documents and every pass; λ 1 +8.4
+  / +1.6 (two passes negative on the normal proxy); λ 2 and values alone worse on the normal proxy. At 4 tokens λ 1 adds
+  +5.1 / +0.7. λ = 0 reproduces today's labels exactly. Query-weighted keys (normalised after the map) −19: the wrong form
+  of that test, not pursued. **The test in nats** (that session, card 0 after 08:30 UTC, a wrapper that swaps only the
+  leaf labels, the shared code untouched; outputs in `~/dev/cmp_refs/`): the release 64k measure
+  (`evaluation/long_context_use.py --modes on,off,sumonly --sources gutenberg,arxiv,doab,usgpo,hansard --span 65536
+  --contexts 1024 --docs 16`) on N7's control at 8 tokens and switched to 4 (`room/ck_n128p16`), λ 0 (parity with the
+  plain run within 0.0002 in every mode), 0.5 and 1. **Marks** (share = (off − sumonly) / (off − on), paired by
+  document; 8 tokens 56.7 %, normal read 2.2393): λ 0.5 lifts the share ≥ 3 points with the normal read no worse than
+  +0.001 = a candidate for the model (a change of how leaves are built, the user's call); under +1.5 points = the proxy
+  does not carry to nats; between = reported; the same at 4 tokens against its own λ 0.
+
 ## Result
 <Filled in after, by experiment-track.>
