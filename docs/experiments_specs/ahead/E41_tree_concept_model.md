@@ -6304,5 +6304,35 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   at 256k – 512k with no bucket worse by 0.002 = the scale starts at the training length (a release setting); ≥ 0.003
   worse = the present onset stays; between = reported.
 
+- **2026-12-27 07:39 UTC, the two read options at 256k – 512k: following twice the nodes pays at length and grows with distance
+  (mark met); scaling the queries from the training length is between the marks.** `Cache/ops/docs512_read.sh` on card
+  2, 05:12:26 – 07:34:56 UTC, no errors; files `Cache/e41/room/stream524288_lbv2b_{N22n128p16f128,N22n128p16q131k}.json`
+  against `stream524288_lbv2b_N22n128p16.json`; paired over the 12 texts (B − A, nats a token, negative = better):
+
+  | read, against N22 at 4 tokens, 64 nodes, scale from 262,144 | 32k – 64k | 64k – 128k | 128k – 256k | 256k – 512k |
+  |---|---|---|---|---|
+  | *wide*, 128 nodes followed, normal read | +0.0001 | −0.0008 | −0.0030 [−0.0052, −0.0011] | **−0.0071 [−0.0099, −0.0043]**, 12 of 12 texts |
+  | *wide*, summaries-only read | | | −0.0228 | −0.0449 [−0.0578, −0.0314] |
+  | *scale* from 131,072 (× 1.118), normal read | +0.0021 [+0.0011, +0.0029] | +0.0019 | +0.0001 | −0.0043 [−0.0079, −0.0013] |
+  | *scale*, summaries-only / opened-only read | −0.0013 / +0.0072 | −0.0030 / +0.0089 | −0.0111 / +0.0106 | −0.0276 / +0.0121 |
+
+  The opened-only and local reads are identical under *wide* (to the fourth decimal in every bucket): the width changes
+  which summaries a query reads, not which tokens it opens. With 128 nodes the summaries alone keep 53 % of the far gain
+  at 256k – 512k (42 % with 64) and 64 % at 128k – 256k (58 %); opened alone 66 %. The pass took 85 minutes against 48
+  (1.8 ×). **Against the marks (04:51).** *wide*: −0.0071 ≥ 0.005 = routing limits at length; the gain is 0 at 32k –
+  64k, 0.003 at 128k – 256k and 0.007 at 256k – 512k, so a fixed number of followed nodes covers a shrinking share of a
+  growing tree. *scale*: 0.0043 better at 256k – 512k but 0.0021 worse at 32k – 64k (mark: none worse by 0.002), so
+  between; sharper queries help the summaries' read (−0.028 at 256k – 512k) and hurt the opened read (+0.012), so the
+  row-wide factor helps far and costs near. **Reading.** At length the summaries' read misses nodes it should follow:
+  the number of nodes followed a level should grow with the length read, and the summaries are next trained to route,
+  so that a fixed width finds what a wider one finds (an objective on the present architecture, through the routing
+  scores; the read's width is a release setting meanwhile). The query scale wants to depend on how far back a summary
+  sits, not on the row's length (a change of the read; the user's call). **Queued, marks first** (`Cache/ops/
+  docs1m_wide.sh`, card 2 from 07:37:04 UTC, ≈ 5 – 6 h; queue lines "docs1m-wide …"): 128 nodes on the 3 texts of 1M,
+  then 256 nodes on the 12 texts at 524,288 and on the 3 of 1M. *Distance*: 128 against 64 at 512k – 1M ≥ 0.0071 better
+  (at least the 256k – 512k gain) = the gain keeps growing with distance, and the width is set as a share of the tree;
+  under 0.004 = it levels off past 512k; between = reported (3 texts: the interval will be wide). *Saturation*: 256
+  against 128 at 256k – 512k (12 texts) ≥ 0.003 better = width keeps paying at 512k; under 0.0015 = 128 is enough there.
+
 ## Result
 <Filled in after, by experiment-track.>

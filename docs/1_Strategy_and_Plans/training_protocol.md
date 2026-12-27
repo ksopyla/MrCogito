@@ -651,6 +651,11 @@ back on 12 texts [+0.0036, +0.0174], level to 128k; 2 tokens a summary beat 4 by
 0.002 at 512k – 1M, so 4 tokens stay. Two seeds of the control differ by 0.0072 there (E41 log 27 December
 04:47 UTC), so part J's 0.0095 is seed noise, and the worked solutions add nothing at length (−0.0005). Trained
 models compared past 256k need ≥ 0.015 nats a token or two seeds; a test-time switch on one model keeps its interval.
+The read's width at length (E41 log 27 December 07:39 UTC): following 128 nodes a level instead of 64 reads the far
+past 0.0071 nats a token better at 256k – 512k (12 of 12 texts; 0.003 at 128k – 256k, 0 at 64k), all through the
+summaries (their share 42 → 53 %), for 1.8 × the read time: at length the summaries' read misses nodes, so the
+width grows with the length read, and the next lever for the summaries is routing (an objective on the routing
+scores, so a fixed width finds what a wider one finds). Wider still and at 1M: queued.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
