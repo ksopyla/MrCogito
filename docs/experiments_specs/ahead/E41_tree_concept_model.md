@@ -6334,7 +6334,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   under 0.004 = it levels off past 512k; between = reported (3 texts: the interval will be wide). *Saturation*: 256
   against 128 at 256k – 512k (12 texts) ≥ 0.003 better = width keeps paying at 512k; under 0.0015 = 128 is enough there.
 
-- **2026-12-27 07:58 UTC (run by the results-page session, 06:20 – 07:51 UTC, card 0; logged here), what a summary could hold
+- **2026-12-27 07:53 UTC (run by the results-page session, 06:20 – 07:51 UTC, card 0; logged here), what a summary could hold
   besides its mean: a rank-1 value correction ties halving at equal memory at 8 tokens and loses at 4; halving stays the
   lever.** A test-time proxy, nothing trained: N7's control, 15 held-out 64k documents (3 a source), the reading layer's
   own q, k, v captured; the last block's far past read exactly, with none, and through summaries; the share is
