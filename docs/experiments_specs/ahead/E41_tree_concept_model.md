@@ -6628,5 +6628,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   nodes are followed. Summaries only: lookahead's share of the exact ranking's −0.062 (entry 21:22), the same marks.
   Read time reported (the tables cost a scan here; a walk would score only the candidates' children).
 
+- **2026-12-27 22:36 UTC, the exact ranking pooled by the largest head: nothing in the normal read; the routing's gain
+  needs the heads pooled fairly.** `route_exact.sh max` (card 2, 19:07:13 – 22:34:39 UTC;
+  `room/stream524288_lbv2b_N22n128p16xmax.json`; 548 s / 488 s a text on a card at 78 °C). Against the release (the
+  same max pooling, own estimate), normal read: −0.0000, −0.0002, −0.0002, **+0.0001 [−0.0005, +0.0008]** at
+  256k – 512k (6 of 12 worse); summaries only: −0.0070, −0.0125, −0.0206, **−0.0346 [−0.0476, −0.0229]** (12 of 12
+  better in every bucket). Mass pooling on top of it (`xmass` − `xmax`): normal −0.0011, −0.0012, −0.0026,
+  −0.0049 [−0.0062, −0.0037] (0 of 12 worse at 256k – 512k); summaries only −0.0021, −0.0042, −0.0124, −0.0277.
+  **Reading:** with the largest head choosing, one head's ranking decides and its own estimate already ranks well
+  for it, so perfect masses change nothing the normal read uses; the exact ranking's 0.005 (entry 21:22) appears only
+  when every head's share counts. In the summaries-only read the two compound (own + mass −0.023, exact + max −0.035,
+  exact + mass −0.062): a routing trained to the concepts' mass must be read with the heads pooled by mass, and a
+  read pooled by the largest head throws most of it away.
+- **2026-12-27 22:36 UTC, the grouping's variance is not why key+value groups lose (the visualization session's
+  probe, run by this session; its marks).** `kvgvar_run.py` KVG_VAR=match (each block's summary variances rescaled
+  so their mean equals the key-only grouping's of the same block), the release's 64k measure with the descent, 55
+  documents, paired against key-only (λ 0) by `Cache/ops/kvg_pair.py` (it reproduces that session's +0.0038 and
+  56.7 %). Mean variance ratio key+value / key-only: **1.023** at 8 tokens λ 0.5 (blocks: median 1.022, p10 0.997,
+  p90 1.052), 1.043 at 4 tokens λ 0.5, 1.178 at λ 1. Mark: within 1.05 = dead whatever the losses show; the losses
+  agree: 8 tokens λ 0.5 summaries-only +0.0045 [+0.0023, +0.0068] matched against +0.0038 unmatched (mark for "not
+  the cause": ≥ +0.0028), normal +0.0011 both; λ 1 share 36.6 % matched against 39.4 % unmatched and 56.7 % key-only
+  (no rescue); 4 tokens λ 0.5 summaries-only +0.0036 matched against +0.0024. The rank-for-rank run (`kvg_run9.sh`)
+  was stopped before a card. With the every-node check (entry 19:08) the cause stays the reader's fit to key-only
+  groups.
+
 ## Result
 <Filled in after, by experiment-track.>

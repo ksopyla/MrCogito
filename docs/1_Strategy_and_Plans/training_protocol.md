@@ -663,7 +663,8 @@ Grouping a block's tokens by keys and values (a free proxy gain of +5.4) loses i
 the normal read +0.0011 (E41 log 27 December). The cause is the reader's fit to key-grouped summaries, not a worse
 index: with every node followed the value-aware groups lose more (+0.0134 nats a token summaries-only, 52 of 55
 documents), and at 64k following every node is no better than the trained descent (E41 log 27 December 19:08 UTC).
-Only a run trained on such groups can judge them. Routing as a limit is measured at 256k and beyond.
+Only a run trained on such groups can judge them; their summaries' spread is not the cause (within 2 – 4 % of
+key-only groups). Routing as a limit is measured at 256k and beyond.
 At 1M the wider read pays more again (−0.0088 nats a token at 512k – 1M, 3 of 3 texts): the release reads with a
 width set as a share of the tree, and training's routing (16 nodes a level on 128k rows) is the next lever.
 256 nodes add as much again at 256k – 512k (−0.0133 against 64, 10 of 12 texts; 2.4× the read time): the
@@ -686,7 +687,9 @@ close 0 – 3 % of its gap to the exact ranking, scoring a node by its children 
 256 tokens needs more than one key for routing; the exact ranking (its concepts' scores summed up the tree) is the
 target, and the scan already computes those scores (E41 log 27 December 18:44 UTC).
 Read with that exact ranking at the release's 64, the far loss falls 0.0048 nats a token at 256k – 512k (12 of 12
-texts, better in every bucket, no near cost): a quarter of the 0.020 that 512 nodes buy. The rest is coverage, not
+texts, better in every bucket, no near cost): a quarter of the 0.020 that 512 nodes buy. It needs the heads pooled
+by their shares: pooled by the largest head, as released, the exact ranking changes nothing in the normal read (E41
+log 27 December 22:36 UTC), so a trained routing and the head pooling go together. The rest is coverage, not
 choice: at 512k a head's mass is spread over more nodes than 64 can hold. So the summaries' training has two
 targets: the routing (prize ≈ 0.005 at 64, target the concepts' mass), and a wide read at length without the near
 cost, trained with the width it is read with (E41 log 27 December 21:22 UTC).
