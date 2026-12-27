@@ -370,6 +370,11 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   P4: 56 / 54 / 54; **S2's 512k – 2M part met**), whole number 7 / 8, 8 / 8, 8 / 8 (the one miss at 512k answered
   ":" first, then every digit right). 150 / 391 / 1,109 s a row, peak 12.6 GB on the card at 2M. 4M from 11:40 UTC
   (≈ 3,000 s a row if the slow-down per doubling holds, ≈ 7 h), then RULER 32k needles.
+- **2026-12-27 20:07 UTC — planted numbers at 4M** (11:40 – 20:07 UTC, same harness, trained carry, no test-time
+  switch): later digits **50 of 56** (0.893; first digit 8 / 8; whole number 5 / 8). The interim model: 29 bare, 45
+  with its trained carry (P4), 48 with the test-time carry — **S2's 4M part met** (≥ 48), at 16× the longest training
+  row. 3,800 s a row (3.4× the 2M row), peak 20.3 GB on the card — still inside a 24 GB card, with ≈ 3.7 GB to
+  spare. S2 now waits only on the 10M read (≥ 21 of 28), which needs a 48 GB card. RULER 32k needles from 20:07 UTC.
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
