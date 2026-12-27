@@ -6597,5 +6597,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   16 nodes a level on 128k rows, the reader loses 0.002 near when it reads 512): a width that grows with the length
   read, trained with the width it is read with.
 
+- **2026-12-27 21:28 UTC, a width that grows with the length read, queued with marks (test time, free).** The width's
+  0.020 at 256k – 512k comes with 0.001 – 0.002 lost nearer and 2 – 3 × the read time everywhere. `ROUTE_WIDTH`
+  (branch `claude/tree-route-heads` d258c735, tested): a query at position p follows at most 64 · max(1, p / 32,768)
+  nodes a level (64 up to 32k, 128 at 64k, 512 at 256k, 1,024 at 512k) inside the 1,024 copy's bound
+  (`ck_N22n128p16f1024`); `route_width.sh POOL 64 32768 1024`, the 12 texts of lbv2b at 524,288, normal read and
+  summaries only, cards 0 / 2 as they free (after the variance check and the max-pooled exact ranking). Two runs:
+  the release's pooling (max) and the mass pooling (entry 18:20). **Marks**, normal read, max pooling against the
+  release: 256k – 512k ≥ 0.0180 better (≥ 85 % of the fixed 1,024's 0.0211) **and** 32k – 64k within ±0.0005 = the
+  width can grow with the length read at no near cost (a candidate for the released read: the author's call);
+  256k – 512k ≥ 0.0180 with 32k – 64k worse by more = the gain holds, the near cost is the reader's (read wide only
+  far back); 256k – 512k < 0.0150 = the far gain needs every position read wide (the near positions' reads carry it
+  through the local layers); between = reported. The mass run is reported against the max run (expected ≈ 0.002 – 0.003 more,
+  entry 18:20). Read time reported against 103 s (release) and 305 s (1,024 everywhere).
+
 ## Result
 <Filled in after, by experiment-track.>
