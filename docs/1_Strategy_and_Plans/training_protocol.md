@@ -689,7 +689,11 @@ target, and the scan already computes those scores (E41 log 27 December 18:44 UT
 Read with that exact ranking at the release's 64, the far loss falls 0.0048 nats a token at 256k – 512k (12 of 12
 texts, better in every bucket, no near cost): a quarter of the 0.020 that 512 nodes buy. It needs the heads pooled
 by their shares: pooled by the largest head, as released, the exact ranking changes nothing in the normal read (E41
-log 27 December 22:36 UTC), so a trained routing and the head pooling go together. The rest is coverage, not
+log 27 December 22:36 UTC), so a trained routing and the head pooling go together.
+Past the scan's reach the routing is the whole read: without the scan of every concept, a walk down by a node's own
+estimate loses 0.010 – 0.018 nats a token; routed by its concepts' mass it gains 0.027 back and beats the scanned
+read by 0.009 at 256k – 512k (12 of 12 texts) for a read whose cost grows with the nodes followed, not the
+concepts held (E41 log 27 December 23:11 UTC). Training the routing to the concepts' mass is the 10M read's lever. The rest is coverage, not
 choice: at 512k a head's mass is spread over more nodes than 64 can hold. So the summaries' training has two
 targets: the routing (prize ≈ 0.005 at 64, target the concepts' mass), and a wide read at length without the near
 cost, trained with the width it is read with (E41 log 27 December 21:22 UTC).

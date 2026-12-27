@@ -6652,5 +6652,25 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   was stopped before a card. With the every-node check (entry 19:08) the cause stays the reader's fit to key-only
   groups.
 
+- **2026-12-27 23:11 UTC, past the scan's reach the routing is the whole read: with the exact ranking, a walk down
+  without the scan beats the scanned read at 256k – 512k.** Entry 21:37's runs (mass pooling, 64 a level, scan off,
+  normal read, 12 texts of lbv2b at 524,288; `room/stream524288_lbv2b_N22n128p16ns_{own,exact}mass.json`): own
+  (card 2, 22:34:53 – 22:48:26 UTC, 67 s a text) and exact (card 0, ≈ 22:03 – 23:09:11 UTC, 329 s a text, the table
+  a scan's cost). **The scan's worth** (own without against own with the scan, entry 18:20's `hmass`): +0.0102
+  [+0.0073, +0.0133], +0.0122, +0.0163, **+0.0183 [+0.0092, +0.0284]** at 256k – 512k (12, 12, 12, 11 of 12 worse);
+  against the release (max pooling, scan) +0.0090 … +0.0159. **Routing's prize past the scan** (exact − own, both
+  without): −0.0076 [−0.0102, −0.0052], −0.0107, −0.0174, **−0.0274 [−0.0388, −0.0175]** (0, 0, 0, 1 of 12 worse).
+  **Exact without the scan against the scanned read:** against `hmass` +0.0025 [+0.0012, +0.0038], +0.0015, −0.0011,
+  **−0.0090 [−0.0132, −0.0052]** (0 of 12 worse at 256k – 512k); against the scanned read with the exact ranking
+  (`xmass`) +0.0025, +0.0021, +0.0003, −0.0067 [−0.0108, −0.0029]. Mark (21:37): exact within 0.003 of the scanned
+  read = the scan's worth is all in which nodes are followed: **met and passed** at 256k – 512k (better by 0.009),
+  within it nearer (0.0025 worse at 32k – 64k). **Reading:** the scan earns its 0.010 – 0.018 only because a node's
+  own estimate routes badly; routed by its concepts' mass, the walk down opens better tokens far back than a scan of
+  every concept does (the concepts under the chosen nodes are opened together, where the scan picks them one by
+  one), and it needs no scan. For the 10M vision this makes routing the lever: a read whose cost grows with the
+  nodes followed, not with the concepts in the book, is as good as the scan where the scan is affordable and better
+  far back, if the routing matches the concepts' mass. The lookahead run (card 2 since 22:48 UTC, ≈ 01:00) says how
+  much of the 0.027 a one-level lookahead gets without training.
+
 ## Result
 <Filled in after, by experiment-track.>
