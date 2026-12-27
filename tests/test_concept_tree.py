@@ -491,6 +491,27 @@ def test_the_exact_ranking_follows_by_the_mass_a_nodes_concepts_hold(pool, scan,
     torch.testing.assert_close(out_all, base_all, atol=3e-5, rtol=1e-4)
 
 
+@pytest.mark.parametrize("scan", [False, True])
+def test_a_width_that_grows_with_the_position_reads_as_each_fixed_width(scan, monkeypatch):
+    """`ROUTE_WIDTH` (2026-12-27, test time): with (1, ref) and a read bound of 2, the queries before 2·ref read as
+    with one node followed a level, the later ones as with two; the streamed chooser refuses the switch."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B, S = doc.shape
+    kw = dict(tree=tree, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=scan)
+    ref = 160
+    with torch.no_grad():
+        one = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "one", 24), **kw)
+        two = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "two", 24), **kw)
+        monkeypatch.setattr(ct, "ROUTE_WIDTH", (1, ref))
+        out = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "two", 24), **kw)
+        with pytest.raises(NotImplementedError):
+            ct.tree_read_stream(q, k, v, reads=_reads(tree, B, "two", 24), route="descent", **kw)
+    torch.testing.assert_close(out[:, :2 * ref], one[:, :2 * ref], atol=3e-5, rtol=1e-4)
+    torch.testing.assert_close(out[:, 2 * ref:], two[:, 2 * ref:], atol=3e-5, rtol=1e-4)
+    assert not torch.allclose(one[:, 2 * ref:], two[:, 2 * ref:], atol=1e-3)           # the two widths differ there
+
+
 def test_the_top_down_index_lists_children_and_roots():
     from nn.concept_tree import sparse_index
 

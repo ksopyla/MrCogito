@@ -92,6 +92,10 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
 # logits are unchanged; only which nodes are followed. `EXACT_ELEMS`: concept scores held at once.
 ROUTE_EXACT = False
 EXACT_ELEMS = 1 << 25
+# A width that grows with the length read (2026-12-27, a test-time switch of `tree_read_sparse`): (base, ref) — a
+# query at position p follows at most floor(base · max(1, p / ref)) nodes a level, within the read's own bound
+# (`tree_follow`, which must be the largest it may reach). None: the read's own bound for every query.
+ROUTE_WIDTH: Optional[tuple] = None
 
 
 def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
@@ -507,8 +511,9 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
     them, whatever was followed; the followed nodes then bound the summaries only. A node of thousands of tokens
     averages one fact away, so walking down by a node's own estimate loses single facts on long rows; a concept
     (about 8 tokens) does not."""
-    if ROUTE_EXACT:
-        raise NotImplementedError("ROUTE_EXACT is a switch of tree_read_sparse only (the streamed evaluation's read)")
+    if ROUTE_EXACT or ROUTE_WIDTH is not None:
+        raise NotImplementedError("ROUTE_EXACT and ROUTE_WIDTH are switches of tree_read_sparse only "
+                                  "(the streamed evaluation's read)")
     B, ch = qd.shape
     cidx = tree.cidx
     gi = cidx.groups
@@ -1788,6 +1793,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     top = score.masked_fill(~cand, NEG).topk(km, dim=-1)
                     sel = torch.isfinite(top.values) & (torch.arange(km, device=dev)[None, None, :]
                                                          < fol[:, lv][:, None, None])
+                    if ROUTE_WIDTH is not None:  # each query's own bound, growing with its position
+                        wq = (ROUTE_WIDTH[0] * torch.clamp(qp.double() / ROUTE_WIDTH[1], min=1.0)).long()
+                        sel = sel & (torch.arange(km, device=dev)[None, None, :] < wq[None, :, None])
                     taken.scatter_(2, top.indices, sel)
                     f_ids, f_ok = ids_all.gather(2, top.indices), sel
                 elif opens and scan:
