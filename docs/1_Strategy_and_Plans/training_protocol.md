@@ -660,8 +660,8 @@ What a summary holds (E41 log 27 December 07:53 UTC, a test-time proxy): a rank-
 ties halving at 8 tokens and trails it at 4 (−3.4 points against 2 tokens at equal memory); halving stays the
 content lever, rank 1 only a way to buy some of it without more entries to scan.
 Grouping a block's tokens by keys and values (a free proxy gain of +5.4) loses in nats at 64k: the share −1.2 points,
-the normal read +0.0011 (E41 log 27 December): a value-spread group's mean key indexes the tree worse. The
-summaries' limit is the index a query descends, at 64k as at 512k.
+the normal read +0.0011 (E41 log 27 December). Why is open: a worse index (a value-spread group's mean key) or the
+reader fit to key-grouped summaries; an every-node read decides it. Routing as a limit is measured at 256k and beyond.
 At 1M the wider read pays more again (−0.0088 nats a token at 512k – 1M, 3 of 3 texts): the release reads with a
 width set as a share of the tree, and training's routing (16 nodes a level on 128k rows) is the next lever.
 
