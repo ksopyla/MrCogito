@@ -6409,5 +6409,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   **Marks:** ≥ 18 of 28 = the wider read recovers much of the fade the carry recovers (the query drift is in part a
   routing miss); ≤ 14 = width does not reach exact recall at 4M; between = reported.
 
+- **2026-12-27 11:46 UTC, 256 nodes a level at 512k (saturation mark: width keeps paying) and the ceiling of the read's width
+  queued.** `docs1m_wide.sh`'s second pass (card 2, 08:15 – 10:17:31 UTC; `stream524288_lbv2b_N22n128p16f256.json`, N22
+  at 4 tokens a summary, the 12 texts at 524,288, paired). 256 against 128, normal read: 32k – 64k +0.0005 [+0.0003,
+  +0.0007] (11 of 12 texts worse: a small near cost), 64k – 128k +0.0010 [−0.0002, +0.0020], 128k – 256k −0.0029
+  [−0.0055, −0.0006], **256k – 512k −0.0062 [−0.0099, −0.0031]** (9 of 12 better); summaries-only −0.0125 and −0.0313
+  in the last two buckets (12 of 12). 256 against the release's 64: −0.0059 [−0.0107, −0.0018] and **−0.0133 [−0.0198,
+  −0.0074]** (10 of 12); summaries-only −0.035 and −0.076. Mark (07:39): 256 vs 128 ≥ 0.003 better = width keeps paying:
+  **met**; the second doubling pays nearly what the first did (0.0062 against 0.0071). The normal read takes 102, 180
+  and 247 s a text at 64, 128 and 256 nodes. The routing the model was trained with (16 nodes a level, 128k rows)
+  leaves at least 0.013 nats a token at 256k – 512k with the release's 64. The exact-mass choice (`tree_route`
+  lookahead: a node scored by the summed mass of its concepts, the target `route_loss` regresses a node's own estimate
+  to) cannot be read here: the top-down read scores only the children of the nodes a query followed, so it needs a
+  node's own estimate (`reads_top_down`); reading it needs new read code. **Queued, marks first** (`Cache/ops/
+  docs_ceiling.sh`, test-time, modes on and summaries-only, the same 12 texts): 1024 nodes a level on card 2 (after
+  the results-page session's every-node check, ≈ 14:00 – 17:00 UTC) and 512 on card 0 (after the 4M read, ≈ 17:00).
+  **Marks:** 1024 vs 256 at 256k – 512k, normal read: ≥ 0.0100 better = the routing is far from its ceiling at 256
+  (a trained routing has ≥ 0.023 nats a token to win at 512k over the release's 64); ≤ 0.0030 = the gain flattens by
+  256 (the release reads at 256 at this length; the routing's prize is about 0.013); between = reported.
+
 ## Result
 <Filled in after, by experiment-track.>
