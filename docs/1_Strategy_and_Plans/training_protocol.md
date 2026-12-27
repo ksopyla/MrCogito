@@ -628,7 +628,9 @@ at 128k – 256k / 256k – 512k / 512k – 1M (nothing at 64k). The summaries' 
 the summaries are judged at 512k – 1M from now on.
 Part J v3.2 against the control there (E41 log 27 December 03:16 UTC): 0.0095 nats a token worse at 256k – 512k
 back on 12 texts [+0.0036, +0.0174], level to 128k; 2 tokens a summary beat 4 by 0.003 at 256k – 512k and lose by
-0.002 at 512k – 1M, so 4 tokens stay. The seed yardstick at this length is queued before the cost counts.
+0.002 at 512k – 1M, so 4 tokens stay. Two seeds of the control differ by 0.0072 there (E41 log 27 December
+04:47 UTC), so part J's 0.0095 is seed noise, and the worked solutions add nothing at length (−0.0005). Trained
+models compared past 256k need ≥ 0.015 nats a token or two seeds; a test-time switch on one model keeps its interval.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

@@ -6268,5 +6268,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   rows cost at length (the plain-text share is the lever); N20half within the seed gap while N22 is not = the worked
   solutions cost; between = reported.
 
+- **2026-12-27 04:47 UTC, the seed yardstick at 256k – 512k: two seeds of the control differ by 0.0072 nats a token, so part J
+  v3.2's 0.0095 is within seed noise and is not a cost; the worked solutions cost nothing at length.**
+  `Cache/ops/docs1m_seed.sh` on card 2, 03:18:22 – 04:45:15 UTC, no errors; files `Cache/e41/room/stream524288_lbv2b_
+  {N9s2ctrl,N20half}.json`; paired over the 12 texts as before (normal read, 8 tokens a summary):
+
+  | B − A, nats a token | 128k – 256k | 256k – 512k |
+  |---|---|---|
+  | control seed 43 − seed 42 (the seed gap) | +0.0005 [−0.0019, +0.0031] | **+0.0072 [+0.0016, +0.0131]** |
+  | part J v3.2 (N22) − control seed 42 | +0.0023 [−0.0002, +0.0056] | +0.0095 [+0.0036, +0.0174] |
+  | part J v3.2 (N22) − control seed 43 | +0.0018 [−0.0005, +0.0042] | +0.0023 [−0.0042, +0.0092] |
+  | part J before the solutions (N20half) − seed 42 | +0.0026 [−0.0017, +0.0086] | +0.0100 [+0.0015, +0.0208] |
+  | part J before the solutions (N20half) − seed 43 | +0.0020 [−0.0011, +0.0064] | +0.0028 [−0.0043, +0.0110] |
+  | part J v3.2 (N22) − N20half | −0.0003 [−0.0033, +0.0021] | −0.0005 [−0.0049, +0.0039] |
+
+  **Against the marks (03:16).** *Seed gap* 0.0072 ≥ 0.006: a single-seed read on these 12 texts cannot see a 0.01
+  effect at 256k – 512k; N22's +0.0095 is under 2 × the seed gap (0.0144), so it does not count as a cost. *Source:*
+  N20half sits where N22 does (−0.0005 between them), so whatever part J's rows do at length, the worked solutions add
+  nothing to it; against the two seeds' mean both part J models read ≈ 0.006 worse, inside the gap. Up to 128k – 256k
+  the seed gap is 0.0005 and every part J difference is under 0.003. **Reading.** Part J v3.2 stays as written. Two
+  rules for the length tests: (1) differences between trained models past 256k need ≥ 0.015 nats a token, or two seeds,
+  before they count; (2) test-time switches on one set of weights (summary size, the read's options) are paired on the
+  same model and keep their 12-text intervals, so the 4-token result (0.012 better at 256k – 512k) stands.
+
 ## Result
 <Filled in after, by experiment-track.>
