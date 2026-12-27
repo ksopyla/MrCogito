@@ -85,6 +85,78 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
     raise ValueError(f"ROUTE_HEADS: max | norm | mass, not {ROUTE_HEADS!r}")
 
 
+# The exact ranking (2026-12-27, a test-time switch of the dense bounded read, `tree_read_sparse`): the walk down
+# follows the nodes by the mass their concepts hold for each head (every concept's own estimate, the products the
+# scan makes, summed up the tree), pooled over the heads by `ROUTE_HEADS` ("max": the largest; otherwise each head's
+# share of its own mass at the level, summed over the heads). What is read, the tokens opened and the summaries'
+# logits are unchanged; only which nodes are followed. `EXACT_ELEMS`: concept scores held at once.
+ROUTE_EXACT = False
+EXACT_ELEMS = 1 << 25
+
+
+def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
+    """x [B, s, M] (−inf = absent), place [B, M] long in [−1, n_out) → [B, s, n_out]: log Σ exp of x over each place."""
+    m = x.amax(-1, keepdim=True)
+    m = torch.where(torch.isfinite(m), m, torch.zeros_like(m))
+    e = torch.exp(x - m)
+    dst = torch.where(place >= 0, place, torch.full_like(place, n_out))[:, None, :].expand_as(e)
+    acc = torch.zeros(*x.shape[:-1], n_out + 1, device=x.device, dtype=x.dtype).scatter_add_(2, dst, e)
+    return torch.log(acc[..., :n_out]) + m
+
+
+@torch.no_grad()
+def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
+                    logn: torch.Tensor, pool: str) -> torch.Tensor:
+    """For every node of levels ≥ 2: the mass its concepts hold for each query (log Σ exp of their own estimates per
+    head), pooled over the heads ("max", or "mass": log Σ_h of each head's share of its own mass at the level).
+    qa [B, ch, h, d (+1)] the queries (|q|²/2d last with the variance term), qp [ch] their positions, qd [B, ch] their
+    documents, keys1 [B, d (+1), C1] the concepts' keys / √d (and variances), logn [B, E]
+    → [B, ch, E − C1] fp32, −inf where the query may not read the node."""
+    B, ch, h = qa.shape[:3]
+    off = [int(o) for o in tree.off]
+    Lv, C1, E = len(off) - 1, off[1], off[-1]
+    out = torch.full((B, ch, E - C1), -math.inf, device=qa.device)
+    if Lv < 2:
+        return out
+    plc = {}
+    for lv in range(2, Lv + 1):  # each child's place in its parent's level
+        lo_c, hi_c = off[lv - 2], off[lv - 1]
+        p = tree.par[:, lo_c:hi_c] - off[lv - 1]
+        plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
+    sub = max(1, min(ch, EXACT_ELEMS // max(C1, 1)))
+    for a0 in range(0, ch, sub):
+        a1 = min(ch, a0 + sub)
+        qs, qpp, qdd = qa[:, a0:a1].float(), qp[a0:a1], qd[:, a0:a1]
+
+        def may(lo, hi):
+            return ((tree.frm[:, None, lo:hi] <= qpp[None, :, None]) & (tree.n[:, None, lo:hi] > 0)
+                    & (tree.doc[:, None, lo:hi] == qdd[..., None]))
+
+        vis1 = may(0, C1)
+        vis = [may(off[lv - 1], off[lv]) for lv in range(2, Lv + 1)]
+        pooled = None
+        with torch.autocast(device_type=qa.device.type, enabled=False):
+            for hh in range(h):
+                x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
+                lvl = []
+                for i, lv in enumerate(range(2, Lv + 1)):
+                    # a node the query may not read yet has no readable parent either: drop it on the way up
+                    x = _lse_into(x, plc[lv], off[lv] - off[lv - 1]).masked_fill(~vis[i], -math.inf)
+                    lvl.append(x)
+                if pool == "max":
+                    ex = torch.cat(lvl, -1)
+                    pooled = ex if pooled is None else torch.maximum(pooled, ex)
+                else:
+                    sh = []
+                    for t in lvl:
+                        z = torch.logsumexp(t, -1, keepdim=True)
+                        sh.append(t - torch.where(torch.isfinite(z), z, torch.zeros_like(z)))
+                    sh = torch.cat(sh, -1)
+                    pooled = sh if pooled is None else torch.logaddexp(pooled, sh)
+        out[:, a0:a1] = pooled
+    return out
+
+
 @torch.no_grad()
 def _watch_mass(logits: list, opens_at: list, n_fixed: int, qp: torch.Tensor) -> None:
     """Where the watched queries' attention went in one call of the top-down read: per head, the share on the
@@ -435,6 +507,8 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
     them, whatever was followed; the followed nodes then bound the summaries only. A node of thousands of tokens
     averages one fact away, so walking down by a node's own estimate loses single facts on long rows; a concept
     (about 8 tokens) does not."""
+    if ROUTE_EXACT:
+        raise NotImplementedError("ROUTE_EXACT is a switch of tree_read_sparse only (the streamed evaluation's read)")
     B, ch = qd.shape
     cidx = tree.cidx
     gi = cidx.groups
@@ -1198,6 +1272,13 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         per += 4 * min(max(int(width), int(rerank)), C1) if own_slices else 2 * C1
     acc: dict = {}                                                                       # slot → the gradient so far
     scan_keys: list = []                                                                 # the scan's key matrix, once
+    ex_keys: list = []                                                                   # the exact ranking's, once
+
+    def exact_keys():
+        if not ex_keys:
+            k1 = bigs[KEY][:, :C1].detach().float() * sc
+            ex_keys.append((torch.cat([k1, var[:, :C1, None]], -1) if variance else k1).transpose(1, 2).contiguous())
+        return ex_keys[0]
     # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
     # on the tree between calls without a gradient, for as long as the tree holds the same tensors
     scan_sig = (bool(variance), str(q.dtype), id(tree.key), id(tree.route_key), id(tree.var), id(tree.n),
@@ -1597,6 +1678,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             return _mix(logits, vals)
         n_fixed, opens_at = len(logits), []                                              # for the recorder only
         qq = (qc.detach() ** 2).sum(-1, keepdim=True) / (2 * d) if variance else None     # [B, ch, h, 1]
+        ex_tab = None
+        if ROUTE_EXACT:  # the nodes to follow by the mass their concepts hold (a test-time switch)
+            qa_ = torch.cat([qw.detach().float(), qq], -1) if variance else qw.detach().float()
+            ex_tab = exact_node_mass(qa_, qp, qd, tree, exact_keys(), logn,
+                                     "max" if ROUTE_HEADS == "max" else "mass")          # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up
@@ -1695,7 +1781,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 opened = None
                 if lv >= 2:
                     km = min(max(kmax[lv], 1), N)
-                    if ROUTE_HEADS != "max":  # the nodes to follow by another pooling over the heads
+                    if ex_tab is not None:  # by the mass their concepts hold
+                        score = ex_tab.gather(2, (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1))
+                    elif ROUTE_HEADS != "max":  # the nodes to follow by another pooling over the heads
                         score = _pool_heads(cat(r_lg, t_lg, o_lg).detach(), cand)
                     top = score.masked_fill(~cand, NEG).topk(km, dim=-1)
                     sel = torch.isfinite(top.values) & (torch.arange(km, device=dev)[None, None, :]
