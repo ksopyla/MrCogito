@@ -76,9 +76,9 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
     if ROUTE_HEADS == "max":
         return lg.amax(2)
     x = lg.masked_fill(~cand[:, :, None, :], -math.inf)
-    if ROUTE_HEADS == "norm":
-        m = x.amax(-1, keepdim=True)
-        return (lg - torch.where(torch.isfinite(m), m, torch.zeros_like(m))).amax(2)
+    if ROUTE_HEADS == "norm":  # every head's favourite scores 0: the raw largest breaks the ties (a top-k and a
+        m = x.amax(-1, keepdim=True)  # threshold must pick the same nodes)
+        return (lg - torch.where(torch.isfinite(m), m, torch.zeros_like(m))).amax(2) + 1e-4 * lg.amax(2)
     if ROUTE_HEADS == "mass":
         z = torch.logsumexp(x, -1, keepdim=True)
         return torch.logsumexp(lg - torch.where(torch.isfinite(z), z, torch.zeros_like(z)), 2)

@@ -428,8 +428,8 @@ def test_another_pooling_over_the_heads_keeps_the_two_reads_equal(pool, scan, mo
     lg = torch.randn(2, 5, 1, 30)
     cand = torch.rand(2, 5, 30) > 0.3
     pooled = ct._pool_heads(lg, cand).masked_fill(~cand, -math.inf)
-    assert torch.equal(pooled.argsort(-1, descending=True, stable=True),
-                       lg[:, :, 0].masked_fill(~cand, -math.inf).argsort(-1, descending=True, stable=True))
+    assert torch.equal(pooled.argsort(dim=-1, descending=True, stable=True),
+                       lg[:, :, 0].masked_fill(~cand, -math.inf).argsort(dim=-1, descending=True, stable=True))
 
 
 def test_the_top_down_index_lists_children_and_roots():
