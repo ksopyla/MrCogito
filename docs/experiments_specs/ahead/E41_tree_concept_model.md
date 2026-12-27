@@ -6546,5 +6546,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   release is what exact routing is worth in nats; a trained routing (needed where the scan is too costly, past ≈
   4M) aims at it, with node summaries that keep more than one key.
 
+- **2026-12-27 18:51 UTC, the exact ranking at the release's 64 queued, marks first.** `ROUTE_EXACT` on branch
+  claude/tree-route-heads at e2288849 (`exact_node_mass`: each node's mass for each head from its concepts' own
+  estimates, summed up the tree; the walk down follows by it, pooled over the heads by "max" or "mass"; what is read,
+  the tokens opened and the summaries' logits are unchanged; tests: the table equals a direct sum over each node's
+  member concepts, following every node reads as before, the streamed chooser refuses the switch).
+  `Cache/ops/route_exact.sh max` and `mass` + `route_exact_stream.py` (cards 0 and 2, whichever frees; results
+  `room/stream524288_lbv2b_N22n128p16x{max,mass}.json`), the 12 texts at 524,288, normal read and summaries-only,
+  paired with the release's read at 64. **Marks** at 256k – 512k, normal read, the better pooling against the
+  release: ≥ 0.0100 better = choosing well is worth at least half of what reading 512 nodes buys (0.020), so a
+  trained routing aims at the concepts' mass, and at lengths the scan covers the exact ranking is a free fix (the
+  author's call); ≤ 0.0030 = the width's gain is in reading more of the tree finely, not in which nodes are chosen
+  (the lever is a cheaper wide read, not routing training); between = reported. The near buckets and the read time
+  are reported beside it.
+
 ## Result
 <Filled in after, by experiment-track.>
