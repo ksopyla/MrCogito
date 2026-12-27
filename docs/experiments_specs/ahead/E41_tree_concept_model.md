@@ -6522,5 +6522,29 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   quarter = the node keys themselves need training (a routing loss that moves them: a paid run, the author's call).
   Reported beside it: how many nodes the own estimate needs to hold what the ceiling's 64 hold.
 
+- **2026-12-27 18:44 UTC, where each head's own ranking misses: a node's mean and spread lose what its parts hold; no
+  recalibration helps (mark: neither closes half).** `route_fit.sh` (card 0, 18:27:40 – 18:39:35 UTC;
+  `room/route_fit_lbv2b_N22n128p16.{json,log}`; fitted on docs 0 – 2, read out on docs 3 – 5; 4 loop passes captured
+  each; levels at 524,288: 16,352 nodes at level 2 (≈ 32 tokens each), 2,032 at level 3, 240 at level 4, 16 at
+  level 5). Share of each head's mass at a level held by its own top 64 nodes, ceiling / own estimate / fit_h /
+  lookahead, passes 0 – 3: level 2 0.203 / 0.131 / 0.132, 0.244 / 0.174 / 0.175, 0.325 / 0.265 / 0.267, 0.333 /
+  0.291 / 0.291; level 3 0.392 / 0.319 / 0.321 / 0.339, 0.419 / 0.344 / 0.346 / 0.367, 0.565 / 0.502 / 0.504 /
+  0.528, 0.626 / 0.583 / 0.582 / 0.603. The calibrations close 0 – 3 % of the gap (the fitted numbers shrink all
+  three terms, a 0.87 – 1.0, b 0.83 – 0.93, c 0.53 – 0.95, and leave the order nearly as it was); the lookahead
+  closes 27 – 47 % at level 3 (and at level 2 it is the ceiling itself: a level-2 node's children are the concepts).
+  One set a query, as the read follows (amax, the release; mass pooling; the ceiling pooled by mass), at 64: level 2
+  0.085 / 0.100 / 0.139 (pass 0) to 0.194 / 0.231 / 0.248 (pass 3); level 3 0.210 / 0.259 / 0.297 to 0.491 / 0.526 /
+  0.545. The release's ranking needs ≈ 100 – 250 nodes a level to hold what the ceiling's 64 hold, the width at which
+  the read's gain was measured (128: −0.007, 256: −0.013 nats a token at 256k – 512k). Marks (18:30): fit_h ≥ half:
+  **not met**; the lookahead ≥ half where the calibration fails: **not met** (a quarter to a half); neither ≥ a
+  quarter: **not met**, so between, reported. **Reading:** the miss is not a scale in the estimate (no three numbers
+  a level fix it); one key and one spread for 32 – 256 tokens cannot say which of its parts a query wants, and a
+  node's parts, read one level down, say a third to a half of it. The ceiling is the mass the concepts hold, and the
+  read already computes every concept's score for every query (the scan, which opens the tokens): summed up the
+  tree, those scores rank every node exactly, from products the scan already makes. **Next, free:** that ranking at test time
+  (`ROUTE_EXACT` on branch claude/tree-route-heads), the release's 64, the same 12 texts. Its gain against the
+  release is what exact routing is worth in nats; a trained routing (needed where the scan is too costly, past ≈
+  4M) aims at it, with node summaries that keep more than one key.
+
 ## Result
 <Filled in after, by experiment-track.>

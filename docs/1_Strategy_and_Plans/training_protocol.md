@@ -679,6 +679,10 @@ Ranking nodes fairly across the heads (each head's share of its own mass) gains 
 release's 64 (12 of 12 texts, better in every bucket, no time cost): about a seventh of the width's 0.020. The rest of
 the miss is in each head's own ranking, the node's own estimate, which is what a routing loss has to train
 (E41 log 27 December 18:20 UTC).
+That estimate (a node's mean key, spread and size) cannot be fixed by recalibration: three fitted numbers a level
+close 0 – 3 % of its gap to the exact ranking, scoring a node by its children closes a third to a half. A node of 32 –
+256 tokens needs more than one key for routing; the exact ranking (its concepts' scores summed up the tree) is the
+target, and the scan already computes those scores (E41 log 27 December 18:44 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
