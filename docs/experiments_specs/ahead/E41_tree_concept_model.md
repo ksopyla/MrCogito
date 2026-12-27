@@ -6240,5 +6240,33 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   read in 256k – 512k (12 texts) and 512k – 1M (3 texts): ≥ 0.005 better in both = finer still pays, and the read at
   ≥ 512k moves to 2 tokens (a test-time switch); under 0.002 in both = 4 tokens stay; between = reported.
 
+- **2026-12-27 03:16 UTC, part J v3.2 at 512k – 1M: a cost at length the 64k test hid (mark (a) met on the cost side);
+  2 tokens a summary between the marks, 4 tokens stay.** `Cache/ops/docs1m_partj.sh` on card 2, 22:56:37 – 03:12:32
+  UTC, six passes, no errors; files `Cache/e41/room/stream{524288_lbv2b,1048576_lbv2c}_{N22,N22n128p16,n256p32}.json`;
+  paired over texts (`docs_pair.py`: per-text difference of the mean nats a token in a bucket, weighted by tokens,
+  4,000 resamples of the texts). **(a) Part J at length**, N22 − control, normal read, 8 tokens a summary (12 texts):
+  32k – 64k +0.0020 [+0.0007, +0.0033], 64k – 128k +0.0009 [−0.0015, +0.0034], 128k – 256k +0.0023 [−0.0002,
+  +0.0056], **256k – 512k +0.0095 [+0.0036, +0.0174]** (9 of 12 texts worse; one text +0.043; without it ≈ +0.006).
+  At 4 tokens a summary the same: +0.0067 [+0.0029, +0.0124] (10 of 12 worse). The local-only read is 0.0018 worse at
+  256k – 512k, so ≈ 0.008 of the cost is in the far read: the far gain is 0.364 against 0.372. The 3 texts of 1M: +0.0019
+  [−0.0007, +0.0057] at 256k – 512k and +0.0032 [−0.0034, +0.0095] at 512k – 1M (too few texts to settle). Shares
+  unchanged (opened alone 70 % against 69 % at 256k – 512k). **(b) 2 tokens a summary**, the control at 2 against 4:
+  256k – 512k (12 texts) −0.0026 [−0.0045, −0.0007] (better), 512k – 1M (3 texts) +0.0022 [−0.0050, +0.0077] (worse),
+  and 0.0006 – 0.0012 worse at 32k – 128k: between the marks; 4 tokens stay. At 2 tokens the summaries alone keep far
+  more (60 against 44 % of the far gain at 256k – 512k, 69 against 53 % at 512k – 1M) while the opened tokens alone fall
+  (opened-only read 2.2674 against 2.2376 nats a token): the summaries can hold more at test time, the normal read does
+  not use it. **Reading.** Part J v3.2 trades 2.5 RULER points at 16k for ≈ 0.01 nats a token at 256k – 512k back, a
+  quarter of its rows taken from plain long text (0.75 against the control's 1.0: the control's long stage is the
+  same six sources at 0.45 / 0.20 / 0.15 / 0.10 / 0.07 / 0.03) being the plain suspect. Before it counts as a cost
+  it needs the seed yardstick at this length (two seeds of one recipe have never been compared past 128k).
+- **2026-12-27 03:16 UTC, queued, marks first: the seed yardstick at 256k – 512k, and where part J's cost comes from.**
+  `Cache/ops/docs1m_seed.sh` on card 2 (behind a 15-minute reference job; ≈ 80 min; queue lines "docs1m-seed …"):
+  the control's second seed (N9s2ctrl, seed 43) and part J before the worked solutions (N20half), 12 texts at 524,288,
+  8 tokens a summary. **Marks** (normal read, 256k – 512k, paired over texts): *seed gap* = |N9s2ctrl − control|. N22's
+  +0.0095 counts as a cost only if it is ≥ 2 × the seed gap; if the seed gap is ≥ 0.006 the 12-text read cannot see a
+  0.01 effect and the length test needs more texts. *Source:* N20half − control ≥ 0.005 and ≥ 2 × the seed gap = part J's
+  rows cost at length (the plain-text share is the lever); N20half within the seed gap while N22 is not = the worked
+  solutions cost; between = reported.
+
 ## Result
 <Filled in after, by experiment-track.>

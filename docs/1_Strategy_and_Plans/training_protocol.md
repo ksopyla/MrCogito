@@ -626,6 +626,9 @@ with distance (0.29 → 0.37 nats a token from 32k – 64k to 256k – 512k back
 the opened tokens carry 69 – 90 % of it, and 4 tokens a summary beat 8 in the normal read by 0.004 / 0.012 / 0.018
 at 128k – 256k / 256k – 512k / 512k – 1M (nothing at 64k). The summaries' job at length is the routing; screens of
 the summaries are judged at 512k – 1M from now on.
+Part J v3.2 against the control there (E41 log 27 December 03:16 UTC): 0.0095 nats a token worse at 256k – 512k
+back on 12 texts [+0.0036, +0.0174], level to 128k; 2 tokens a summary beat 4 by 0.003 at 256k – 512k and lose by
+0.002 at 512k – 1M, so 4 tokens stay. The seed yardstick at this length is queued before the cost counts.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
