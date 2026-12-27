@@ -656,6 +656,9 @@ past 0.0071 nats a token better at 256k – 512k (12 of 12 texts; 0.003 at 128k 
 summaries (their share 42 → 53 %), for 1.8 × the read time: at length the summaries' read misses nodes, so the
 width grows with the length read, and the next lever for the summaries is routing (an objective on the routing
 scores, so a fixed width finds what a wider one finds). Wider still and at 1M: queued.
+What a summary holds (E41 log 27 December 07:58 UTC, a test-time proxy): a rank-1 value correction (+128 numbers)
+ties halving at 8 tokens and trails it at 4 (−3.4 points against 2 tokens at equal memory); halving stays the
+content lever, rank 1 only a way to buy some of it without more entries to scan.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and

@@ -6334,5 +6334,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   under 0.004 = it levels off past 512k; between = reported (3 texts: the interval will be wide). *Saturation*: 256
   against 128 at 256k – 512k (12 texts) ≥ 0.003 better = width keeps paying at 512k; under 0.0015 = 128 is enough there.
 
+- **2026-12-27 07:58 UTC (run by the results-page session, 06:20 – 07:51 UTC, card 0; logged here), what a summary could hold
+  besides its mean: a rank-1 value correction ties halving at equal memory at 8 tokens and loses at 4; halving stays the
+  lever.** A test-time proxy, nothing trained: N7's control, 15 held-out 64k documents (3 a source), the reading layer's
+  own q, k, v captured; the last block's far past read exactly, with none, and through summaries; the share is
+  1 − Σ|o − o_exact|² / Σ|o_none − o_exact|² at the layer's output, the four passes pooled, paired bootstrap over the
+  documents (`~/dev/cmp_refs/sumcov_probe2.py` → `sumcov2.json`, `sumcov_probe3.py` → `sumcov3.json`: raw error and gap
+  per document, pass and variant). Calibration: 47.4 / 63.2 / 79.2 / 92.5 % at 16 / 8 / 4 / 2 tokens a summary against
+  the measured 35 / 57 / 74 / 85 (6 – 12 points high, same order and spacing). At 8 tokens: the diagonal key variance in
+  the logit (+63 numbers a summary) +4.3 [+3.6, +5.2]; the value's first-order correction C_vk·q/√d at full rank
+  (+4,096) +14.0, at rank 1 (+128) +14.9 [+13.8, +16.1], rank 1 with the variance +14.3. Rank 1 at each size: 8 tokens
+  63.2 → 78.2, 4 tokens 79.2 → 89.1 (+9.9 [+9.1, +10.8]), 2 tokens 92.5 → 96.7 (+4.2), positive on 15 of 15 documents
+  everywhere. **At equal memory** (rank 1's 128 numbers ≈ one more plain summary): 8 + rank 1 against 4 tokens −1.0
+  [−1.9, −0.2] (ahead on 4 of 15); 4 + rank 1 against 2 tokens −3.4 [−3.9, −2.9] (0 of 15; behind in every pass and
+  source). **Reading.** The far share follows how many numbers a summary stores, and plain halving spends them best; a
+  rank-1 term's one advantage is the scan: 4 + rank 1 keeps half the entries of 2 tokens (half the routing and softmax
+  work) for 3.4 points less. A change of what a summary holds is the user's call; on this proxy it is a speed trade,
+  not a content win.
+
 ## Result
 <Filled in after, by experiment-track.>
