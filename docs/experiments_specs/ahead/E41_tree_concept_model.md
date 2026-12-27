@@ -6370,5 +6370,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   +0.001 = a candidate for the model (a change of how leaves are built, the user's call); under +1.5 points = the proxy
   does not carry to nats; between = reported; the same at 4 tokens against its own λ 0.
 
+- **2026-12-27 09:11 UTC, value-aware grouping in nats at 8 tokens (results-page session, card 0 from 08:29:31 UTC; logged
+  here): it does not carry; the proxy's gain is lost to the tree's routing.** The release 64k measure, N7's control, 55
+  documents, a wrapper that passes `labels=` to `build_concepts` (`~/dev/cmp_refs/kvgroup_run.py`, the shared code
+  untouched; files `~/dev/cmp_refs/kvg/docs64k_p8_lam{0,0.5,1}.json`). λ 0 reproduces the baseline exactly (56.7 %,
+  2.2393; 0 of 660 leaf calls regrouped, 660 of 660 at λ 0.5 and 1). Paired by document:
+
+  | leaf grouping | share | normal read | summaries-only |
+  |---|---|---|---|
+  | keys (today) | 56.7 % | 2.2393 | 2.3558 |
+  | keys + 0.5·values | 55.5 %, −1.2 [−1.8, −0.5] | +0.0011 [+0.0006, +0.0016] (better on 14 of 55) | +0.0038 [+0.0018, +0.0062] |
+  | keys + 1·values | 39.4 %, −17.4 [−20.6, −14.0] | +0.0053 [+0.0043, +0.0063] (2 of 55) | +0.0488 (0 of 55) |
+
+  By source at λ 0.5 the share moves −1.9 (doab) to +0.4 (hansard). **Against the marks (08:15):** the share falls
+  (mark: ≥ +3 to keep, under +1.5 not carried) and the normal read is 0.0011 worse: not carried; the 0.5B run and RULER
+  are not run. **Reading.** The proxy read every leaf flat and opened by the summary logit; the model descends the tree,
+  64 nodes a level, through the leaves' mean keys, and opens by the same descent. Grouping by values spreads a group's
+  keys, so its mean key indexes worse at every level, and the routing loses more than the flat content gains. This
+  agrees with the read-width result of 07:39 UTC: what limits the summaries is the index (which summaries a query
+  reaches), not the content of the ones it reaches. Content and index want different groupings; a summary that keeps the
+  key grouping for the index and carries value information beside it is a different idea, not run untrained.
+
 ## Result
 <Filled in after, by experiment-track.>

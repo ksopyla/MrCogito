@@ -659,6 +659,9 @@ scores, so a fixed width finds what a wider one finds). Wider still and at 1M: q
 What a summary holds (E41 log 27 December 07:53 UTC, a test-time proxy): a rank-1 value correction (+128 numbers)
 ties halving at 8 tokens and trails it at 4 (−3.4 points against 2 tokens at equal memory); halving stays the
 content lever, rank 1 only a way to buy some of it without more entries to scan.
+Grouping a block's tokens by keys and values (a free proxy gain of +5.4) loses in nats at 64k: the share −1.2 points,
+the normal read +0.0011 (E41 log 27 December): a value-spread group's mean key indexes the tree worse. The
+summaries' limit is the index a query descends, at 64k as at 512k.
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
