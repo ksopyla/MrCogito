@@ -343,6 +343,21 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   the height?" with the height in the question), also when the prompt holds a solved example; the first-call rows
   were ≈ 2 % of the cut 16k stage (≈ 26M tokens if drawn in proportion, 1.2B of the planned 3B). Long tests next
   (release harness, then the rest of the tier, the planted numbers, RULER 32k).
+- **2026-12-27 07:26 UTC — the long model's long tests** (release harness on Odra card 1, 05:10 – 07:26 UTC, modes
+  off / nosum / sumonly; `Cache/e42/plong/release`; summaries by `scripts/e40_longctx_summary.py`, paired on the same
+  documents with the interim model `cpt_C2rep50`). **RULER 16k (13 tasks, 100 each) 0.623** (interim 0.489,
+  Qwen3-0.6B-Base 0.679; **S3 ≥ 0.60 met**): single needles 1.00 / 1.00 / 0.94, multikey 0.92 / 0.62 / 0.27, multi-query
+  0.78, multi-value 0.85, common words 0.43, frequent words 0.45, HotpotQA 0.37, SQuAD 0.45, variable tracking 0.02.
+  **Real documents at 128k** (15 documents, nats per token of the last 4,096): 2.2366 [1.84, 2.59] against the
+  interim's 2.3198 — paired −0.083 [−0.114, −0.053], better on 14 of 15 (**S4's reading part met**); the memory read
+  off 2.4442 (interim 2.5611, paired −0.117), so the far past is worth 0.208 nats here against 0.241 for the interim
+  (paired −0.034 [−0.046, −0.023], smaller on 14 of 15): the gain is the bigger local model, not a better far read.
+  **Summaries' share of the far past at 128k 42 %** [33, 50] (interim 55 %; **S4's share part missed**; summaries alone
+  recover 0.087 nats, opening without summaries 0.109). 64k (55 documents): 2.1712 (paired with the interim −0.067
+  [−0.080, −0.053]), the far past (whole document vs the last 1,024 tokens) worth 0.134 (interim 0.142, paired
+  −0.008), summaries' share 46 % [41, 51]. The protocol's finding that the last long stage sets the share (training
+  protocol, part A2) points at the cut 256k stage (60 steps, 0.25B tokens) as a likely cause; untested. Board tier:
+  BLiMP 80.3, ARC-Easy 63.1, WikiText bytes perplexity 1.789. Rest of the tier running from 07:26 UTC.
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
