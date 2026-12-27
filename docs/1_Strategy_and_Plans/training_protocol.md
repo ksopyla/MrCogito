@@ -479,6 +479,26 @@ memory-off reads, the cross-model test against SmolLM2-135M, Qwen3-0.6B and Qwen
    order flips: planted numbers at 2M, later digits of 56, published tree + stage R 50, Qwen3.5-0.8B 6 (part C).
    No DeepSeek model is under 1B (part 6). **So the summaries now carry over half the far past at 128k, and the
    remaining gap to the rivals is short-text skill per weight, which more of the same trunk data does not close.**
+
+   (Added 2026-12-27.) **The 0.5B tree model (E42) against the sub-1B field, one harness** (lm-eval 0.4.11, the same
+   few-shot code for every model; core-7 as above; MATH-500 scored with math_verify; BBH step by step; HumanEval the
+   better of the trimmed and stock prompts for every model; BFCL simple; finished 2026-12-27 06:08 UTC, raw files in the
+   results-page session's store on Odra, `~/dev/cmp_refs/{store.csv,core7,tools}`):
+
+   | model | core-7 | MMLU | GSM8K | MATH-500 | BBH | MBPP | HumanEval | BFCL |
+   |---|---|---|---|---|---|---|---|---|
+   | **our 0.5B, main stage (125B tokens)** | 57.7 | 29.8 | **44.8** | 17.2 | 23.5 | 23.2 | 26.2 | 0.75 |
+   | our 0.5B after the long stages | 57.5 | — | 42.2 | 19.4 | — | 21.6 | — | 0.25 |
+   | Olmicro-450M | 58.9 | 41.6 | 28.8 | 12.2 | 29.6 | 20.4 | 16.5 | 49.8 |
+   | Olmicro-810M | 64.3 | 48.9 | 40.8 | 16.4 | 32.0 | 26.2 | 17.7 | 41.0 |
+   | Qwen2.5-0.5B | 58.8 | 47.5 | 36.8 | 16.6 | 28.1 | 29.4 | 28.7 | 42.0 |
+   | SmolLM2-360M | 62.0 | 25.2 | 4.2 | 4.8 | 27.2 | 19.2 | 12.2 | 61.0 |
+   | Qwen3.5-0.8B | 62.5 | 48.3 | 36.4 | 21.4 | 45.0 | 24.8 | 21.3 | 81.0 |
+   | SmolLM3-3B (upper reference) | 73.2 | 61.5 | 67.7 | 37.6 | 56.5 | 50.4 | 36.6 | 87.3 |
+
+   School maths is ours to lead under 1B (Qwen3-0.6B's 55.3 the one exception); the gaps are knowledge (MMLU 18 – 19
+   points under the Qwen models), step-by-step puzzles (replies that loop rather than lost skill, E42 log), and
+   function calls, where a 2 % share of fix rows in a cut 16k stage did not move the habit of asking for given values.
 7. **Next, in order (2026-12-18).** Marks are set before each run; costs are AWS estimates.
 
    | # | what | cost | decides | mark |
