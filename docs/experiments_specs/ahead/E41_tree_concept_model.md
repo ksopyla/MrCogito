@@ -6576,5 +6576,26 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   reader trained on key-only groups does not read value-spread groups; only a run trained on them can judge the
   grouping (a change to how leaves are built: the author's call). Routing stays a limit measured from 256k on.
 
+- **2026-12-27 21:22 UTC, the exact ranking at 64: better in every bucket, but a quarter of the width's gain (mark:
+  between).** `route_exact.sh mass` (card 0, 18:50:54 – 21:20:54 UTC; `room/stream524288_lbv2b_N22n128p16xmass.json`;
+  the 12 texts at 524,288, paired). Normal read against the release (own estimate, amax, 64): 32k – 64k −0.0012
+  [−0.0018, −0.0005], 64k – 128k −0.0014 [−0.0024, −0.0005], 128k – 256k −0.0028 [−0.0040, −0.0016] (12 of 12
+  better), **256k – 512k −0.0048 [−0.0059, −0.0037]** (12 of 12 better); against the own estimate pooled by mass
+  (entry 18:20): −0.0024 more at 256k – 512k (11 of 12); against the own estimate at 512 nodes: −0.0022 and −0.0031
+  nearer (no near cost) but **+0.0149 [+0.0062, +0.0248]** at 256k – 512k. Summaries-only against the release:
+  −0.0092, −0.0168, −0.0330, **−0.0623 [−0.0802, −0.0436]** (12 of 12 in every bucket), two thirds of the 512 read's
+  −0.093 there. Read time a text 397 s normal, 352 s summaries-only (a second full product beside the scan's, not
+  folded into it; the release 103 s, 512 nodes 203 s). The max-pooled run (card 2, slower) lands ≈ 23:50 UTC.
+  Mark (18:51): ≥ 0.0100 = choosing well is worth half the width's gain, ≤ 0.0030 = the gain is in reading more of the
+  tree finely: **between**, so reported. **Reading:** perfect choice at a fixed 64 buys ≈ 0.005 nats a token at 256k –
+  512k in the normal read and two thirds of the width's gain when only the summaries carry the far past; the rest of
+  the width's 0.020 is coverage. A head's mass at 512k is spread (the exact top 64 hold 20 – 33 % of a head's
+  level-2 mass, route_fit, entry 18:44), so 64 fine nodes cannot hold it however they are chosen, and the scanned
+  tokens already carry the sharpest part. Two levers follow, both for training: the routing loss's prize at 64 is
+  ≈ 0.005 (its target is the concepts' mass, which this read reaches at test time where the scan runs), and the
+  larger prize is reading many more nodes finely at length without the near cost the wide read pays now (trained at
+  16 nodes a level on 128k rows, the reader loses 0.002 near when it reads 512): a width that grows with the length
+  read, trained with the width it is read with.
+
 ## Result
 <Filled in after, by experiment-track.>

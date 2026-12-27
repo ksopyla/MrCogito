@@ -685,6 +685,11 @@ That estimate (a node's mean key, spread and size) cannot be fixed by recalibrat
 close 0 – 3 % of its gap to the exact ranking, scoring a node by its children closes a third to a half. A node of 32 –
 256 tokens needs more than one key for routing; the exact ranking (its concepts' scores summed up the tree) is the
 target, and the scan already computes those scores (E41 log 27 December 18:44 UTC).
+Read with that exact ranking at the release's 64, the far loss falls 0.0048 nats a token at 256k – 512k (12 of 12
+texts, better in every bucket, no near cost): a quarter of the 0.020 that 512 nodes buy. The rest is coverage, not
+choice: at 512k a head's mass is spread over more nodes than 64 can hold. So the summaries' training has two
+targets: the routing (prize ≈ 0.005 at 64, target the concepts' mass), and a wide read at length without the near
+cost, trained with the width it is read with (E41 log 27 December 21:22 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
