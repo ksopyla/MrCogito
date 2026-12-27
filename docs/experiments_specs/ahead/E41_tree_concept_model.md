@@ -6503,5 +6503,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   adopting it changes the released read (the author's call). For training, a routing loss aims at the estimate
   itself, per head (which nodes hold each head's mass); the pooling over heads is a small second term.
 
+- **2026-12-27 18:30 UTC, where each head's own ranking misses: a level-by-level diagnostic queued, marks first.**
+  `Cache/ops/route_fit.sh` + `route_fit.py` (card 0 from 18:27:40 UTC; `room/route_fit_lbv2b_N22n128p16.json`; run
+  from ~/dev/MrCogito-treeroute; nothing in the model changes). N22 at 4 tokens a summary, 6 texts of lbv2b at
+  524,288; 96 queries a text from its last 32,768 positions, the reading layer's own queries with the length scale,
+  every loop pass. For every visible node of every level ≥ 2 and every head: its own estimate (what the walk down
+  ranks by), the mass it holds (log of the summed estimates of its concepts, about 4 tokens each: the reference),
+  one level of lookahead (log of the summed own estimates of its children, levels ≥ 3), and two calibrations of the
+  own estimate, a·log n + b·q·key/√d + c·|q|²σ²/(2d) with a, b, c per level ("fit") or per level and head
+  ("fit_h"), fitted on 3 texts to the mass shares (a listwise cross-entropy: what a routing loss on three numbers a
+  level could learn) and read out on the other 3. Read-out: the share of each head's mass at a level held by its top
+  k nodes, k 16 – 1024, each head its own top k and one set a query (amax and mass pooling); the reference's own top
+  k is the ceiling. This ranks each level flat (every visible node a candidate), not inside the walk down. **Marks**
+  at k = 64, levels 2 and 3, each head its own top 64, on the gap between the own estimate and the ceiling: fit_h
+  closes ≥ half = the estimate is miscalibrated in a few numbers a level, the cheap fix (next: those numbers in the
+  streamed read, free); the lookahead closes ≥ half where the calibration does not = a node's mean and spread lose
+  what its parts hold (lever: a lookahead in the read, read code, or a richer node summary); neither closes ≥ a
+  quarter = the node keys themselves need training (a routing loss that moves them: a paid run, the author's call).
+  Reported beside it: how many nodes the own estimate needs to hold what the ceiling's 64 hold.
+
 ## Result
 <Filled in after, by experiment-track.>
