@@ -6391,5 +6391,23 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   reaches), not the content of the ones it reaches. Content and index want different groupings; a summary that keeps the
   key grouping for the index and carries value information beside it is a different idea, not run untrained.
 
+- **2026-12-27 09:41 UTC, the wider read at 1M (mark met: the gain keeps growing with distance), value-aware grouping at 4 tokens
+  (not carried either), and the 4M read with the wider width queued.** (1) `docs1m_wide.sh`'s first pass (card 2,
+  07:37:04 – 08:14:57 UTC; `stream1048576_lbv2c_N22n128p16f128.json` against `…_N22n128p16.json`, N22 at 4 tokens, the
+  3 texts of 1M, paired): 128 nodes against 64, normal read, 32k – 64k +0.0008, 64k – 128k +0.0001, 128k – 256k −0.0011
+  [−0.0017, −0.0004], 256k – 512k −0.0022 [−0.0042, −0.0004], **512k – 1M −0.0088 [−0.0142, −0.0054]** (3 of 3 texts);
+  summaries-only −0.071 and −0.093 in the last two buckets. Mark (07:39): ≥ 0.0071 = the gain grows with distance: met;
+  a fixed width covers a shrinking share of the tree, so the width a release reads with is set as a share of it. The
+  256-node passes run on (≈ 12:50 UTC). Training reads bounded rows by descent with `tree_train_follow` = 16 nodes a
+  level and the tests with `tree_follow` = 64: the routing was trained at a quarter of the test width on 128k rows.
+  (2) Value-aware grouping at 4 tokens (results-page session, card 0, to 09:37:51 UTC; `~/dev/cmp_refs/kvg/
+  docs64k_p4_lam{0,0.5}.json`): λ 0 reproduces N10's switch baseline (74.7 %, 2.3082); λ 0.5 share −0.6 [−1.1,
+  +0.1], normal read +0.0012 [+0.0008, +0.0015] (better on 11 of 55), summaries-only +0.0024: not carried at either
+  size. (3) **Queued, marks first:** the interim model's 4M planted-number read (C2rep50, 8 tokens a summary, part 0 of 2,
+  no carry: 12 later digits of 28 on 2026-12-19, 23 with the carry) with `tree_follow` 128 (`room/ck_C2rep50f128`;
+  `Cache/ops/far4m_wide.sh`, card 0 behind the results-page session's job, ≈ 7 h; queue lines "far4m-wide …").
+  **Marks:** ≥ 18 of 28 = the wider read recovers much of the fade the carry recovers (the query drift is in part a
+  routing miss); ≤ 14 = width does not reach exact recall at 4M; between = reported.
+
 ## Result
 <Filled in after, by experiment-track.>
