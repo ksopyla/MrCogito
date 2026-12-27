@@ -6680,5 +6680,17 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   training, ≤ 0.25 needs training); a walk scoring two levels down reads ≈ 64 × 64 entries a level for 64 followed,
   still independent of the length read.
 
+- **2026-12-27 23:20 UTC, a box bound for routing (Quest's page bound on the tree) queued under entry 21:37's marks.** The
+  learned routing key of 6 December (one static key a concept, trained to the members' mass) cut its KL 44 % but moved
+  the far mass the scan chose by 2 points and no planted digit; route_fit (entry 18:44) found no three numbers a level
+  fix a node's mean-key estimate. A bound needs no training: `ROUTE_BOX` (branch `claude/tree-route-heads` 1b16483f,
+  tested: equals the direct sum, never below the best concept) scores a node by Σ_i max(q_i·lo_i, q_i·hi_i)/√d, lo /
+  hi the per-dimension least / largest key among the concepts under it (Tang et al., Quest, arXiv 2406.10774, does
+  this for KV-cache pages; cone and ball trees for inner-product search bound the same way): two keys a node, a
+  score of the node alone, as cheap as its own estimate and independent of the length read. `route_rank3.sh box
+  mass ns on,sumonly`, the 12 texts without the scan. Its share of the exact ranking's 0.027 (normal) and 0.062
+  (summaries only) at 256k – 512k is judged by the same marks; it targets the best member where the exact ranking
+  targets the mass, so a box above the lookahead says retrieval far back wants the best member, not the mass.
+
 ## Result
 <Filled in after, by experiment-track.>
