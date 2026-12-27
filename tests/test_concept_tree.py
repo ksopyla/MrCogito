@@ -408,6 +408,30 @@ def test_the_top_down_read_equals_the_streamed_read(docs, kind, cap, scan):
         torch.testing.assert_close(tree_read_sparse(q, k, v, **kw), out, atol=2e-5, rtol=1e-4)
 
 
+@pytest.mark.parametrize("pool", ["norm", "mass"])
+@pytest.mark.parametrize("scan", [False, True])
+def test_another_pooling_over_the_heads_keeps_the_two_reads_equal(pool, scan, monkeypatch):
+    """`ROUTE_HEADS` (2026-12-27, test time): another pooling of a node's estimates over the heads follows other
+    nodes, alike in the dense bounded read and the top-down read; with one head every pooling ranks alike."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    with torch.no_grad():
+        base = ct.tree_read_sparse(q, k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_HEADS", pool)
+        ref = ct.tree_read_stream(q, k, v, route="descent", **kw)
+        out = ct.tree_read_sparse(q, k, v, **kw)
+    torch.testing.assert_close(out, ref, atol=3e-5, rtol=1e-4)
+    assert not torch.allclose(out, base, atol=1e-3)                                      # it follows other nodes
+    lg = torch.randn(2, 5, 1, 30)
+    cand = torch.rand(2, 5, 30) > 0.3
+    pooled = ct._pool_heads(lg, cand).masked_fill(~cand, -math.inf)
+    assert torch.equal(pooled.argsort(-1, descending=True, stable=True),
+                       lg[:, :, 0].masked_fill(~cand, -math.inf).argsort(-1, descending=True, stable=True))
+
+
 def test_the_top_down_index_lists_children_and_roots():
     from nn.concept_tree import sparse_index
 

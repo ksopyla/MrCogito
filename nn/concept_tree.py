@@ -61,6 +61,28 @@ BIG = 1 << 30
 # queries the concepts whose best member token scores highest for them by its own key (the largest over the heads),
 # among every concept they may open, instead of the summaries' estimate: the choice perfect summaries would make.
 WATCH: Optional[dict] = None
+# How the walk down pools a node's estimates over a query's heads when it picks the nodes it follows (levels 2 and
+# up; 2026-12-27, a test-time switch: what is read, the tokens opened and the summaries' logits are unchanged).
+# A query follows one set of nodes for all its heads. "max" (as trained): the largest raw estimate over the heads, so
+# a head whose estimates run high takes the places of the others. "norm": each head's estimates less its own largest
+# among the level's candidates, then the largest over the heads (every head's favourite ranks first). "mass": the log
+# of the summed share the heads would give the node among the level's candidates (log Σ_h softmax_h).
+ROUTE_HEADS = "max"
+
+
+def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
+    """lg [B, ch, h, N] the nodes' estimates, cand [B, ch, N] the query's candidates → [B, ch, N] the score that
+    ranks them for following (`ROUTE_HEADS`)."""
+    if ROUTE_HEADS == "max":
+        return lg.amax(2)
+    x = lg.masked_fill(~cand[:, :, None, :], -math.inf)
+    if ROUTE_HEADS == "norm":
+        m = x.amax(-1, keepdim=True)
+        return (lg - torch.where(torch.isfinite(m), m, torch.zeros_like(m))).amax(2)
+    if ROUTE_HEADS == "mass":
+        z = torch.logsumexp(x, -1, keepdim=True)
+        return torch.logsumexp(lg - torch.where(torch.isfinite(z), z, torch.zeros_like(z)), 2)
+    raise ValueError(f"ROUTE_HEADS: max | norm | mass, not {ROUTE_HEADS!r}")
 
 
 @torch.no_grad()
@@ -424,7 +446,7 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
     sc1 = node_logit(qc, tree, 0, C1, variance=variance).amax(2)                        # [B, ch, C1]
     par_ok, Xc = None, None                                                              # level 1: parent followed
     if need_x:
-        up, prev = {}, sc1
+        up, prev, raw = {}, sc1, {}
         for lv in range(2, L + 1):
             lo, hi = tree.span(lv)
             if look:
@@ -432,6 +454,9 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
                 prev = _lse_to_parents(prev, tree.par[:, plo_:phi_], tree.pfrm[:, plo_:phi_], lo, hi - lo)
                 up[lv] = prev
             if desc:
+                if ROUTE_HEADS != "max" and not look:  # pooled over the heads below, with the level's candidates
+                    raw[lv] = node_logit(qc, tree, lo, hi, variance=variance)
+                    continue
                 mine = node_logit(qc, tree, lo, hi, variance=variance).amax(2)
                 up[lv] = torch.where(own[:, None, None], mine, up[lv]) if look else mine
         Xc = torch.zeros(B, ch, tree.n_entries - C1, dtype=torch.bool, device=qc.device)
@@ -445,6 +470,8 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
                 cand = avail & (root | Xc.gather(2, pe))
             else:
                 cand = avail
+            if lv in raw:
+                up[lv] = _pool_heads(raw[lv], cand)
             kf = reads.follow[:, lv]                                                     # [B]
             if bool((kf == ALL).all()):
                 sel = cand
@@ -1668,6 +1695,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 opened = None
                 if lv >= 2:
                     km = min(max(kmax[lv], 1), N)
+                    if ROUTE_HEADS != "max":  # the nodes to follow by another pooling over the heads
+                        score = _pool_heads(cat(r_lg, t_lg, o_lg).detach(), cand)
                     top = score.masked_fill(~cand, NEG).topk(km, dim=-1)
                     sel = torch.isfinite(top.values) & (torch.arange(km, device=dev)[None, None, :]
                                                          < fol[:, lv][:, None, None])
