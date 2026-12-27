@@ -6470,6 +6470,21 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the width) = the heads' pooling is a large part of the routing miss (a free fix at test time, and a trained
   routing aims at the per-head mass); ≤ 0.0030 = the miss is not the pooling (each head's own ranking or the
   summaries' estimates); between = reported. The near buckets (32k – 128k) are reported beside it.
+- **2026-12-27 17:18 UTC, 1024 nodes a level at 512k: the width's gain ends near 512 nodes, while the near cost
+  keeps growing.** `docs_ceiling2.sh 1024` (card 0, 15:27:55 – 17:14:36 UTC;
+  `room/stream524288_lbv2b_N22n128p16f1024.json`, the same 12 texts at 524,288, paired). 1024 against 256, normal
+  read: 32k – 64k +0.0026 [+0.0016, +0.0034], 64k – 128k +0.0032 [+0.0018, +0.0044] (11 of 12 worse in each),
+  128k – 256k +0.0027 [−0.0016, +0.0061], **256k – 512k −0.0078 [−0.0162, −0.0006]** (8 of 12 better): between the
+  marks (≥ 0.0100 = far from its ceiling, ≤ 0.0030 = flattens), so reported. Against 512: **−0.0014 [−0.0059,
+  +0.0025]** at 256k – 512k (7 of 12 better), and +0.0022, +0.0016, +0.0021 in the three nearer buckets (10 – 11 of
+  12 worse): the fourth doubling buys a fifth of what each earlier one did (0.0071, 0.0062, 0.0064) and costs more
+  near. Against the release's 64: −0.0211 [−0.0358, −0.0080] at 256k – 512k (9 of 12 better), +0.0032 at 32k – 64k
+  and +0.0034 at 64k – 128k; summaries-only −0.0945 [−0.1253, −0.0653] (12 of 12). Read time a text, alone on card
+  0: 305 s normal and 228 s summaries-only, against 203 s and 133 s at 512. **Reading:** at this tree the width pays
+  ≈ 0.020 nats a token at 256k – 512k against the release's 64 and stops near 512 nodes; past that the extra
+  summaries add more noise near than gist far. That is the room a better routing has at 512k on these texts, and a
+  routing that takes it must not cost the near buckets (512 costs +0.0017 at 64k – 128k against 64, 1024 +0.0034).
+  The heads' pooling probe (entry above) started on card 0 at 17:14:52.
 
 ## Result
 <Filled in after, by experiment-track.>

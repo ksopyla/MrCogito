@@ -672,6 +672,9 @@ the query, where the carry is the lever.
 512 nodes pay as much again (−0.0197 against 64 at 256k – 512k, 11 of 12; each doubling ≈ 0.0065): a query
 follows one set of nodes for all its heads, ranked by the largest raw estimate over the heads; whether a
 fairer pooling at 64 recovers the gain is being measured (E41 log 27 December 15:38 UTC).
+1024 nodes add little more (−0.0014 against 512 at 256k – 512k, not resolved; +0.002 in each nearer bucket): the
+width's gain at 512k ends near 512 nodes, ≈ 0.020 nats a token against the release's 64. That is the room a trained
+routing has at this tree, and it has to come without the near cost a wide read pays (E41 log 27 December 17:18 UTC).
 
 **E. Open experiments.** (1) State-tracking facts inside natural documents (bAbI-style "Mary went to the kitchen",
 which a notebook can hold, unlike random IDs) as summary-stage data: our model is at chance on BABILong from 4k (and
