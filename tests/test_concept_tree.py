@@ -571,6 +571,70 @@ def test_the_lookahead_ranking_follows_by_the_mass_a_nodes_children_hold(pool, s
     torch.testing.assert_close(out_all, base_all, atol=3e-5, rtol=1e-4)
 
 
+@pytest.mark.parametrize("pool", ["max", "mass"])
+@pytest.mark.parametrize("scan", [False, True])
+def test_the_box_ranking_bounds_a_nodes_best_concept(pool, scan, monkeypatch):
+    """`ROUTE_BOX` (2026-12-27, test time): each node's lo / hi are the least / largest key dimension over the
+    non-empty concepts under it, its score Σ_i max(q_i lo_i, q_i hi_i) is at least its best concept's q·key and equals
+    that sum computed directly; following by it changes the read, with every node followed the read is as before,
+    and it refuses to run beside another ranking."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B, S, h, d = q.shape
+    C1, E = tree.n_concepts, tree.n_entries
+    qp = torch.arange(S)
+    kc = tree.key[:, :C1].float() / math.sqrt(d)
+    lo, hi = ct.box_bounds(tree, kc)                                                     # [B, E − C1, d]
+    monkeypatch.setattr(ct, "EXACT_ELEMS", 3 * (E - C1))                                 # several query slices
+    tab_h = []
+    for hh in range(h):                                                                  # per head, pooled "max"
+        tab_h.append(ct.box_node_score(q[:, :, hh:hh + 1], qp, doc, tree, lo, hi, "max"))
+    for b in range(B):
+        anc = torch.full((C1, E), False)
+        for c in range(C1):
+            e = c
+            while int(tree.pfrm[b, e]) < BIG:
+                e = int(tree.par[b, e])
+                anc[c, e] = True
+        anc &= (tree.n[b, :C1] > 0)[:, None]
+        may = ((tree.frm[b, C1:][None] <= qp[:, None]) & (tree.n[b, C1:][None] > 0)
+               & (tree.doc[b, C1:][None] == doc[b][:, None]))                            # [S, E − C1]
+        for j in range(E - C1):
+            mem = anc[:, C1 + j]
+            if not bool(mem.any()):
+                continue
+            torch.testing.assert_close(lo[b, j], kc[b, mem].amin(0))
+            torch.testing.assert_close(hi[b, j], kc[b, mem].amax(0))
+        for hh in range(h):
+            qh = q[b, :, hh].float()                                                     # [S, d]
+            direct = (torch.maximum(qh[:, None, :] * lo[b][None], qh[:, None, :] * hi[b][None])).sum(-1)
+            best = torch.where(anc[None, :, C1:], (qh @ kc[b].T)[:, :, None], torch.tensor(-math.inf)).amax(1)
+            got = tab_h[hh][b]
+            fin = torch.isfinite(got)
+            assert torch.equal(fin, may & anc[:, C1:].any(0)[None])
+            torch.testing.assert_close(got[fin], direct[fin], atol=1e-4, rtol=1e-4)
+            assert bool((got[fin] >= best[fin] - 1e-4).all())                            # a bound on the best
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    every = RowReads(follow=torch.full((B, tree.levels + 1), 100, dtype=torch.long),
+                     cap=torch.full((B,), 24, dtype=torch.long), descent=torch.ones(B, dtype=torch.bool))
+    with torch.no_grad():
+        base = ct.tree_read_sparse(q, k, v, **kw)
+        base_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        monkeypatch.setattr(ct, "ROUTE_HEADS", pool)
+        monkeypatch.setattr(ct, "ROUTE_BOX", True)
+        out = ct.tree_read_sparse(q, k, v, **kw)
+        out_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        with pytest.raises(NotImplementedError):
+            ct.tree_read_stream(q, k, v, route="descent", **kw)
+        monkeypatch.setattr(ct, "ROUTE_LOOK", True)
+        with pytest.raises(ValueError):
+            ct.tree_read_sparse(q, k, v, **kw)
+    assert torch.isfinite(out).all()
+    assert not torch.allclose(out, base, atol=1e-3)                                      # it follows other nodes
+    torch.testing.assert_close(out_all, base_all, atol=3e-5, rtol=1e-4)
+
+
 @pytest.mark.parametrize("scan", [False, True])
 def test_a_width_that_grows_with_the_position_reads_as_each_fixed_width(scan, monkeypatch):
     """`ROUTE_WIDTH` (2026-12-27, test time): with (1, ref) and a read bound of 2, the queries before 2·ref read as

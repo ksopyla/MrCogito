@@ -98,6 +98,11 @@ EXACT_ELEMS = 1 << 25
 # walk down could make without the scan (the children of the nodes it may follow), measured here over every node.
 # An int n ≥ 1 looks n levels down (True = 1): a node scored by its descendants n levels below, summed up.
 ROUTE_LOOK = False
+# The box ranking (2026-12-27, the same kind of switch; Quest's page bound, arXiv 2406.10774, on the tree): a node is
+# followed by an upper bound of its best member concept's q·key/√d, Σ_i max(q_i·lo_i, q_i·hi_i)/√d, with lo / hi the
+# per-dimension least / largest key among the concepts under it. Two keys a node, no training, a score of the node
+# alone (as cheap as its own estimate): a bound on what it holds at most, where the own estimate guesses the mean.
+ROUTE_BOX = False
 # A width that grows with the length read (2026-12-27, a test-time switch of `tree_read_sparse`): (base, ref) — a
 # query at position p follows at most floor(base · max(1, p / ref)) nodes a level, within the read's own bound
 # (`tree_follow`, which must be the largest it may reach). None: the read's own bound for every query.
@@ -112,6 +117,80 @@ def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
     dst = torch.where(place >= 0, place, torch.full_like(place, n_out))[:, None, :].expand_as(e)
     acc = torch.zeros(*x.shape[:-1], n_out + 1, device=x.device, dtype=x.dtype).scatter_add_(2, dst, e)
     return torch.log(acc[..., :n_out]) + m
+
+
+def _child_places(tree: "TreeIndex") -> dict:
+    """{level ≥ 2: [B, n_children] each child's place among its parent's level (−1: no parent)}."""
+    off = [int(o) for o in tree.off]
+    plc = {}
+    for lv in range(2, len(off)):
+        lo_c, hi_c = off[lv - 2], off[lv - 1]
+        p = tree.par[:, lo_c:hi_c] - off[lv - 1]
+        plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
+    return plc
+
+
+@torch.no_grad()
+def box_bounds(tree: "TreeIndex", keys_c: torch.Tensor) -> tuple:
+    """keys_c [B, C1, d] the concepts' keys (any scale) → lo, hi [B, E − C1, d]: per node of levels ≥ 2, the least /
+    largest of each key dimension over the non-empty concepts under it (0 for a node with none)."""
+    off = [int(o) for o in tree.off]
+    B, C1, d = keys_c.shape
+    full = tree.n[:, :C1, None] > 0
+    lo_p = keys_c.float().masked_fill(~full, math.inf)
+    hi_p = keys_c.float().masked_fill(~full, -math.inf)
+    plc = _child_places(tree)
+    los, his = [], []
+    for lv in range(2, len(off)):
+        n_out = off[lv] - off[lv - 1]
+        dst = torch.where(plc[lv] >= 0, plc[lv], torch.full_like(plc[lv], n_out))[:, :, None].expand(-1, -1, d)
+        lo_p = torch.full((B, n_out + 1, d), math.inf, device=keys_c.device).scatter_reduce_(
+            1, dst, lo_p, "amin")[:, :n_out]
+        hi_p = torch.full((B, n_out + 1, d), -math.inf, device=keys_c.device).scatter_reduce_(
+            1, dst, hi_p, "amax")[:, :n_out]
+        los.append(lo_p)
+        his.append(hi_p)
+    lo, hi = torch.cat(los, 1), torch.cat(his, 1)
+    ok = torch.isfinite(lo) & torch.isfinite(hi)
+    return lo.masked_fill(~ok, 0.0), hi.masked_fill(~ok, 0.0)
+
+
+@torch.no_grad()
+def box_node_score(q: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", lo: torch.Tensor,
+                   hi: torch.Tensor, pool: str) -> torch.Tensor:
+    """`ROUTE_BOX`: q [B, ch, h, d] (fp32), lo / hi [B, E − C1, d] from `box_bounds` of the keys / √d → [B, ch, E − C1]
+    each node's bound Σ_i max(q_i lo_i, q_i hi_i), pooled over the heads as `exact_node_mass` pools (−inf where the
+    query may not read the node)."""
+    B, ch, h, _ = q.shape
+    off = [int(o) for o in tree.off]
+    Lv, C1, E = len(off) - 1, off[1], off[-1]
+    out = torch.full((B, ch, E - C1), -math.inf, device=q.device)
+    if Lv < 2:
+        return out
+    loT, hiT = lo.float().transpose(1, 2).contiguous(), hi.float().transpose(1, 2).contiguous()
+    sub = max(1, min(ch, EXACT_ELEMS // max(E - C1, 1)))
+    for a0 in range(0, ch, sub):
+        a1 = min(ch, a0 + sub)
+        qs, qpp, qdd = q[:, a0:a1].float(), qp[a0:a1], qd[:, a0:a1]
+        vis = ((tree.frm[:, None, C1:] <= qpp[None, :, None]) & (tree.n[:, None, C1:] > 0)
+               & (tree.doc[:, None, C1:] == qdd[..., None]))
+        pooled = None
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            for hh in range(h):
+                qh = qs[:, :, hh]
+                t = (torch.bmm(qh.clamp_min(0.0), hiT) + torch.bmm(qh.clamp_max(0.0), loT)).masked_fill(~vis, -math.inf)
+                if pool == "max":
+                    pooled = t if pooled is None else torch.maximum(pooled, t)
+                    continue
+                sh = []
+                for lv in range(2, Lv + 1):
+                    u = t[..., off[lv - 1] - C1:off[lv] - C1]
+                    z = torch.logsumexp(u, -1, keepdim=True)
+                    sh.append(u - torch.where(torch.isfinite(z), z, torch.zeros_like(z)))
+                sh = torch.cat(sh, -1)
+                pooled = sh if pooled is None else torch.logaddexp(pooled, sh)
+        out[:, a0:a1] = pooled
+    return out
 
 
 @torch.no_grad()
@@ -536,9 +615,9 @@ def choose_chunk(qc: torch.Tensor, qd: torch.Tensor, qp: torch.Tensor, tree: Tre
     them, whatever was followed; the followed nodes then bound the summaries only. A node of thousands of tokens
     averages one fact away, so walking down by a node's own estimate loses single facts on long rows; a concept
     (about 8 tokens) does not."""
-    if ROUTE_EXACT or ROUTE_LOOK or ROUTE_WIDTH is not None:
-        raise NotImplementedError("ROUTE_EXACT, ROUTE_LOOK and ROUTE_WIDTH are switches of tree_read_sparse only "
-                                  "(the streamed evaluation's read)")
+    if ROUTE_EXACT or ROUTE_LOOK or ROUTE_BOX or ROUTE_WIDTH is not None:
+        raise NotImplementedError("ROUTE_EXACT, ROUTE_LOOK, ROUTE_BOX and ROUTE_WIDTH are switches of "
+                                  "tree_read_sparse only (the streamed evaluation's read)")
     B, ch = qd.shape
     cidx = tree.cidx
     gi = cidx.groups
@@ -1310,6 +1389,13 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             ex_keys.append((torch.cat([k1, var[:, :C1, None]], -1) if variance else k1).transpose(1, 2).contiguous())
         return ex_keys[0]
 
+    bx_keys: list = []                                                                   # the box ranking's, once
+
+    def box_keys():
+        if not bx_keys:
+            bx_keys.append(box_bounds(tree, bigs[KEY][:, :C1].detach().float() * sc))
+        return bx_keys[0]
+
     nd_keys: list = []                                                                   # the lookahead's, once
 
     def node_keys():
@@ -1717,7 +1803,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         n_fixed, opens_at = len(logits), []                                              # for the recorder only
         qq = (qc.detach() ** 2).sum(-1, keepdim=True) / (2 * d) if variance else None     # [B, ch, h, 1]
         ex_tab = None
-        if ROUTE_EXACT or ROUTE_LOOK:  # the nodes to follow by the mass their concepts (or children) hold
+        if ROUTE_BOX:  # the nodes to follow by a bound on their best concept (a test-time switch)
+            if ROUTE_EXACT or ROUTE_LOOK:
+                raise ValueError("ROUTE_EXACT, ROUTE_LOOK and ROUTE_BOX are three rankings: set one")
+            ex_tab = box_node_score(qw.detach().float(), qp, qd, tree, *box_keys(),
+                                    "max" if ROUTE_HEADS == "max" else "mass")           # [B, ch, E − C1]
+        elif ROUTE_EXACT or ROUTE_LOOK:  # the nodes to follow by the mass their concepts (or children) hold
             if ROUTE_EXACT and ROUTE_LOOK:
                 raise ValueError("ROUTE_EXACT and ROUTE_LOOK are two rankings: set one")
             qa_ = torch.cat([qw.detach().float(), qq], -1) if variance else qw.detach().float()
