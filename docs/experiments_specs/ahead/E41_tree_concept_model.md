@@ -6672,7 +6672,7 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   far back, if the routing matches the concepts' mass. The lookahead run (card 2 since 22:48 UTC, ≈ 01:00) says how
   much of the 0.027 a one-level lookahead gets without training.
 
-- **2026-12-27 23:20 UTC, a two-level lookahead queued under entry 21:37's marks.** `ROUTE_LOOK = 2` (branch
+- **2026-12-27 23:15 UTC, a two-level lookahead queued under entry 21:37's marks.** `ROUTE_LOOK = 2` (branch
   `claude/tree-route-heads` 2fe70ac0, tested at depths 1 and 2 against a direct sum): a node scored by its
   descendants two levels down (the concepts for levels 2 and 3, so exact there). `route_rank2.sh look2 mass ns
   on,sumonly`, the same 12 texts without the scan, the next free card of 0 / 2. Its share of the exact ranking's
