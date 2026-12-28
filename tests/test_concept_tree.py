@@ -2033,3 +2033,59 @@ def test_each_heads_share_over_the_candidates(scan, monkeypatch):
     assert not torch.allclose(cand, level, atol=1e-3)                                    # it follows other nodes
     torch.testing.assert_close(cand_all, level_all, atol=3e-5, rtol=1e-4)
     torch.testing.assert_close(cand_1, level_1, atol=3e-5, rtol=1e-4)
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3])
+@pytest.mark.parametrize("elems", [1 << 26, 40])
+def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, monkeypatch):
+    """`local_node_mass` (2026-12-28, `ROUTE_LOCAL`): each head's lookahead mass computed over the union of the
+    candidates' subtrees equals `exact_node_mass`'s table (pool "none") at the candidates, −inf where the query may
+    not read a candidate or it is not one; also when the queries are split (a tiny `LOCAL_ELEMS`)."""
+    qa, qp, doc, tree, keys1, keysn, logn = _exact_inputs()
+    monkeypatch.setattr(ct, "LOCAL_ELEMS", elems)
+    B, S, h = qa.shape[:3]
+    C1 = tree.n_concepts
+    ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, "none", keys_nodes=keysn, depth=depth)
+    kids = ct.sparse_index(tree)["kids"]
+    g = torch.Generator().manual_seed(3)
+    seen = 0
+    for lv in range(2, tree.levels + 1):
+        lo, hi = tree.span(lv)
+        if hi <= lo:
+            continue
+        ids = lo + torch.randint(0, hi - lo, (B, S, 12), generator=g)
+        ok = torch.rand(B, S, 12, generator=g) < 0.7
+        out = ct.local_node_mass(qa, qp, doc, tree, keys1, keysn, logn, kids, ids, ok, lv, depth)
+        exp = ref.gather(3, (ids - C1)[:, :, None, :].expand(-1, -1, h, -1)).masked_fill(~ok[:, :, None, :], -math.inf)
+        assert torch.equal(torch.isfinite(out), torch.isfinite(exp)), lv
+        fin = torch.isfinite(exp)
+        torch.testing.assert_close(out[fin], exp[fin], atol=2e-5, rtol=1e-5)
+        seen += int(fin.sum() > 0)
+    assert seen >= 2
+
+
+@pytest.mark.parametrize("heads", ["max", "mass"])
+@pytest.mark.parametrize("scan", [False, True])
+def test_the_local_walk_reads_as_the_table(heads, scan, monkeypatch):
+    """`ROUTE_LOCAL` (2026-12-28): the walk scored at each level's candidates reads as the walk scored from the table
+    over every node, heads by max or by mass with `ROUTE_SHARE` "cand"; across chunks and with split products; and
+    refuses the level's share, which needs a pass over every node."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    monkeypatch.setattr(ct, "ROUTE_LOOK", 2)
+    monkeypatch.setattr(ct, "ROUTE_HEADS", heads)
+    monkeypatch.setattr(ct, "ROUTE_SHARE", "cand")
+    with torch.no_grad():
+        ref = ct.tree_read_sparse(q, k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_LOCAL", True)
+        for ch, elems in ((None, 1 << 26), (48, 1 << 26), (None, 64)):
+            monkeypatch.setattr(ct, "LOCAL_ELEMS", elems)
+            out = ct.tree_read_sparse(q, k, v, **(kw if ch is None else dict(kw, chunk=ch)))
+            torch.testing.assert_close(out, ref, atol=2e-5, rtol=1e-4)
+        if heads == "mass":
+            monkeypatch.setattr(ct, "ROUTE_SHARE", "level")
+            with pytest.raises(ValueError, match="ROUTE_LOCAL"):
+                ct.tree_read_sparse(q, k, v, **kw)

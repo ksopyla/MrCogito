@@ -123,9 +123,15 @@ if ROUTE_HEADS not in ("max", "norm", "mass"):
 ROUTE_SHARE = os.environ.get("TREE_ROUTE_SHARE", "level")
 if ROUTE_SHARE not in ("level", "cand"):
     raise ValueError(f"TREE_ROUTE_SHARE: level | cand, not {ROUTE_SHARE!r}")
-if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ or "TREE_ROUTE_SHARE" in os.environ:
-    print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS}, ROUTE_SHARE = {ROUTE_SHARE} "
-          f"(from the environment)", file=sys.stderr)
+# `ROUTE_LOCAL` (2026-12-28, test time, TREE_ROUTE_LOCAL=1): the walk's lookahead (`ROUTE_LOOK`) scored at each
+# level's candidates only (`local_node_mass`, the union of a chunk's candidates' subtrees) instead of a table over
+# every node (`exact_node_mass`): the same choices (with heads by max, or by mass with `ROUTE_SHARE` "cand"), at a
+# cost that follows the candidates, not the length (the read past 1M).
+ROUTE_LOCAL = os.environ.get("TREE_ROUTE_LOCAL", "").strip() not in ("", "0")
+if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ or "TREE_ROUTE_SHARE" in os.environ \
+        or "TREE_ROUTE_LOCAL" in os.environ:
+    print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS}, ROUTE_SHARE = {ROUTE_SHARE}"
+          f"{', ROUTE_LOCAL = True' if ROUTE_LOCAL else ''} (from the environment)", file=sys.stderr)
 # The box ranking (2026-12-27, the same kind of switch; Quest's page bound, arXiv 2406.10774, on the tree): a node is
 # followed by an upper bound of its best member concept's q·key/√d, Σ_i max(q_i·lo_i, q_i·hi_i)/√d, with lo / hi the
 # per-dimension least / largest key among the concepts under it. Two keys a node, no training, a score of the node
@@ -340,6 +346,80 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
                     sh.append(t - torch.where(torch.isfinite(z), z, torch.zeros_like(z)))
                 pooled = torch.logsumexp(torch.cat(sh, -1), 2)
         out[:, a0:a1] = pooled
+    return out
+
+
+LOCAL_ELEMS = 1 << 26  # `local_node_mass`: query rows × heads × descendants a product at most
+
+
+def _kids_of(kids: dict, tree: "TreeIndex", bi: int, ids: torch.Tensor, lv: int) -> tuple:
+    """The children (level lv − 1, global ids) of nodes `ids` [n] of level lv in row bi, and each child's index in
+    `ids` (packed: a node has 8 children on average and up to 64)."""
+    order, start, count = kids[lv - 1]
+    pl = ids - tree.span(lv)[0]
+    c, st = count[bi, pl], start[bi, pl]
+    tot = int(c.sum())
+    par = torch.repeat_interleave(torch.arange(ids.shape[0], device=ids.device), c, output_size=tot)
+    j = torch.arange(tot, device=ids.device) - (c.cumsum(0) - c)[par]
+    return order[bi, st[par] + j], par
+
+
+@torch.no_grad()
+def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
+                    keys_nodes: torch.Tensor, logn: torch.Tensor, kids: dict, ids: torch.Tensor, ok: torch.Tensor,
+                    lv: int, depth: int) -> torch.Tensor:
+    """`exact_node_mass` with `keys_nodes` (pool "none") at the candidates only (`ROUTE_LOCAL`, 2026-12-28): for the
+    candidates `ids` [B, s, N] of level lv ≥ 2 (`ok` [B, s, N] the real ones), each head's mass of each: log Σ exp of
+    its descendants' own estimates `depth` levels down (the concepts' where that reaches them), each descendant and
+    every node between it and the candidate readable by the query → [B, s, h, N] fp32, −inf where none or not ok.
+    The queries of a slice share one product over the union of their candidates' subtrees, so the cost follows
+    the candidates (≈ 64 descendants each with two levels), not the length; a slice whose union is too large for
+    `LOCAL_ELEMS` is halved. qa [B, s, h, d (+1)], qp [s], qd [B, s], keys1 [B, d (+1), C1], keys_nodes
+    [B, d (+1), E − C1], logn [B, E], kids `sparse_index(tree)["kids"]`."""
+    B, s, h = qa.shape[:3]
+    N = ids.shape[-1]
+    C1 = int(tree.off[1])
+    b_lv = max(lv - int(depth), 1)
+    out = torch.full((B, s, h, N), -math.inf, device=qa.device)
+
+    def may(bi, x, qpp, qdd):  # [n] nodes → [s', n] readable by each query
+        return (tree.frm[bi, x][None] <= qpp[:, None]) & (tree.n[bi, x][None] > 0) & (tree.doc[bi, x][None] == qdd[:, None])
+
+    def part(bi, a0, a1):
+        sel = ok[bi, a0:a1]
+        U = torch.unique(ids[bi, a0:a1][sel])                                            # sorted
+        if U.numel() == 0:
+            return
+        nodes, root = U, torch.arange(U.shape[0], device=qa.device)
+        chain = [(U, None)]                                                              # (nodes, index one level up)
+        for m in range(lv, b_lv, -1):
+            nodes, par = _kids_of(kids, tree, bi, nodes, m)
+            root = root[par]
+            chain.append((nodes, par))
+        nD = nodes.shape[0]
+        if (a1 - a0) * h * max(nD, 1) > LOCAL_ELEMS and a1 - a0 > 1:
+            mid = (a0 + a1) // 2
+            part(bi, a0, mid)
+            part(bi, mid, a1)
+            return
+        qpp, qdd = qp[a0:a1], qd[bi, a0:a1]
+        m_ok = may(bi, U, qpp, qdd)                                                      # [s', nU]
+        for nd, par in chain[1:]:                                                        # down the chain
+            m_ok = may(bi, nd, qpp, qdd) & m_ok[:, par]
+        if nD:
+            kd = keys1[bi][:, nodes] if b_lv == 1 else keys_nodes[bi][:, nodes - C1]     # [d (+1), nD]
+            x = (qa[bi, a0:a1].float().flatten(0, 1) @ kd + logn[bi, nodes][None]).view(a1 - a0, h, nD)
+            x = x.masked_fill(~m_ok[:, None, :], -math.inf)
+            tab = _lse_into(x.flatten(0, 1)[None], root[None], U.shape[0])[0].view(a1 - a0, h, U.shape[0])
+        else:
+            tab = torch.full((a1 - a0, h, U.shape[0]), -math.inf, device=qa.device)
+        pos = torch.searchsorted(U, ids[bi, a0:a1].contiguous()).clamp(max=U.shape[0] - 1)  # [s', N]
+        g = tab.gather(2, pos[:, None, :].expand(-1, h, -1))
+        out[bi, a0:a1] = g.masked_fill(~sel[:, None, :], -math.inf)
+
+    with torch.autocast(device_type=qa.device.type, enabled=False):
+        for bi in range(B):
+            part(bi, 0, s)
     return out
 
 
@@ -1483,6 +1563,18 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         return nd_keys[0]
 
     ex_win: dict = {}                                                                    # window start → its rows
+    loc_qs: dict = {}                                                                    # the local scoring's queries
+
+    def loc_q(s0: int, s1: int) -> torch.Tensor:
+        """The chunk's queries as `ex_rows` gives them to the table (fp32, |q|²/2d last with the variance term)."""
+        if (s0, s1) not in loc_qs:
+            loc_qs.clear()
+            qcw = q[:, s0 - q0:s1 - q0].detach()
+            qa_ = qcw.to(wd).float()
+            if variance:
+                qa_ = torch.cat([qa_, (qcw ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
+            loc_qs[(s0, s1)] = qa_
+        return loc_qs[(s0, s1)]
 
     def ex_rows(s0: int, s1: int) -> torch.Tensor:
         """Rows s0 … s1 of the walk's scoring table (`exact_node_mass`), computed a window of queries at a time (one
@@ -1918,7 +2010,12 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         elif ROUTE_EXACT or ROUTE_LOOK:  # the nodes to follow by the mass their concepts (or children) hold
             if ROUTE_EXACT and ROUTE_LOOK:
                 raise ValueError("ROUTE_EXACT and ROUTE_LOOK are two rankings: set one")
-            ex_tab = ex_rows(s0, s1)                                                     # [B, ch, E − C1]
+            if ROUTE_LOCAL:  # scored at each level's candidates only (`local_node_mass`)
+                if not ROUTE_LOOK or not (ROUTE_HEADS == "max" or (ROUTE_HEADS == "mass" and ROUTE_SHARE == "cand")):
+                    raise ValueError("ROUTE_LOCAL: with ROUTE_LOOK, heads by max or by mass with ROUTE_SHARE 'cand'")
+                ex_tab = "local"
+            else:
+                ex_tab = ex_rows(s0, s1)                                                 # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up
@@ -2017,7 +2114,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 opened = None
                 if lv >= 2:
                     km = min(max(kmax[lv], 1), N)
-                    if ex_tab is not None:  # by the mass their concepts hold
+                    if isinstance(ex_tab, str):  # at the candidates only (`ROUTE_LOCAL`)
+                        lg = local_node_mass(loc_q(s0, s1), qp, qd, tree, exact_keys(), node_keys(), logn, ix["kids"],
+                                             ids_all, cand, lv, int(ROUTE_LOOK))
+                        score = lg.amax(2) if ROUTE_HEADS == "max" else _pool_heads(lg, cand)
+                    elif ex_tab is not None:  # by the mass their concepts hold
                         gx = (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1)
                         if ex_tab.dim() == 4:  # each head's share of its candidates' mass (`ROUTE_SHARE` "cand")
                             score = _pool_heads(ex_tab.gather(3, gx[:, :, None, :].expand(-1, -1, h, -1)), cand)
