@@ -341,6 +341,10 @@ _THINK = {"think_loop_layers": 8, "think_loop_rounds": 3, "think_loop_draw": "un
 ARMS["e42_think"] = {**ARMS["tree_xl_scan_rr_open"], **_THINK}
 ARMS["e42_carry"] = {**ARMS["tree_xl_scan_rr_open"], "tree_carry": 64, "norm_cast_weight": "true"}
 ARMS["e42_plain"] = {**ARMS["tree_xl_scan_rr_open"], "norm_cast_weight": "true"}  # the screen's controls
+# E41 2026-12-28: the released last stage (N22's recipe) trained with the read the tests found best far back: no scan,
+# the walk down by the two-level lookahead with the heads pooled by mass. The scan is this arm's setting; the ranking is
+# set in the training process's environment (TREE_ROUTE_LOOK=2 TREE_ROUTE_HEADS=mass, `nn/concept_tree.py`).
+ARMS["tree_xl_scan_rr_testread40_walk"] = {**ARMS["tree_xl_scan_rr_testread40"], "tree_scan": "false"}
 ARMS["e42"] = {**ARMS["e42_think"], "tree_carry": 64}
 ARMS["e42_testread40"] = {**ARMS["tree_xl_scan_rr_testread40"], **_THINK, "tree_carry": 64}
 # E42 pre-flight P4 (2026-12-20): the interim 141.5M model (the long stage's read) with the trained carry, against the

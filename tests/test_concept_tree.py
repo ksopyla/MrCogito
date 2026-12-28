@@ -1897,3 +1897,31 @@ def test_kl_split_matches_the_joint_kl_with_every_weight_training():
     with torch.no_grad():
         m_split(ids, labels=ids)
     assert m_split._tree_kl_pending is None
+
+
+def test_route_switches_from_environment():
+    """A training process sets the routing switches from its environment (TREE_ROUTE_LOOK, TREE_ROUTE_HEADS), says
+    so on stderr, and refuses a value the read does not know; with neither set the switches stay as released."""
+    import os
+    import subprocess
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = "import nn.concept_tree as ct; print(ct.ROUTE_LOOK, ct.ROUTE_HEADS)"
+
+    def run(env):
+        e = {k: v for k, v in os.environ.items() if not k.startswith("TREE_ROUTE_")}
+        e.update(env)
+        return subprocess.run([sys.executable, "-c", code], cwd=root, env=e, capture_output=True, text=True)
+
+    r = run({"TREE_ROUTE_LOOK": "2", "TREE_ROUTE_HEADS": "mass"})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ["2", "mass"]
+    assert "ROUTE_LOOK = 2, ROUTE_HEADS = mass (from the environment)" in r.stderr
+    r = run({})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ["False", "max"]
+    assert "from the environment" not in r.stderr
+    r = run({"TREE_ROUTE_LOOK": "0"})
+    assert r.returncode == 0 and r.stdout.split() == ["False", "max"]
+    assert run({"TREE_ROUTE_HEADS": "sum"}).returncode != 0
+    assert run({"TREE_ROUTE_LOOK": "-1"}).returncode != 0

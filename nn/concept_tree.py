@@ -41,6 +41,8 @@ containers): 120; level 4 (32k): 8; q [B, S, 14, 64], k / v [B, S, 1, 64], z [B,
 from __future__ import annotations
 
 import math
+import os
+import sys
 from dataclasses import dataclass
 from typing import NamedTuple, Optional
 
@@ -67,7 +69,7 @@ WATCH: Optional[dict] = None
 # a head whose estimates run high takes the places of the others. "norm": each head's estimates less its own largest
 # among the level's candidates, then the largest over the heads (every head's favourite ranks first). "mass": the log
 # of the summed share the heads would give the node among the level's candidates (log Σ_h softmax_h).
-ROUTE_HEADS = "max"
+ROUTE_HEADS = os.environ.get("TREE_ROUTE_HEADS", "max")
 
 
 def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
@@ -98,6 +100,19 @@ EXACT_ELEMS = 1 << 25
 # walk down could make without the scan (the children of the nodes it may follow), measured here over every node.
 # An int n ≥ 1 looks n levels down (True = 1): a node scored by its descendants n levels below, summed up.
 ROUTE_LOOK = False
+# Training with these rankings (2026-12-28): the switches are module settings, so a training process sets them from
+# its environment before any read — TREE_ROUTE_HEADS (max | norm | mass) and TREE_ROUTE_LOOK (n ≥ 1 levels down) —
+# and says so once on stderr. A row trained this way reads as the tests read with the same switches (the walk down,
+# `tree_read_sparse`); the scan is the config's own (`tree_scan`).
+if os.environ.get("TREE_ROUTE_LOOK", "").strip() not in ("", "0"):
+    ROUTE_LOOK = int(os.environ["TREE_ROUTE_LOOK"])
+    if ROUTE_LOOK < 1:
+        raise ValueError(f"TREE_ROUTE_LOOK: n ≥ 1 levels down, not {ROUTE_LOOK}")
+if ROUTE_HEADS not in ("max", "norm", "mass"):
+    raise ValueError(f"TREE_ROUTE_HEADS: max | norm | mass, not {ROUTE_HEADS!r}")
+if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ:
+    print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS} (from the environment)",
+          file=sys.stderr)
 # The box ranking (2026-12-27, the same kind of switch; Quest's page bound, arXiv 2406.10774, on the tree): a node is
 # followed by an upper bound of its best member concept's q·key/√d, Σ_i max(q_i·lo_i, q_i·hi_i)/√d, with lo / hi the
 # per-dimension least / largest key among the concepts under it. Two keys a node, no training, a score of the node
