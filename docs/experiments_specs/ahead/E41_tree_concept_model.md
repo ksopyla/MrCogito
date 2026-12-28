@@ -6914,6 +6914,38 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   their candidates' subtrees: ≈ 168,000 entries a query at 10M against the scan's ≈ 2.6M, entry 05:13) keeps the
   choices measured here. Building it is the next step for reads past 1M; it is a test-time read, adopting it the
   author's call.
+- **2026-12-28 14:15 UTC, the walk scored at its candidates only: built, the same choices, the table's cost at 1M, but
+  its cost a word still grows with the length; 4M – 10M needs a kernel that scores each word's own concepts.**
+  `ROUTE_LOCAL` (claude/tree-route-heads 4677d333 → cc43b554 → 003845dd, test time, `TREE_ROUTE_LOCAL=1`, with
+  `ROUTE_SHARE` "cand"): `local_node_mass` scores each level's candidates from the union of their subtrees instead of
+  a table over every node; tests 187 pass on the CPU and 19 on CUDA (the compiled sums).
+  1. **The same choices.** One lbv2b text at 524,288, the local scores against the table's on the same calls
+     (`Cache/ops/chk_local_real.py`): 120 calls sampled over the read and all 543 calls of its last window, scores
+     within 7.6e-6, no −inf mismatch, the followed top 64 identical for every query but 4 of ≈ 1M (near ties). The
+     last 4,096 tokens' score moves by ± 0.006 between the two (0.2903 – 0.2936 against 0.2893 at 1M), as it does
+     between two runs that make the same choices (up to 0.014 on the 12 texts, old against new code); the length
+     buckets agree within 0.0008.
+  2. **Time for one text** (`prof_local.sh`; the table = the same walk scored over every node; Odra 3090s):
+
+     | | 512k | 1M |
+     |---|---|---|
+     | table over every node | 192 s | 695 s |
+     | candidates, first version (flat, eager) | 426 s | 1,164 s |
+     | + the fused concept sums and the levels under level 3 kept | 206 s | 647 s |
+     | + groups of 256 words, every head in one product | 224 s | 657 s |
+     | (the release's scanned read, entry 10:41) | 105.5 s | |
+
+  3. **Why it does not scale yet** (`Cache/ops/prof_local2.py`, `diag_local.py`; CUDA-timed by level): level 3 takes
+     377 of the 540 s of scoring at 1M (111 of 166 s at 512k). One word needs ≈ 31k concepts there (the concepts under
+     the candidates of the 64 level-4 nodes it follows; `diag_local` at 512k), but the words that share one product
+     follow different nodes as the text grows: a group of 256 neighbours scores 60k concepts a word and head at 512k
+     and 104k at 1M; groups of 64 cut that only to 85k at 4× the calls (972 s in all; groups of 32 stopped). Level 2
+     (kept from level 3's sums) and levels 4 – 5 cost 15 – 20 % together.
+  So the walk scored at its candidates is exact and ready at the table's cost to 1M (it needs no table over every
+  node, so its memory does not grow with the length squared). For 4M – 10M a word's cost has to stay near its own
+  ≈ 31k concepts at level 3: a fused kernel that gathers each word's own concepts, scores and sums them (no shared
+  product), not more grouping. The other way is a cheaper walk at level 3 (one level of lookahead there), which
+  changes the choices and would need the 12-text and planted-number measures again.
 
 ## Result
 <Filled in after, by experiment-track.>

@@ -49,7 +49,11 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
    scores every concept for every query, so its cost grows with the square of the length; the design that would make
    it ≈ 15× cheaper than the scan at 10M is not built (E41 log, the walk's cost). That design needs no whole-text
    total: each head's share taken over a query's candidates only reads as well (0.002 better at 256k – 512k, 12
-   texts, 28 December), so it keeps the choices measured here. Adopting it in a released read is the author's call.
+   texts, 28 December), so it keeps the choices measured here. A first build of it (scoring only each level's
+   candidates, test time, 28 December) makes the same choices and costs what the table does to 1M (206 s at 512k,
+   647 s against 695 s at 1M), but words that share one product follow different branches as the text grows, so its
+   cost a word still grows; 4M – 10M needs each word scored on its own ≈ 31k concepts (a fused kernel). Adopting the
+   walk in a released read is the author's call.
 7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
    item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smokes 2026-12-28): 45 s a step against 28
    s with the walk off and 33 s for item 4 as released, so ≈ 7.5 h on one home card (11.5 h before the speed-up).
