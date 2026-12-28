@@ -460,13 +460,22 @@ def local_dfs(tree: "TreeIndex") -> dict:
 
 @torch.no_grad()
 def _unit_sums(qh: torch.Tensor, keys: torch.Tensor, ln: torch.Tensor, frm: torch.Tensor, n: torch.Tensor,
-               doc: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, place: torch.Tensor,
-               n_out: int) -> torch.Tensor:
-    """`_concept_sums` for a batch of units, each its own queries and entries: qh [U, R, d (+1)], keys [U, d (+1), S],
-    ln / frm / n / doc / place [U, S], qpp / qdd [U, R] → [U, R, n_out]."""
+               doc: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, place: torch.Tensor, n_out: int,
+               ups: tuple = ()) -> torch.Tensor:
+    """`_concept_sums` for a batch of units, each its own queries and entries, then up the chain: qh [U, R, d (+1)],
+    keys [U, d (+1), S], ln / frm / n / doc / place [U, S], qpp / qdd [U, R] → [U, R, n_out], the bottom's parents'
+    sums; each of `ups` (frm, n, doc, ok [U, S_m] of the next level up, place [U, S_m] into the level above or None,
+    n_up) masks the level's sums where the query may not read the node and sums them into the level above."""
     vis = (frm[:, None, :] <= qpp[:, :, None]) & (n[:, None, :] > 0) & (doc[:, None, :] == qdd[:, :, None])
     x = (torch.bmm(qh, keys) + ln[:, None, :]).masked_fill(~vis, -math.inf)
-    return _lse_into(x, place, n_out)
+    x = _lse_into(x, place, n_out)
+    for fm, nm, dm, okm, pm, n_up in ups:
+        vis = ((fm[:, None, :] <= qpp[:, :, None]) & (nm[:, None, :] > 0) & (dm[:, None, :] == qdd[:, :, None])
+               & okm[:, None, :])
+        x = x.masked_fill(~vis, -math.inf)
+        if pm is not None:
+            x = _lse_into(x, pm, n_up)
+    return x
 
 
 def _unit_sums_compiled():
@@ -483,7 +492,8 @@ def _anchor_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "Tr
     pair is scored once, `LOCAL_ROWS` queries an anchor a unit: the anchor's descendants `depth` levels under the
     candidates' level (one range of the depth-first order, `local_dfs`) against the unit's queries and heads, summed
     up level by level as `_nested_mass` sums, and each candidate read from its anchor's table. A query pays for its
-    own candidates' subtrees and their siblings'; units of like sizes share a product, up to `LOCAL_ELEMS`."""
+    own candidates' subtrees and their siblings'; units of like sizes (classes of 1.5×) share a product, up to
+    `LOCAL_ELEMS` entries (2026-12-28: a sync or a pass over every pair per product cost more than the products)."""
     B, s, h = qa.shape[:3]
     N = ids.shape[-1]
     C1 = int(tree.off[1])
@@ -493,6 +503,7 @@ def _anchor_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "Tr
     rank, order, first, cnt, prank = (dfs[k] for k in ("rank", "order", "first", "cnt", "prank"))
     Rq = max(1, int(LOCAL_ROWS))
     dev = qa.device
+    lvls = list(range(b, lv + 1))                                                        # the chain, bottom up
     with torch.autocast(device_type=qa.device.type, enabled=False):
         for bi in range(B):
             qi, sj = ok[bi].nonzero(as_tuple=True)
@@ -509,67 +520,75 @@ def _anchor_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "Tr
             pos = idx - torch.cummax(torch.where(new_a, idx, torch.zeros_like(idx)), 0).values
             new_u = new_a | (pos % Rq == 0)
             unit = new_u.cumsum(0) - 1
-            n_u = int(unit[-1]) + 1
             row = pos % Rq
             u_anc = ua[new_u]                                                             # [n_u]
+            n_u = u_anc.shape[0]
             u_q = torch.full((n_u, Rq), -1, dtype=torch.long, device=dev)
             u_q[unit, row] = uq
+            # units by size, in classes of 1.5× (one sync for the classes)
+            sizes = torch.stack([cnt[m][bi, u_anc] for m in lvls])                       # [levels, n_u]
+            so = sizes[0].argsort()
+            ss = sizes[:, so]
+            cls = torch.floor(torch.log(ss[0].clamp_min(1).double()) / math.log(1.5)).long()
+            _, c_n = torch.unique_consecutive(cls, return_counts=True)
+            c_end = c_n.cumsum(0)
+            c_max = ss[0][c_end - 1]
+            c_n, c_max = c_n.tolist(), c_max.tolist()
+            bounds, x0 = [], 0
+            for n_c, m_c in zip(c_n, c_max):
+                per = max(1, int(LOCAL_ELEMS) // max(Rq * h * max(int(m_c), 1), 1))
+                bounds += [(y, min(x0 + n_c, y + per)) for y in range(x0, x0 + n_c, per)]
+                x0 += n_c
+            nbat = len(bounds)
+            blen = torch.tensor([y1 - y0 for y0, y1 in bounds], device=dev)
+            bat_s = torch.repeat_interleave(torch.arange(nbat, device=dev), blen, output_size=n_u)  # sorted units
+            smax = torch.zeros(len(lvls), nbat, dtype=torch.long, device=dev).scatter_reduce_(
+                1, bat_s[None].expand(len(lvls), -1), ss, "amax").clamp_min(1)
+            srank = torch.empty_like(so).scatter_(0, so, torch.arange(n_u, device=dev))  # unit → its sorted place
             p_unit, p_row = unit[inv], row[inv]
             p_loc = rank[bi, u] - first[lv][bi, a]
-            size = cnt[b][bi, u_anc]
-            so = size.argsort()
-            # units of like size (classes of 1.25×) in batches of at most `LOCAL_ELEMS` entries
-            cls = torch.floor(torch.log(size[so].clamp_min(1).double()) / math.log(1.25)).long()
-            starts = torch.nonzero(torch.cat([torch.ones(1, dtype=torch.bool, device=dev), cls[1:] != cls[:-1]]))
-            bounds = starts.flatten().tolist() + [n_u]
-            sz = size[so].tolist()
-            batches = []
-            for c0, c1 in zip(bounds[:-1], bounds[1:]):
-                per = max(1, int(LOCAL_ELEMS) // max(Rq * h * max(int(sz[c1 - 1]), 1), 1))
-                batches += [(x0, min(c1, x0 + per)) for x0 in range(c0, c1, per)]
-            bpos = torch.full((n_u,), -1, dtype=torch.long, device=dev)
-            for x0, x1 in batches:
+            p_bat = bat_s[srank[p_unit]]
+            p_ord = p_bat.argsort()
+            p_n = torch.bincount(p_bat, minlength=nbat)
+            smax, p_n = smax.T.tolist(), p_n.tolist()                                     # the batches' sizes
+            p_at = 0
+            for (x0, x1), S_l, n_p in zip(bounds, smax, p_n):
                 U = so[x0:x1]
                 A = u_anc[U]
-                nU = U.shape[0]
-                Sb = int(sz[x1 - 1])
-                if Sb == 0:
-                    continue
-                qt = u_q[U]
-                qc = qt.clamp_min(0)
+                nU = x1 - x0
+                qc = u_q[U].clamp_min(0)
                 qh = qa[bi][qc].float().reshape(nU, Rq * h, qa.shape[-1]).contiguous()     # rows: query × head
                 qpp = qp[qc][:, :, None].expand(-1, -1, h).reshape(nU, Rq * h).contiguous()
                 qdd = qd[bi][qc][:, :, None].expand(-1, -1, h).reshape(nU, Rq * h).contiguous()
+                spans = []
+                for m, S_m in zip(lvls, S_l):
+                    ar = torch.arange(S_m, device=dev)[None]
+                    val = ar < cnt[m][bi, A][:, None]
+                    r = (first[m][bi, A][:, None] + ar).clamp(max=order[m].shape[1] - 1)
+                    spans.append((r, val, order[m][bi][r]))
 
-                def span(m):
-                    S_m = max(int(cnt[m][bi, A].max()), 1)
-                    r = first[m][bi, A][:, None] + torch.arange(S_m, device=dev)[None]
-                    val = torch.arange(S_m, device=dev)[None] < cnt[m][bi, A][:, None]
-                    r = r.clamp(max=order[m].shape[1] - 1)
-                    return S_m, r, val, order[m][bi][r]
+                def places(i):  # level lvls[i]'s entries' places among the anchor's level lvls[i + 1]
+                    r, val, _ = spans[i]
+                    pr = prank[lvls[i + 1]][bi][r]
+                    pl = pr - first[lvls[i + 1]][bi, A][:, None]
+                    return torch.where(val & (pr >= 0), pl, torch.full_like(pl, -1)).contiguous()
 
-                def places(m, r, val):  # each entry of level m − 1's place among the anchor's level m
-                    pl = prank[m][bi][r] - first[m][bi, A][:, None]
-                    return torch.where(val & (prank[m][bi][r] >= 0), pl, torch.full_like(pl, -1)).contiguous()
-
-                _, rb, vb, eb = span(b)
+                rb, vb, eb = spans[0]
                 kb = (keys1[bi][:, eb] if b == 1 else keys_nodes[bi][:, eb - C1]).permute(1, 0, 2).float().contiguous()
-                nb_ = torch.where(vb, tree.n[bi, eb], torch.zeros_like(tree.n[bi, eb]))
-                S_up = span(b + 1)[0]
-                x = sums(qh, kb, logn[bi, eb].float().contiguous(), tree.frm[bi, eb].contiguous(),
-                         nb_.contiguous(), tree.doc[bi, eb].contiguous(), qpp, qdd, places(b + 1, rb, vb), S_up)
-                for m in range(b + 1, lv + 1):
-                    S_m, rm, vm, em = span(m)
-                    vis = ((tree.frm[bi, em][:, None, :] <= qpp[:, :, None]) & (tree.n[bi, em][:, None, :] > 0)
-                           & (tree.doc[bi, em][:, None, :] == qdd[:, :, None]) & vm[:, None, :])
-                    x = x.masked_fill(~vis, -math.inf)
-                    if m < lv:
-                        x = _lse_into(x, places(m + 1, rm, vm), span(m + 1)[0])
-                bpos[U] = torch.arange(nU, device=dev)
-                hit = bpos[p_unit] >= 0
-                bu, br, bl = bpos[p_unit[hit]], p_row[hit], p_loc[hit]
-                out[bi, qi[hit], :, sj[hit]] = x.view(nU, Rq, h, -1)[bu, br, :, bl]
-                bpos[U] = -1
+                nb_ = torch.where(vb, tree.n[bi, eb], torch.zeros_like(tree.n[bi, eb])).contiguous()
+                ups = []
+                for i in range(1, len(lvls)):
+                    _, vm, em = spans[i]
+                    ups.append((tree.frm[bi, em].contiguous(), tree.n[bi, em].contiguous(),
+                                tree.doc[bi, em].contiguous(), vm.contiguous(),
+                                places(i) if i + 1 < len(lvls) else None,
+                                S_l[i + 1] if i + 1 < len(lvls) else 0))
+                x = sums(qh, kb, logn[bi, eb].float().contiguous(), tree.frm[bi, eb].contiguous(), nb_,
+                         tree.doc[bi, eb].contiguous(), qpp, qdd, places(0), S_l[1], tuple(ups))
+                sel = p_ord[p_at:p_at + n_p]
+                p_at += n_p
+                bu = srank[p_unit[sel]] - x0
+                out[bi, qi[sel], :, sj[sel]] = x.view(nU, Rq, h, -1)[bu, p_row[sel], :, p_loc[sel]]
     return out
 
 
