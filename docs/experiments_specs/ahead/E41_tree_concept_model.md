@@ -6717,5 +6717,16 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   32k – 64k stays within entry 21:28's ± 0.0005 of the release; the far gain is noisy and below the fixed 1024's
   (its width reaches 1024 only at the last position). The largest-head version runs now (card 2, since 01:20 UTC).
 
+- **2026-12-28 01:31 UTC, the box bound for routing: far worse than every other ranking, closed.** `box mass ns` (entry 23:20;
+  12 texts at 524,288, paired, nats a token, 32k / 64k / 128k / 256k – 512k): against the walk by a node's own
+  estimate +0.0249 / +0.0412 / +0.0653 / +0.1041 [+0.0670, +0.1475]; against the one-level lookahead +0.0322 /
+  +0.0499 / +0.0783 / +0.1229; against the release +0.0339 / +0.0526 / +0.0802 / +0.1200; summaries only, against
+  the release +0.0171 / +0.0326 / +0.0527 / +0.0631; worse on 12 of 12 texts in every bucket (90 s a text). The
+  bound is loose where the tree is deep: a level-5 node spans ≈ 4,000 concepts and its per-dimension box over 64
+  dimensions is close to the whole book's, so every upper node scores alike and the walk follows nodes by their
+  spread, not their content (Quest bounds pages of 16 tokens; here level 2 alone spans 8 concepts and the walk
+  starts five levels up). With entry 21:37's reading, the far read wants the mass a node holds, not the best member
+  it might hold: the ranking by mass (exact, lookahead) is the one to train toward. No further box variants.
+
 ## Result
 <Filled in after, by experiment-track.>
