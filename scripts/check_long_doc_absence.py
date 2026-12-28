@@ -13,11 +13,14 @@ Two checks, in one pass over the dataset's files:
               shows what a present text scores
   uv run python scripts/check_long_doc_absence.py --texts T --controls C --pile PILE \\
       --pairs commons_2026h2:uk_hansard_filtered,control_commons_2024:uk_hansard_filtered,... --out absence.json
+  ... --manifest evaluation/long_doc_texts.json [--reuse]   the public manifest (no local paths) from the texts'
+      meta files and the check (--reuse: from an existing --out, without scanning again)
 """
 from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import random
 import re
@@ -121,6 +124,50 @@ def scan_file(args) -> dict:
             "hits": hits, "id_hits": id_hits}
 
 
+def own_found(meta: dict, hits: list[str]) -> set:
+    """The text's own documents among the dataset ids that matched (a govinfo granule id starts with its package)."""
+    own, got = text_ids(meta), set()
+    for h in hits:
+        for x in (h, h[:15] if h.startswith("CREC-") else h):
+            if x in own:
+                got.add(x)
+    return got
+
+
+def write_manifest(a, out: dict) -> None:
+    """One entry per text: what it is, where it came from, its licence and size, and the absence check."""
+    texts = []
+    for tid, info in out["texts"].items():
+        if info["control"]:
+            continue
+        meta = json.loads((Path(a.texts) / f"{tid}.meta.json").read_text())
+        raw = meta.get("raw_files", [])
+        ds = info["dataset"]
+        d = out["datasets"][ds]
+        ctl = {k: {"found_rate": v.get("found_rate"), "sampled": v["sampled"],
+                   "published": [v.get("published_from"), v.get("published_to")]}
+               for k, v in out["texts"].items() if v["control"] and v["dataset"] == ds}
+        texts.append({**{k: meta.get(k) for k in ("id", "title", "kind", "source", "publisher", "published_from",
+                                                   "published_to", "licence", "characters", "words", "tokens",
+                                                   "tokenizer", "text_sha256", "built_utc")},
+                      "source_documents": len(raw), "first_source": raw[0]["file"] if raw else None,
+                      "last_source": raw[-1]["file"] if raw else None,
+                      "raw_files_sha256": hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest(),
+                      "absence": {"dataset": f"common-pile/{ds}", "dataset_documents": d["docs"],
+                                  "dataset_newest_date": d["newest"], "own_documents": info["own_ids"],
+                                  "own_documents_found_by_id": len(own_found(meta, d["id_hits"])),
+                                  "sampled_13grams": info["sampled"], "found": info.get("grams_found"),
+                                  "found_rate": info.get("found_rate"), "examples": info.get("examples", [])[:5],
+                                  "controls": ctl}})
+    Path(a.manifest).write_text(json.dumps({
+        "about": "Natural long texts for the long-document question test (evaluation/long_doc_questions.py), "
+                 "SmolLM2 tokenizer; each published after every training source's snapshot, and checked against "
+                 "the Common Pile dataset of its kind, which every training mix reads in full "
+                 "(scripts/check_long_doc_absence.py: by id and date, and by a sample of word 13-grams).",
+        "check": {"gram": out["gram"], "sampled_per_text": out["n"], "seed": out["seed"]},
+        "texts": texts}, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--texts", required=True)
@@ -131,7 +178,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261228)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--manifest", default="")
+    ap.add_argument("--reuse", action="store_true", help="write the manifest from an existing --out")
     a = ap.parse_args()
+    if a.reuse:
+        write_manifest(a, json.loads(Path(a.out).read_text()))
+        return
     by_ds: dict = {}
     info = {}
     for pair in a.pairs.split(","):
@@ -176,6 +228,8 @@ def main() -> None:
         print(f"{ds}: {out['datasets'][ds]['docs']:,} docs, newest {out['datasets'][ds]['newest']}, "
               f"{len(ids_hit)} id hits, {time.time() - t0:.0f} s", file=sys.stderr)
     Path(a.out).write_text(json.dumps(out, indent=1))
+    if a.manifest:
+        write_manifest(a, out)
 
 
 if __name__ == "__main__":
