@@ -1,0 +1,153 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "math",
+ "harness_task": "minerva_math",
+ "protocol": "4-shot, generation, answers up to 256 tokens, max length 3072",
+ "shots": 4,
+ "limit": null,
+ "max_length": 3072,
+ "batch": "16",
+ "seed": 1234,
+ "minutes": 21.51746508280436,
+ "prompts": 5000,
+ "prompts_cut": 0,
+ "longest_prompt": 2212,
+ "prompt_room": 2816,
+ "replies_saved": 5000,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "math",
+   "shots": 4,
+   "limit": "",
+   "protocol": "4-shot, generation, answers up to 256 tokens, max length 3072",
+   "metric": "exact_match,none",
+   "value": 10.22,
+   "stderr": 0.418,
+   "n": 5000,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 21.5,
+   "note": ""
+  },
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "math (math_verify)",
+   "shots": 4,
+   "limit": "",
+   "protocol": "4-shot, generation, answers up to 256 tokens, max length 3072",
+   "metric": "math_verify,none",
+   "value": 18.42,
+   "stderr": 0.529,
+   "n": 5000,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "minerva_math": {
+   "exact_match,none": 0.1022,
+   "exact_match_stderr,none": 0.004175267289189437,
+   "math_verify,none": 0.1842,
+   "math_verify_stderr,none": 0.005289147625930684,
+   "alias": "minerva_math"
+  },
+  "minerva_math_algebra": {
+   "alias": " - minerva_math_algebra",
+   "exact_match,none": 0.16259477674810446,
+   "exact_match_stderr,none": 0.010714669591448496,
+   "math_verify,none": 0.2847514743049705,
+   "math_verify_stderr,none": 0.01310446006828895
+  },
+  "minerva_math_counting_and_prob": {
+   "alias": " - minerva_math_counting_and_prob",
+   "exact_match,none": 0.09282700421940929,
+   "exact_match_stderr,none": 0.01334294371379063,
+   "math_verify,none": 0.16244725738396623,
+   "math_verify_stderr,none": 0.016960228689296065
+  },
+  "minerva_math_geometry": {
+   "alias": " - minerva_math_geometry",
+   "exact_match,none": 0.08350730688935282,
+   "exact_match_stderr,none": 0.012653561903267916,
+   "math_verify,none": 0.12317327766179541,
+   "math_verify_stderr,none": 0.015031460823944198
+  },
+  "minerva_math_intermediate_algebra": {
+   "alias": " - minerva_math_intermediate_algebra",
+   "exact_match,none": 0.023255813953488372,
+   "exact_match_stderr,none": 0.005018257251627642,
+   "math_verify,none": 0.0664451827242525,
+   "math_verify_stderr,none": 0.008292746571258187
+  },
+  "minerva_math_num_theory": {
+   "alias": " - minerva_math_num_theory",
+   "exact_match,none": 0.037037037037037035,
+   "exact_match_stderr,none": 0.008134456241119655,
+   "math_verify,none": 0.10925925925925926,
+   "math_verify_stderr,none": 0.013437250133182078
+  },
+  "minerva_math_prealgebra": {
+   "alias": " - minerva_math_prealgebra",
+   "exact_match,none": 0.20091848450057406,
+   "exact_match_stderr,none": 0.013584568962341254,
+   "math_verify,none": 0.32606199770378874,
+   "math_verify_stderr,none": 0.015892800775902667
+  },
+  "minerva_math_precalc": {
+   "alias": " - minerva_math_precalc",
+   "exact_match,none": 0.03296703296703297,
+   "exact_match_stderr,none": 0.007648254307552626,
+   "math_verify,none": 0.08058608058608059,
+   "math_verify_stderr,none": 0.011659698030761346
+  }
+ },
+ "versions": {
+  "minerva_math": 1.0,
+  "minerva_math_algebra": 3.0,
+  "minerva_math_counting_and_prob": 3.0,
+  "minerva_math_geometry": 3.0,
+  "minerva_math_intermediate_algebra": 3.0,
+  "minerva_math_num_theory": 3.0,
+  "minerva_math_prealgebra": 3.0,
+  "minerva_math_precalc": 3.0
+ },
+ "n_samples": {
+  "minerva_math_algebra": {
+   "original": 1187,
+   "effective": 1187
+  },
+  "minerva_math_counting_and_prob": {
+   "original": 474,
+   "effective": 474
+  },
+  "minerva_math_geometry": {
+   "original": 479,
+   "effective": 479
+  },
+  "minerva_math_intermediate_algebra": {
+   "original": 903,
+   "effective": 903
+  },
+  "minerva_math_num_theory": {
+   "original": 540,
+   "effective": 540
+  },
+  "minerva_math_prealgebra": {
+   "original": 871,
+   "effective": 871
+  },
+  "minerva_math_precalc": {
+   "original": 546,
+   "effective": 546
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T08:00:02Z"
+}

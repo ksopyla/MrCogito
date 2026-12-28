@@ -1,0 +1,71 @@
+{
+ "tag": "qwen3.5-0.8b_tools",
+ "model_kind": "hf",
+ "model": "Qwen/Qwen3.5-0.8B-Base",
+ "tasks": [
+  "bfcl_simple_ast",
+  "cruxeval_o",
+  "humaneval_nl"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 754.88574051857,
+ "results": {
+  "bfcl_simple_ast": {
+   "alias": "bfcl_simple_ast",
+   "acc,none": 0.81,
+   "acc_stderr,none": 0.019639610121239316,
+   "call_rate,none": 0.99,
+   "call_rate_stderr,none": 0.004981167541368988
+  },
+  "cruxeval_o": {
+   "alias": "cruxeval_o",
+   "pass@1,none": 0.2525,
+   "pass@1_stderr,none": 0.015369611859474155
+  },
+  "humaneval_nl": {
+   "alias": "humaneval_nl",
+   "pass@1,none": 0.21341463414634146,
+   "pass@1_stderr,none": 0.032091589410797254
+  }
+ },
+ "versions": {
+  "bfcl_simple_ast": 1.0,
+  "cruxeval_o": 1.0,
+  "humaneval_nl": 1.0
+ },
+ "n_samples": {
+  "humaneval_nl": {
+   "original": 164,
+   "effective": 164
+  },
+  "cruxeval_o": {
+   "original": 800,
+   "effective": 800
+  },
+  "bfcl_simple_ast": {
+   "original": 400,
+   "effective": 400
+  }
+ },
+ "lm_eval_config": {
+  "model": "Qwen/Qwen3.5-0.8B-Base",
+  "model_args": null,
+  "model_num_parameters": 752393024,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

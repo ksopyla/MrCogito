@@ -1,0 +1,54 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "winogrande",
+ "harness_task": "winogrande",
+ "protocol": "0-shot, likelihood, max length 2048",
+ "shots": 0,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 0.12520902554194133,
+ "prompts": 2534,
+ "prompts_cut": 0,
+ "longest_prompt": 39,
+ "prompt_room": 2049,
+ "replies_saved": 1267,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "winogrande",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc,none",
+   "value": 55.643,
+   "stderr": 1.396,
+   "n": 1267,
+   "guess": 50.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 0.1,
+   "note": ""
+  }
+ ],
+ "results": {
+  "winogrande": {
+   "alias": "winogrande",
+   "acc,none": 0.5564325177584846,
+   "acc_stderr,none": 0.013962694907620256
+  }
+ },
+ "versions": {
+  "winogrande": 1.0
+ },
+ "n_samples": {
+  "winogrande": {
+   "original": 1267,
+   "effective": 1267
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:29:41Z"
+}

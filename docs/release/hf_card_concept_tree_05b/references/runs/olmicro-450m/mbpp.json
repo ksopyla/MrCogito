@@ -1,0 +1,54 @@
+{
+ "model": "olmicro-450m",
+ "task": "mbpp",
+ "harness_task": "mbpp",
+ "protocol": "3-shot, generation, answers up to 256 tokens, max length 6144",
+ "shots": 3,
+ "limit": null,
+ "max_length": 6144,
+ "batch": "16",
+ "seed": 1234,
+ "minutes": 6.3384489218393965,
+ "prompts": 500,
+ "prompts_cut": 0,
+ "longest_prompt": 2738,
+ "prompt_room": 5888,
+ "replies_saved": 500,
+ "rows": [
+  {
+   "model": "olmicro-450m",
+   "task": "mbpp",
+   "shots": 3,
+   "limit": "",
+   "protocol": "3-shot, generation, answers up to 256 tokens, max length 6144",
+   "metric": "pass_at_1,none",
+   "value": 20.4,
+   "stderr": 1.804,
+   "n": 500,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-26",
+   "minutes": 6.3,
+   "note": ""
+  }
+ ],
+ "results": {
+  "mbpp": {
+   "alias": "mbpp",
+   "pass_at_1,none": 0.204,
+   "pass_at_1_stderr,none": 0.018039369104138635
+  }
+ },
+ "versions": {
+  "mbpp": 1.0
+ },
+ "n_samples": {
+  "mbpp": {
+   "original": 500,
+   "effective": 500
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-26T22:45:34Z"
+}

@@ -1,0 +1,73 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "piqa",
+ "harness_task": "piqa",
+ "protocol": "0-shot, likelihood, max length 2048",
+ "shots": 0,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 0.260728657245636,
+ "prompts": 3676,
+ "prompts_cut": 0,
+ "longest_prompt": 242,
+ "prompt_room": 2049,
+ "replies_saved": 1838,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "piqa",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc,none",
+   "value": 66.812,
+   "stderr": 1.099,
+   "n": 1838,
+   "guess": 50.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 0.3,
+   "note": ""
+  },
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "piqa (length-normalised)",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc_norm,none",
+   "value": 67.138,
+   "stderr": 1.096,
+   "n": 1838,
+   "guess": 50.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "piqa": {
+   "alias": "piqa",
+   "acc,none": 0.6681175190424374,
+   "acc_stderr,none": 0.010986617776361507,
+   "acc_norm,none": 0.6713819368879217,
+   "acc_norm_stderr,none": 0.010959127105167173
+  }
+ },
+ "versions": {
+  "piqa": 1.0
+ },
+ "n_samples": {
+  "piqa": {
+   "original": 1838,
+   "effective": 1838
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:29:33Z"
+}

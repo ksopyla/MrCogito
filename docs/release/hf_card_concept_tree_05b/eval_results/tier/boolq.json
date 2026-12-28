@@ -1,0 +1,54 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "boolq",
+ "harness_task": "boolq",
+ "protocol": "0-shot, likelihood, max length 2048",
+ "shots": 0,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 1.2045445442199707,
+ "prompts": 6540,
+ "prompts_cut": 0,
+ "longest_prompt": 1299,
+ "prompt_room": 2049,
+ "replies_saved": 3270,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "boolq",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc,none",
+   "value": 59.786,
+   "stderr": 0.858,
+   "n": 3270,
+   "guess": 50.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 1.2,
+   "note": ""
+  }
+ ],
+ "results": {
+  "boolq": {
+   "alias": "boolq",
+   "acc,none": 0.5978593272171254,
+   "acc_stderr,none": 0.008575926383211172
+  }
+ },
+ "versions": {
+  "boolq": 2.0
+ },
+ "n_samples": {
+  "boolq": {
+   "original": 3270,
+   "effective": 3270
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:31:34Z"
+}

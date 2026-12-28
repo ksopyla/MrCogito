@@ -1,0 +1,73 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "hellaswag",
+ "harness_task": "hellaswag",
+ "protocol": "0-shot, likelihood, max length 4096",
+ "shots": 0,
+ "limit": null,
+ "max_length": 4096,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 2.4625635226567586,
+ "prompts": 40168,
+ "prompts_cut": 0,
+ "longest_prompt": 155,
+ "prompt_room": 4097,
+ "replies_saved": 10042,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "hellaswag",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 4096",
+   "metric": "acc,none",
+   "value": 36.507,
+   "stderr": 0.48,
+   "n": 10042,
+   "guess": 25.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 2.5,
+   "note": ""
+  },
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "hellaswag (length-normalised)",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 4096",
+   "metric": "acc_norm,none",
+   "value": 46.027,
+   "stderr": 0.497,
+   "n": 10042,
+   "guess": 25.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "hellaswag": {
+   "alias": "hellaswag",
+   "acc,none": 0.3650667197769369,
+   "acc_stderr,none": 0.004804649197163353,
+   "acc_norm,none": 0.46026687910774744,
+   "acc_norm_stderr,none": 0.004974001515580837
+  }
+ },
+ "versions": {
+  "hellaswag": 1.0
+ },
+ "n_samples": {
+  "hellaswag": {
+   "original": 10042,
+   "effective": 10042
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:29:18Z"
+}

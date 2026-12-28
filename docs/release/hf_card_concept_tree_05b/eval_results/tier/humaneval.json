@@ -1,0 +1,54 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "humaneval",
+ "harness_task": "humaneval",
+ "protocol": "0-shot, generation, answers up to 1024 tokens, max length 2048",
+ "shots": 0,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "16",
+ "seed": 1234,
+ "minutes": 1.7196566303571066,
+ "prompts": 164,
+ "prompts_cut": 0,
+ "longest_prompt": 395,
+ "prompt_room": 1024,
+ "replies_saved": 164,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "humaneval",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, generation, answers up to 1024 tokens, max length 2048",
+   "metric": "pass@1,create_test",
+   "value": 4.878,
+   "stderr": 1.687,
+   "n": 164,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 1.7,
+   "note": ""
+  }
+ ],
+ "results": {
+  "humaneval": {
+   "alias": "humaneval",
+   "pass@1,create_test": 0.04878048780487805,
+   "pass@1_stderr,create_test": 0.01687211948864871
+  }
+ },
+ "versions": {
+  "humaneval": 1.0
+ },
+ "n_samples": {
+  "humaneval": {
+   "original": 164,
+   "effective": 164
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:33:28Z"
+}

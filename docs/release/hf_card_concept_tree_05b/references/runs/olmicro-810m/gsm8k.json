@@ -1,0 +1,73 @@
+{
+ "model": "olmicro-810m",
+ "task": "gsm8k",
+ "harness_task": "gsm8k_cot",
+ "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+ "shots": 8,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "32",
+ "seed": 1234,
+ "minutes": 5.082746374607086,
+ "prompts": 1319,
+ "prompts_cut": 0,
+ "longest_prompt": 842,
+ "prompt_room": 1792,
+ "replies_saved": 2638,
+ "rows": [
+  {
+   "model": "olmicro-810m",
+   "task": "gsm8k",
+   "shots": 8,
+   "limit": "",
+   "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+   "metric": "exact_match,strict-match",
+   "value": 40.788,
+   "stderr": 1.354,
+   "n": 1319,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-26",
+   "minutes": 5.1,
+   "note": ""
+  },
+  {
+   "model": "olmicro-810m",
+   "task": "gsm8k (last number)",
+   "shots": 8,
+   "limit": "",
+   "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+   "metric": "exact_match,flexible-extract",
+   "value": 40.864,
+   "stderr": 1.354,
+   "n": 1319,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-26",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "gsm8k_cot": {
+   "alias": "gsm8k_cot",
+   "exact_match,strict-match": 0.40788476118271416,
+   "exact_match_stderr,strict-match": 0.013536742075643086,
+   "exact_match,flexible-extract": 0.4086429112964367,
+   "exact_match_stderr,flexible-extract": 0.01354063973334243
+  }
+ },
+ "versions": {
+  "gsm8k_cot": 3.0
+ },
+ "n_samples": {
+  "gsm8k_cot": {
+   "original": 1319,
+   "effective": 1319
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-26T23:52:42Z"
+}

@@ -1,0 +1,127 @@
+{
+ "tag": "smollm3-3b_core7",
+ "model_kind": "hf",
+ "model": "HuggingFaceTB/SmolLM3-3B-Base",
+ "tasks": [
+  "arc_challenge",
+  "arc_easy",
+  "hellaswag",
+  "lambada_openai",
+  "piqa",
+  "sciq",
+  "winogrande"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 716.5949482917786,
+ "results": {
+  "arc_challenge": {
+   "alias": "arc_challenge",
+   "acc,none": 0.4906143344709898,
+   "acc_stderr,none": 0.014608816322065041,
+   "acc_norm,none": 0.5179180887372014,
+   "acc_norm_stderr,none": 0.014602005585490881
+  },
+  "arc_easy": {
+   "alias": "arc_easy",
+   "acc,none": 0.7840909090909091,
+   "acc_stderr,none": 0.008442807100457595,
+   "acc_norm,none": 0.7685185185185185,
+   "acc_norm_stderr,none": 0.008654729287325667
+  },
+  "hellaswag": {
+   "alias": "hellaswag",
+   "acc,none": 0.5633339972117108,
+   "acc_stderr,none": 0.004949589567678915,
+   "acc_norm,none": 0.7517426807408882,
+   "acc_norm_stderr,none": 0.004311189882238567
+  },
+  "lambada_openai": {
+   "alias": "lambada_openai",
+   "perplexity,none": 3.994322789569984,
+   "perplexity_stderr,none": 0.08402142854400699,
+   "acc,none": 0.697651853289346,
+   "acc_stderr,none": 0.006398602102697932
+  },
+  "piqa": {
+   "alias": "piqa",
+   "acc,none": 0.778563656147987,
+   "acc_stderr,none": 0.009687616456840284,
+   "acc_norm,none": 0.7878128400435256,
+   "acc_norm_stderr,none": 0.009539299828174069
+  },
+  "sciq": {
+   "alias": "sciq",
+   "acc,none": 0.953,
+   "acc_stderr,none": 0.006695956678163013,
+   "acc_norm,none": 0.921,
+   "acc_norm_stderr,none": 0.00853415677333337
+  },
+  "winogrande": {
+   "alias": "winogrande",
+   "acc,none": 0.6787687450670876,
+   "acc_stderr,none": 0.013123599324558302
+  }
+ },
+ "versions": {
+  "arc_challenge": 1.0,
+  "arc_easy": 1.0,
+  "hellaswag": 1.0,
+  "lambada_openai": 1.0,
+  "piqa": 1.0,
+  "sciq": 1.0,
+  "winogrande": 1.0
+ },
+ "n_samples": {
+  "winogrande": {
+   "original": 1267,
+   "effective": 1267
+  },
+  "sciq": {
+   "original": 1000,
+   "effective": 1000
+  },
+  "piqa": {
+   "original": 1838,
+   "effective": 1838
+  },
+  "lambada_openai": {
+   "original": 5153,
+   "effective": 5153
+  },
+  "hellaswag": {
+   "original": 10042,
+   "effective": 10042
+  },
+  "arc_easy": {
+   "original": 2376,
+   "effective": 2376
+  },
+  "arc_challenge": {
+   "original": 1172,
+   "effective": 1172
+  }
+ },
+ "lm_eval_config": {
+  "model": "HuggingFaceTB/SmolLM3-3B-Base",
+  "model_args": null,
+  "model_num_parameters": 3075098624,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "d78a42f79198603e614095753484a04c10c2b940",
+  "batch_size": null,
+  "batch_sizes": [
+   32
+  ],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

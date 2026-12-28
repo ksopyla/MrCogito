@@ -1,0 +1,61 @@
+{
+ "tag": "smollm2-360m_w2c",
+ "model_kind": "hf",
+ "model": "HuggingFaceTB/SmolLM2-360M",
+ "tasks": [
+  "when2call_mcq"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 8192,
+ "elapsed_s": 301.86117792129517,
+ "results": {
+  "when2call_mcq": {
+   "alias": "when2call_mcq",
+   "acc,none": 0.36883899233296824,
+   "acc_stderr,none": 0.007985140782324967,
+   "acc_norm,none": 0.4019715224534502,
+   "acc_norm_stderr,none": 0.0081143298787371,
+   "acc_tool_call,none": 0.5111969111969112,
+   "acc_tool_call_stderr,none": "N/A",
+   "acc_norm_tool_call,none": 0.6571428571428571,
+   "acc_norm_tool_call_stderr,none": "N/A",
+   "acc_request_for_info,none": 0.4924670433145009,
+   "acc_request_for_info_stderr,none": "N/A",
+   "acc_norm_request_for_info,none": 0.2344632768361582,
+   "acc_norm_request_for_info_stderr,none": "N/A",
+   "acc_cannot_answer,none": 0.1250965250965251,
+   "acc_cannot_answer_stderr,none": "N/A",
+   "acc_norm_cannot_answer,none": 0.28416988416988415,
+   "acc_norm_cannot_answer_stderr,none": "N/A"
+  }
+ },
+ "versions": {
+  "when2call_mcq": 1.0
+ },
+ "n_samples": {
+  "when2call_mcq": {
+   "original": 3652,
+   "effective": 3652
+  }
+ },
+ "lm_eval_config": {
+  "model": "HuggingFaceTB/SmolLM2-360M",
+  "model_args": null,
+  "model_num_parameters": 361821120,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

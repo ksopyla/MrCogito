@@ -1,0 +1,33 @@
+{
+ "checkpoint": "<local path>",
+ "lengths": {
+  "4194304": {
+   "on": {
+    "all_digits": 0.625,
+    "first_token": 1.0,
+    "digits_after_first": 0.625,
+    "said_first_instead": {},
+    "later_tokens_right": 0.8928571428571429,
+    "later_tokens": 56,
+    "seconds_per_row": 3799.996656626463,
+    "rows": 8
+   }
+  }
+ },
+ "modes": [
+  "on"
+ ],
+ "depths": 8,
+ "q_scale": 1.0,
+ "q_scale_log": 262144,
+ "per_block": 0,
+ "router": "",
+ "part": "",
+ "mix": "<local path>",
+ "filler_distinct_tokens": 13398810,
+ "generate": 0,
+ "carry": 0,
+ "carry_mode": "add",
+ "carry_upto": 2,
+ "peak_gpu_gb": 20.3311128616333
+}

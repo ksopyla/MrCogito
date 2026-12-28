@@ -1,0 +1,47 @@
+{
+ "tag": "smollm3-3b_he",
+ "model_kind": "hf",
+ "model": "HuggingFaceTB/SmolLM3-3B-Base",
+ "tasks": [
+  "humaneval"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 540.2994523048401,
+ "results": {
+  "humaneval": {
+   "alias": "humaneval",
+   "pass@1,create_test": 0.36585365853658536,
+   "pass@1_stderr,create_test": 0.0377272061011175
+  }
+ },
+ "versions": {
+  "humaneval": 1.0
+ },
+ "n_samples": {
+  "humaneval": {
+   "original": 164,
+   "effective": 164
+  }
+ },
+ "lm_eval_config": {
+  "model": "HuggingFaceTB/SmolLM3-3B-Base",
+  "model_args": null,
+  "model_num_parameters": 3075098624,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "d78a42f79198603e614095753484a04c10c2b940",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

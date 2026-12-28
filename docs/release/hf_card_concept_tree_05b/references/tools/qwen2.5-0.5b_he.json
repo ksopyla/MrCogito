@@ -1,0 +1,47 @@
+{
+ "tag": "qwen2.5-0.5b_he",
+ "model_kind": "hf",
+ "model": "Qwen/Qwen2.5-0.5B",
+ "tasks": [
+  "humaneval"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 411.0152575969696,
+ "results": {
+  "humaneval": {
+   "alias": "humaneval",
+   "pass@1,create_test": 0.2865853658536585,
+   "pass@1_stderr,create_test": 0.03541638332993504
+  }
+ },
+ "versions": {
+  "humaneval": 1.0
+ },
+ "n_samples": {
+  "humaneval": {
+   "original": 164,
+   "effective": 164
+  }
+ },
+ "lm_eval_config": {
+  "model": "Qwen/Qwen2.5-0.5B",
+  "model_args": null,
+  "model_num_parameters": 494032768,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

@@ -1,0 +1,964 @@
+{
+ "what": "This model's GSM8K (8-shot, strict exact match) and MATH-500 (4-shot, math_verify) split by whether a test item was found in the scanned training sources (scripts/check_test_overlap.py: half or more of the item's 13-token windows in one document). MathCoder2 was filtered out of this model's training by the token-level test filter, so items found only there were not seen.",
+ "scan": "sources of the trunk and of the later main-stage pilot, 2026-12-25",
+ "math500": {
+  "all": {
+   "n": 500,
+   "score_pct": 19.4,
+   "stderr_pct": 1.8,
+   "doc_ids": null
+  },
+  "clean": {
+   "n": 382,
+   "score_pct": 15.7,
+   "stderr_pct": 1.9,
+   "doc_ids": null
+  },
+  "found": {
+   "n": 118,
+   "score_pct": 31.4,
+   "stderr_pct": 4.3,
+   "doc_ids": [
+    0,
+    3,
+    16,
+    20,
+    29,
+    30,
+    34,
+    42,
+    44,
+    45,
+    48,
+    49,
+    50,
+    53,
+    54,
+    65,
+    66,
+    67,
+    71,
+    74,
+    77,
+    79,
+    80,
+    82,
+    84,
+    85,
+    87,
+    102,
+    106,
+    107,
+    110,
+    111,
+    113,
+    116,
+    117,
+    121,
+    126,
+    128,
+    133,
+    138,
+    141,
+    146,
+    148,
+    150,
+    152,
+    154,
+    164,
+    167,
+    169,
+    170,
+    180,
+    181,
+    185,
+    193,
+    202,
+    211,
+    220,
+    226,
+    236,
+    237,
+    238,
+    239,
+    241,
+    243,
+    245,
+    246,
+    250,
+    251,
+    252,
+    253,
+    254,
+    256,
+    259,
+    262,
+    263,
+    273,
+    276,
+    278,
+    289,
+    292,
+    300,
+    311,
+    318,
+    321,
+    328,
+    331,
+    336,
+    338,
+    339,
+    341,
+    342,
+    345,
+    348,
+    354,
+    366,
+    384,
+    386,
+    387,
+    388,
+    398,
+    406,
+    407,
+    411,
+    412,
+    413,
+    418,
+    430,
+    436,
+    442,
+    463,
+    465,
+    469,
+    476,
+    484,
+    486,
+    487,
+    491,
+    497
+   ]
+  },
+  "found_in_sources_this_model_read": {
+   "n": 68,
+   "score_pct": 23.5,
+   "stderr_pct": 5.1,
+   "doc_ids": [
+    0,
+    29,
+    42,
+    44,
+    45,
+    48,
+    50,
+    67,
+    80,
+    82,
+    85,
+    106,
+    107,
+    110,
+    111,
+    126,
+    128,
+    133,
+    138,
+    141,
+    150,
+    152,
+    154,
+    167,
+    169,
+    170,
+    193,
+    202,
+    220,
+    226,
+    236,
+    237,
+    238,
+    239,
+    241,
+    243,
+    245,
+    246,
+    250,
+    251,
+    252,
+    253,
+    254,
+    263,
+    273,
+    276,
+    289,
+    292,
+    300,
+    321,
+    328,
+    331,
+    339,
+    341,
+    345,
+    388,
+    398,
+    411,
+    412,
+    418,
+    436,
+    465,
+    476,
+    484,
+    486,
+    487,
+    491,
+    497
+   ]
+  },
+  "found_only_in_mathcoder2_filtered_out": {
+   "n": 50,
+   "score_pct": 42.0,
+   "stderr_pct": 7.0,
+   "doc_ids": [
+    3,
+    16,
+    20,
+    30,
+    34,
+    49,
+    53,
+    54,
+    65,
+    66,
+    71,
+    74,
+    77,
+    79,
+    84,
+    87,
+    102,
+    113,
+    116,
+    117,
+    121,
+    146,
+    148,
+    164,
+    180,
+    181,
+    185,
+    211,
+    256,
+    259,
+    262,
+    278,
+    311,
+    318,
+    336,
+    338,
+    342,
+    348,
+    354,
+    366,
+    384,
+    386,
+    387,
+    406,
+    407,
+    413,
+    430,
+    442,
+    463,
+    469
+   ]
+  },
+  "found_sources": {
+   "0": [
+    "nemotron_cc_hq"
+   ],
+   "3": [
+    "dm_mathcoder2"
+   ],
+   "16": [
+    "dm_mathcoder2"
+   ],
+   "20": [
+    "dm_mathcoder2"
+   ],
+   "29": [
+    "nemotron_cc_dqa"
+   ],
+   "30": [
+    "dm_mathcoder2"
+   ],
+   "34": [
+    "dm_mathcoder2"
+   ],
+   "42": [
+    "nemotron_cc_math"
+   ],
+   "44": [
+    "nemotron_cc_math"
+   ],
+   "45": [
+    "nemotron_cc_math"
+   ],
+   "48": [
+    "nemotron_cc_math"
+   ],
+   "49": [
+    "dm_mathcoder2"
+   ],
+   "50": [
+    "nemotron_cc_math"
+   ],
+   "53": [
+    "dm_mathcoder2"
+   ],
+   "54": [
+    "dm_mathcoder2"
+   ],
+   "65": [
+    "dm_mathcoder2"
+   ],
+   "66": [
+    "dm_mathcoder2"
+   ],
+   "67": [
+    "nemotron_cc_math"
+   ],
+   "71": [
+    "dm_mathcoder2"
+   ],
+   "74": [
+    "dm_mathcoder2"
+   ],
+   "77": [
+    "dm_mathcoder2"
+   ],
+   "79": [
+    "dm_mathcoder2"
+   ],
+   "80": [
+    "nemotron_cc_math"
+   ],
+   "82": [
+    "nemotron_cc_math"
+   ],
+   "84": [
+    "dm_mathcoder2"
+   ],
+   "85": [
+    "nemotron_cc_math"
+   ],
+   "87": [
+    "dm_mathcoder2"
+   ],
+   "102": [
+    "dm_mathcoder2"
+   ],
+   "106": [
+    "nemotron_cc_dqa"
+   ],
+   "107": [
+    "nemotron_cc_hq",
+    "nemotron_cc_math"
+   ],
+   "110": [
+    "nemotron_cc_math"
+   ],
+   "111": [
+    "nemotron_cc_math"
+   ],
+   "113": [
+    "dm_mathcoder2"
+   ],
+   "116": [
+    "dm_mathcoder2"
+   ],
+   "117": [
+    "dm_mathcoder2"
+   ],
+   "121": [
+    "dm_mathcoder2"
+   ],
+   "126": [
+    "nemotron_cc_math"
+   ],
+   "128": [
+    "nemotron_cc_math"
+   ],
+   "133": [
+    "nemotron_cc_hq",
+    "nemotron_cc_math"
+   ],
+   "138": [
+    "dclm_edu",
+    "nemotron_cc_math"
+   ],
+   "141": [
+    "nemotron_cc_dqa"
+   ],
+   "146": [
+    "dm_mathcoder2"
+   ],
+   "148": [
+    "dm_mathcoder2"
+   ],
+   "150": [
+    "nemotron_cc_math"
+   ],
+   "152": [
+    "nemotron_cc_math"
+   ],
+   "154": [
+    "nemotron_cc_dqa"
+   ],
+   "164": [
+    "dm_mathcoder2"
+   ],
+   "167": [
+    "nemotron_cc_math"
+   ],
+   "169": [
+    "nemotron_cc_math"
+   ],
+   "170": [
+    "nemotron_cc_math"
+   ],
+   "180": [
+    "dm_mathcoder2"
+   ],
+   "181": [
+    "dm_mathcoder2"
+   ],
+   "185": [
+    "dm_mathcoder2"
+   ],
+   "193": [
+    "nemotron_cc_math"
+   ],
+   "202": [
+    "nemotron_cc_math"
+   ],
+   "211": [
+    "dm_mathcoder2"
+   ],
+   "220": [
+    "nemotron_cc_math"
+   ],
+   "226": [
+    "nemotron_cc_dqa",
+    "nemotron_cc_math"
+   ],
+   "236": [
+    "nemotron_cc_math",
+    "trace_omr"
+   ],
+   "237": [
+    "nemotron_cc_math"
+   ],
+   "238": [
+    "dm_mathcoder2",
+    "nemotron_cc_math"
+   ],
+   "239": [
+    "nemotron_cc_math"
+   ],
+   "241": [
+    "nemotron_cc_math"
+   ],
+   "243": [
+    "nemotron_cc_math"
+   ],
+   "245": [
+    "dm_mathcoder2",
+    "nemotron_cc_math"
+   ],
+   "246": [
+    "dclm_edu",
+    "nemotron_cc_dqa",
+    "nemotron_cc_hq",
+    "nemotron_cc_math"
+   ],
+   "250": [
+    "nemotron_cc_math"
+   ],
+   "251": [
+    "nemotron_cc_hq",
+    "nemotron_cc_math"
+   ],
+   "252": [
+    "nemotron_cc_math"
+   ],
+   "253": [
+    "nemotron_cc_math"
+   ],
+   "254": [
+    "nemotron_cc_math"
+   ],
+   "256": [
+    "dm_mathcoder2"
+   ],
+   "259": [
+    "dm_mathcoder2"
+   ],
+   "262": [
+    "dm_mathcoder2"
+   ],
+   "263": [
+    "nemotron_cc_math"
+   ],
+   "273": [
+    "nemotron_cc_math"
+   ],
+   "276": [
+    "dm_mathcoder2",
+    "nemotron_cc_math",
+    "trace_omr"
+   ],
+   "278": [
+    "dm_mathcoder2"
+   ],
+   "289": [
+    "trace_omi2"
+   ],
+   "292": [
+    "dm_mathcoder2",
+    "trace_omr"
+   ],
+   "300": [
+    "nemotron_cc_math"
+   ],
+   "311": [
+    "dm_mathcoder2"
+   ],
+   "318": [
+    "dm_mathcoder2"
+   ],
+   "321": [
+    "nemotron_cc_math"
+   ],
+   "328": [
+    "nemotron_cc_hq"
+   ],
+   "331": [
+    "nemotron_cc_math"
+   ],
+   "336": [
+    "dm_mathcoder2"
+   ],
+   "338": [
+    "dm_mathcoder2"
+   ],
+   "339": [
+    "dclm_edu"
+   ],
+   "341": [
+    "nemotron_cc_math"
+   ],
+   "342": [
+    "dm_mathcoder2"
+   ],
+   "345": [
+    "dm_mathcoder2",
+    "nemotron_cc_math"
+   ],
+   "348": [
+    "dm_mathcoder2"
+   ],
+   "354": [
+    "dm_mathcoder2"
+   ],
+   "366": [
+    "dm_mathcoder2"
+   ],
+   "384": [
+    "dm_mathcoder2"
+   ],
+   "386": [
+    "dm_mathcoder2"
+   ],
+   "387": [
+    "dm_mathcoder2"
+   ],
+   "388": [
+    "nemotron_cc_math"
+   ],
+   "398": [
+    "dclm_edu",
+    "nemotron_cc_hq"
+   ],
+   "406": [
+    "dm_mathcoder2"
+   ],
+   "407": [
+    "dm_mathcoder2"
+   ],
+   "411": [
+    "nemotron_cc_hq"
+   ],
+   "412": [
+    "nemotron_cc_math"
+   ],
+   "413": [
+    "dm_mathcoder2"
+   ],
+   "418": [
+    "nemotron_cc_dqa"
+   ],
+   "430": [
+    "dm_mathcoder2"
+   ],
+   "436": [
+    "nemotron_cc_dqa",
+    "nemotron_cc_math"
+   ],
+   "442": [
+    "dm_mathcoder2"
+   ],
+   "463": [
+    "dm_mathcoder2"
+   ],
+   "465": [
+    "nemotron_cc_math"
+   ],
+   "469": [
+    "dm_mathcoder2"
+   ],
+   "476": [
+    "nemotron_cc_math"
+   ],
+   "484": [
+    "trace_omr"
+   ],
+   "486": [
+    "dm_mathcoder2",
+    "nemotron_cc_math"
+   ],
+   "487": [
+    "code_files",
+    "dclm_edu",
+    "math_textbooks",
+    "nemotron_cc_dqa",
+    "nemotron_cc_hq",
+    "nemotron_cc_math",
+    "trace_omr",
+    "wiki_rewrite"
+   ],
+   "491": [
+    "nemotron_cc_hq"
+   ],
+   "497": [
+    "nemotron_cc_math"
+   ]
+  }
+ },
+ "gsm8k": {
+  "all": {
+   "n": 1319,
+   "score_pct": 42.2,
+   "stderr_pct": 1.4,
+   "doc_ids": null
+  },
+  "clean": {
+   "n": 1264,
+   "score_pct": 42.0,
+   "stderr_pct": 1.4,
+   "doc_ids": null
+  },
+  "found": {
+   "n": 55,
+   "score_pct": 45.5,
+   "stderr_pct": 6.7,
+   "doc_ids": [
+    0,
+    5,
+    10,
+    17,
+    28,
+    33,
+    37,
+    83,
+    91,
+    100,
+    111,
+    130,
+    147,
+    203,
+    255,
+    277,
+    420,
+    450,
+    460,
+    513,
+    514,
+    558,
+    608,
+    623,
+    647,
+    678,
+    686,
+    699,
+    773,
+    782,
+    855,
+    856,
+    865,
+    872,
+    888,
+    902,
+    957,
+    975,
+    1003,
+    1011,
+    1027,
+    1072,
+    1079,
+    1080,
+    1106,
+    1119,
+    1177,
+    1179,
+    1212,
+    1216,
+    1229,
+    1255,
+    1264,
+    1303,
+    1318
+   ]
+  },
+  "found_in_sources_this_model_read": {
+   "n": 55,
+   "score_pct": 45.5,
+   "stderr_pct": 6.7,
+   "doc_ids": [
+    0,
+    5,
+    10,
+    17,
+    28,
+    33,
+    37,
+    83,
+    91,
+    100,
+    111,
+    130,
+    147,
+    203,
+    255,
+    277,
+    420,
+    450,
+    460,
+    513,
+    514,
+    558,
+    608,
+    623,
+    647,
+    678,
+    686,
+    699,
+    773,
+    782,
+    855,
+    856,
+    865,
+    872,
+    888,
+    902,
+    957,
+    975,
+    1003,
+    1011,
+    1027,
+    1072,
+    1079,
+    1080,
+    1106,
+    1119,
+    1177,
+    1179,
+    1212,
+    1216,
+    1229,
+    1255,
+    1264,
+    1303,
+    1318
+   ]
+  },
+  "found_only_in_mathcoder2_filtered_out": null,
+  "found_sources": {
+   "0": [
+    "nemotron_cc_dqa"
+   ],
+   "5": [
+    "nemotron_cc_dqa"
+   ],
+   "10": [
+    "nemotron_cc_dqa"
+   ],
+   "17": [
+    "nemotron_cc_hq"
+   ],
+   "28": [
+    "nemotron_cc_math"
+   ],
+   "33": [
+    "nemotron_cc_hq"
+   ],
+   "37": [
+    "nemotron_cc_dqa"
+   ],
+   "83": [
+    "nemotron_cc_hq"
+   ],
+   "91": [
+    "nemotron_cc_math"
+   ],
+   "100": [
+    "nemotron_cc_dqa"
+   ],
+   "111": [
+    "nemotron_cc_dqa"
+   ],
+   "130": [
+    "nemotron_cc_math"
+   ],
+   "147": [
+    "nemotron_cc_dqa"
+   ],
+   "203": [
+    "nemotron_cc_math"
+   ],
+   "255": [
+    "nemotron_cc_dqa"
+   ],
+   "277": [
+    "nemotron_cc_dqa"
+   ],
+   "420": [
+    "nemotron_cc_dqa"
+   ],
+   "450": [
+    "nemotron_cc_dqa"
+   ],
+   "460": [
+    "nemotron_cc_dqa"
+   ],
+   "513": [
+    "dclm_edu",
+    "nemotron_cc_math"
+   ],
+   "514": [
+    "nemotron_cc_math"
+   ],
+   "558": [
+    "nemotron_cc_dqa"
+   ],
+   "608": [
+    "nemotron_cc_math"
+   ],
+   "623": [
+    "nemotron_cc_dqa"
+   ],
+   "647": [
+    "nemotron_cc_dqa"
+   ],
+   "678": [
+    "nemotron_cc_dqa"
+   ],
+   "686": [
+    "nemotron_cc_dqa"
+   ],
+   "699": [
+    "nemotron_cc_dqa"
+   ],
+   "773": [
+    "nemotron_cc_dqa"
+   ],
+   "782": [
+    "nemotron_cc_hq"
+   ],
+   "855": [
+    "dclm_edu",
+    "nemotron_cc_math"
+   ],
+   "856": [
+    "nemotron_cc_dqa"
+   ],
+   "865": [
+    "nemotron_cc_dqa"
+   ],
+   "872": [
+    "nemotron_cc_dqa"
+   ],
+   "888": [
+    "nemotron_cc_dqa"
+   ],
+   "902": [
+    "nemotron_cc_dqa"
+   ],
+   "957": [
+    "nemotron_cc_hq"
+   ],
+   "975": [
+    "nemotron_cc_dqa"
+   ],
+   "1003": [
+    "nemotron_cc_hq"
+   ],
+   "1011": [
+    "nemotron_cc_math"
+   ],
+   "1027": [
+    "nemotron_cc_dqa"
+   ],
+   "1072": [
+    "nemotron_cc_math"
+   ],
+   "1079": [
+    "nemotron_cc_dqa"
+   ],
+   "1080": [
+    "nemotron_cc_dqa"
+   ],
+   "1106": [
+    "nemotron_cc_hq"
+   ],
+   "1119": [
+    "nemotron_cc_dqa"
+   ],
+   "1177": [
+    "nemotron_cc_math"
+   ],
+   "1179": [
+    "nemotron_cc_hq"
+   ],
+   "1212": [
+    "nemotron_cc_dqa"
+   ],
+   "1216": [
+    "nemotron_cc_dqa"
+   ],
+   "1229": [
+    "nemotron_cc_math"
+   ],
+   "1255": [
+    "nemotron_cc_dqa"
+   ],
+   "1264": [
+    "nemotron_cc_dqa"
+   ],
+   "1303": [
+    "nemotron_cc_dqa"
+   ],
+   "1318": [
+    "nemotron_cc_dqa"
+   ]
+  }
+ }
+}

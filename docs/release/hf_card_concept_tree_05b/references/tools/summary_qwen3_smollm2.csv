@@ -1,0 +1,5 @@
+tag,model,num_fewshot,limit,bfcl_simple_ast/acc,bfcl_simple_ast/acc_stderr,bfcl_irrelevance/acc,bfcl_irrelevance/acc_stderr,cruxeval_o/pass@1,cruxeval_o/pass@1_stderr,cruxeval_i/pass@1,cruxeval_i/pass@1_stderr,humaneval_nl/pass@1,humaneval_nl/pass@1_stderr,humaneval/pass@1,humaneval/pass@1_stderr,avg_acc,n_acc_tasks,when2call_mcq/acc_norm,when2call_mcq/acc_norm_stderr
+qwen3-0.6b-base_gen,Qwen/Qwen3-0.6B-Base,0,,0.07,0.012773327473170101,0.7541666666666667,0.027851917563211533,0.265,0.015613246518054529,0.2675,0.015660020204041523,0.29878048780487804,0.035851663369096634,0.2865853658536585,0.03541638332993505,,0,,
+qwen3-0.6b-base_w2c,Qwen/Qwen3-0.6B-Base,0,,,,,,,,,,,,,,,0,0.359802847754655,0.007942976006828606
+smollm2-360m_gen,HuggingFaceTB/SmolLM2-360M,0,,0.61,0.024418038445046305,0.09583333333333334,0.019040729913265917,0.195,0.014016573419099843,0.31,0.016361834770168896,0.12195121951219512,0.02563058941844118,0.0,0.0,,0,,
+smollm2-360m_w2c,HuggingFaceTB/SmolLM2-360M,0,,,,,,,,,,,,,,,0,0.4019715224534502,0.0081143298787371

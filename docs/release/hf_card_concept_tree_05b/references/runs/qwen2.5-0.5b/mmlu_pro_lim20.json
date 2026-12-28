@@ -1,0 +1,190 @@
+{
+ "model": "qwen2.5-0.5b",
+ "task": "mmlu_pro",
+ "harness_task": "mmlu_pro",
+ "protocol": "5-shot, generation, answers up to 2048 tokens, max length 6144, first 20 items per sub-task",
+ "shots": 5,
+ "limit": 20,
+ "max_length": 6144,
+ "batch": "16",
+ "seed": 1234,
+ "minutes": 16.76892331043879,
+ "prompts": 280,
+ "prompts_cut": 0,
+ "longest_prompt": 2439,
+ "prompt_room": 4096,
+ "replies_saved": 280,
+ "rows": [
+  {
+   "model": "qwen2.5-0.5b",
+   "task": "mmlu_pro",
+   "shots": 5,
+   "limit": 20,
+   "protocol": "5-shot, generation, answers up to 2048 tokens, max length 6144, first 20 items per sub-task",
+   "metric": "exact_match,custom-extract",
+   "value": 13.571,
+   "stderr": 2.037,
+   "n": 280,
+   "guess": 11.1,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 16.8,
+   "note": ""
+  }
+ ],
+ "results": {
+  "mmlu_pro": {
+   "exact_match,custom-extract": 0.1357142857142857,
+   "exact_match_stderr,custom-extract": 0.020368516806742506,
+   "alias": "mmlu_pro"
+  },
+  "mmlu_pro_biology": {
+   "alias": " - biology",
+   "exact_match,custom-extract": 0.0,
+   "exact_match_stderr,custom-extract": 0.0
+  },
+  "mmlu_pro_business": {
+   "alias": " - business",
+   "exact_match,custom-extract": 0.15,
+   "exact_match_stderr,custom-extract": 0.08191780219091252
+  },
+  "mmlu_pro_chemistry": {
+   "alias": " - chemistry",
+   "exact_match,custom-extract": 0.1,
+   "exact_match_stderr,custom-extract": 0.06882472016116853
+  },
+  "mmlu_pro_computer_science": {
+   "alias": " - computer_science",
+   "exact_match,custom-extract": 0.15,
+   "exact_match_stderr,custom-extract": 0.08191780219091253
+  },
+  "mmlu_pro_economics": {
+   "alias": " - economics",
+   "exact_match,custom-extract": 0.3,
+   "exact_match_stderr,custom-extract": 0.10513149660756933
+  },
+  "mmlu_pro_engineering": {
+   "alias": " - engineering",
+   "exact_match,custom-extract": 0.05,
+   "exact_match_stderr,custom-extract": 0.04999999999999997
+  },
+  "mmlu_pro_health": {
+   "alias": " - health",
+   "exact_match,custom-extract": 0.0,
+   "exact_match_stderr,custom-extract": 0.0
+  },
+  "mmlu_pro_history": {
+   "alias": " - history",
+   "exact_match,custom-extract": 0.2,
+   "exact_match_stderr,custom-extract": 0.09176629354822471
+  },
+  "mmlu_pro_law": {
+   "alias": " - law",
+   "exact_match,custom-extract": 0.15,
+   "exact_match_stderr,custom-extract": 0.0819178021909125
+  },
+  "mmlu_pro_math": {
+   "alias": " - math",
+   "exact_match,custom-extract": 0.1,
+   "exact_match_stderr,custom-extract": 0.06882472016116853
+  },
+  "mmlu_pro_other": {
+   "alias": " - other",
+   "exact_match,custom-extract": 0.25,
+   "exact_match_stderr,custom-extract": 0.09933992677987828
+  },
+  "mmlu_pro_philosophy": {
+   "alias": " - philosophy",
+   "exact_match,custom-extract": 0.15,
+   "exact_match_stderr,custom-extract": 0.0819178021909125
+  },
+  "mmlu_pro_physics": {
+   "alias": " - physics",
+   "exact_match,custom-extract": 0.2,
+   "exact_match_stderr,custom-extract": 0.09176629354822471
+  },
+  "mmlu_pro_psychology": {
+   "alias": " - psychology",
+   "exact_match,custom-extract": 0.1,
+   "exact_match_stderr,custom-extract": 0.06882472016116853
+  }
+ },
+ "versions": {
+  "mmlu_pro": 2.0,
+  "mmlu_pro_biology": 3.0,
+  "mmlu_pro_business": 3.0,
+  "mmlu_pro_chemistry": 3.0,
+  "mmlu_pro_computer_science": 3.0,
+  "mmlu_pro_economics": 3.0,
+  "mmlu_pro_engineering": 3.0,
+  "mmlu_pro_health": 3.0,
+  "mmlu_pro_history": 3.0,
+  "mmlu_pro_law": 3.0,
+  "mmlu_pro_math": 3.0,
+  "mmlu_pro_other": 3.0,
+  "mmlu_pro_philosophy": 3.0,
+  "mmlu_pro_physics": 3.0,
+  "mmlu_pro_psychology": 3.0
+ },
+ "n_samples": {
+  "mmlu_pro_biology": {
+   "original": 717,
+   "effective": 20
+  },
+  "mmlu_pro_business": {
+   "original": 789,
+   "effective": 20
+  },
+  "mmlu_pro_chemistry": {
+   "original": 1132,
+   "effective": 20
+  },
+  "mmlu_pro_computer_science": {
+   "original": 410,
+   "effective": 20
+  },
+  "mmlu_pro_economics": {
+   "original": 844,
+   "effective": 20
+  },
+  "mmlu_pro_engineering": {
+   "original": 969,
+   "effective": 20
+  },
+  "mmlu_pro_health": {
+   "original": 818,
+   "effective": 20
+  },
+  "mmlu_pro_history": {
+   "original": 381,
+   "effective": 20
+  },
+  "mmlu_pro_law": {
+   "original": 1101,
+   "effective": 20
+  },
+  "mmlu_pro_math": {
+   "original": 1351,
+   "effective": 20
+  },
+  "mmlu_pro_other": {
+   "original": 924,
+   "effective": 20
+  },
+  "mmlu_pro_philosophy": {
+   "original": 499,
+   "effective": 20
+  },
+  "mmlu_pro_physics": {
+   "original": 1299,
+   "effective": 20
+  },
+  "mmlu_pro_psychology": {
+   "original": 798,
+   "effective": 20
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T03:15:21Z"
+}

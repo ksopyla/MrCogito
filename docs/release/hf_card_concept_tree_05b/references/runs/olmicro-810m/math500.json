@@ -1,0 +1,73 @@
+{
+ "model": "olmicro-810m",
+ "task": "math500",
+ "harness_task": "minerva_math500",
+ "protocol": "4-shot, generation, answers up to 256 tokens, max length 4096",
+ "shots": 4,
+ "limit": null,
+ "max_length": 4096,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 14.078894857565562,
+ "prompts": 500,
+ "prompts_cut": 0,
+ "longest_prompt": 1369,
+ "prompt_room": 3840,
+ "replies_saved": 500,
+ "rows": [
+  {
+   "model": "olmicro-810m",
+   "task": "math500",
+   "shots": 4,
+   "limit": "",
+   "protocol": "4-shot, generation, answers up to 256 tokens, max length 4096",
+   "metric": "exact_match,none",
+   "value": 14.0,
+   "stderr": 1.553,
+   "n": 500,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 14.1,
+   "note": ""
+  },
+  {
+   "model": "olmicro-810m",
+   "task": "math500 (math_verify)",
+   "shots": 4,
+   "limit": "",
+   "protocol": "4-shot, generation, answers up to 256 tokens, max length 4096",
+   "metric": "math_verify,none",
+   "value": 16.4,
+   "stderr": 1.658,
+   "n": 500,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "minerva_math500": {
+   "alias": "minerva_math500",
+   "exact_match,none": 0.14,
+   "exact_match_stderr,none": 0.015533272840269705,
+   "math_verify,none": 0.164,
+   "math_verify_stderr,none": 0.016575811142446696
+  }
+ },
+ "versions": {
+  "minerva_math500": 3.0
+ },
+ "n_samples": {
+  "minerva_math500": {
+   "original": 500,
+   "effective": 500
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T00:06:46Z"
+}

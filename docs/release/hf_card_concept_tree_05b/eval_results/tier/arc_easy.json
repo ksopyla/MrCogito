@@ -1,0 +1,73 @@
+{
+ "model": "concept-tree-490m-126.9bt",
+ "task": "arc_easy",
+ "harness_task": "arc_easy",
+ "protocol": "0-shot, likelihood, max length 2048",
+ "shots": 0,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "auto",
+ "seed": 1234,
+ "minutes": 0.4128357847531637,
+ "prompts": 9501,
+ "prompts_cut": 0,
+ "longest_prompt": 163,
+ "prompt_room": 2049,
+ "replies_saved": 2376,
+ "rows": [
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "arc_easy",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc,none",
+   "value": 63.173,
+   "stderr": 0.99,
+   "n": 2376,
+   "guess": 25.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 0.4,
+   "note": ""
+  },
+  {
+   "model": "concept-tree-490m-126.9bt",
+   "task": "arc_easy (length-normalised)",
+   "shots": 0,
+   "limit": "",
+   "protocol": "0-shot, likelihood, max length 2048",
+   "metric": "acc_norm,none",
+   "value": 61.195,
+   "stderr": 1.0,
+   "n": 2376,
+   "guess": 25.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "arc_easy": {
+   "alias": "arc_easy",
+   "acc,none": 0.6317340067340067,
+   "acc_stderr,none": 0.009897286209010814,
+   "acc_norm,none": 0.6119528619528619,
+   "acc_norm_stderr,none": 0.009999295905750742
+  }
+ },
+ "versions": {
+  "arc_easy": 1.0
+ },
+ "n_samples": {
+  "arc_easy": {
+   "original": 2376,
+   "effective": 2376
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T07:30:06Z"
+}

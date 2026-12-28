@@ -1,0 +1,127 @@
+{
+ "tag": "olmicro-450m_core7",
+ "model_kind": "hf",
+ "model": "allenai/olmicro-450m-base",
+ "tasks": [
+  "arc_challenge",
+  "arc_easy",
+  "hellaswag",
+  "lambada_openai",
+  "piqa",
+  "sciq",
+  "winogrande"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 470.4513041973114,
+ "results": {
+  "arc_challenge": {
+   "alias": "arc_challenge",
+   "acc,none": 0.30716723549488056,
+   "acc_stderr,none": 0.01348103405498098,
+   "acc_norm,none": 0.3395904436860068,
+   "acc_norm_stderr,none": 0.013839039762820082
+  },
+  "arc_easy": {
+   "alias": "arc_easy",
+   "acc,none": 0.6666666666666666,
+   "acc_stderr,none": 0.009673016668133489,
+   "acc_norm,none": 0.6401515151515151,
+   "acc_norm_stderr,none": 0.009848484848484848
+  },
+  "hellaswag": {
+   "alias": "hellaswag",
+   "acc,none": 0.3843855805616411,
+   "acc_stderr,none": 0.00485455529401738,
+   "acc_norm,none": 0.4923322047400916,
+   "acc_norm_stderr,none": 0.004989194627707893
+  },
+  "lambada_openai": {
+   "alias": "lambada_openai",
+   "perplexity,none": 12.381629366562155,
+   "perplexity_stderr,none": 0.37845966324715563,
+   "acc,none": 0.476421502037648,
+   "acc_stderr,none": 0.006958227937586762
+  },
+  "piqa": {
+   "alias": "piqa",
+   "acc,none": 0.6991294885745375,
+   "acc_stderr,none": 0.01070074572414591,
+   "acc_norm,none": 0.691512513601741,
+   "acc_norm_stderr,none": 0.010776164678037265
+  },
+  "sciq": {
+   "alias": "sciq",
+   "acc,none": 0.934,
+   "acc_stderr,none": 0.007855297938697532,
+   "acc_norm,none": 0.924,
+   "acc_norm_stderr,none": 0.008384169266796462
+  },
+  "winogrande": {
+   "alias": "winogrande",
+   "acc,none": 0.5556432517758485,
+   "acc_stderr,none": 0.013965196769083407
+  }
+ },
+ "versions": {
+  "arc_challenge": 1.0,
+  "arc_easy": 1.0,
+  "hellaswag": 1.0,
+  "lambada_openai": 1.0,
+  "piqa": 1.0,
+  "sciq": 1.0,
+  "winogrande": 1.0
+ },
+ "n_samples": {
+  "winogrande": {
+   "original": 1267,
+   "effective": 1267
+  },
+  "sciq": {
+   "original": 1000,
+   "effective": 1000
+  },
+  "piqa": {
+   "original": 1838,
+   "effective": 1838
+  },
+  "lambada_openai": {
+   "original": 5153,
+   "effective": 5153
+  },
+  "hellaswag": {
+   "original": 10042,
+   "effective": 10042
+  },
+  "arc_easy": {
+   "original": 2376,
+   "effective": 2376
+  },
+  "arc_challenge": {
+   "original": 1172,
+   "effective": 1172
+  }
+ },
+ "lm_eval_config": {
+  "model": "allenai/olmicro-450m-base",
+  "model_args": null,
+  "model_num_parameters": 454166976,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "24b0186980af347b9bad0ffc5b43363fef50892b",
+  "batch_size": null,
+  "batch_sizes": [
+   51
+  ],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

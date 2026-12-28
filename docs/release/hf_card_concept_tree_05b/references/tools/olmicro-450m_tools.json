@@ -1,0 +1,71 @@
+{
+ "tag": "olmicro-450m_tools",
+ "model_kind": "hf",
+ "model": "allenai/olmicro-450m-base",
+ "tasks": [
+  "bfcl_simple_ast",
+  "cruxeval_o",
+  "humaneval_nl"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 723.4366397857666,
+ "results": {
+  "bfcl_simple_ast": {
+   "alias": "bfcl_simple_ast",
+   "acc,none": 0.4975,
+   "acc_stderr,none": 0.025030995822773395,
+   "call_rate,none": 0.9025,
+   "call_rate_stderr,none": 0.014850444918779852
+  },
+  "cruxeval_o": {
+   "alias": "cruxeval_o",
+   "pass@1,none": 0.195,
+   "pass@1_stderr,none": 0.014016573419099843
+  },
+  "humaneval_nl": {
+   "alias": "humaneval_nl",
+   "pass@1,none": 0.08536585365853659,
+   "pass@1_stderr,none": 0.021886282322774318
+  }
+ },
+ "versions": {
+  "bfcl_simple_ast": 1.0,
+  "cruxeval_o": 1.0,
+  "humaneval_nl": 1.0
+ },
+ "n_samples": {
+  "humaneval_nl": {
+   "original": 164,
+   "effective": 164
+  },
+  "cruxeval_o": {
+   "original": 800,
+   "effective": 800
+  },
+  "bfcl_simple_ast": {
+   "original": 400,
+   "effective": 400
+  }
+ },
+ "lm_eval_config": {
+  "model": "allenai/olmicro-450m-base",
+  "model_args": null,
+  "model_num_parameters": 454166976,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "24b0186980af347b9bad0ffc5b43363fef50892b",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

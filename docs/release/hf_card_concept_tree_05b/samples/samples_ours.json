@@ -1,0 +1,51 @@
+{
+ "model": "<local path>",
+ "new_tokens": 60,
+ "start_tokens": [
+  0
+ ],
+ "sample": {
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "repetition_penalty": 1.1,
+  "seeds": [
+   0,
+   1,
+   2
+  ]
+ },
+ "beam": {
+  "beams": 4,
+  "no_repeat_ngram": 3
+ },
+ "date_utc": "2026-12-28 20:48 UTC",
+ "prompts": [
+  {
+   "prompt": "The capital of France is",
+   "sample": {
+    "0": " Paris. It is the most important city in Europe, with the population of 4,138,740. It is located on the right bank of the Seine River. The capital is one of the most famous cities in the world. Paris is a modern city that has a",
+    "1": " Paris. The capital of Spain is Madrid. The capital of Germany is Berlin. The capital of Italy is Rome. The capital of the United States is Washington, DC. The capital of Canada is Ottawa. The capital of Japan is Tokyo. The capital of Belgium is Brussels. The capital of South Africa",
+    "2": " Paris, the most popular city in France. The capital is the political and financial centre of France. It is also the place where most of France's major trade and commerce occurs.\n\nParis is a major French city. It is the capital of the French Republic, a constitutional monarchy in Western Europe"
+   },
+   "beam": " Paris. The capital of the United States is Washington, D.C.\n\nWhat is the capital of Canada?\n\nThe capital city of Canada is Ottawa. Ottawa is located in the province of Ontario. Ottawa has a population of 1,200,000 people."
+  },
+  {
+   "prompt": "In 1905, Albert Einstein published",
+   "sample": {
+    "0": " his theory of relativity, which was later known as the theory of special relativity. This theory shows that the speed of light is constant and independent of the speed of the observer. This means that if you were to measure the time it takes light to travel from one point to another, the same time would",
+    "1": " a book called Special Theory of Relativity, which was about the theory of relativity. Einstein's theory was very simple. In this theory, the universe was seen to be a homogeneous, isotropic sphere. The earth was a point in the center of the sphere.\n\nIn 191",
+    "2": " his theory of relativity. The theory says that nothing can travel faster than the speed of light. It also says that nothing can travel slower than the speed of light. But he also said that the speed of light is a constant. This means that it doesn't matter what the speed of light is at"
+   },
+   "beam": " his special theory of relativity, which explained how the speed of light is the same for all observers, regardless of their relative motion with respect to each other.\n\nEinstein's Theory of Special Relativity\n\nThe theory of special relativity states that the laws of physics are the same in all inertial frames"
+  },
+  {
+   "prompt": "def fibonacci(n):",
+   "sample": {
+    "0": "\n    \"\"\"\n    Compute the n-th Fibonacci number.\n\n    :param n:\n    :return:\n    \"\"\"\n    if n < 2:\n        return n\n    else:\n        return fibonacci(n - 1) + fibonacci(n - 2)\n\n\ndef test_",
+    "1": "\n    result = 0\n    if n > 0:\n        for i in range(1, n + 1):\n            result += fibonacci(i)\n    return result\n\nn = int(input())\nprint(fibonacci(n))\n\nfor i in range(1",
+    "2": "\n    result = 0\n    for i in range(n):\n        result += fibonacci(i)\n    return result\n\nprint(fibonacci(10))\n\n# Output: 55\n\n# A sequence of numbers that starts with 0 and 1, where each"
+   },
+   "beam": "\n    if n == 0:\n        return 0\n    else:\n        a, b = 0, 1\n        for i in range(1, n + 1):\n            c = a + b\n            a = b\n            b = c\n        return b\n\nprint(fibonacci"
+  }
+ ]
+}

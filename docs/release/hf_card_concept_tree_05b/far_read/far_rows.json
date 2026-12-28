@@ -1,0 +1,272 @@
+[
+ {
+  "series": "this_model",
+  "label": "concept-tree-490m-126.9bt (this model): carry built in, length scale on",
+  "length": 524288,
+  "right": 56,
+  "of": 56,
+  "whole": 7,
+  "texts": 8,
+  "seconds_per_text": 150.3
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-490m-126.9bt (this model): carry built in, length scale on",
+  "length": 1048576,
+  "right": 56,
+  "of": 56,
+  "whole": 8,
+  "texts": 8,
+  "seconds_per_text": 391.2
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-490m-126.9bt (this model): carry built in, length scale on",
+  "length": 2097152,
+  "right": 56,
+  "of": 56,
+  "whole": 8,
+  "texts": 8,
+  "seconds_per_text": 1108.5
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-490m-126.9bt (this model): carry built in, length scale on",
+  "length": 4194304,
+  "right": 50,
+  "of": 56,
+  "whole": 5,
+  "texts": 8,
+  "seconds_per_text": 3800.0
+ },
+ {
+  "series": "this_model",
+  "label": "concept-tree-490m-126.9bt (this model): carry built in, length scale on",
+  "length": 10485760,
+  "right": 24,
+  "of": 28,
+  "whole": 2,
+  "texts": 4,
+  "seconds_per_text": 21887.5
+ },
+ {
+  "series": "ct66_carry",
+  "label": "concept-tree-140m-66.1bt, with the carry and the length scale",
+  "length": 524288,
+  "right": 56,
+  "of": 56,
+  "whole": 8,
+  "texts": 8,
+  "seconds_per_text": 140.0
+ },
+ {
+  "series": "ct66_carry",
+  "label": "concept-tree-140m-66.1bt, with the carry and the length scale",
+  "length": 1048576,
+  "right": 55,
+  "of": 56,
+  "whole": 7,
+  "texts": 8,
+  "seconds_per_text": 370.8
+ },
+ {
+  "series": "ct66_carry",
+  "label": "concept-tree-140m-66.1bt, with the carry and the length scale",
+  "length": 2097152,
+  "right": 55,
+  "of": 56,
+  "whole": 7,
+  "texts": 8,
+  "seconds_per_text": 1034.4
+ },
+ {
+  "series": "ct66_carry",
+  "label": "concept-tree-140m-66.1bt, with the carry and the length scale",
+  "length": 4194304,
+  "right": 48,
+  "of": 56,
+  "whole": 4,
+  "texts": 8,
+  "seconds_per_text": 3488.2
+ },
+ {
+  "series": "ct66_carry",
+  "label": "concept-tree-140m-66.1bt, with the carry and the length scale",
+  "length": 10485760,
+  "right": 25,
+  "of": 28,
+  "whole": 2,
+  "texts": 4,
+  "seconds_per_text": 20306.2
+ },
+ {
+  "series": "ct66",
+  "label": "concept-tree-140m-66.1bt, length scale only",
+  "length": 524288,
+  "right": 56,
+  "of": 56,
+  "whole": 8,
+  "texts": 8,
+  "seconds_per_text": 119.7
+ },
+ {
+  "series": "ct66",
+  "label": "concept-tree-140m-66.1bt, length scale only",
+  "length": 1048576,
+  "right": 50,
+  "of": 56,
+  "whole": 5,
+  "texts": 8,
+  "seconds_per_text": 359.4
+ },
+ {
+  "series": "ct66",
+  "label": "concept-tree-140m-66.1bt, length scale only",
+  "length": 2097152,
+  "right": 50,
+  "of": 56,
+  "whole": 6,
+  "texts": 8,
+  "seconds_per_text": 997.5
+ },
+ {
+  "series": "ct66",
+  "label": "concept-tree-140m-66.1bt, length scale only",
+  "length": 4194304,
+  "right": 29,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 3443.6
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 524288,
+  "right": 31,
+  "of": 56,
+  "whole": 3,
+  "texts": 8,
+  "seconds_per_text": 37.6
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 1048576,
+  "right": 15,
+  "of": 56,
+  "whole": 2,
+  "texts": 8,
+  "seconds_per_text": 31.5
+ },
+ {
+  "series": "qwen35_08b",
+  "label": "Qwen3.5-0.8B-Base (its last 262,144 tokens)",
+  "length": 2097152,
+  "right": 6,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 31.5
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 524288,
+  "right": 12,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.9
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 1048576,
+  "right": 1,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.2
+ },
+ {
+  "series": "qwen3_06b",
+  "label": "Qwen3-0.6B-Base (its last 32,768 tokens)",
+  "length": 2097152,
+  "right": 0,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 1.2
+ },
+ {
+  "series": "olmicro810_scaled",
+  "label": "Olmicro-810M, with a test-time length scale (the whole text)",
+  "length": 524288,
+  "right": 17,
+  "of": 56,
+  "whole": 1,
+  "texts": 8,
+  "seconds_per_text": 16.6
+ },
+ {
+  "series": "olmicro810_scaled",
+  "label": "Olmicro-810M, with a test-time length scale (the whole text)",
+  "length": 1048576,
+  "right": 18,
+  "of": 56,
+  "whole": 1,
+  "texts": 8,
+  "seconds_per_text": 50.0
+ },
+ {
+  "series": "olmicro810_scaled",
+  "label": "Olmicro-810M, with a test-time length scale (the whole text)",
+  "length": 2097152,
+  "right": 5,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 170.7
+ },
+ {
+  "series": "olmicro810_scaled",
+  "label": "Olmicro-810M, with a test-time length scale (the whole text)",
+  "length": 4194304,
+  "right": 6,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 623.9
+ },
+ {
+  "series": "olmicro810",
+  "label": "Olmicro-810M (the whole text)",
+  "length": 524288,
+  "right": 5,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 21.1
+ },
+ {
+  "series": "olmicro810",
+  "label": "Olmicro-810M (the whole text)",
+  "length": 1048576,
+  "right": 1,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 51.3
+ },
+ {
+  "series": "olmicro810",
+  "label": "Olmicro-810M (the whole text)",
+  "length": 2097152,
+  "right": 0,
+  "of": 56,
+  "whole": 0,
+  "texts": 8,
+  "seconds_per_text": 170.0
+ }
+]

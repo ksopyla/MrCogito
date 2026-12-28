@@ -1,0 +1,71 @@
+{
+ "tag": "smollm3-3b_tools",
+ "model_kind": "hf",
+ "model": "HuggingFaceTB/SmolLM3-3B-Base",
+ "tasks": [
+  "bfcl_simple_ast",
+  "cruxeval_o",
+  "humaneval_nl"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 1031.0277173519135,
+ "results": {
+  "bfcl_simple_ast": {
+   "alias": "bfcl_simple_ast",
+   "acc,none": 0.8725,
+   "acc_stderr,none": 0.016697496548208766,
+   "call_rate,none": 0.985,
+   "call_rate_stderr,none": 0.006085234193354429
+  },
+  "cruxeval_o": {
+   "alias": "cruxeval_o",
+   "pass@1,none": 0.3525,
+   "pass@1_stderr,none": 0.016901531430787042
+  },
+  "humaneval_nl": {
+   "alias": "humaneval_nl",
+   "pass@1,none": 0.22560975609756098,
+   "pass@1_stderr,none": 0.03273897454566339
+  }
+ },
+ "versions": {
+  "bfcl_simple_ast": 1.0,
+  "cruxeval_o": 1.0,
+  "humaneval_nl": 1.0
+ },
+ "n_samples": {
+  "humaneval_nl": {
+   "original": 164,
+   "effective": 164
+  },
+  "cruxeval_o": {
+   "original": 800,
+   "effective": 800
+  },
+  "bfcl_simple_ast": {
+   "original": 400,
+   "effective": 400
+  }
+ },
+ "lm_eval_config": {
+  "model": "HuggingFaceTB/SmolLM3-3B-Base",
+  "model_args": null,
+  "model_num_parameters": 3075098624,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "d78a42f79198603e614095753484a04c10c2b940",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

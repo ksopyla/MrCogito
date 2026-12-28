@@ -1,0 +1,73 @@
+{
+ "model": "main-stage-125b-T1",
+ "task": "gsm8k",
+ "harness_task": "gsm8k_cot",
+ "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+ "shots": 8,
+ "limit": null,
+ "max_length": 2048,
+ "batch": "32",
+ "seed": 1234,
+ "minutes": 3.235871469974518,
+ "prompts": 1319,
+ "prompts_cut": 0,
+ "longest_prompt": 921,
+ "prompt_room": 1792,
+ "replies_saved": 2638,
+ "rows": [
+  {
+   "model": "main-stage-125b-T1",
+   "task": "gsm8k",
+   "shots": 8,
+   "limit": "",
+   "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+   "metric": "exact_match,strict-match",
+   "value": 45.641,
+   "stderr": 1.372,
+   "n": 1319,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-26",
+   "minutes": 3.2,
+   "note": ""
+  },
+  {
+   "model": "main-stage-125b-T1",
+   "task": "gsm8k (last number)",
+   "shots": 8,
+   "limit": "",
+   "protocol": "8-shot, generation, answers up to 256 tokens, max length 2048",
+   "metric": "exact_match,flexible-extract",
+   "value": 45.792,
+   "stderr": 1.372,
+   "n": 1319,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-26",
+   "minutes": "",
+   "note": ""
+  }
+ ],
+ "results": {
+  "gsm8k_cot": {
+   "alias": "gsm8k_cot",
+   "exact_match,strict-match": 0.4564063684609553,
+   "exact_match_stderr,strict-match": 0.013720038270485327,
+   "exact_match,flexible-extract": 0.4579226686884003,
+   "exact_match_stderr,flexible-extract": 0.013723629649844082
+  }
+ },
+ "versions": {
+  "gsm8k_cot": 3.0
+ },
+ "n_samples": {
+  "gsm8k_cot": {
+   "original": 1319,
+   "effective": 1319
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-26T21:45:02Z"
+}

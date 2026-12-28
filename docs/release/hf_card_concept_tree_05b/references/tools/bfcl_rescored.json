@@ -1,0 +1,24 @@
+{
+ "qwen3-0.6b-base_gen_samples.jsonl": {
+  "bfcl_irrelevance": {
+   "acc": 7.08,
+   "n": 240
+  },
+  "bfcl_simple_ast": {
+   "acc": 79.0,
+   "call_rate": 95.75,
+   "n": 400
+  }
+ },
+ "smollm2-360m_gen_samples.jsonl": {
+  "bfcl_irrelevance": {
+   "acc": 9.58,
+   "n": 240
+  },
+  "bfcl_simple_ast": {
+   "acc": 61.0,
+   "call_rate": 98.0,
+   "n": 400
+  }
+ }
+}

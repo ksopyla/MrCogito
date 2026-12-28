@@ -1,0 +1,85 @@
+{
+ "tag": "concept-tree-490m-126.9bt_tools",
+ "model_kind": "perceiver_ar",
+ "model": "<local path>",
+ "tasks": [
+  "bfcl_simple_ast",
+  "bfcl_irrelevance",
+  "when2call_mcq"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 714.5096771717072,
+ "results": {
+  "bfcl_irrelevance": {
+   "alias": "bfcl_irrelevance",
+   "acc,none": 1.0,
+   "acc_stderr,none": 0.0
+  },
+  "bfcl_simple_ast": {
+   "alias": "bfcl_simple_ast",
+   "acc,none": 0.0025,
+   "acc_stderr,none": 0.0025,
+   "call_rate,none": 0.0025,
+   "call_rate_stderr,none": 0.0025
+  },
+  "when2call_mcq": {
+   "alias": "when2call_mcq",
+   "acc,none": 0.6623767798466593,
+   "acc_stderr,none": 0.00782641345488893,
+   "acc_norm,none": 0.6812705366922235,
+   "acc_norm_stderr,none": 0.007711963986636166,
+   "acc_tool_call,none": 0.7359073359073359,
+   "acc_tool_call_stderr,none": "N/A",
+   "acc_norm_tool_call,none": 0.7498069498069498,
+   "acc_norm_tool_call_stderr,none": "N/A",
+   "acc_request_for_info,none": 0.6092278719397364,
+   "acc_request_for_info_stderr,none": "N/A",
+   "acc_norm_request_for_info,none": 0.4613935969868173,
+   "acc_norm_request_for_info_stderr,none": "N/A",
+   "acc_cannot_answer,none": 0.6324324324324324,
+   "acc_cannot_answer_stderr,none": "N/A",
+   "acc_norm_cannot_answer,none": 0.7930501930501931,
+   "acc_norm_cannot_answer_stderr,none": "N/A"
+  }
+ },
+ "versions": {
+  "bfcl_irrelevance": 1.0,
+  "bfcl_simple_ast": 1.0,
+  "when2call_mcq": 1.0
+ },
+ "n_samples": {
+  "when2call_mcq": {
+   "original": 3652,
+   "effective": 3652
+  },
+  "bfcl_irrelevance": {
+   "original": 240,
+   "effective": 240
+  },
+  "bfcl_simple_ast": {
+   "original": 400,
+   "effective": 400
+  }
+ },
+ "lm_eval_config": {
+  "model": "<local path>",
+  "model_args": null,
+  "model_num_parameters": 489783396,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

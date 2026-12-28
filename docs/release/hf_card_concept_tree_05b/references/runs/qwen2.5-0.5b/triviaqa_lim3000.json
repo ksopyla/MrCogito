@@ -1,0 +1,54 @@
+{
+ "model": "qwen2.5-0.5b",
+ "task": "triviaqa",
+ "harness_task": "triviaqa",
+ "protocol": "5-shot, generation, answers up to 256 tokens, max length 1024, first 3000 items per sub-task",
+ "shots": 5,
+ "limit": 3000,
+ "max_length": 1024,
+ "batch": "64",
+ "seed": 1234,
+ "minutes": 8.074148213863372,
+ "prompts": 3000,
+ "prompts_cut": 0,
+ "longest_prompt": 329,
+ "prompt_room": 768,
+ "replies_saved": 3000,
+ "rows": [
+  {
+   "model": "qwen2.5-0.5b",
+   "task": "triviaqa",
+   "shots": 5,
+   "limit": 3000,
+   "protocol": "5-shot, generation, answers up to 256 tokens, max length 1024, first 3000 items per sub-task",
+   "metric": "exact_match,remove_whitespace",
+   "value": 18.667,
+   "stderr": 0.712,
+   "n": 3000,
+   "guess": 0.0,
+   "harness": "lm-eval 0.4.11",
+   "precision": "bfloat16",
+   "date": "2026-12-27",
+   "minutes": 8.1,
+   "note": ""
+  }
+ ],
+ "results": {
+  "triviaqa": {
+   "alias": "triviaqa",
+   "exact_match,remove_whitespace": 0.18666666666666668,
+   "exact_match_stderr,remove_whitespace": 0.007115074291118127
+  }
+ },
+ "versions": {
+  "triviaqa": 3.0
+ },
+ "n_samples": {
+  "triviaqa": {
+   "original": 17944,
+   "effective": 3000
+  }
+ },
+ "harness": "lm-eval 0.4.11",
+ "finished_utc": "2026-12-27T02:42:15Z"
+}

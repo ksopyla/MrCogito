@@ -1,0 +1,104 @@
+{
+ "tag": "smollm2-360m_gen",
+ "model_kind": "hf",
+ "model": "HuggingFaceTB/SmolLM2-360M",
+ "tasks": [
+  "bfcl_simple_ast",
+  "bfcl_irrelevance",
+  "cruxeval_o",
+  "cruxeval_i",
+  "humaneval_nl",
+  "humaneval"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 1753.1325452327728,
+ "results": {
+  "bfcl_irrelevance": {
+   "alias": "bfcl_irrelevance",
+   "acc,none": 0.09583333333333334,
+   "acc_stderr,none": 0.019040729913265917
+  },
+  "bfcl_simple_ast": {
+   "alias": "bfcl_simple_ast",
+   "acc,none": 0.61,
+   "acc_stderr,none": 0.024418038445046305,
+   "call_rate,none": 0.98,
+   "call_rate_stderr,none": 0.007008766440504624
+  },
+  "cruxeval_i": {
+   "alias": "cruxeval_i",
+   "pass@1,none": 0.31,
+   "pass@1_stderr,none": 0.016361834770168896
+  },
+  "cruxeval_o": {
+   "alias": "cruxeval_o",
+   "pass@1,none": 0.195,
+   "pass@1_stderr,none": 0.014016573419099843
+  },
+  "humaneval": {
+   "alias": "humaneval",
+   "pass@1,create_test": 0.0,
+   "pass@1_stderr,create_test": 0.0
+  },
+  "humaneval_nl": {
+   "alias": "humaneval_nl",
+   "pass@1,none": 0.12195121951219512,
+   "pass@1_stderr,none": 0.02563058941844118
+  }
+ },
+ "versions": {
+  "bfcl_irrelevance": 1.0,
+  "bfcl_simple_ast": 1.0,
+  "cruxeval_i": 1.0,
+  "cruxeval_o": 1.0,
+  "humaneval": 1.0,
+  "humaneval_nl": 1.0
+ },
+ "n_samples": {
+  "humaneval": {
+   "original": 164,
+   "effective": 164
+  },
+  "humaneval_nl": {
+   "original": 164,
+   "effective": 164
+  },
+  "cruxeval_i": {
+   "original": 800,
+   "effective": 800
+  },
+  "cruxeval_o": {
+   "original": 800,
+   "effective": 800
+  },
+  "bfcl_irrelevance": {
+   "original": 240,
+   "effective": 240
+  },
+  "bfcl_simple_ast": {
+   "original": 400,
+   "effective": 400
+  }
+ },
+ "lm_eval_config": {
+  "model": "HuggingFaceTB/SmolLM2-360M",
+  "model_args": null,
+  "model_num_parameters": 361821120,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}
