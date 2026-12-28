@@ -41,6 +41,26 @@ def L_name(L: int) -> str:
     return f"{L / 2 ** 20:.0f}M" if L >= 2 ** 20 - 2 ** 16 else f"{L // 1024}k"
 
 
+def copy_flags(set_dir: Path, K: int = 32) -> dict:
+    """Verbatim repeats in a natural text (the Congressional Record prints amendment text more than once): the share
+    of the loss window's K-token pieces that occur earlier in the text, and the next-passage cuts whose true
+    continuation has a K-token piece that occurs before the cut. Such items test copying from far back, not gist."""
+    c = np.load(set_dir / "clean.npy")
+    g = json.loads((set_dir / "gist.json").read_text())
+    first: dict = {}
+    for i in range(len(c) - K + 1):
+        first.setdefault(c[i:i + K].tobytes(), i)
+    lf = g["loss_from"]
+    tgt = range(lf, lf + g["loss_len"] - K + 1, 16)
+    loss_rep = float(np.mean([first.get(c[j:j + K].tobytes(), 1 << 62) + K <= lf for j in tgt]))
+    nxt = {}
+    for i, cut in enumerate(g["next"]):
+        x = cut["cut"]
+        nxt[f"g_next-{i:03d}"] = any(first.get(c[j:j + K].tobytes(), 1 << 62) + K <= x
+                                     for j in range(x, x + cut["cand_len"] - K + 1))
+    return {"loss_rep": loss_rep, "next_copy": nxt}
+
+
 def per_text(rows: list[dict], key: str = "value_right") -> dict:
     by = defaultdict(list)
     for r in rows:
@@ -86,6 +106,7 @@ def main() -> None:
     ap.add_argument("--opp", default="")
     ap.add_argument("--parity", default="")
     ap.add_argument("--multirow", default="")
+    ap.add_argument("--sets", default="", help="the set folders' parent: flags verbatim repeats in the gist items")
     ap.add_argument("--natural_only", action="store_true", help="leave the joined-documents texts out of the tables")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
@@ -141,32 +162,63 @@ def main() -> None:
         w(f"| {L_name(L)} | " + " | ".join(cells) + " |")
     w("")
 
-    # ---- gist: a swapped row carries the questions' text (its read is another text's), so own and swapped pair on it
+    # ---- gist: a swapped row carries the questions' text (its read is another text's), so own and swapped pair on
+    # it; items whose answer is printed verbatim earlier in the text (copyable) are pooled apart
     g = [r for r in rows if r.get("kind") in ("g_next", "g_loss")]
     if g:
+        flags = {}
+        if a.sets:
+            for t, L in sorted({(r["text"], r["length"]) for r in g}):
+                d = Path(a.sets) / f"{t}_{L}"
+                if (d / "gist.json").exists():
+                    flags[(t, L)] = copy_flags(d)
+        copy_next = (lambda r: flags.get((r["text"], r["length"]), {}).get("next_copy", {}).get(r["qid"], False))
+        loss_rep = (lambda t, L: flags.get((t, L), {}).get("loss_rep", 0.0))
         w("## Gist questions (natural texts)\n")
-        w("| length | texts | next passage, own far past % | swapped far past % | last-window opponent % | "
+        w("Next passage: the true continuation among four passages of the same document (guessing 25 %), its own far "
+          "past against another text's (swapped). Loss: next-token loss on the 4,096 tokens after the read part, with "
+          "4,096 of their own context in the window; gain = swapped minus own (positive: the far past helps). "
+          + ("Copy-free: items whose answer is not printed verbatim earlier in the text (32-token pieces); the "
+             "Congressional Record repeats amendment text, so its copyable items test copying, not gist.\n"
+             if flags else "\n"))
+        w("| length | items | texts | next passage, own far past % | swapped % | last-window opponent % | "
           "loss own (nats/token) | loss swapped | gain from far past [95 %] | opponent loss |")
-        w("|---|---|---|---|---|---|---|---|---|")
+        w("|---|---|---|---|---|---|---|---|---|---|")
         m = (lambda d: float(np.mean(list(d.values()))) if d else None)
         f4 = (lambda x: "—" if x is None else f"{x:.4f}")
         for L in sorted({r["length"] for r in g}):
-            gn = [r for r in g if r["kind"] == "g_next" and r["length"] == L]
-            own = per_text([r for r in gn if r["ref"] == "own"], "right")
-            sw = per_text([r for r in gn if r["ref"] == "swapped"], "right")
-            gl = [r for r in g if r["kind"] == "g_loss" and r["length"] == L]
-            lo = per_text([r for r in gl if r["ref"] == "own"], "nll")
-            ls = per_text([r for r in gl if r["ref"] == "swapped"], "nll")
-            texts = sorted(set(lo) & set(ls))
-            gain = float(np.mean([ls[t] - lo[t] for t in texts])) if texts else None
-            ci = boot(lambda ts: float(np.mean([ls[t] - lo[t] for t in ts])), texts) if texts else (np.nan, np.nan)
-            on = [r["right"] for r in opp if r["kind"] == "g_next" and r["length"] == L]
-            ol = [r["nll"] for r in opp if r["kind"] == "g_loss" and r["length"] == L]
-            w(f"| {L_name(L)} | {len(own)} | {pct(m(own))} | {pct(m(sw))} | {pct(np.mean(on) if on else None)} | "
-              f"{f4(m(lo))} | {f4(m({t: ls[t] for t in texts}))} | "
-              + (f"{gain:+.4f} [{ci[0]:+.4f}, {ci[1]:+.4f}]" if gain is not None else "—")
-              + f" | {f4(float(np.mean(ol)) if ol else None)} |")
-        w("\nGuessing: next passage 25 %. Gain: the swapped loss minus the own loss (positive: the far past helps).\n")
+            for part, keep_next, keep_loss in (
+                    ("copy-free" if flags else "all", lambda r: not copy_next(r), lambda t: loss_rep(t, L) < 0.1),
+                    ("copyable", copy_next, lambda t: loss_rep(t, L) >= 0.1)):
+                if part == "copyable" and not flags:
+                    continue
+                gn = [r for r in g if r["kind"] == "g_next" and r["length"] == L and keep_next(r)]
+                own = per_text([r for r in gn if r["ref"] == "own"], "right")
+                sw = per_text([r for r in gn if r["ref"] == "swapped"], "right")
+                gl = [r for r in g if r["kind"] == "g_loss" and r["length"] == L and keep_loss(r["text"])]
+                lo = per_text([r for r in gl if r["ref"] == "own"], "nll")
+                ls = per_text([r for r in gl if r["ref"] == "swapped"], "nll")
+                texts = sorted(set(lo) & set(ls))
+                gain = float(np.mean([ls[t] - lo[t] for t in texts])) if texts else None
+                ci = boot(lambda ts: float(np.mean([ls[t] - lo[t] for t in ts])), texts) if texts else (np.nan,
+                                                                                                         np.nan)
+                ok = {(r["text"], r["qid"]) for r in gn}
+                on = [r["right"] for r in opp if r["kind"] == "g_next" and r["length"] == L
+                      and (r["text"], r["qid"]) in ok]
+                ol = [r["nll"] for r in opp if r["kind"] == "g_loss" and r["length"] == L and keep_loss(r["text"])]
+                if not gn and not gl:
+                    continue
+                w(f"| {L_name(L)} | {part} ({sum(1 for r in gn if r['ref'] == 'own')} next, {len(texts)} loss) | "
+                  f"{len(own)} | {pct(m(own))} | {pct(m(sw))} | {pct(np.mean(on) if on else None)} | "
+                  f"{f4(m({t: lo[t] for t in texts}))} | {f4(m({t: ls[t] for t in texts}))} | "
+                  + (f"{gain:+.4f} [{ci[0]:+.4f}, {ci[1]:+.4f}]" if gain is not None else "—")
+                  + f" | {f4(float(np.mean(ol)) if ol else None)} |")
+        if flags:
+            w("\nVerbatim share of each loss window: " + ", ".join(
+                f"{t} {L_name(L)} {100 * f['loss_rep']:.0f} %" for (t, L), f in sorted(flags.items())) + ".")
+            w("Copyable next-passage cuts: " + ", ".join(
+                f"{t} {L_name(L)} {sum(f['next_copy'].values())}/{len(f['next_copy'])}"
+                for (t, L), f in sorted(flags.items())) + ".\n")
 
     # ---- cost
     reads = [r for r in rows if r.get("kind") == "read" and not r.get("loaded")]
