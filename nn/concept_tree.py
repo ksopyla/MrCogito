@@ -265,10 +265,10 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
     sub = max(1, min(ch, EXACT_ELEMS // max(C1, 1)))
     fused = _fused_exact(qa)
+    ar1 = torch.arange(C1, device=qa.device)
     if fused:
         sums = _concept_sums_compiled()
-        c1 = tuple(t[:, :C1].contiguous() for t in (logn, tree.frm, tree.n, tree.doc))
-        keys1 = keys1.contiguous()
+        c1 = tuple(t[:, :C1] for t in (logn, tree.frm, tree.n, tree.doc))
     for a0 in range(0, ch, sub):
         a1 = min(ch, a0 + sub)
         qs, qpp, qdd = qa[:, a0:a1].float(), qp[a0:a1], qd[:, a0:a1]
@@ -277,19 +277,26 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
             return ((tree.frm[:, None, lo:hi] <= qpp[None, :, None]) & (tree.n[:, None, lo:hi] > 0)
                     & (tree.doc[:, None, lo:hi] == qdd[..., None]))
 
-        vis1 = None if fused else may(0, C1)
+        # the concepts after the last one any query of the slice may read are left out (2026-12-28): they add nothing
+        # to any sum. Concepts open block by block in their order, so this drops the slice's future (about half of a
+        # training row's)
+        hi = max(int(torch.where(tree.frm[:, :C1] <= qpp.max(), ar1, -1).amax()) + 1, 1)
+        vis1 = None if fused else may(0, hi)
         vis = [may(off[lv - 1], off[lv]) for lv in range(2, Lv + 1)]
+        k1h, p2h = keys1[:, :, :hi], plc[2][:, :hi]
+        if fused:
+            k1h, p2h, c1h = k1h.contiguous(), p2h.contiguous(), tuple(t[:, :hi].contiguous() for t in c1)
         pooled = None
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for hh in range(h):
                 lvl = []
                 for i, lv in enumerate(range(2, Lv + 1)):
                     if i == 0 and fused:  # the concepts' scores and their first sums, fused (`EXACT_COMPILE`)
-                        x = sums(qs[:, :, hh].contiguous(), keys1, *c1, qpp.contiguous(), qdd.contiguous(), plc[2],
+                        x = sums(qs[:, :, hh].contiguous(), k1h, *c1h, qpp.contiguous(), qdd.contiguous(), p2h,
                                  off[2] - off[1])
                     elif i == 0:
-                        x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
-                        x = _lse_into(x, plc[2], off[2] - off[1])
+                        x = (torch.bmm(qs[:, :, hh], k1h) + logn[:, None, :hi]).masked_fill(~vis1, -math.inf)
+                        x = _lse_into(x, p2h, off[2] - off[1])
                     else:
                         x = _lse_into(x, plc[lv], off[lv] - off[lv - 1])
                     # a node the query may not read yet has no readable parent either: drop it on the way up
