@@ -6799,5 +6799,24 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the walk itself (the lookahead here is computed over every node, ≈ 21 min a text at 1M; the walk scores ≈ 64 × 64
   entries a level a query and does not grow with the length) and a model trained with that read.
 
+- **2026-12-28 05:13 UTC, correction: the walk's cost in entries 23:15, 01:23, 04:04 and 05:10 was understated.** A query
+  follows 64 nodes a level, so its candidates one level down are their ≈ 512 children. The one-level lookahead scores
+  each candidate by its ≈ 8 children: ≈ 64 × 64 = 4,096 estimates a level a query (8 × the release's own estimate of
+  its 512 candidates), not ≈ 512 and not "as cheap as the release's own estimate" (entry 01:23). The two-level
+  lookahead scores each candidate by its ≈ 64 grandchildren: ≈ 32,768 a level a query (4,096 at level 2, whose
+  candidates' descendants are concepts), not ≈ 64 × 64 (entries 23:15, 04:04, 05:10). Per query, all levels, at
+  most (the top levels hold fewer nodes), against the scan of every concept (4 tokens a concept):
+
+  | length | scan (concepts) | one-level walk | two-level walk |
+  |---|---|---|---|
+  | 512k (5 levels) | 131,072 | ≈ 16,000 | ≈ 102,000 |
+  | 1M (6 levels) | 262,144 | ≈ 20,000 | ≈ 135,000 |
+  | 10M (7 levels) | ≈ 2,600,000 | ≈ 25,000 | ≈ 168,000 |
+
+  The conclusions stand (the walk's cost grows with the number of levels, not with the length; at 10M the two-level
+  walk scores ≈ 15 × fewer entries than the scan, the one-level ≈ 100 ×), but at 512k the two-level walk is not
+  cheaper than the scan. A walk gathered per query would move ≈ 32,768 keys a level a query; it is to be built per
+  chunk of queries over the union of the nodes they follow instead, as one product.
+
 ## Result
 <Filled in after, by experiment-track.>
