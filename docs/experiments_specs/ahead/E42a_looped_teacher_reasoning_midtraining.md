@@ -371,7 +371,7 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   ":" first, then every digit right). 150 / 391 / 1,109 s a row, peak 12.6 GB on the card at 2M. 4M from 11:40 UTC
   (≈ 3,000 s a row if the slow-down per doubling holds, ≈ 7 h), then RULER 32k needles.
 - **2026-12-27 20:07 UTC — planted numbers at 4M** (11:40 – 20:07 UTC, same harness, trained carry, no test-time
-  switch): later digits **50 of 56** (0.893; first digit 8 / 8; whole number 5 / 8). The interim model: 29 bare, 45
+  switch): later digits **50 of 56** (0.893; first answer token 8 / 8; whole number 5 / 8). The interim model: 29 bare, 45
   with its trained carry (P4), 48 with the test-time carry — **S2's 4M part met** (≥ 48), at 16× the longest training
   row. 3,800 s a row (3.4× the 2M row), peak 20.3 GB on the card — still inside a 24 GB card, with ≈ 3.7 GB to
   spare. S2 now waits only on the 10M read (≥ 21 of 28), which needs a 48 GB card. RULER 32k needles from 20:07 UTC.
@@ -393,7 +393,7 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   (E41, 2026-12-07); the interim model with its test-time carry read 25 of 28 (Odra, `C2rep50_L10485760_…_carry64`).*
 - **2026-12-28 17:06 UTC — planted numbers at 10M: 24 of 28 later digits; S2 met in full** (reads 10:53 – 17:02 UTC;
   the four nodes shut themselves down by 17:08 UTC; $45.75, E42 ≈ $4,927 of the $6,000 cap). Trained carry from the
-  config, no test-time switch. First digit 4 / 4, later digits **24 of 28** (0.857), whole number 2 / 4. By the
+  config, no test-time switch. First answer token 4 / 4, later digits **24 of 28** (0.857), whole number 2 / 4. By the
   number's distance before the question (depth 1/8 ≈ 9.2M away, 3/8 ≈ 6.6M, 5/8 ≈ 3.9M, 7/8 ≈ 1.3M): 4 / 6 / 7 / 7 of
   7. Against: the interim model with the test-time carry 25 (5 / 6 / 7 / 7), the published 12.2bt model with the
   test-time scale 20 (2 / 5 / 7 / 6), the recall model 19. **S2's 10M part met (≥ 21)**; with 512k – 2M at 56 / 56 /
@@ -402,6 +402,9 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   text (6.1 h; the published model 27,906 s on the same card type). Peak 43.0 GB on the card (the published model
   39.9 GB on this job; the interim model's Odra read held 20.1 GB) — so whether 10M fits a 24 GB card is still open;
   4M does (20.3 GB). Results `evals/e41_far_read/results/e42long_L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4.json`.
+  *Note 2026-12-28 21:30 UTC: the planted number has 7 digits and the SmolLM2 tokenizer writes " 4829175" as a
+  space then one token a digit, so "first answer token" is the space and "later digits" are all 7 digits of the
+  number (S2's "later digits of 56" = every digit of 8 numbers).*
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
