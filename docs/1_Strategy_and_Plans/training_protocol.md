@@ -693,7 +693,7 @@ log 27 December 22:36 UTC), so a trained routing and the head pooling go togethe
 Past the scan's reach the routing is the whole read: without the scan of every concept, a walk down by a node's own
 estimate loses 0.010 – 0.018 nats a token; routed by its concepts' mass it gains 0.027 back and beats the scanned
 read by 0.009 at 256k – 512k (12 of 12 texts) for a read whose cost grows with the nodes followed, not the
-concepts held (E41 log 27 December 23:11 UTC). Training the routing to the concepts' mass is the 10M read's lever. The rest is coverage, not
+concepts held (E41 log 27 December 23:11 UTC). Training the routing to the concepts' mass is the 10M read's lever, and a test-time lookahead already takes most of it: a node scored by its children's own estimates, no scan, takes 69 % of that gain and ties the scanned read at 256k – 512k (E41 log 28 December 01:23 UTC); a trained routing is worth the remaining 0.009 far back and the 0.002 – 0.003 the scan still adds at 32k – 256k. The rest is coverage, not
 choice: at 512k a head's mass is spread over more nodes than 64 can hold. So the summaries' training has two
 targets: the routing (prize ≈ 0.005 at 64, target the concepts' mass), and a wide read at length without the near
 cost, trained with the width it is read with (E41 log 27 December 21:22 UTC).

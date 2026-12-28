@@ -6692,5 +6692,30 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (summaries only) at 256k – 512k is judged by the same marks; it targets the best member where the exact ranking
   targets the mass, so a box above the lookahead says retrieval far back wants the best member, not the mass.
 
+- **2026-12-28 01:23 UTC, the one-level lookahead without the scan: 69 % of the exact ranking's gain, no training, and a
+  tie with the released scanned read at 256k – 512k.** `look mass ns` (entry 22:36 / 23:11 setup; the 12 texts at
+  524,288, paired, nats a token, buckets 32k / 64k / 128k / 256k – 512k):
+  - normal read, against the walk by a node's own estimate (no scan): −0.0073 / −0.0087 / −0.0130 / −0.0188
+    [−0.0275, −0.0115], better on 12 of 12 texts in every bucket; the exact ranking gave −0.0274 far, so the share
+    is **0.69: entry 21:37's mark (≥ 0.5, usable without training) met**;
+  - against the exact ranking (no scan): +0.0004 / +0.0020 / +0.0043 / +0.0086 [+0.0054, +0.0121] (11 of 12 worse
+    far): the 0.009 that a trained routing could still take;
+  - against the scanned read pooled by mass: +0.0029 / +0.0035 / +0.0032 / −0.0004 [−0.0043, +0.0029]; against the
+    release: +0.0017 / +0.0027 / +0.0019 / −0.0029 [−0.0072, +0.0010]. Far back a tie with the scan; 0.002 – 0.003
+    worse at 32k – 256k, where the scan still covers what the walk misses;
+  - summaries only (closed read), against the release: −0.0089 / −0.0147 / −0.0271 / −0.0480 [−0.0630, −0.0329]
+    (12 of 12 better); against the scanned exact ranking: +0.0002 / +0.0020 / +0.0058 / +0.0143 (12 of 12 worse
+    far); share of the exact ranking's 0.062 over the release: 0.77.
+  The time here (410 s a text) is a measurement over every node, not the walk's cost: the walk would score the
+  children of the 64 nodes it follows (≈ 512 a level a query), as cheap as the release's own estimate and with no
+  scan. So a read whose cost does not grow with the length read now matches the scanned read past 256k without
+  training; what the scan still buys is 0.002 – 0.003 at 32k – 256k.
+- **2026-12-28 01:23 UTC, the growing width with heads pooled by mass (64 at 32k, 1024 at 512k), reported.** Against the
+  release: +0.0003 / +0.0022 / −0.0008 / −0.0117 [−0.0240, −0.0003] (9 of 12 better far, per-text spread ± 0.05);
+  against the scanned read pooled by mass at width 64: +0.0014 / +0.0030 / +0.0006 / −0.0092 [−0.0215, +0.0020];
+  against a fixed width of 1024 (largest head): −0.0029 / −0.0012 / +0.0025 / +0.0095 (12 of 12 worse far). The near
+  32k – 64k stays within entry 21:28's ± 0.0005 of the release; the far gain is noisy and below the fixed 1024's
+  (its width reaches 1024 only at the last position). The largest-head version runs now (card 2, since 01:20 UTC).
+
 ## Result
 <Filled in after, by experiment-track.>
