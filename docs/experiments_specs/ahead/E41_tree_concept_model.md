@@ -6744,5 +6744,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   within ± 0.005 = the walk keeps up with the scan; ≥ 0.010 worse = the scan's worth grows with length and the
   routing needs training before 10M; between = reported. With 3 texts this sets a direction, no claim.
 
+- **2026-12-28 04:04 UTC, the two-level lookahead without the scan: 96 % of the exact ranking's gain, no training, and
+  0.010 better than the released scanned read at 256k – 512k.** `look2 mass ns` (entry 23:15; the 12 texts at 524,288,
+  paired, nats a token, buckets 32k / 64k / 128k / 256k – 512k; 01:26 – 04:00 UTC, card 0, ≈ 13 min a text for both
+  modes, measured over every node as in entry 01:23):
+  - normal read, against the walk by a node's own estimate (no scan): −0.0078 / −0.0107 / −0.0173 / −0.0264
+    [−0.0378, −0.0166], better on 12 of 12 texts at 32k – 256k and 11 of 12 far; the exact ranking gave −0.0274 far,
+    so the share is **0.96: entry 21:37's mark (≥ 0.5, usable without training) met with room**;
+  - against the one-level lookahead: −0.0005 / −0.0020 / −0.0043 / −0.0076 [−0.0111, −0.0047] (11 of 12 better far);
+  - against the exact ranking (no scan): −0.0001 / +0.0000 / +0.0001 / +0.0010 [+0.0005, +0.0014]: within 0.001 of
+    it everywhere, so at 512k a trained routing to the concepts' mass has ≈ 0.001 left to take;
+  - against the release: +0.0012 [−0.0003, +0.0026] / +0.0007 / −0.0024 / −0.0105 [−0.0148, −0.0064] (better on 12
+    of 12 far); against the scanned read pooled by mass: +0.0024 [+0.0011, +0.0037] / +0.0015 / −0.0010 / −0.0081
+    [−0.0122, −0.0044]. Near (32k) the scan still adds 0.001 – 0.002;
+  - summaries only (closed read), against the release: −0.0093 / −0.0166 / −0.0330 / −0.0606 [−0.0780, −0.0422]
+    (12 of 12 better); against the scanned exact ranking: −0.0002 / +0.0001 / −0.0001 / +0.0017 (12 of 12 worse
+    far, by 0.002); share of its gain over the release: 0.97.
+  A walk that scores each followed node's grandchildren reads ≈ 64 × 64 entries a level a query for 64 followed:
+  no scan, and a cost that does not grow with the length read. At 512k that walk is the exact ranking in all but
+  0.001, so routing by mass needs no training at this length; the open question for 10M is whether two levels of
+  lookahead stay enough when the tree has two more levels above (a level-7 node scored from level-5 estimates).
+  `route_rank4.sh look2 mass ns on lbv2c 1048576` queued (card 0, since 04:03 UTC), the same 3 texts as entry
+  02:58 and its marks.
+
 ## Result
 <Filled in after, by experiment-track.>
