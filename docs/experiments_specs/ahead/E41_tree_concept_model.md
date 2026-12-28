@@ -7030,6 +7030,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   digits of 56 at 2M (near its 51 at 1M, above the release's 40); **not the cause** if at most 30 (within 6 of 24);
   between, in part. If it is the cause, the walk's width has to grow at the levels whose nodes are large (a rule by
   node size, not a fixed 64), and "seen" is tested on top of it.
+- **2026-12-28 21:17 UTC, the widened walk at 2M stopped after 2 rows of 8: no gain on either (4 later digits of 14, the
+  narrow walk 5, the release 12), at 3.6 times the time; the cards went to the long-document question tests.**
+  Test time. Rows at depths 1/8 and 2/8 (the same texts and numbers as the 17:56 runs): the widened walk 2 of 7 and 2
+  of 7 later digits (the narrow walk 2 and 3; the release 6 and 6), no whole number in any arm; 5,364 and 5,484 s a
+  row (the narrow walk 1,545 and 1,493 s; the release 949 and 942 s). The 46 mark would have needed all 42 remaining
+  digits, so the confirm was out of reach; the six processes were stopped by PID at 21:16 UTC to free cards 0 and 2
+  for the question tests (another session, waiting since 21:09), and the queued 4M release parts were dropped.
+  **Reading.** Following levels 5 and 6 in full does not take the cut away: it moves it to level 4, which then keeps
+  64 of ≈ 900 nodes (≈ 112 × 8) instead of 64 of ≈ 512. So this arm tested "every coarse node seen", not "no cut",
+  and on these two rows it bought nothing; the two misses are not explained by the level-5 cut alone. Still open:
+  the cut at levels 4 – 3, or the coarse nodes' scores (own estimates two levels down) themselves.
+  **Timing.** The 1M read with a6fbb274's one-graph batches (at 70f98287, card 0, 18:44 – 18:56 UTC): 668.5 s
+  (`local_node_mass` 549.3 s in 11,200 calls), against 526.6 s for 3f5bba2a; no speed-up (card 2 was busy at the
+  same time, so the figure is an upper one).
+  **Next (test time, free, once the question tests release a card):** a trace of the level at which each missed
+  row's planted block leaves the followed set (two rows, ≈ 25 min each), before any more width or share runs.
 
 ## Result
 <Filled in after, by experiment-track.>
