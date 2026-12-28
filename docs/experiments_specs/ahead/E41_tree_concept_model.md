@@ -6728,5 +6728,14 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   starts five levels up). With entry 21:37's reading, the far read wants the mass a node holds, not the best member
   it might hold: the ranking by mass (exact, lookahead) is the one to train toward. No further box variants.
 
+- **2026-12-28 02:57 UTC, the growing width with the released pooling (largest head): both of entry 21:28's marks missed,
+  closed as a test-time switch.** Against the release (12 texts at 524,288, paired, nats a token, 32k / 64k / 128k /
+  256k – 512k): +0.0009 / +0.0030 / +0.0002 / −0.0099 [−0.0210, +0.0004] (9 of 12 better far). Marks: far ≥ 0.0180
+  better, not met; 32k – 64k within ± 0.0005, missed by a hair (+0.0009 [+0.0003, +0.0015]). Against a fixed 1024:
+  −0.0022 / −0.0004 / +0.0035 / +0.0112 (12 of 12 worse far). Mass over largest-head pooling at the same widths:
+  −0.0007 / −0.0008 / −0.0010 / −0.0017 (better on 8 – 11 of 12 texts), the same small, steady gain as at width 64.
+  A width read at test time does not take the fixed 1024's far gain without its near cost; with entry 01:23's
+  lookahead tying the scan, the width question returns only for a read trained at its width (protocol D).
+
 ## Result
 <Filled in after, by experiment-track.>
