@@ -209,33 +209,6 @@ def box_node_score(q: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "T
 
 
 @torch.no_grad()
-def _group_index(place: torch.Tensor, n_out: int) -> torch.Tensor:
-    """place [B, M] long in [−1, n_out) → [B, n_out, G] long: each output's inputs in index order, −1 padded (G the
-    largest group; at least 1). With it a log-sum-exp into the outputs is a gather and a reshape, not a scatter."""
-    B, M = place.shape
-    dev = place.device
-    p = torch.where(place >= 0, place, torch.full_like(place, n_out))
-    cnt = torch.zeros(B, n_out + 1, dtype=torch.long, device=dev).scatter_add_(1, p, torch.ones_like(p))
-    G = max(int(cnt[:, :n_out].max()) if n_out > 0 else 0, 1)
-    order = torch.sort(p, dim=1, stable=True).indices                                   # [B, M]
-    ps = p.gather(1, order)
-    r = torch.arange(M, device=dev)[None] - (torch.cumsum(cnt, 1) - cnt).gather(1, ps)  # rank inside the group
-    keep = ps < n_out
-    flat = torch.where(keep, ps * G + r.clamp_max(G - 1), torch.full_like(ps, n_out * G))
-    idx = torch.full((B, (n_out + 1) * G), -1, dtype=torch.long, device=dev).scatter_(1, flat, order)
-    return idx[:, :n_out * G].view(B, n_out, G).masked_fill(~(cnt[:, :n_out, None] >
-                                                              torch.arange(G, device=dev)), -1)
-
-
-def _lse_group(x: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
-    """x [B, s, M] (−inf = absent), idx [B, n_out, G] (`_group_index`) → [B, s, n_out]: log Σ exp of each group."""
-    B, s, M = x.shape
-    n_out, G = idx.shape[1:]
-    xe = torch.cat([x, x.new_full((B, s, 1), -math.inf)], -1)
-    j = torch.where(idx >= 0, idx, torch.full_like(idx, M)).view(B, 1, n_out * G).expand(B, s, n_out * G)
-    return xe.gather(2, j).view(B, s, n_out, G).logsumexp(-1)
-
-
 def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
                     logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None,
                     depth: int = 1) -> torch.Tensor:
@@ -245,35 +218,22 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     documents, keys1 [B, d (+1), C1] the concepts' keys / √d (and variances), logn [B, E]
     → [B, ch, E − C1] fp32, −inf where the query may not read the node. With `keys_nodes` [B, d (+1), E − C1] (the
     nodes' own keys / √d and variances, `ROUTE_LOOK`): the mass of its descendants' own estimates `depth` levels down
-    instead (the concepts' where that reaches them: the exact mass).
-    (2026-12-28, the same numbers faster: the concepts are put in their level-2 node's order once, so their scores
-    come out grouped and the first sum is a reshape; each sum up is a gather and a reshape instead of a scatter; the
-    size term and what a query may read are one bias of the product, shared by the heads; with `keys_nodes` the
-    exact sums stop where the lookahead stops using them.)"""
+    instead (the concepts' where that reaches them: the exact mass)."""
     if keys_nodes is not None and int(depth) < 1:
         raise ValueError(f"exact_node_mass: lookahead depth ≥ 1, not {depth}")
     depth = int(depth)
     B, ch, h = qa.shape[:3]
-    dev = qa.device
     off = [int(o) for o in tree.off]
     Lv, C1, E = len(off) - 1, off[1], off[-1]
-    out = torch.full((B, ch, E - C1), -math.inf, device=dev)
+    out = torch.full((B, ch, E - C1), -math.inf, device=qa.device)
     if Lv < 2:
         return out
-    top = Lv if keys_nodes is None else min(Lv, depth + 1)       # the levels whose exact mass is used
-    plc = _child_places(tree)
-    grp = {lv: _group_index(plc[lv], off[lv] - off[lv - 1]) for lv in range(2, Lv + 1)}
-    # the concepts in their level-2 node's order (padded slots: key 0, never readable)
-    g1 = grp[2]
-    n2, G1 = g1.shape[1:]
-    j1 = g1.clamp_min(0).view(B, n2 * G1)
-    ok1 = (g1 >= 0).view(B, n2 * G1)
-    k1 = keys1.float().gather(2, j1[:, None, :].expand(B, keys1.shape[1], n2 * G1))
-    frm1, n1, doc1 = (tree.frm[:, :C1].gather(1, j1), tree.n[:, :C1].gather(1, j1), tree.doc[:, :C1].gather(1, j1))
-    ln1 = logn[:, :C1].float().gather(1, j1)
-    ok1 = ok1 & (n1 > 0)
-    sub = max(1, min(ch, EXACT_ELEMS // max(n2 * G1, C1, 1)))
-    kn = keys_nodes.float() if keys_nodes is not None else None
+    plc = {}
+    for lv in range(2, Lv + 1):  # each child's place in its parent's level
+        lo_c, hi_c = off[lv - 2], off[lv - 1]
+        p = tree.par[:, lo_c:hi_c] - off[lv - 1]
+        plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
+    sub = max(1, min(ch, EXACT_ELEMS // max(C1, 1)))
     for a0 in range(0, ch, sub):
         a1 = min(ch, a0 + sub)
         qs, qpp, qdd = qa[:, a0:a1].float(), qp[a0:a1], qd[:, a0:a1]
@@ -282,34 +242,28 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
             return ((tree.frm[:, None, lo:hi] <= qpp[None, :, None]) & (tree.n[:, None, lo:hi] > 0)
                     & (tree.doc[:, None, lo:hi] == qdd[..., None]))
 
-        vis1 = ok1[:, None, :] & (frm1[:, None, :] <= qpp[None, :, None]) & (doc1[:, None, :] == qdd[..., None])
-        bias1 = torch.where(vis1, ln1[:, None, :], torch.full_like(ln1[:, None, :], -math.inf))  # [B, s, n2 · G1]
+        vis1 = may(0, C1)
         vis = [may(off[lv - 1], off[lv]) for lv in range(2, Lv + 1)]
-        bias_n = None
-        if keys_nodes is not None:
-            bias_n = torch.where(torch.cat(vis, -1), logn[:, None, C1:].float(),
-                                 torch.full_like(logn[:, None, C1:].float(), -math.inf))  # [B, s, E − C1]
         pooled = None
-        with torch.autocast(device_type=dev.type, enabled=False):
+        with torch.autocast(device_type=qa.device.type, enabled=False):
             for hh in range(h):
-                x = torch.baddbmm(bias1, qs[:, :, hh], k1).view(B, a1 - a0, n2, G1).logsumexp(-1)
-                x = x.masked_fill(~vis[0], -math.inf)
-                lvl = [x]
-                for lv in range(3, top + 1):
+                x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
+                lvl = []
+                for i, lv in enumerate(range(2, Lv + 1)):
                     # a node the query may not read yet has no readable parent either: drop it on the way up
-                    x = _lse_group(x, grp[lv]).masked_fill(~vis[lv - 2], -math.inf)
+                    x = _lse_into(x, plc[lv], off[lv] - off[lv - 1]).masked_fill(~vis[i], -math.inf)
                     lvl.append(x)
                 if keys_nodes is not None:  # `depth` levels down: the descendants' own estimates, summed up
-                    own = torch.baddbmm(bias_n, qs[:, :, hh], kn)
+                    own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
                     look = []
                     for i, lv in enumerate(range(2, Lv + 1)):
                         b = lv - depth
                         if b <= 1:  # the concepts themselves: the exact mass
                             look.append(lvl[i])
                             continue
-                        t = own[..., off[b - 1] - C1:off[b] - C1]
+                        t = own[..., off[b - 1] - C1:off[b] - C1].masked_fill(~vis[b - 2], -math.inf)
                         for m in range(b + 1, lv + 1):
-                            t = _lse_group(t, grp[m]).masked_fill(~vis[m - 2], -math.inf)
+                            t = _lse_into(t, plc[m], off[m] - off[m - 1]).masked_fill(~vis[m - 2], -math.inf)
                         look.append(t)
                     lvl = look
                 if pool == "max":
