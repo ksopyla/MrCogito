@@ -2271,3 +2271,20 @@ def test_the_walk_recorder_says_where_a_position_is_dropped(walk, monkeypatch):
     _, wide = recorded()
     assert all(bool((r[4] == r[3]).all()) for r in wide)                                  # every candidate followed
     assert any(bool(r[3].any()) for r in wide)
+
+
+def test_narrower_walk_at_every_level(monkeypatch):
+    """`ROUTE_FOLLOW` narrows as well as widens (2026-12-28, test time): {every level: 1} reads as a row whose own
+    bound is 1 everywhere — the walk that emulates a longer text's cuts on a shorter one (a text 8× shorter read 8×
+    narrower meets the same cuts, level by level)."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=False)
+    with torch.no_grad():
+        ref = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "one", 24), **kw)
+        base = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "two", 24), **kw)
+        monkeypatch.setattr(ct, "ROUTE_FOLLOW", {lv: 1 for lv in range(2, tree.levels + 1)})
+        out = ct.tree_read_sparse(q, k, v, reads=_reads(tree, B, "two", 24), **kw)
+    torch.testing.assert_close(out, ref)
+    assert not torch.allclose(out, base, atol=1e-3)
