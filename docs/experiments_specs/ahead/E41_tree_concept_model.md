@@ -6818,5 +6818,15 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   cheaper than the scan. A walk gathered per query would move ≈ 32,768 keys a level a query; it is to be built per
   chunk of queries over the union of the nodes they follow instead, as one product.
 
+- **2026-12-28 05:18 UTC, planted numbers at 512k and 1M with the two-level walk, queued with marks (a direction check).**
+  Entries 04:04 – 05:10 measure the walk in nats on real text; the vision asks whether a fact far back is found. The
+  same planted-number read as the far tests (`e41_long_needle.py`, filler `mix_xl1`, 8 depths, teacher-forced, no
+  carry), both arms from the `claude/tree-route-heads` checkout so only the ranking differs: the release as switched
+  to 4 tokens a summary (`ck_N22n128p16`, scan, largest head) and the two-level walk (`ck_N22n128p16ns`, no scan,
+  mass), at 524,288 and 1,048,576 (`needle_route.sh` / `needle_route.py`, parts 0/2 on card 0 and 1/2 on card 2,
+  walk first, since 05:16 UTC; ≈ 07:50). **Marks** (per length, 8 numbers of 7 later digits each): the walk *keeps
+  the facts* if it reads at least the release's whole numbers − 1 and later digits − 4; *finds more* at + 2 numbers
+  or more; *loses facts* at − 2 or fewer. With 8 numbers a length this is a direction, no claim.
+
 ## Result
 <Filled in after, by experiment-track.>
