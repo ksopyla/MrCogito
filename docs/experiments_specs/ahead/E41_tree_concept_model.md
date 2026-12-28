@@ -6737,5 +6737,12 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   A width read at test time does not take the fixed 1024's far gain without its near cost; with entry 01:23's
   lookahead tying the scan, the width question returns only for a read trained at its width (protocol D).
 
+- **2026-12-28 02:58 UTC, the lookahead without the scan at 1M queued (a direction check, 3 texts).** Entry 01:23's tie with
+  the scanned read is measured at 512k; the scan's cost grows with the length, so the question for 10M is whether
+  the tie holds further out. `route_rank4.sh own mass ns on lbv2c 1048576`, then `look mass ns on` (the 3 held-out
+  texts of 1,048,576 tokens, paired with the release's own read of them). Marks, 512k – 1M against the release:
+  within ± 0.005 = the walk keeps up with the scan; ≥ 0.010 worse = the scan's worth grows with length and the
+  routing needs training before 10M; between = reported. With 3 texts this sets a direction, no claim.
+
 ## Result
 <Filled in after, by experiment-track.>
