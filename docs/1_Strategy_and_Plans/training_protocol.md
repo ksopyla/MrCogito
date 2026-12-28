@@ -44,11 +44,14 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
    12 texts) and 0.030 at 512k – 1M (3 texts), within 0.001 of the exact ranking; it finds more planted numbers, 7 of
    8 against 4 at 512k and 6 against 2 at 1M; near (32k) the scan still adds 0.001 – 0.003. Beside it the reading
    layer's log-length scale (queries × max(1, log N / log 64k) up to 256k, log 256k past it) and the carry past the
-   training length (part 0 F, G1). As built the walk is 3.6 – 5.3× slower than the scanned read; the design that would
-   make it ≈ 15× cheaper at 10M is not built (E41 log, the walk's cost). Adopting it in a released read is the
-   author's call.
+   training length (part 0 F, G1). As built the walk was 3.6 – 5.3× slower than the scanned read; with the same
+   choices made faster on 28 December it reads a 512k text in 210 s against the release's 105 s (2×). It still
+   scores every concept for every query, so its cost grows with the square of the length; the design that would make
+   it ≈ 15× cheaper than the scan at 10M is not built (E41 log, the walk's cost). Adopting it in a released read is
+   the author's call.
 7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
-   item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smoke 2026-12-28): ≈ 11.5 h on one home card.
+   item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smokes 2026-12-28): 45 s a step against 28
+   s with the walk off and 33 s for item 4 as released, so ≈ 7.5 h on one home card (11.5 h before the speed-up).
    Marks: ≥ 0.015 nats a token better than today's walk at 256k – 512k, no more than 0.003 worse near.
 8. **How every recipe is judged** (the same harness for every model). Core (7 tasks, lm-eval); RULER at 16k (13 tasks,
    paired by prompt; the one long ID flips between seeds, so judge the other twelve); the 64k documents read

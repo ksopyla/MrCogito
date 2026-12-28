@@ -6862,5 +6862,37 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   (`tree_train_follow`), so at 128k (8 tokens a concept: 16,384 concepts, 2,048 / 256 / 32 / 4 nodes above) the walk
   keeps one candidate in eight at every level, as at 10M, over fewer levels. The fine-tune itself waits for the author's go-ahead.
 
+- **2026-12-28 10:41 UTC, the walk made faster with the same choices: a 512k read 481 → 210 s (4.7× → 2.0× the scanned
+  release), a training step 68 → 45 s (N22's 600 steps ≈ 11.5 → ≈ 7.5 h on one card).** Test time and timing only,
+  nothing trained. All on Odra, one lbv2b text at 524,288 (728,568 tokens; the walk: 2 levels down, heads by mass, the
+  ns copy) and 12-step training smokes of `walk_ft.sh`'s recipe; code on `claude/tree-route-heads`.
+  1. **Where the time went** (`Cache/ops/prof_walk.py`, CUDA-timed, card 0, 08:39 – 08:49 UTC, `Cache/e41/prof/`):
+     the walk's read 481 s, of it the scoring table (`exact_node_mass`, every node's mass for every query) 429 s
+     (89 %) and its scatter log-sum-exp 215 s; the release's read 105.5 s.
+  2. **A first rewrite was slower and is reverted** (25c705d4 → 1d21ce07): putting the concepts in their level-2
+     node's order and summing by gather gave the same table on the real text (300 calls, largest difference 3.8e-6,
+     every query's 64 best nodes the same) but 542 s: level-2 nodes hold 8 concepts on average and up to 17 – 19, so
+     padding each group to the largest doubles the work.
+  3. **What stayed, each checked against the old table on the real text** (`enm_check2.py`: 10 of 10 sampled calls
+     of 300 with the same 64 best nodes for every query, largest difference ≤ 4e-6) **and by the tests** (174, 35 of
+     them on the GPU): (a) each head's concept scores and their sums into level-2 nodes as one torch.compile'd
+     function on CUDA (`EXACT_COMPILE`, off with `TREE_EXACT_COMPILE=0`; 813d7c08): read 268 s; (b) a query slice
+     leaves out the concepts after the last one any of its queries may read (3e257c76): read 273 s, no gain on reads;
+     (c) the table a window of ≈ 2,000 queries at a time, kept for the next chunks and the backward pass's recompute
+     (b9b3d8ca): read 267 s; (d) every head at once above the concepts (23f16d6d): **read 210 s** (`prof6/`), the
+     table 156 s of it. The read's loss on this text moves 1.4622 → 1.4605 – 1.4615 across (b) – (d): float
+     rounding flipping near-tied choices, far below the walk's 0.0105 gain over the release.
+  4. **Training** (12 steps each, same checkout, 2026-12-28 09:19 – 10:41 UTC, `retro/`): N22's own recipe (scan on)
+     33 s a step; the walk's recipe with the walk off (scan off) 28 s; with the walk 66 – 73 s before this work.
+     A CUDA-timed training run (`Cache/ops/prof_train.py`) showed why compiling alone did little there: the table
+     took 511 s of 876 s in 18,976 calls, most of 512 queries (training's chunks), so per-call overhead, not the
+     card's work. After (c) **48 s a step** (8,000 calls, 232 s); after (d) **45 s a step** (`prof_train_walk3`, 195 s
+     in the table), the first logged loss 2.2911 – 2.2918 in every smoke. So N22's 600 steps with the walk take
+     ≈ 7.5 h on one card plus evaluations (11.5 h said at 08:34).
+  5. **What it does not change:** the walk still scores every concept for every query, a cost that grows with the
+     square of the length, as full attention does over the concepts. Fine for 128k rows and 512k – 1M reads; at 10M
+     only the per-chunk design (score each query chunk's candidate subtrees, E41 log, the walk's cost) helps, and
+     its heads' shares would be taken over the candidates, not the whole level, so its choices need re-measuring.
+
 ## Result
 <Filled in after, by experiment-track.>
