@@ -6848,5 +6848,19 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   a length) used other settings; here both arms read 4 tokens a summary with no carry, and only the ranking differs.
   Outputs: `far/out/N22n128p16{ns_look2mass,_ownmax}_L524288+1048576_d8_qlog262144_xl1_p{0,1}of2.json` on Odra.
 
+- **2026-12-28 08:34 UTC, training with the walk is ready (smoke only, no run).** Training already reads with
+  `tree_read_sparse`, so the walk needs no new model code: branch `claude/tree-route-heads` 223e52e0 sets the
+  ranking from the training process's environment (`TREE_ROUTE_LOOK=2 TREE_ROUTE_HEADS=mass`, said once on stderr,
+  tested) and adds the arm `tree_xl_scan_rr_testread40_walk` (N22's arm with the scan off). `Cache/ops/walk_ft.sh`
+  runs N22's recipe exactly (from C2rep50, mix `m21xl128_mixcomp4_home`, rows of 131,072, Muon 3e-4 / AdamW 2e-5
+  falling to a tenth, seed 42, two fifths of the rows summaries-only) from that checkout with treesum's venv. Smoke on
+  card 0: 3 steps (08:14 – 08:18 UTC, `retro/walk_smoke`) and 12 steps (08:19 – 08:33, `retro/walk_smoke12`), exit 0,
+  the switches on in the log, `tree_scan` false in the saved config, 19 GB of the card's 24. **Time:** (865.7 − 253.5)
+  s / 9 = **68 s a step** against N22's 36.6 s (3,585 tokens a second), 1.9× (`exact_node_mass` over every node, as at
+  test time), so N22's 600 steps take **≈ 11.5 h on one card** (the 6 h said with the proposal was N22's own time).
+  The 128k-row concern of the proposal is smaller than feared: training follows 16 nodes a level
+  (`tree_train_follow`), so at 128k (8 tokens a concept: 16,384 concepts, 2,048 / 256 / 32 / 4 nodes above) the walk
+  keeps one candidate in eight at every level, as at 10M, over fewer levels. The fine-tune itself waits for the author's go-ahead.
+
 ## Result
 <Filled in after, by experiment-track.>
