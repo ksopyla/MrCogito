@@ -68,6 +68,10 @@ def main() -> None:
     ap.add_argument("--tok_rank_upto", type=int, default=0,
                     help="record each source token's rank among every token only for rows up to this length "
                          "(it scores the whole row per watched query: about 5 GB at 10M); 0: every row")
+    ap.add_argument("--walk", action="store_true",
+                    help="(2026-12-28) record the walk down per level: whether the node that holds each source "
+                         "token was a candidate, was followed, and its rank (nn/concept_tree.py WATCH['walk']); per "
+                         "token 'dropped_at': the highest level where its node was a candidate and not followed")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
@@ -140,6 +144,8 @@ def main() -> None:
                         "oracle": a.oracle, "top": True}
             if not a.tok_rank_upto or S <= a.tok_rank_upto:
                 ct.WATCH["tok_rank"] = []
+            if a.walk:
+                ct.WATCH["walk"] = []
             try:
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
                     with model.open_impl("list" if S >= a.list_from else None):
@@ -151,6 +157,7 @@ def main() -> None:
                     pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
                 log, mass, ranks = ct.WATCH["log"], ct.WATCH["mass"], ct.WATCH["rank"]
                 tranks = ct.WATCH.get("tok_rank", [])
+                walk = ct.WATCH.get("walk", [])
             finally:
                 ct.WATCH = None
             # per pass of the reading layer: [n answer queries, n + 1 source positions]
@@ -213,6 +220,37 @@ def main() -> None:
                     res.append({"head": hb, "top": lst, "sum_max": round(float(m["sum_max"][j, hb]), 4)})
                 return res
 
+            # the walk down, per answer query and pass: {level: [candidate, followed, rank, candidates, followed
+            # nodes]} for the node that holds the token to copy (source column j + 1). A pass is a run of records
+            # with falling levels (one chunk of one call of the reading layer)
+            wk = [[] for _ in range(n)]
+            prev, cur = None, None
+            for lv, qs, _anc, is_c, is_f, rank_, n_c, n_f in walk:
+                if prev is None or lv >= prev:
+                    cur = {}
+                    for i, q in enumerate(qs.tolist()):
+                        j = q - (S - n - 1)
+                        if 0 <= j < n:
+                            cur.setdefault(j, {})
+                            if not wk[j] or wk[j][-1] is not cur[j]:
+                                wk[j].append(cur[j])
+                prev = lv
+                for i, q in enumerate(qs.tolist()):
+                    j = q - (S - n - 1)
+                    if 0 <= j < n and j in cur:
+                        cur[j][lv] = [bool(is_c[0, i, j + 1]), bool(is_f[0, i, j + 1]), int(rank_[0, i, j + 1]),
+                                      int(n_c[0, i]), int(n_f[0, i])]
+
+            def dropped(levels: dict):
+                """The highest level where the token's node was a candidate and not followed; "kept" if followed
+                at every level it was a candidate; "absent" if never a candidate."""
+                if not any(v[0] for v in levels.values()):
+                    return "absent"
+                for lv in sorted(levels, reverse=True):
+                    if levels[lv][0] and not levels[lv][1]:
+                        return lv
+                return "kept"
+
             toks = []
             for j in range(n):
                 # the source of answer token j: positions p0 + j - 1 (context) and p0 + j (the token) = columns j, j + 1
@@ -231,10 +269,13 @@ def main() -> None:
                              "on_other_digit": [round(float((m["tgt"][j].sum(-1) - m["tgt"][j, :, j + 1]
                                                              - m["tgt"][j, :, j]).max()), 4) for m in att],
                              "parts": [{k: round(float(m[k][j].mean()), 4) for k in ("win", "sink", "open", "sum")}
-                                       for m in att]})
+                                       for m in att],
+                             "walk": [{str(k): v for k, v in sorted(p_.items(), reverse=True)} for p_ in wk[j]],
+                             "dropped_at": [dropped(p_) for p_ in wk[j]]})
             rows.append({"depth": d, "at": at, "n": n, "tokens": toks, "all": pred == ans})
             print(f"L={S} depth {d + 1}/{a.depths}: " + " ".join(
-                ("+" if t["right"] else "-") + ("o" if any(t["token_opened"]) else ".") for t in toks), flush=True)
+                ("+" if t["right"] else "-") + ("o" if any(t["token_opened"]) else ".")
+                + (str(t["dropped_at"][-1])[0] if t["dropped_at"] else "") for t in toks), flush=True)
 
         def frac(xs):
             xs = list(xs)
@@ -253,6 +294,14 @@ def main() -> None:
                           "right_when_not_opened": frac(t["right"] for t in no),
                           "mean_tokens_opened": round(sum(sum(t["opened"]) / max(len(t["opened"]), 1) for t in sel)
                                                       / max(len(sel), 1), 1)}
+            if a.walk:  # the last pass: where the walk dropped each token's node, and how often it was right then
+                dr = {}
+                for t in sel:
+                    key = str(t["dropped_at"][-1]) if t["dropped_at"] else "none"
+                    dr.setdefault(key, [0, 0])
+                    dr[key][0] += int(t["right"])
+                    dr[key][1] += 1
+                summ[name]["dropped_at_last_pass_right_of"] = dr
             for lab, grp in (("right", [t for t in sel if t["right"]]), ("wrong", [t for t in sel if not t["right"]])):
                 if grp and grp[0].get("on_token"):
                     mean = lambda f: round(sum(f(t) for t in grp) / len(grp), 4)

@@ -2214,3 +2214,60 @@ def test_the_local_scores_are_the_tables_on_cuda(depth, mode, monkeypatch):
         fin = torch.isfinite(exp)
         torch.testing.assert_close(out[fin], exp[fin], atol=1e-4, rtol=1e-4)
         prev = ids.cpu()
+
+
+@pytest.mark.parametrize("walk", ["plain", "look2_anchor"])
+def test_the_walk_recorder_says_where_a_position_is_dropped(walk, monkeypatch):
+    """WATCH["walk"] (2026-12-28, evaluation only): at each level of the walk down, the node that holds each watched
+    source position, whether it was a candidate and followed, and its rank. Recording changes nothing; the node holds
+    the position; a followed node ranks within the level's bound; a followed node's child that holds the position is
+    a candidate one level down; and with every level followed in full, every candidate holding it is followed."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B, S = doc.shape
+    reads = _reads(tree, B, "two", 24)
+    kw = dict(tree=tree, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=False)
+    if walk == "look2_anchor":
+        monkeypatch.setattr(ct, "ROUTE_LOOK", 2)
+        monkeypatch.setattr(ct, "ROUTE_HEADS", "mass")
+        monkeypatch.setattr(ct, "ROUTE_SHARE", "cand")
+        monkeypatch.setattr(ct, "ROUTE_LOCAL", True)
+        monkeypatch.setattr(ct, "LOCAL_MODE", "anchor")
+    pos = torch.tensor([20, 70, 150, 260, 333])
+    q0 = S - 4
+
+    def recorded():
+        ct.WATCH = {"q0": q0, "pos": pos, "walk": [], "log": []}
+        try:
+            with torch.no_grad():
+                out = ct.tree_read_sparse(q, k, v, reads=reads, **kw)
+            return out, ct.WATCH["walk"]
+        finally:
+            ct.WATCH = None
+
+    with torch.no_grad():
+        plain = ct.tree_read_sparse(q, k, v, reads=reads, **kw)
+    out, rec = recorded()
+    torch.testing.assert_close(out, plain)
+    assert rec and {r[0] for r in rec} == set(range(2, tree.levels + 1))
+    mem = [_members(tree, b) for b in range(B)]
+    seen_follow = False
+    for i, (lv, qs, anc, is_c, is_f, rank, n_c, n_f) in enumerate(rec):
+        lo, hi = tree.span(lv)
+        assert bool((is_f <= is_c).all()) and bool(((rank >= 0) == is_c).all())
+        assert bool((rank < n_c[..., None].clamp_min(1)).all())
+        assert bool((rank[is_f] < 2).all())                                              # "two": two followed a level
+        for b in range(B):
+            for t, p in enumerate(pos.tolist()):
+                a_ = int(anc[b, t])
+                if a_ >= 0:
+                    assert lo <= a_ < hi and bool(mem[b][a_, p]), (lv, b, p, a_)
+        # the next record of the same call is one level down for the same queries
+        if i + 1 < len(rec) and rec[i + 1][0] == lv - 1 and torch.equal(rec[i + 1][1], qs):
+            seen_follow = seen_follow or bool(is_f.any())
+            assert bool((rec[i + 1][3] | ~is_f).all()), lv                               # followed ⇒ candidate below
+    assert seen_follow
+    monkeypatch.setattr(ct, "ROUTE_FOLLOW", {lv: 4096 for lv in range(2, tree.levels + 1)})
+    _, wide = recorded()
+    assert all(bool((r[4] == r[3]).all()) for r in wide)                                  # every candidate followed
+    assert any(bool(r[3].any()) for r in wide)

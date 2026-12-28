@@ -714,6 +714,43 @@ def _watch_mass(logits: list, opens_at: list, n_fixed: int, qp: torch.Tensor) ->
         rec["top_pos"] = po.gather(-1, tv.indices).cpu()
         rec["sum_max"] = (smax if smax is not None else torch.zeros(w.shape[:3], device=w.device)).cpu()
     WATCH["mass"].append((qp[sel].cpu(), rec))
+
+
+@torch.no_grad()
+def _watch_walk(tree: "TreeIndex", codes0: torch.Tensor, lv: int, qp: torch.Tensor, ids_all: torch.Tensor,
+                cand: torch.Tensor, taken: torch.Tensor, score: torch.Tensor) -> None:
+    """(2026-12-28, evaluation only) Where the walk down loses a watched source position. At level `lv` of one call,
+    for the watched queries and each watched position: the level's node that holds it (its ancestor through the
+    parent links; −1: none, e.g. a token of the query's own window or a sink), whether that node was among the query's
+    candidates, whether it was followed, its rank among the candidates by the score the walk chose by (0: the best;
+    −1: not a candidate), and how many candidates and followed nodes the query had. Appends (lv, query positions
+    [n], ancestor [B, T], candidate [B, n, T], followed [B, n, T], rank [B, n, T], candidates [B, n], followed
+    [B, n]) to WATCH["walk"]. scripts/e41_needle_why.py --walk."""
+    sel = qp >= WATCH["q0"]
+    if not bool(sel.any()):
+        return
+    dev = ids_all.device
+    code = codes0[:, WATCH["pos"].to(dev)].long()                                       # [B, T]
+    anc = torch.div(code, 512, rounding_mode="floor").clamp_min(0)                      # level 1: the concept entry
+    good = code >= 0
+    for l_ in range(1, lv):
+        anc = tree.par.gather(1, anc)
+        lo_n, hi_n = tree.span(l_ + 1)
+        good = good & (anc >= lo_n) & (anc < hi_n)
+        anc = torch.where(good, anc, torch.zeros_like(anc))
+    anc = torch.where(good, anc, torch.full_like(anc, -1))
+    ids, cd, tk = ids_all[:, sel], cand[:, sel], taken[:, sel]                          # [B, n, N]
+    sc_ = score[:, sel].float().masked_fill(~cd, -math.inf)
+    hit = (ids[:, :, None, :] == anc[:, None, :, None]) & cd[:, :, None, :] & good[:, None, :, None]  # [B, n, T, N]
+    is_c = hit.any(-1)
+    is_f = (hit & tk[:, :, None, :]).any(-1)
+    mine = sc_[:, :, None, :].masked_fill(~hit, -math.inf).amax(-1)                     # [B, n, T]
+    rank = (sc_[:, :, None, :] > mine[..., None]).sum(-1)
+    rank = torch.where(is_c, rank, torch.full_like(rank, -1))
+    WATCH["walk"].append((lv, qp[sel].cpu(), anc.cpu(), is_c.cpu(), is_f.cpu(), rank.cpu(), cd.sum(-1).cpu(),
+                          (tk & cd).sum(-1).cpu()))
+
+
 ALL = -1  # a "follow" budget: every readable node of the level is followed
 
 
@@ -2401,6 +2438,8 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                         sel = sel & (torch.arange(km, device=dev)[None, None, :] < wq[None, :, None])
                     taken.scatter_(2, top.indices, sel)
                     f_ids, f_ok = ids_all.gather(2, top.indices), sel
+                    if WATCH is not None and "walk" in WATCH:
+                        _watch_walk(tree, gi.codes[0], lv, qp, ids_all, cand, taken, score)
                     if ROUTE_SHARE == "seen" and lgh is not None:  # what this level sets aside joins the total
                         drop = lgh.masked_fill(~(cand & ~taken)[:, :, None, :], -math.inf).logsumexp(-1)
                         seen = drop if seen is None else torch.logsumexp(torch.stack([seen, drop], -1), -1)
