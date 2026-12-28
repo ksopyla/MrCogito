@@ -6784,5 +6784,20 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   The two-level lookahead at 1M (card 0, since 04:03 UTC, ≈ 05:25) says whether two levels add again at 1M what they
   added at 512k (entry 04:04: −0.0076 over one level far).
 
+- **2026-12-28 05:10 UTC, at 1M the two-level lookahead without the scan is 0.030 better than the released scanned read at
+  512k – 1M (3 texts, a direction): two levels add again with one more level above.** `look2 mass ns on lbv2c
+  1048576` (entry 04:04; card 0, 04:03 – 05:07 UTC, ≈ 21 min a text), paired with the release's own read of the 3
+  texts (nats a token, 32k / 64k / 128k / 256k – 512k / 512k – 1M):
+  - against the release: +0.0034 / +0.0030 / −0.0016 / −0.0097 [−0.0136, −0.0071] / **−0.0304 [−0.0371, −0.0251]**,
+    better on 3 of 3 texts in both far buckets;
+  - against the one-level lookahead: +0.0000 / −0.0005 / −0.0045 / −0.0034 / −0.0062 [−0.0085, −0.0044] (3 of 3
+    better from 64k on); against the own estimate: −0.0064 / −0.0099 / −0.0229 / −0.0189 / −0.0267.
+  At 1M the tree has one level more than at 512k (six), and two levels of lookahead still add over one what they
+  added at 512k (−0.0076 there, −0.0062 here); the gain over the scan grows with the length read (12 texts at 512k:
+  −0.0105 at 256k – 512k; these 3: −0.0097 there and −0.0304 at 512k – 1M). Near (32k – 64k) the scan still adds
+  0.003. The read for 10M is a walk that ranks nodes by the mass two levels under them, no scan; what is missing is
+  the walk itself (the lookahead here is computed over every node, ≈ 21 min a text at 1M; the walk scores ≈ 64 × 64
+  entries a level a query and does not grow with the length) and a model trained with that read.
+
 ## Result
 <Filled in after, by experiment-track.>
