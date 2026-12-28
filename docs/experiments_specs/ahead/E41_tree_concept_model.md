@@ -7008,6 +7008,28 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   level share's 53, below the release's 49); **the length is the cause** if it gets at least 51; between, both. If the
   share is the cause, 2M is rerun with the level share (the table: the 1M planted-number read peaked at 7.9 GB) and the
   per-branch scoring needs each level's total or a stand-in for it before it can replace the table.
+- **2026-12-28 18:42 UTC, the 1M check: the candidates' share costs 2 later digits (51 of 56 against 53), so by the
+  17:56 marks the length is the cause; the walk's first cut moves up a level at 2M, and a widened walk is queued.**
+  Test time. Planted numbers at 1M, per branch with the candidates' share (3f5bba2a, the 08:07 entry's rows): 4 whole
+  numbers of 8 (the level share: 6; the release: 2), 51 later digits of 56 (53; 49); 594 – 618 s a row (the table's
+  walk 1,443 – 1,838 s, the release 302 – 304 s), peak 7.2 GB.
+  **Why 2M.** Blocks of 512 tokens, fan 8, 16 nodes a container: a level-5 node holds ≈ 4k concepts (512 blocks), a
+  level-6 container closes at 4,096 blocks (2M). At 1M the level-5 nodes a query may read are ≤ 48 (3 closed
+  containers), all followed under the bound of 64; the first cut is at level 4 (64 of ≈ 500 nodes of ≈ 512 concepts).
+  At 2M they are ≈ 112 (7 closed containers): the walk keeps 64 of them, a cut among nodes of ≈ 4k concepts, scored
+  two levels down (level-3 own estimates), where one planted number is a small part of a node's mass. The release's
+  scan opens tokens from the best concepts of the whole row, past the walk, so it loses less (49 → 40).
+  **Built (claude/tree-route-heads):** 9a1b6417 `ROUTE_SHARE` "seen" (each head's total: the candidates' mass plus
+  what the walk set aside above; with exact masses the level's total, so it reads as the level's share; at the
+  candidates only), 70f98287 `ROUTE_FOLLOW` (`TREE_ROUTE_FOLLOW="5:4096,6:4096"`: chosen levels wider than the read's
+  bound). 203 pass on the CPU; Odra's checkout moved to 70f98287 after the 4M runs were stopped (by PID, 5 minutes
+  in), the CUDA tests and the 1M timing of a6fbb274's one-graph batches queued on card 0 (`prof_local3.sh`).
+  **Queued (Odra cards 2 then 0, 18:41 UTC; `Cache/ops/needle_route4.sh`):** planted numbers at 2M, per branch with
+  the candidates' share, levels 5 and 6 followed in full (`far/out/N22n128p16ns_look2mass_anchor_w56_L2097152_d8_…`),
+  then the release at 4M. Marks, set now: **the top cut is the cause** if the widened walk gets at least 46 later
+  digits of 56 at 2M (near its 51 at 1M, above the release's 40); **not the cause** if at most 30 (within 6 of 24);
+  between, in part. If it is the cause, the walk's width has to grow at the levels whose nodes are large (a rule by
+  node size, not a fixed 64), and "seen" is tested on top of it.
 
 ## Result
 <Filled in after, by experiment-track.>
