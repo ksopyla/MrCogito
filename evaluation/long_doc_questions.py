@@ -441,19 +441,22 @@ def cmd_parity(a) -> None:
         t0 = time.time()
         hf = fresh_states(model, row, len(w))
         fresh_s = time.time() - t0
-        with ct.read_settings({"CHUNK_MAX": small}):
-            hy = fresh_states(model, row, len(w))
         r = {"qid": it["qid"], "kind": it["kind"], "dtype": a.dtype, "length": L, "fresh_s": round(fresh_s, 1),
-             "answer_kept": score_answer(model, hk, w, n, it["a_mask"]),
+             "fast_read": not a.reference_read, "answer_kept": score_answer(model, hk, w, n, it["a_mask"]),
              "answer_fresh": score_answer(model, hf, w, n, it["a_mask"]),
-             "answer_yardstick": score_answer(model, hy, w, n, it["a_mask"]),
-             "window_kept_vs_fresh": compare(model, hf, hk, w), "window_yardstick": compare(model, hf, hy, w)}
+             "window_kept_vs_fresh": compare(model, hf, hk, w),
+             "max_state_diff": round(float((hk.float() - hf.float()).abs().max()), 6)}
+        if not a.no_yardstick:
+            with ct.read_settings({"CHUNK_MAX": small}):
+                hy = fresh_states(model, row, len(w))
+            r["answer_yardstick"] = score_answer(model, hy, w, n, it["a_mask"])
+            r["window_yardstick"] = compare(model, hf, hy, w)
         with outp.open("a") as fh:
             fh.write(json.dumps(r) + "\n")
         log(f"{it['qid']}: kept/fresh answer tokens same "
             f"{sum(int(x == y) for x, y in zip(r['answer_kept']['pred'], r['answer_fresh']['pred']))}/{n}, window "
-            f"{r['window_kept_vs_fresh']['same']}/{r['window_kept_vs_fresh']['positions']} (yardstick "
-            f"{r['window_yardstick']['same']})")
+            f"{r['window_kept_vs_fresh']['same']}/{r['window_kept_vs_fresh']['positions']}, max state diff "
+            f"{r['max_state_diff']} (yardstick {r.get('window_yardstick', {}).get('same')})")
 
 
 # ---------------------------------------------------------------- every question inside one row (the 10M design)
@@ -538,6 +541,7 @@ def main() -> None:
     p = sub.choices["parity"]
     p.add_argument("--set", required=True)
     p.add_argument("--per_kind", type=int, default=2)
+    p.add_argument("--no_yardstick", action="store_true", help="skip the quarter-chunk read (fp32: exact is the bar)")
     m = sub.choices["multirow"]
     m.add_argument("--set", required=True)
     m.add_argument("--kinds", default=",".join(qb.KINDS))

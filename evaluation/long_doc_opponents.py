@@ -9,7 +9,8 @@ the text is then re-tokenized, as scripts/e41_long_needle_hf.py does) answers th
            text and the question: the honest rival at 10M, since search costs nothing per token of text.
 Each with the three reference points of our model (floor: the clean text; ceiling: the evidence in the near text;
 score: the planted text), scored teacher-forced in the opponent's own tokens. The gist kinds (g_next, g_loss) are
-asked with the last window only (search has no query for them), of the text's own end and of another text's end.
+asked with the last window only (search has no query for them): the contiguous tokens before each passage, all of
+them the document's own; a swapped far past is out of its reach.
 Runs without our model code (numpy, torch, transformers).
 
   python evaluation/long_doc_opponents.py --model HuggingFaceTB/SmolLM2-135M --sets SETS/a_524288,SETS/b_524288 \\
@@ -78,7 +79,7 @@ def main() -> None:
     ap.add_argument("--passage", type=int, default=128)
     ap.add_argument("--modes", default="last,bm25")
     ap.add_argument("--refs", default="floor,ceiling,score")
-    ap.add_argument("--gist", action="store_true", help="also the gist kinds (last window, own and swapped)")
+    ap.add_argument("--gist", action="store_true", help="also the gist kinds (its last window)")
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--limit", type=int, default=0)
@@ -182,33 +183,29 @@ def main() -> None:
                         r["evidence_total"] = len(it["ev_ids"])
                     rows.append(r)
         if a.gist and meta["natural"]:
-            partner = get(sets[(si + 1) % len(sets)]) if len(sets) > 1 else None
-            for ref, own in (("own", s), ("swapped", partner)):
-                if own is None:
-                    continue
-                head = own["clean"][:own["meta"]["P"]]
-                g = s["gist"]
-                near = ids_of(s["clean"][g["loss_from"] - g["loss_ctx"]:g["loss_from"]])
-                ids = ids_of(s["clean"][g["loss_from"]:g["loss_from"] + g["loss_len"]])
-                room = max(0, W - len(near) - len(ids) - 1)
-                ctx = (ids_of(head[-room:])[-room:] if room else []) + near
-                lg = states_logits(ctx, ids)[:-1]
-                nll = torch.nn.functional.cross_entropy(lg, torch.tensor(ids, device=lg.device))
-                rows.append({"text": meta["text"], "length": L, "qid": "g_loss", "kind": "g_loss", "ref": ref,
-                             "model": a.model, "mode": "last", "nll": round(float(nll), 5)})
-                for i, c in enumerate(g["next"]):
-                    cx = ids_of(s["clean"][c["ctx_from"]:c["cut"]])
-                    lps = []
-                    for st in c["cands"]:
-                        cand = ids_of(s["clean"][st:st + c["cand_len"]])
-                        room = max(0, W - len(cx) - len(cand) - 1)
-                        far = ids_of(head[-room:])[-room:] if room else []
-                        lg = states_logits(far + cx, cand)[:-1]
-                        lps.append(float(torch.log_softmax(lg, -1)[torch.arange(len(cand)),
-                                                                     torch.tensor(cand, device=lg.device)].sum()))
-                    rows.append({"text": meta["text"], "length": L, "qid": f"g_next-{i:03d}", "kind": "g_next",
-                                 "ref": ref, "model": a.model, "mode": "last",
-                                 "right": int(int(np.argmax(lps)) == c["right"])})
+            # its last window, contiguous, before each scored token: everything older is out of its reach, so a
+            # swapped far past would change nothing (one row each, ref "own")
+            g = s["gist"]
+            tgt = ids_of(s["clean"][g["loss_from"]:g["loss_from"] + g["loss_len"]])
+            room = W - len(tgt) - 1
+            ctx = ids_of(s["clean"][max(0, g["loss_from"] - room):g["loss_from"]])[-room:]
+            lg = states_logits(ctx, tgt)[:-1]
+            nll = torch.nn.functional.cross_entropy(lg, torch.tensor(tgt, device=lg.device), reduction="none")
+            rows.append({"text": meta["text"], "length": L, "qid": "g_loss", "kind": "g_loss", "ref": "own",
+                         "model": a.model, "mode": "last", "nll": round(float(nll.mean()), 5),
+                         "nll_last_half": round(float(nll[len(nll) // 2:].mean()), 5), "seen": len(ctx) + len(tgt)})
+            for i, c in enumerate(g["next"]):
+                lps = []
+                for st in c["cands"]:
+                    cand = ids_of(s["clean"][st:st + c["cand_len"]])
+                    room = W - len(cand) - 1
+                    cx = ids_of(s["clean"][max(0, c["cut"] - room):c["cut"]])[-room:]
+                    lg = states_logits(cx, cand)[:-1]
+                    lps.append(float(torch.log_softmax(lg, -1)[torch.arange(len(cand)),
+                                                                 torch.tensor(cand, device=lg.device)].sum()))
+                rows.append({"text": meta["text"], "length": L, "qid": f"g_next-{i:03d}", "kind": "g_next",
+                             "ref": "own", "model": a.model, "mode": "last",
+                             "right": int(int(np.argmax(lps)) == c["right"])})
         with outp.open("a") as fh:
             for r in rows:
                 fh.write(json.dumps(r) + "\n")
