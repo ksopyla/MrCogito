@@ -14,6 +14,7 @@ What must hold:
 from __future__ import annotations
 
 import copy
+import dataclasses
 import math
 
 import pytest
@@ -1925,3 +1926,48 @@ def test_route_switches_from_environment():
     assert r.returncode == 0 and r.stdout.split() == ["False", "max"]
     assert run({"TREE_ROUTE_HEADS": "sum"}).returncode != 0
     assert run({"TREE_ROUTE_LOOK": "-1"}).returncode != 0
+
+
+def _exact_inputs(seed=21):
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=seed)
+    tree = _tree(k, v, x, doc, sink)
+    B, S, h, d = q.shape
+    C1 = tree.n_concepts
+    qa = torch.cat([q, (q ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
+    keys1 = torch.cat([tree.key[:, :C1].float() / math.sqrt(d), tree.var[:, :C1, None]], -1).transpose(1, 2)
+    keysn = torch.cat([tree.key[:, C1:].float() / math.sqrt(d), tree.var[:, C1:, None]], -1).transpose(1, 2)
+    logn = torch.where(tree.n > 0, tree.n.clamp_min(1.0).log(), torch.zeros_like(tree.n))
+    return qa, torch.arange(S), doc, tree, keys1, keysn, logn
+
+
+@pytest.mark.parametrize("pool", ["max", "mass"])
+@pytest.mark.parametrize("depth", [0, 2])
+def test_the_fused_concept_sums_give_the_eager_table(pool, depth, monkeypatch):
+    """`EXACT_COMPILE` (2026-12-28): the path that hands each head's concept scores and first sums to one function
+    (`_concept_sums`, compiled on CUDA) gives the eager table; here run eagerly on the CPU, the plumbing only."""
+    qa, qp, doc, tree, keys1, keysn, logn = _exact_inputs()
+    kw = dict(keys_nodes=keysn, depth=depth) if depth else {}
+    monkeypatch.setattr(ct, "EXACT_ELEMS", 3 * tree.n_concepts)                          # several query slices
+    ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool, **kw)
+    monkeypatch.setattr(ct, "_fused_exact", lambda t: True)
+    monkeypatch.setattr(ct, "_concept_sums_compiled", lambda: ct._concept_sums)
+    out = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool, **kw)
+    assert torch.equal(torch.isfinite(out), torch.isfinite(ref))
+    fin = torch.isfinite(ref)
+    torch.testing.assert_close(out[fin], ref[fin], atol=1e-5, rtol=1e-5)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="torch.compile of the concept sums runs on CUDA")
+@pytest.mark.parametrize("pool", ["max", "mass"])
+def test_the_compiled_concept_sums_give_the_eager_table_on_cuda(pool, monkeypatch):
+    qa, qp, doc, tree, keys1, keysn, logn = (t.cuda() if torch.is_tensor(t) else t for t in _exact_inputs())
+    tree = dataclasses.replace(tree, **{f.name: getattr(tree, f.name).cuda() for f in dataclasses.fields(tree)
+                                        if torch.is_tensor(getattr(tree, f.name))})
+    kw = dict(keys_nodes=keysn, depth=2)
+    monkeypatch.setattr(ct, "EXACT_COMPILE", False)
+    ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool, **kw)
+    monkeypatch.setattr(ct, "EXACT_COMPILE", True)
+    out = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, pool, **kw)
+    assert torch.equal(torch.isfinite(out), torch.isfinite(ref))
+    fin = torch.isfinite(ref)
+    torch.testing.assert_close(out[fin], ref[fin], atol=1e-4, rtol=1e-4)

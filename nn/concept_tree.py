@@ -94,6 +94,11 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
 # logits are unchanged; only which nodes are followed. `EXACT_ELEMS`: concept scores held at once.
 ROUTE_EXACT = False
 EXACT_ELEMS = 1 << 25
+# `EXACT_COMPILE` (2026-12-28): on CUDA, each head's concept scores and their sums into the level-2 nodes run as one
+# torch.compile'd function (`_concept_sums`): the visibility, the size term, the log-sum-exp and the scatter fuse
+# into two passes over the [queries, concepts] table instead of about ten. The same numbers up to float rounding.
+# TREE_EXACT_COMPILE=0 keeps the eager path.
+EXACT_COMPILE = os.environ.get("TREE_EXACT_COMPILE", "1").strip() not in ("0", "")
 # The lookahead ranking (2026-12-27, the same kind of switch): a node is followed by the mass its children's own
 # estimates hold (log Σ exp of each child's log n + q·key/√d + |q|² σ²/2d), one level down instead of all the way
 # to the concepts; at level 2 the children are the concepts, so it equals the exact ranking there. The read the
@@ -209,6 +214,31 @@ def box_node_score(q: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "T
 
 
 @torch.no_grad()
+def _concept_sums(qh: torch.Tensor, keys1: torch.Tensor, ln1: torch.Tensor, frm1: torch.Tensor, n1: torch.Tensor,
+                  doc1: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, place: torch.Tensor,
+                  n_out: int) -> torch.Tensor:
+    """One head's exact mass of each level-2 node. qh [B, s, d (+1)] the queries, keys1 [B, d (+1), C1] the concepts'
+    keys / √d (and variances), ln1 / frm1 / n1 / doc1 [B, C1] the concepts' log sizes, first readers, sizes and
+    documents, qpp [s] / qdd [B, s] the queries' positions and documents, place [B, C1] each concept's node among
+    level 2 (−1: none) → [B, s, n_out]: log Σ exp of (q·k + log n) over the node's concepts the query may read."""
+    vis = (frm1[:, None, :] <= qpp[None, :, None]) & (n1[:, None, :] > 0) & (doc1[:, None, :] == qdd[..., None])
+    x = (torch.bmm(qh, keys1) + ln1[:, None, :]).masked_fill(~vis, -math.inf)
+    return _lse_into(x, place, n_out)
+
+
+_COMPILED: dict = {}
+
+
+def _concept_sums_compiled():
+    if "sums" not in _COMPILED:
+        _COMPILED["sums"] = torch.compile(_concept_sums, dynamic=True)
+    return _COMPILED["sums"]
+
+
+def _fused_exact(qa: torch.Tensor) -> bool:
+    return bool(EXACT_COMPILE) and qa.is_cuda
+
+
 def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
                     logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None,
                     depth: int = 1) -> torch.Tensor:
@@ -234,6 +264,11 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         p = tree.par[:, lo_c:hi_c] - off[lv - 1]
         plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
     sub = max(1, min(ch, EXACT_ELEMS // max(C1, 1)))
+    fused = _fused_exact(qa)
+    if fused:
+        sums = _concept_sums_compiled()
+        c1 = tuple(t[:, :C1].contiguous() for t in (logn, tree.frm, tree.n, tree.doc))
+        keys1 = keys1.contiguous()
     for a0 in range(0, ch, sub):
         a1 = min(ch, a0 + sub)
         qs, qpp, qdd = qa[:, a0:a1].float(), qp[a0:a1], qd[:, a0:a1]
@@ -242,16 +277,23 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
             return ((tree.frm[:, None, lo:hi] <= qpp[None, :, None]) & (tree.n[:, None, lo:hi] > 0)
                     & (tree.doc[:, None, lo:hi] == qdd[..., None]))
 
-        vis1 = may(0, C1)
+        vis1 = None if fused else may(0, C1)
         vis = [may(off[lv - 1], off[lv]) for lv in range(2, Lv + 1)]
         pooled = None
         with torch.autocast(device_type=qa.device.type, enabled=False):
             for hh in range(h):
-                x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
                 lvl = []
                 for i, lv in enumerate(range(2, Lv + 1)):
+                    if i == 0 and fused:  # the concepts' scores and their first sums, fused (`EXACT_COMPILE`)
+                        x = sums(qs[:, :, hh].contiguous(), keys1, *c1, qpp.contiguous(), qdd.contiguous(), plc[2],
+                                 off[2] - off[1])
+                    elif i == 0:
+                        x = (torch.bmm(qs[:, :, hh], keys1) + logn[:, None, :C1]).masked_fill(~vis1, -math.inf)
+                        x = _lse_into(x, plc[2], off[2] - off[1])
+                    else:
+                        x = _lse_into(x, plc[lv], off[lv] - off[lv - 1])
                     # a node the query may not read yet has no readable parent either: drop it on the way up
-                    x = _lse_into(x, plc[lv], off[lv] - off[lv - 1]).masked_fill(~vis[i], -math.inf)
+                    x = x.masked_fill(~vis[i], -math.inf)
                     lvl.append(x)
                 if keys_nodes is not None:  # `depth` levels down: the descendants' own estimates, summed up
                     own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
