@@ -266,6 +266,7 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         plc[lv] = torch.where(tree.pfrm[:, lo_c:hi_c] < BIG, p, torch.full_like(p, -1))
     sub = max(1, min(ch, EXACT_ELEMS // max(C1, 1)))
     fused = _fused_exact(qa)
+    top = Lv if keys_nodes is None else min(Lv, depth + 1)  # the levels whose exact mass is used
     ar1 = torch.arange(C1, device=qa.device)
     if fused:
         sums = _concept_sums_compiled()
@@ -287,45 +288,47 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
         k1h, p2h = keys1[:, :, :hi], plc[2][:, :hi]
         if fused:
             k1h, p2h, c1h = k1h.contiguous(), p2h.contiguous(), tuple(t[:, :hi].contiguous() for t in c1)
-        pooled = None
+        # every head at once from the level-2 sums up (2026-12-28: a loop over the heads was mostly per-call overhead
+        # in training); the levels' tables are [B, s, h, nodes], a row per query and head
+        s_ = a1 - a0
         with torch.autocast(device_type=qa.device.type, enabled=False):
-            for hh in range(h):
-                lvl = []
+            if fused:  # the concepts' scores and their first sums, fused (`EXACT_COMPILE`), a head at a time
+                x = torch.stack([sums(qs[:, :, hh].contiguous(), k1h, *c1h, qpp.contiguous(), qdd.contiguous(), p2h,
+                                      off[2] - off[1]) for hh in range(h)], 2)
+            else:
+                x = torch.stack([_lse_into((torch.bmm(qs[:, :, hh], k1h) + logn[:, None, :hi]).masked_fill(
+                    ~vis1, -math.inf), p2h, off[2] - off[1]) for hh in range(h)], 2)
+            # a node the query may not read yet has no readable parent either: drop it on the way up
+            x = x.masked_fill(~vis[0][:, :, None, :], -math.inf)
+            lvl = [x]
+            for lv in range(3, top + 1):
+                n_lv = off[lv] - off[lv - 1]
+                x = _lse_into(x.flatten(1, 2), plc[lv], n_lv).view(B, s_, h, n_lv)
+                x = x.masked_fill(~vis[lv - 2][:, :, None, :], -math.inf)
+                lvl.append(x)
+            if keys_nodes is not None:  # `depth` levels down: the descendants' own estimates, summed up
+                own = (torch.bmm(qs.flatten(1, 2), keys_nodes) + logn[:, None, C1:]).view(B, s_, h, E - C1)
+                look = []
                 for i, lv in enumerate(range(2, Lv + 1)):
-                    if i == 0 and fused:  # the concepts' scores and their first sums, fused (`EXACT_COMPILE`)
-                        x = sums(qs[:, :, hh].contiguous(), k1h, *c1h, qpp.contiguous(), qdd.contiguous(), p2h,
-                                 off[2] - off[1])
-                    elif i == 0:
-                        x = (torch.bmm(qs[:, :, hh], k1h) + logn[:, None, :hi]).masked_fill(~vis1, -math.inf)
-                        x = _lse_into(x, p2h, off[2] - off[1])
-                    else:
-                        x = _lse_into(x, plc[lv], off[lv] - off[lv - 1])
-                    # a node the query may not read yet has no readable parent either: drop it on the way up
-                    x = x.masked_fill(~vis[i], -math.inf)
-                    lvl.append(x)
-                if keys_nodes is not None:  # `depth` levels down: the descendants' own estimates, summed up
-                    own = torch.bmm(qs[:, :, hh], keys_nodes) + logn[:, None, C1:]
-                    look = []
-                    for i, lv in enumerate(range(2, Lv + 1)):
-                        b = lv - depth
-                        if b <= 1:  # the concepts themselves: the exact mass
-                            look.append(lvl[i])
-                            continue
-                        t = own[..., off[b - 1] - C1:off[b] - C1].masked_fill(~vis[b - 2], -math.inf)
-                        for m in range(b + 1, lv + 1):
-                            t = _lse_into(t, plc[m], off[m] - off[m - 1]).masked_fill(~vis[m - 2], -math.inf)
-                        look.append(t)
-                    lvl = look
-                if pool == "max":
-                    ex = torch.cat(lvl, -1)
-                    pooled = ex if pooled is None else torch.maximum(pooled, ex)
-                else:
-                    sh = []
-                    for t in lvl:
-                        z = torch.logsumexp(t, -1, keepdim=True)
-                        sh.append(t - torch.where(torch.isfinite(z), z, torch.zeros_like(z)))
-                    sh = torch.cat(sh, -1)
-                    pooled = sh if pooled is None else torch.logaddexp(pooled, sh)
+                    b = lv - depth
+                    if b <= 1:  # the concepts themselves: the exact mass
+                        look.append(lvl[i])
+                        continue
+                    t = own[..., off[b - 1] - C1:off[b] - C1].masked_fill(~vis[b - 2][:, :, None, :], -math.inf)
+                    for m in range(b + 1, lv + 1):
+                        n_m = off[m] - off[m - 1]
+                        t = _lse_into(t.flatten(1, 2), plc[m], n_m).view(B, s_, h, n_m)
+                        t = t.masked_fill(~vis[m - 2][:, :, None, :], -math.inf)
+                    look.append(t)
+                lvl = look
+            if pool == "max":
+                pooled = torch.cat(lvl, -1).amax(2)
+            else:
+                sh = []
+                for t in lvl:
+                    z = torch.logsumexp(t, -1, keepdim=True)
+                    sh.append(t - torch.where(torch.isfinite(z), z, torch.zeros_like(z)))
+                pooled = torch.logsumexp(torch.cat(sh, -1), 2)
         out[:, a0:a1] = pooled
     return out
 
