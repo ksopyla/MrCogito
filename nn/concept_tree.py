@@ -153,6 +153,19 @@ ROUTE_BOX = False
 # query at position p follows at most floor(base · max(1, p / ref)) nodes a level, within the read's own bound
 # (`tree_follow`, which must be the largest it may reach). None: the read's own bound for every query.
 ROUTE_WIDTH: Optional[tuple] = None
+# Per-level widths (2026-12-28, a test-time switch of `tree_read_sparse`): {level: n} — at that level every query may
+# follow n nodes instead of the read's own bound. The walk's first cut moves up a level each time the text grows 8×
+# (at 2M the 64 followed nodes are 64 of ≈ 112 at level 5, whose nodes hold ≈ 4k concepts each, where at 1M every
+# level-5 node is followed): this widens chosen levels only. TREE_ROUTE_FOLLOW="5:4096,6:4096" sets it.
+ROUTE_FOLLOW: Optional[dict] = None
+if os.environ.get("TREE_ROUTE_FOLLOW", "").strip():
+    try:
+        ROUTE_FOLLOW = {int(a): int(b) for a, b in (p.split(":") for p in os.environ["TREE_ROUTE_FOLLOW"].split(","))}
+    except ValueError:
+        raise ValueError(f"TREE_ROUTE_FOLLOW: level:n pairs, not {os.environ['TREE_ROUTE_FOLLOW']!r}") from None
+    if any(a < 2 or b < 1 for a, b in ROUTE_FOLLOW.items()):
+        raise ValueError(f"TREE_ROUTE_FOLLOW: levels ≥ 2 and widths ≥ 1, not {ROUTE_FOLLOW}")
+    print(f"concept_tree: ROUTE_FOLLOW = {ROUTE_FOLLOW} (from the environment)", file=sys.stderr)
 
 
 def _lse_into(x: torch.Tensor, place: torch.Tensor, n_out: int) -> torch.Tensor:
@@ -1734,6 +1747,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     logrho = summary_log_scale(ds, S, blk, sum_len) if summaries else None
     wide = tree.val_h is not None
     fol = reads.follow
+    if ROUTE_FOLLOW:  # chosen levels wider than the read's own bound (a test-time switch)
+        fol = fol.clone()
+        for lv_, n_ in ROUTE_FOLLOW.items():
+            if 2 <= lv_ <= L:
+                fol[:, lv_] = int(n_)
     kmax = [0, 0] + [int(fol[:, lv].max()) for lv in range(2, L + 1)]
     logn = torch.where(tree.n > 0, tree.n.clamp_min(1.0).log(), torch.zeros_like(tree.n)).detach().float()
     var = tree.var.detach().float()

@@ -1938,6 +1938,33 @@ def test_route_switches_from_environment():
     r = run({"TREE_ROUTE_LOCAL": "anchor"})
     assert r.returncode == 0 and r.stdout.split() == ["True", "anchor"] and "ROUTE_LOCAL = anchor" in r.stderr
     assert run({}).stdout.split() == ["False", "group"]
+    code = "import nn.concept_tree as ct; print(ct.ROUTE_FOLLOW)"
+    r = run({"TREE_ROUTE_FOLLOW": "5:4096,6:4096"})
+    assert r.returncode == 0 and r.stdout.strip() == "{5: 4096, 6: 4096}" and "ROUTE_FOLLOW = " in r.stderr
+    assert run({}).stdout.strip() == "None"
+    assert run({"TREE_ROUTE_FOLLOW": "5"}).returncode != 0
+    assert run({"TREE_ROUTE_FOLLOW": "1:64"}).returncode != 0
+
+
+def test_wider_chosen_levels(monkeypatch):
+    """`ROUTE_FOLLOW` (2026-12-28, test time): {level: n} widens the walk at those levels only — the read of a row
+    whose own bound is n there; another read than the bound's."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    reads = _reads(tree, B, "two", 24)
+    kw = dict(tree=tree, doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24, width=12, scan=False)
+    with torch.no_grad():
+        base = ct.tree_read_sparse(q, k, v, reads=reads, **kw)
+        for lv in (2, tree.levels - 1):                                                  # the top: ≤ 2 nodes
+            f = reads.follow.clone()
+            f[:, lv] = 9
+            ref = ct.tree_read_sparse(q, k, v, reads=RowReads(follow=f, cap=reads.cap, descent=reads.descent), **kw)
+            monkeypatch.setattr(ct, "ROUTE_FOLLOW", {lv: 9, tree.levels + 3: 9})
+            out = ct.tree_read_sparse(q, k, v, reads=reads, **kw)
+            monkeypatch.setattr(ct, "ROUTE_FOLLOW", None)
+            torch.testing.assert_close(out, ref)
+            assert not torch.allclose(out, base, atol=1e-3)
 
 
 def _exact_inputs(seed=21):
