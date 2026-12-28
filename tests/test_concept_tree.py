@@ -1925,3 +1925,23 @@ def test_route_switches_from_environment():
     assert r.returncode == 0 and r.stdout.split() == ["False", "max"]
     assert run({"TREE_ROUTE_HEADS": "sum"}).returncode != 0
     assert run({"TREE_ROUTE_LOOK": "-1"}).returncode != 0
+
+
+def test_grouped_sums_equal_the_scatter_sums():
+    """The scoring step's sums up the tree (2026-12-28): a gather and a reshape over each node's children
+    (`_group_index`, `_lse_group`) give the scatter's log-sum-exp (`_lse_into`), with uneven groups, children with no
+    parent, nodes with no child and absent scores."""
+    g = torch.Generator().manual_seed(5)
+    B, s, M, n = 2, 3, 40, 9
+    place = torch.randint(-1, n - 1, (B, M), generator=g)                    # the last node has no child
+    x = torch.randn(B, s, M, generator=g) * 5
+    x[x < -6] = -math.inf
+    idx = ct._group_index(place, n)
+    assert idx.shape[:2] == (B, n)
+    for b in range(B):
+        for j in range(n):
+            got = sorted(int(c) for c in idx[b, j] if c >= 0)
+            assert got == [c for c in range(M) if int(place[b, c]) == j]
+    out = ct._lse_group(x, idx)
+    torch.testing.assert_close(out, ct._lse_into(x, place, n))
+    assert torch.isneginf(out[..., n - 1]).all()
