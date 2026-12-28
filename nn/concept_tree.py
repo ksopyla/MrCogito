@@ -349,7 +349,7 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     return out
 
 
-LOCAL_ELEMS = 1 << 26  # `local_node_mass`: query rows × heads × descendants a product at most
+LOCAL_ELEMS = 1 << 27  # `local_node_mass`: query rows × descendants a product (one head) at most
 
 
 def _kids_of(kids: dict, tree: "TreeIndex", bi: int, ids: torch.Tensor, lv: int) -> tuple:
@@ -364,62 +364,96 @@ def _kids_of(kids: dict, tree: "TreeIndex", bi: int, ids: torch.Tensor, lv: int)
     return order[bi, st[par] + j], par
 
 
+def _nested_mass(qa: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, tree: "TreeIndex", bi: int, chain: list,
+                 keys_b: torch.Tensor, logn: torch.Tensor, sums) -> list:
+    """The mass of each chain node from its bottom-level descendants' own estimates, as `exact_node_mass` sums it:
+    the bottom's own estimates (keys_b [d (+1), n_b]: the chain's last nodes' keys) masked where the query may not
+    read them, summed into their parents, masked, summed up again … chain [(nodes, index one level up)] from the top
+    level down (`_kids_of`); qa [s, h, d (+1)], qpp [s], qdd [s] → one table [s, h, n] per chain level from the
+    bottom's parents up to the top."""
+    s, h = qa.shape[:2]
+    nb, pb = chain[-1]
+    n_up = chain[-2][0].shape[0]
+    if nb.numel() == 0:
+        x = torch.full((s, h, n_up), -math.inf, device=qa.device)
+    else:
+        kb = keys_b[None].contiguous()
+        ln, fr, nn_, dc = (t[bi, nb][None].contiguous() for t in (logn, tree.frm, tree.n, tree.doc))
+        pl = pb[None].contiguous()
+        x = torch.stack([sums(qa[None, :, hh].contiguous(), kb, ln, fr, nn_, dc, qpp, qdd[None], pl, n_up)[0]
+                         for hh in range(h)], 1)                                         # [s, h, n_up]
+    tabs = []
+    for i in range(len(chain) - 2, -1, -1):
+        nodes = chain[i][0]
+        vis = ((tree.frm[bi, nodes][None] <= qpp[:, None]) & (tree.n[bi, nodes][None] > 0)
+               & (tree.doc[bi, nodes][None] == qdd[:, None]))
+        x = x.masked_fill(~vis[:, None, :], -math.inf)
+        tabs.append(x)
+        if i:
+            n_up = chain[i - 1][0].shape[0]
+            x = _lse_into(x.flatten(0, 1)[None], chain[i][1][None], n_up)[0].view(s, h, n_up)
+    return tabs
+
+
 @torch.no_grad()
 def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
                     keys_nodes: torch.Tensor, logn: torch.Tensor, kids: dict, ids: torch.Tensor, ok: torch.Tensor,
-                    lv: int, depth: int) -> torch.Tensor:
+                    lv: int, depth: int, cache: Optional[dict] = None) -> torch.Tensor:
     """`exact_node_mass` with `keys_nodes` (pool "none") at the candidates only (`ROUTE_LOCAL`, 2026-12-28): for the
     candidates `ids` [B, s, N] of level lv ≥ 2 (`ok` [B, s, N] the real ones), each head's mass of each: log Σ exp of
     its descendants' own estimates `depth` levels down (the concepts' where that reaches them), each descendant and
     every node between it and the candidate readable by the query → [B, s, h, N] fp32, −inf where none or not ok.
-    The queries of a slice share one product over the union of their candidates' subtrees, so the cost follows
-    the candidates (≈ 64 descendants each with two levels), not the length; a slice whose union is too large for
-    `LOCAL_ELEMS` is halved. qa [B, s, h, d (+1)], qp [s], qd [B, s], keys1 [B, d (+1), C1], keys_nodes
-    [B, d (+1), E − C1], logn [B, E], kids `sparse_index(tree)["kids"]`."""
+    The queries share one product over the union of their candidates' subtrees (2026-12-28: a chunk's queries need
+    nearly the same ones, ≈ 26k concepts a query at level 3 and 30k for 2,000 queries at 512k), so the cost follows
+    the candidates, not the length; the queries are sliced past `LOCAL_ELEMS`. With `cache` (a dict kept for one chunk
+    of queries, the levels scored top down) the exact tables of the levels under a level summed from the concepts are
+    kept and the next level's candidates read from them (its candidates are the children of the nodes followed).
+    qa [B, s, h, d (+1)], qp [s], qd [B, s], keys1 [B, d (+1), C1], keys_nodes [B, d (+1), E − C1], logn [B, E], kids
+    `sparse_index(tree)["kids"]`."""
     B, s, h = qa.shape[:3]
     N = ids.shape[-1]
     C1 = int(tree.off[1])
     b_lv = max(lv - int(depth), 1)
     out = torch.full((B, s, h, N), -math.inf, device=qa.device)
-
-    def may(bi, x, qpp, qdd):  # [n] nodes → [s', n] readable by each query
-        return (tree.frm[bi, x][None] <= qpp[:, None]) & (tree.n[bi, x][None] > 0) & (tree.doc[bi, x][None] == qdd[:, None])
-
-    def part(bi, a0, a1):
-        sel = ok[bi, a0:a1]
-        U = torch.unique(ids[bi, a0:a1][sel])                                            # sorted
-        if U.numel() == 0:
-            return
-        nodes, root = U, torch.arange(U.shape[0], device=qa.device)
-        chain = [(U, None)]                                                              # (nodes, index one level up)
-        for m in range(lv, b_lv, -1):
-            nodes, par = _kids_of(kids, tree, bi, nodes, m)
-            root = root[par]
-            chain.append((nodes, par))
-        nD = nodes.shape[0]
-        if (a1 - a0) * h * max(nD, 1) > LOCAL_ELEMS and a1 - a0 > 1:
-            mid = (a0 + a1) // 2
-            part(bi, a0, mid)
-            part(bi, mid, a1)
-            return
-        qpp, qdd = qp[a0:a1], qd[bi, a0:a1]
-        m_ok = may(bi, U, qpp, qdd)                                                      # [s', nU]
-        for nd, par in chain[1:]:                                                        # down the chain
-            m_ok = may(bi, nd, qpp, qdd) & m_ok[:, par]
-        if nD:
-            kd = keys1[bi][:, nodes] if b_lv == 1 else keys_nodes[bi][:, nodes - C1]     # [d (+1), nD]
-            x = (qa[bi, a0:a1].float().flatten(0, 1) @ kd + logn[bi, nodes][None]).view(a1 - a0, h, nD)
-            x = x.masked_fill(~m_ok[:, None, :], -math.inf)
-            tab = _lse_into(x.flatten(0, 1)[None], root[None], U.shape[0])[0].view(a1 - a0, h, U.shape[0])
-        else:
-            tab = torch.full((a1 - a0, h, U.shape[0]), -math.inf, device=qa.device)
-        pos = torch.searchsorted(U, ids[bi, a0:a1].contiguous()).clamp(max=U.shape[0] - 1)  # [s', N]
-        g = tab.gather(2, pos[:, None, :].expand(-1, h, -1))
-        out[bi, a0:a1] = g.masked_fill(~sel[:, None, :], -math.inf)
-
+    sums = _concept_sums_compiled() if _fused_exact(qa) else _concept_sums
     with torch.autocast(device_type=qa.device.type, enabled=False):
         for bi in range(B):
-            part(bi, 0, s)
+            sel = ok[bi]
+            U = torch.unique(ids[bi][sel])                                               # sorted
+            if U.numel() == 0:
+                continue
+            parts = []                                                                   # (sorted ids, [s, h, n])
+            kept = None if cache is None or b_lv > 1 else cache.setdefault(bi, {})
+            if kept is not None and lv in kept:
+                cu, ctab = kept[lv]
+                pos = torch.searchsorted(cu, U).clamp(max=cu.shape[0] - 1)
+                parts.append((cu, ctab))
+                U = U[cu[pos] != U]
+            if U.numel():
+                chain = [(U, None)]
+                for m in range(lv, b_lv, -1):
+                    chain.append(_kids_of(kids, tree, bi, chain[-1][0], m))
+                nb = chain[-1][0]
+                keys_b = keys1[bi][:, nb] if b_lv == 1 else keys_nodes[bi][:, nb - C1]
+                step = max(1, LOCAL_ELEMS // max(nb.shape[0], 1))
+                cols = [_nested_mass(qa[bi, a:a + step].float(), qp[a:a + step], qd[bi, a:a + step], tree, bi,
+                                     chain, keys_b, logn, sums) for a in range(0, s, step)]
+                tabs = [torch.cat(t, 0) for t in zip(*cols)] if len(cols) > 1 else cols[0]
+                parts.append((U, tabs[-1]))
+                if kept is not None:  # the levels under this one, summed from the concepts (added to what is kept)
+                    for i, t in enumerate(tabs[:-1]):
+                        nodes, key = chain[len(chain) - 2 - i][0], lv - 1 - (len(tabs) - 2 - i)
+                        if key in kept:
+                            nodes, t = torch.cat([kept[key][0], nodes]), torch.cat([kept[key][1], t], -1)
+                        o = nodes.argsort()
+                        kept[key] = (nodes[o], t[..., o])
+            res = torch.full((s, h, N), -math.inf, device=qa.device)
+            for cu, ctab in parts:
+                pos = torch.searchsorted(cu, ids[bi].contiguous()).clamp(max=cu.shape[0] - 1)
+                hit = (cu[pos] == ids[bi]) & sel
+                g = ctab.gather(2, pos[:, None, :].expand(-1, h, -1))
+                res = torch.where(hit[:, None, :], g, res)
+            out[bi] = res.masked_fill(~sel[:, None, :], -math.inf)
     return out
 
 
@@ -2002,6 +2036,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         n_fixed, opens_at = len(logits), []                                              # for the recorder only
         qq = (qc.detach() ** 2).sum(-1, keepdim=True) / (2 * d) if variance else None     # [B, ch, h, 1]
         ex_tab = None
+        loc_cache: dict = {}                                                             # `local_node_mass`'s, a chunk
         if ROUTE_BOX:  # the nodes to follow by a bound on their best concept (a test-time switch)
             if ROUTE_EXACT or ROUTE_LOOK:
                 raise ValueError("ROUTE_EXACT, ROUTE_LOOK and ROUTE_BOX are three rankings: set one")
@@ -2116,7 +2151,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     km = min(max(kmax[lv], 1), N)
                     if isinstance(ex_tab, str):  # at the candidates only (`ROUTE_LOCAL`)
                         lg = local_node_mass(loc_q(s0, s1), qp, qd, tree, exact_keys(), node_keys(), logn, ix["kids"],
-                                             ids_all, cand, lv, int(ROUTE_LOOK))
+                                             ids_all, cand, lv, int(ROUTE_LOOK), cache=loc_cache)
                         score = lg.amax(2) if ROUTE_HEADS == "max" else _pool_heads(lg, cand)
                     elif ex_tab is not None:  # by the mass their concepts hold
                         gx = (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1)

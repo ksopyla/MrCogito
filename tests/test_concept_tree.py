@@ -2062,6 +2062,24 @@ def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, monkeyp
         torch.testing.assert_close(out[fin], exp[fin], atol=2e-5, rtol=1e-5)
         seen += int(fin.sum() > 0)
     assert seen >= 2
+    # a chunk's levels top down with one cache: each level's candidates partly the children of the last level's
+    cache, prev = {}, None
+    for lv in range(tree.levels, 1, -1):
+        lo, hi = tree.span(lv)
+        ids = lo + torch.randint(0, hi - lo, (B, S, 12), generator=g)
+        if prev is not None:  # half of them the children of the last level's candidates
+            for bi in range(B):
+                kid, _ = ct._kids_of(kids, tree, bi, torch.unique(prev[bi]), lv + 1)
+                if kid.numel():
+                    pick = kid[torch.randint(0, kid.numel(), (S, 6), generator=g)]
+                    ids[bi, :, :6] = pick
+        ok = torch.rand(B, S, 12, generator=g) < 0.8
+        out = ct.local_node_mass(qa, qp, doc, tree, keys1, keysn, logn, kids, ids, ok, lv, depth, cache=cache)
+        exp = ref.gather(3, (ids - C1)[:, :, None, :].expand(-1, -1, h, -1)).masked_fill(~ok[:, :, None, :], -math.inf)
+        assert torch.equal(torch.isfinite(out), torch.isfinite(exp)), lv
+        fin = torch.isfinite(exp)
+        torch.testing.assert_close(out[fin], exp[fin], atol=2e-5, rtol=1e-5)
+        prev = ids
 
 
 @pytest.mark.parametrize("heads", ["max", "mass"])
