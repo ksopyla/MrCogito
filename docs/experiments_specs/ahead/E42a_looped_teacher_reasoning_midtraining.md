@@ -389,6 +389,19 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   ≈ 2.8 GB above it at 2M and 4M (12.6 / 20.3 against 9.9 / 17.5), so ≈ 22.9 GB expected. Keepers under the E42
   guard (spent $4,881 of $5,250 at launch), max 9 h a node (≈ $17); ≈ 6.5 h a text expected (interim 5.6 h on a
   3090, this model 1.09× slower at 4M). Mark (S2): ≥ 21 of 28 later digits (interim 20 with its carry, 4 texts).
+  *Correction 2026-12-28 17:20 UTC: the 20 of 28 is the published concept-tree-140m-12.2bt with the test-time scale
+  (E41, 2026-12-07); the interim model with its test-time carry read 25 of 28 (Odra, `C2rep50_L10485760_…_carry64`).*
+- **2026-12-28 17:06 UTC — planted numbers at 10M: 24 of 28 later digits; S2 met in full** (reads 10:53 – 17:02 UTC;
+  the four nodes shut themselves down by 17:08 UTC; $45.75, E42 ≈ $4,927 of the $6,000 cap). Trained carry from the
+  config, no test-time switch. First digit 4 / 4, later digits **24 of 28** (0.857), whole number 2 / 4. By the
+  number's distance before the question (depth 1/8 ≈ 9.2M away, 3/8 ≈ 6.6M, 5/8 ≈ 3.9M, 7/8 ≈ 1.3M): 4 / 6 / 7 / 7 of
+  7. Against: the interim model with the test-time carry 25 (5 / 6 / 7 / 7), the published 12.2bt model with the
+  test-time scale 20 (2 / 5 / 7 / 6), the recall model 19. **S2's 10M part met (≥ 21)**; with 512k – 2M at 56 / 56 /
+  56 and 4M at 50, **S2 is met in full with no test-time switch** — the trained carry does what the interim model
+  needed a test-time switch for; one digit behind it at the farthest depth is a tie on 4 texts. 21,791 – 22,074 s a
+  text (6.1 h; the published model 27,906 s on the same card type). Peak 43.0 GB on the card (the published model
+  39.9 GB on this job; the interim model's Odra read held 20.1 GB) — so whether 10M fits a 24 GB card is still open;
+  4M does (20.3 GB). Results `evals/e41_far_read/results/e42long_L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4.json`.
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
