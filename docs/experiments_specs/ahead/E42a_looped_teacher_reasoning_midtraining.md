@@ -380,6 +380,15 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   model 0.410). Single needles 1.00 / 1.00 / 0.92 (66.1bt: 1.00 / 1.00 / 0.40), multikey 0.98 / 0.61 (66.1bt: 0.67 /
   0.81 — the one task where the published model leads). Against its own 16k read: single 1.00 / 1.00 / 0.94, multikey
   0.92 / 0.62 — no fade from 16k to 32k. Every step of `run_long.sh` exited 0 (03:57 – 20:52 UTC).
+- **2026-12-28 10:53 UTC — the 10M read launched** (author 2026-12-28 "Run it", ≈ $60): four on-demand g6e.xlarge
+  nodes `e42-far10m-a…d` (one 48 GB card each; us-east-1a, 1c ×3), one 10M text each at depths 1/8, 3/8, 5/8, 7/8 —
+  the interim model's 10M texts (`infra/aws/jobs/e41_far_read.sh --model e42long
+  0:10485760:4:512:log262144:0:on:xl1:I/4`, branch claude/tree-05b-8ec331; the long model's final copied to
+  `evals/e41_long512/e42long/final/`). Same settings as the 512k – 4M reads: trained carry from the config, no
+  test-time switch. Not on Odra: the interim model's 10M read peaked at 20.1 GB on a 24 GB card and this model sits
+  ≈ 2.8 GB above it at 2M and 4M (12.6 / 20.3 against 9.9 / 17.5), so ≈ 22.9 GB expected. Keepers under the E42
+  guard (spent $4,881 of $5,250 at launch), max 9 h a node (≈ $17); ≈ 6.5 h a text expected (interim 5.6 h on a
+  3090, this model 1.09× slower at 4M). Mark (S2): ≥ 21 of 28 later digits (interim 20 with its carry, 4 texts).
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
