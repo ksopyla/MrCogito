@@ -6982,6 +6982,32 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   set now: the walk **carries its gain past 1M** if it finds at least 2 more whole numbers of 8 than the release at
   2M and at 4M, and no fewer later digits (of 56); **the gain fades** if it is within 1 at 4M; **the read fails at
   length** if either arm gets fewer than half its later digits at 4M. ≈ 6.5 h a card.
+- **2026-12-28 17:56 UTC, planted numbers at 2M: the walk per branch loses its lead (24 later digits of 56 against the
+  release's 40, 1 whole number of 8 each); the run changed two things at once, so a 1M check with only the heads'
+  share changed goes first.** Test time, nothing trained; the 15:11 entry's runs (`far/out/N22n128p16{ns_look2mass_anchor,
+  _ownmax}_L2097152_d8_…`, 4 rows a part, teacher-forced, as in the 08:07 entry).
+
+  | whole numbers of 8, later digits of 56 | 512k | 1M | 2M |
+  |---|---|---|---|
+  | walk, each head's share over the level (table; 08:07 entry) | 7, 55 | 6, 53 | |
+  | walk, each head's share over the query's candidates (per branch) | | queued | 1, 24 |
+  | release (scan) | 4, 49 | 2, 49 | 1, 40 |
+
+  Every row of both arms gets the first digit right (the number is reached); the walk loses the digits after it.
+  Seconds a row at 2M: walk 1,479 – 1,512, release 942 – 953; peak memory 11.5 – 12.4 GB against 13.4 GB.
+  Against the 15:11 marks: **carries its gain past 1M** is missed at 2M already (no more whole numbers, 16 fewer later
+  digits), and the walk is below half its later digits at 2M (24 of 56), the mark written for 4M.
+  **Confound.** The 1M walk took each head's share over every node of the level; the 2M walk takes it over the query's
+  candidates, which the per-branch scoring needs (it never sees the whole level). The 8e8a9503 check of that change was
+  on length buckets (12 texts, −0.0020 at 256k – 512k), not on planted numbers. Over the candidates, a head whose
+  weight sits elsewhere in the text is renormalised to look sure among them, which can outvote the head that found the
+  number.
+  **Queued (Odra cards 0 and 2, 17:55 UTC; the 4M runs stopped by PID 4 minutes in and requeued after it):** planted
+  numbers at 1M with the candidates' share, per branch, the same rows, code (3f5bba2a) and settings as the 08:07
+  entry's 1M walk. Marks, set now: **the share is the cause** if it gets at most 46 later digits of 56 (7 fewer than the
+  level share's 53, below the release's 49); **the length is the cause** if it gets at least 51; between, both. If the
+  share is the cause, 2M is rerun with the level share (the table: the 1M planted-number read peaked at 7.9 GB) and the
+  per-branch scoring needs each level's total or a stand-in for it before it can replace the table.
 
 ## Result
 <Filled in after, by experiment-track.>
