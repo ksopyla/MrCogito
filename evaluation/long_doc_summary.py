@@ -61,6 +61,21 @@ def copy_flags(set_dir: Path, K: int = 32) -> dict:
     return {"loss_rep": loss_rep, "next_copy": nxt}
 
 
+def value_starts(mask: list[int]) -> list[int]:
+    """The first digit token of each value in an answer (a digit token after a non-digit one)."""
+    return [i for i, m in enumerate(mask) if m and (i == 0 or not mask[i - 1])]
+
+
+def add_first_digit(rows: list[dict], starts_of: dict) -> None:
+    """`first_right`: every value's first digit right, teacher-forced (the token where the model picks the fact;
+    given it, the other digits are copied). Starts from the set's answer masks, else position 1 (" " then digits)."""
+    for r in rows:
+        if "right" not in r or r.get("kind") not in KINDS:
+            continue
+        st = starts_of.get((r["text"], r["length"], r["qid"]), [1])
+        r["first_right"] = int(all(r["right"][i] for i in st if i < len(r["right"])))
+
+
 def per_text(rows: list[dict], key: str = "value_right") -> dict:
     by = defaultdict(list)
     for r in rows:
@@ -114,6 +129,15 @@ def main() -> None:
     if a.natural_only:
         rows = [r for r in rows if not r["text"].startswith("joined")]
     opp = read(a.opp)
+    starts_of = {}
+    if a.sets:
+        for t, L in sorted({(r["text"], r["length"]) for r in rows if r.get("kind") in KINDS}):
+            f = Path(a.sets) / f"{t}_{L}" / "items.json"
+            if f.exists():
+                for it in json.loads(f.read_text()):
+                    starts_of[(t, L, it["qid"])] = value_starts(it["a_mask"])
+    add_first_digit(rows, starts_of)
+    add_first_digit(opp, starts_of)
     q = [r for r in rows if r.get("kind") in KINDS]
     lengths = sorted({r["length"] for r in q})
     lines = []
@@ -144,6 +168,27 @@ def main() -> None:
               f"{pct(np.mean(found)) if found else '—'} |")
     w("")
     w("Guessing: a 7-digit value ~0 %; the count (f) 12.5 %.\n")
+
+    w("## The first digit of each value (where the model picks the fact), %\n")
+    w("Teacher-forced, the digits after the first are mostly copied once the first is given; the first digit is the "
+      "choice. Guessing: 11 % for one value (1-9), 0.1 % for three (c), 12.5 % for the count (f).\n")
+    w("| kind | length | floor | ceiling | score | kept [95 %] | last window | search |")
+    w("|---|---|---|---|---|---|---|---|")
+    for kind in KINDS:
+        for L in lengths:
+            sel = [r for r in q if r["kind"] == kind and r["length"] == L]
+            if not sel:
+                continue
+            fl, ce, sc = (per_text([r for r in sel if r["ref"] == ref], "first_right")
+                          for ref in ("floor", "ceiling", "score"))
+            v, ci, n = share_kept(fl, ce, sc)
+            o = [r for r in opp if r["kind"] == kind and r["length"] == L and r["text"] in sc and r["ref"] == "score"]
+            mean = (lambda d: np.mean(list(d.values())) if d else None)
+            om = (lambda m: pct(np.mean([r["first_right"] for r in o if r["mode"] == m and "first_right" in r]))
+                  if any(r["mode"] == m and "first_right" in r for r in o) else "—")
+            w(f"| {NAMES[kind]} | {L_name(L)} | {pct(mean(fl))} | {pct(mean(ce))} | {pct(mean(sc))} | "
+              f"{cell_share(v, ci)} | {om('last')} | {om('bm25')} |")
+    w("")
 
     # ---- depth x length, exact kinds pooled
     w("## By depth (exact kinds pooled): score, % (kept, %)\n")
