@@ -402,10 +402,10 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   text (6.1 h; the published model 27,906 s on the same card type). Peak 43.0 GB on the card (the published model
   39.9 GB on this job; the interim model's Odra read held 20.1 GB) — so whether 10M fits a 24 GB card is still open;
   4M does (20.3 GB). Results `evals/e41_far_read/results/e42long_L10485760_d4_rr512_qlog262144_xl1_p{0..3}of4.json`.
-  *Note 2026-12-28 21:30 UTC: the planted number has 7 digits and the SmolLM2 tokenizer writes " 4829175" as a
+  *Note 2026-12-28 20:56 UTC: the planted number has 7 digits and the SmolLM2 tokenizer writes " 4829175" as a
   space then one token a digit, so "first answer token" is the space and "later digits" are all 7 digits of the
   number (S2's "later digits of 56" = every digit of 8 numbers).*
-  *Note 2026-12-28 22:20 UTC: "no test-time switch" in S2 and in the entries above means no carry switch (the carry
+  *Note 2026-12-28 21:36 UTC: "no test-time switch" in S2 and in the entries above means no carry switch (the carry
   is trained in). Every read past 256k, this model's and the comparison models', applied the length scale: the
   reading layer's queries × ln N / ln 262,144 (`--q_scale_log 262144`; ×1.055 at 512k, ×1.2957 at 10M, logged per
   read). It is a fixed formula with no tuning and nothing changes within 256k, but it is a test-time change, and the
