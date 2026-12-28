@@ -6946,6 +6946,42 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   ≈ 31k concepts at level 3: a fused kernel that gathers each word's own concepts, scores and sums them (no shared
   product), not more grouping. The other way is a cheaper walk at level 3 (one level of lookahead there), which
   changes the choices and would need the 12-text and planted-number measures again.
+- **2026-12-28 15:11 UTC, the walk scored per branch: each word pays for its own branches; 1M in 527 s (the table
+  695 s), the same choices; planted numbers at 2M and 4M queued with it.** Test time, nothing trained;
+  `claude/tree-route-heads` a36bb4ae → 3f5bba2a, `TREE_ROUTE_LOCAL=anchor` (with `TREE_ROUTE_SHARE=cand`). Each
+  candidate is scored with its siblings under its parent (the anchor; a root is its own), once for each query that
+  holds that parent's children: a depth-first order of the tree (`local_dfs`) makes every node's descendants one
+  range, so a unit is one anchor's range against up to 32 queries × 14 heads, units of like size (classes of 1.5×)
+  share one fused product (`_unit_sums`, compiled: the concepts' scores, the masks and the sums up the chain). Tests:
+  200 pass on the CPU, 35 on CUDA (against the table at depths 1 – 3, tiny units and batches, the walk itself).
+  1. **The same choices** (`Cache/ops/chk_local_real_c.py`, lbv2b doc 0 at 524,288, 120 calls sampled over the read,
+     levels 2 – 5): scores within 7.6e-6 of the table's, no −inf mismatch, every query's followed 64 identical. The 1M
+     read's length buckets agree with the table's within 0.0009 nats a token (near ties).
+  2. **Time for one text** (Odra 3090, `prof_local3.sh`; the rows of the 14:15 entry for reference):
+
+     | | 512k | 1M | peak memory, 1M |
+     |---|---|---|---|
+     | table over every node | 192 s | 695 s | 18.1 GB |
+     | neighbours' union (groups of 256) | 224 s | 657 s | |
+     | per branch, first version | 351 s | 778 s | |
+     | **per branch** | **221 s** | **527 s** | **7.3 GB** |
+
+  3. **Where it goes** (`prof_local5.py`, 1M, synchronised timers): scoring 430 s, of it the products 258 s, the rest
+     bookkeeping. At
+     level 3 the products score 3.1T entries against 7.0T for the neighbours' union (46k concepts a word and head,
+     against 104k; a word's own branches need ≈ 31k, the rest is padding to the size classes); 16 queries a unit
+     instead of 32 changes nothing. Level 2 is scored again here (62 s) where the union version read it from level
+     3's sums; the products run at ≈ 20G entries a second (memory-bound: each score is written, masked and summed).
+  So the cost a word stays near its own branches as the text grows: a word at 10M should cost about what it costs at
+  1M per level, with one or two levels more (≈ 1.5 – 2 h for a 10M read on one 3090, a projection, not measured),
+  against 4 – 5 h for the scanned release on an L40S. Left: level 2 from level 3's sums, the bookkeeping (≈ 40 %),
+  and a kernel that sums without writing each score.
+  **Queued (free, Odra cards 0 and 2, 15:06 UTC):** planted numbers at 2M and 4M (the 08:07 entry's test, filler
+  mix_xl1, 8 depths in two parts, no carry), this walk against the release (scan), from the same checkout at 3f5bba2a
+  (`Cache/ops/needle_route2.sh`; `far/out/N22n128p16{ns_look2mass_anchor,_ownmax}_L{2097152,4194304}_d8_…`). Marks,
+  set now: the walk **carries its gain past 1M** if it finds at least 2 more whole numbers of 8 than the release at
+  2M and at 4M, and no fewer later digits (of 56); **the gain fades** if it is within 1 at 4M; **the read fails at
+  length** if either arm gets fewer than half its later digits at 4M. ≈ 6.5 h a card.
 
 ## Result
 <Filled in after, by experiment-track.>

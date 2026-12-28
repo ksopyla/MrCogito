@@ -52,7 +52,9 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
    texts, 28 December), so it keeps the choices measured here. A first build of it (scoring only each level's
    candidates, test time, 28 December) makes the same choices and costs what the table does to 1M (206 s at 512k,
    647 s against 695 s at 1M), but words that share one product follow different branches as the text grows, so its
-   cost a word still grows; 4M – 10M needs each word scored on its own ≈ 31k concepts (a fused kernel). Adopting the
+   cost a word still grows. Scored per branch instead (each candidate with its siblings under its parent, for the
+   queries that hold them) a word pays for its own branches only: the same choices, 1M in 527 s at 7.3 GB against
+   695 s at 18.1 GB, a cost a word that should hold to 10M (planted numbers at 2M and 4M running). Adopting the
    walk in a released read is the author's call.
 7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
    item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smokes 2026-12-28): 45 s a step against 28
