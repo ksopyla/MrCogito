@@ -72,9 +72,10 @@ WATCH: Optional[dict] = None
 ROUTE_HEADS = os.environ.get("TREE_ROUTE_HEADS", "max")
 
 
-def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
+def _pool_heads(lg: torch.Tensor, cand: torch.Tensor, seen: Optional[torch.Tensor] = None) -> torch.Tensor:
     """lg [B, ch, h, N] the nodes' estimates, cand [B, ch, N] the query's candidates → [B, ch, N] the score that
-    ranks them for following (`ROUTE_HEADS`)."""
+    ranks them for following (`ROUTE_HEADS`). seen [B, ch, h] (heads by mass, `ROUTE_SHARE` "seen"): the mass each
+    head gave the nodes the walk set aside above, added to the candidates' in each head's total."""
     if ROUTE_HEADS == "max":
         return lg.amax(2)
     x = lg.masked_fill(~cand[:, :, None, :], -math.inf)
@@ -83,6 +84,8 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
         return (lg - torch.where(torch.isfinite(m), m, torch.zeros_like(m))).amax(2) + 1e-4 * lg.amax(2)
     if ROUTE_HEADS == "mass":
         z = torch.logsumexp(x, -1, keepdim=True)
+        if seen is not None:
+            z = torch.logsumexp(torch.cat([z, seen[..., None]], -1), -1, keepdim=True)
         return torch.logsumexp(lg - torch.where(torch.isfinite(z), z, torch.zeros_like(z)), 2)
     raise ValueError(f"ROUTE_HEADS: max | norm | mass, not {ROUTE_HEADS!r}")
 
@@ -119,10 +122,13 @@ if ROUTE_HEADS not in ("max", "norm", "mass"):
 # `ROUTE_SHARE` (2026-12-28, test time, with ROUTE_EXACT / ROUTE_LOOK and heads by mass): over what each head's share
 # of the mass is taken. "level": every node of the level the query may read (a pass over every concept, as built);
 # "cand": the query's candidates at the level only (what a walk that scores only its candidates can know: the
-# per-chunk walk for 10M). TREE_ROUTE_SHARE sets it from the environment.
+# per-chunk walk for 10M). "seen" (2026-12-28): the candidates and the mass the head gave the nodes the walk set aside
+# at the levels above (read as summaries, not followed): with exact masses that is the level's total again (every
+# node of the level the query may read lies under a node the walk scored), and it costs no pass over the level.
+# TREE_ROUTE_SHARE sets it from the environment.
 ROUTE_SHARE = os.environ.get("TREE_ROUTE_SHARE", "level")
-if ROUTE_SHARE not in ("level", "cand"):
-    raise ValueError(f"TREE_ROUTE_SHARE: level | cand, not {ROUTE_SHARE!r}")
+if ROUTE_SHARE not in ("level", "cand", "seen"):
+    raise ValueError(f"TREE_ROUTE_SHARE: level | cand | seen, not {ROUTE_SHARE!r}")
 # `ROUTE_LOCAL` (2026-12-28, test time, TREE_ROUTE_LOCAL=1): the walk's lookahead (`ROUTE_LOOK`) scored at each
 # level's candidates only (`local_node_mass`, the union of a chunk's candidates' subtrees) instead of a table over
 # every node (`exact_node_mass`): the same choices (with heads by max, or by mass with `ROUTE_SHARE` "cand"), at a
@@ -1826,7 +1832,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 qa_ = qcw.to(wd).float()
                 if variance:
                     qa_ = torch.cat([qa_, (qcw ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
-                pool = "max" if ROUTE_HEADS == "max" else ("none" if ROUTE_SHARE == "cand" else "mass")
+                pool = "max" if ROUTE_HEADS == "max" else ("none" if ROUTE_SHARE in ("cand", "seen") else "mass")
                 ex_win[w0] = exact_node_mass(qa_, torch.arange(w0, w1, device=dev), doc[:, w0:w1], tree, exact_keys(),
                                              logn, pool,
                                              keys_nodes=node_keys() if ROUTE_LOOK else None,
@@ -2245,14 +2251,17 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             if ROUTE_EXACT and ROUTE_LOOK:
                 raise ValueError("ROUTE_EXACT and ROUTE_LOOK are two rankings: set one")
             if ROUTE_LOCAL:  # scored at each level's candidates only (`local_node_mass`)
-                if not ROUTE_LOOK or not (ROUTE_HEADS == "max" or (ROUTE_HEADS == "mass" and ROUTE_SHARE == "cand")):
-                    raise ValueError("ROUTE_LOCAL: with ROUTE_LOOK, heads by max or by mass with ROUTE_SHARE 'cand'")
+                if not ROUTE_LOOK or not (ROUTE_HEADS == "max"
+                                          or (ROUTE_HEADS == "mass" and ROUTE_SHARE in ("cand", "seen"))):
+                    raise ValueError("ROUTE_LOCAL: with ROUTE_LOOK, heads by max or by mass with ROUTE_SHARE 'cand' or "
+                                     "'seen'")
                 ex_tab = "local"
             else:
                 ex_tab = ex_rows(s0, s1)                                                 # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up
+        seen = None                                     # `ROUTE_SHARE` "seen": each head's mass set aside above
         for lv in range(L, 0, -1):
             lo, hi = tree.span(lv)
             # roots: nodes that never get a parent. Each block of queries its documents' (`rblk`), or every query
@@ -2348,20 +2357,24 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 opened = None
                 if lv >= 2:
                     km = min(max(kmax[lv], 1), N)
+                    lgh = None                                   # each head's own estimates, when the share needs them
                     if isinstance(ex_tab, str):  # at the candidates only (`ROUTE_LOCAL`)
                         lg = local_node_mass(loc_q(s0, s1), qp, qd, tree, exact_keys(), node_keys(), logn, ix["kids"],
                                              ids_all, cand, lv, int(ROUTE_LOOK), cache=loc_cache,
                                              dfs=(loc_dfs.setdefault("t", local_dfs(tree)) if "t" not in loc_dfs
                                                   else loc_dfs["t"]) if LOCAL_MODE == "anchor" else None)
-                        score = lg.amax(2) if ROUTE_HEADS == "max" else _pool_heads(lg, cand)
+                        lgh = None if ROUTE_HEADS == "max" else lg
+                        score = lg.amax(2) if ROUTE_HEADS == "max" else _pool_heads(lg, cand, seen)
                     elif ex_tab is not None:  # by the mass their concepts hold
                         gx = (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1)
-                        if ex_tab.dim() == 4:  # each head's share of its candidates' mass (`ROUTE_SHARE` "cand")
-                            score = _pool_heads(ex_tab.gather(3, gx[:, :, None, :].expand(-1, -1, h, -1)), cand)
+                        if ex_tab.dim() == 4:  # each head's share of its candidates' mass (`ROUTE_SHARE` "cand"/"seen")
+                            lgh = ex_tab.gather(3, gx[:, :, None, :].expand(-1, -1, h, -1))
+                            score = _pool_heads(lgh, cand, seen)
                         else:
                             score = ex_tab.gather(2, gx)
                     elif ROUTE_HEADS != "max":  # the nodes to follow by another pooling over the heads
-                        score = _pool_heads(cat(r_lg, t_lg, o_lg).detach(), cand)
+                        lgh = cat(r_lg, t_lg, o_lg).detach()
+                        score = _pool_heads(lgh, cand, seen)
                     top = score.masked_fill(~cand, NEG).topk(km, dim=-1)
                     sel = torch.isfinite(top.values) & (torch.arange(km, device=dev)[None, None, :]
                                                          < fol[:, lv][:, None, None])
@@ -2370,6 +2383,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                         sel = sel & (torch.arange(km, device=dev)[None, None, :] < wq[None, :, None])
                     taken.scatter_(2, top.indices, sel)
                     f_ids, f_ok = ids_all.gather(2, top.indices), sel
+                    if ROUTE_SHARE == "seen" and lgh is not None:  # what this level sets aside joins the total
+                        drop = lgh.masked_fill(~(cand & ~taken)[:, :, None, :], -math.inf).logsumexp(-1)
+                        seen = drop if seen is None else torch.logsumexp(torch.stack([seen, drop], -1), -1)
                 elif opens and scan:
                     # the tokens: the best concepts of the whole row; those among this query's summaries are read
                     # as tokens instead

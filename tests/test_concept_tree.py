@@ -1921,6 +1921,8 @@ def test_route_switches_from_environment():
     assert "ROUTE_LOOK = 2, ROUTE_HEADS = mass, ROUTE_SHARE = level (from the environment)" in r.stderr
     r = run({"TREE_ROUTE_LOOK": "2", "TREE_ROUTE_HEADS": "mass", "TREE_ROUTE_SHARE": "cand"})
     assert r.returncode == 0 and r.stdout.split() == ["2", "mass", "cand"]
+    r = run({"TREE_ROUTE_LOOK": "2", "TREE_ROUTE_HEADS": "mass", "TREE_ROUTE_SHARE": "seen"})
+    assert r.returncode == 0 and r.stdout.split() == ["2", "mass", "seen"]
     r = run({})
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == ["False", "max", "level"]
@@ -2039,6 +2041,38 @@ def test_each_heads_share_over_the_candidates(scan, monkeypatch):
     assert not torch.allclose(cand, level, atol=1e-3)                                    # it follows other nodes
     torch.testing.assert_close(cand_all, level_all, atol=3e-5, rtol=1e-4)
     torch.testing.assert_close(cand_1, level_1, atol=3e-5, rtol=1e-4)
+
+
+@pytest.mark.parametrize("scan", [False, True])
+def test_each_heads_share_over_what_the_walk_has_seen(scan, monkeypatch):
+    """`ROUTE_SHARE` "seen" (2026-12-28, test time): each head's total is its candidates' mass plus the mass of the
+    nodes the walk set aside above. With exact masses (the lookahead reaching the concepts) that is the level's total,
+    so it reads as the level's share, from the table and scored at the candidates only (`ROUTE_LOCAL`), where the
+    candidates' share alone reads otherwise; two levels down it is a read of its own."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    monkeypatch.setattr(ct, "ROUTE_HEADS", "mass")
+    monkeypatch.setattr(ct, "ROUTE_LOOK", tree.levels)
+    reads = {}
+    with torch.no_grad():
+        for share in ("level", "cand", "seen"):
+            monkeypatch.setattr(ct, "ROUTE_SHARE", share)
+            for look in (tree.levels, 2):
+                monkeypatch.setattr(ct, "ROUTE_LOOK", look)
+                reads[share, look] = ct.tree_read_sparse(q, k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_LOCAL", True)
+        for mode in ("group", "anchor"):
+            monkeypatch.setattr(ct, "LOCAL_MODE", mode)
+            for look in (tree.levels, 2):
+                monkeypatch.setattr(ct, "ROUTE_LOOK", look)
+                torch.testing.assert_close(ct.tree_read_sparse(q, k, v, **kw), reads["seen", look], atol=2e-5,
+                                           rtol=1e-4)
+    torch.testing.assert_close(reads["seen", tree.levels], reads["level", tree.levels], atol=2e-5, rtol=1e-4)
+    assert not torch.allclose(reads["cand", tree.levels], reads["level", tree.levels], atol=1e-3)
+    assert not torch.allclose(reads["seen", 2], reads["cand", 2], atol=1e-3)
 
 
 @pytest.mark.parametrize("depth", [1, 2, 3])
