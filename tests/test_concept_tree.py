@@ -1901,13 +1901,14 @@ def test_kl_split_matches_the_joint_kl_with_every_weight_training():
 
 
 def test_route_switches_from_environment():
-    """A training process sets the routing switches from its environment (TREE_ROUTE_LOOK, TREE_ROUTE_HEADS), says
+    """A training process sets the routing switches from its environment (TREE_ROUTE_LOOK, TREE_ROUTE_HEADS,
+    TREE_ROUTE_SHARE), says
     so on stderr, and refuses a value the read does not know; with neither set the switches stay as released."""
     import os
     import subprocess
     import sys
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    code = "import nn.concept_tree as ct; print(ct.ROUTE_LOOK, ct.ROUTE_HEADS)"
+    code = "import nn.concept_tree as ct; print(ct.ROUTE_LOOK, ct.ROUTE_HEADS, ct.ROUTE_SHARE)"
 
     def run(env):
         e = {k: v for k, v in os.environ.items() if not k.startswith("TREE_ROUTE_")}
@@ -1916,15 +1917,18 @@ def test_route_switches_from_environment():
 
     r = run({"TREE_ROUTE_LOOK": "2", "TREE_ROUTE_HEADS": "mass"})
     assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == ["2", "mass"]
-    assert "ROUTE_LOOK = 2, ROUTE_HEADS = mass (from the environment)" in r.stderr
+    assert r.stdout.split() == ["2", "mass", "level"]
+    assert "ROUTE_LOOK = 2, ROUTE_HEADS = mass, ROUTE_SHARE = level (from the environment)" in r.stderr
+    r = run({"TREE_ROUTE_LOOK": "2", "TREE_ROUTE_HEADS": "mass", "TREE_ROUTE_SHARE": "cand"})
+    assert r.returncode == 0 and r.stdout.split() == ["2", "mass", "cand"]
     r = run({})
     assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == ["False", "max"]
+    assert r.stdout.split() == ["False", "max", "level"]
     assert "from the environment" not in r.stderr
     r = run({"TREE_ROUTE_LOOK": "0"})
-    assert r.returncode == 0 and r.stdout.split() == ["False", "max"]
+    assert r.returncode == 0 and r.stdout.split() == ["False", "max", "level"]
     assert run({"TREE_ROUTE_HEADS": "sum"}).returncode != 0
+    assert run({"TREE_ROUTE_SHARE": "row"}).returncode != 0
     assert run({"TREE_ROUTE_LOOK": "-1"}).returncode != 0
 
 
@@ -1999,3 +2003,33 @@ def test_the_walks_table_by_windows_gives_the_read_chunk_by_chunk(scan, monkeypa
                 torch.testing.assert_close(a, b, atol=5e-4, rtol=5e-3)
     monkeypatch.setattr(ct, "ROUTE_LOOK", False)
     assert not torch.allclose(ct.tree_read_sparse(q, k, v, **kw), base, atol=1e-3)       # the walk changes the read
+
+
+@pytest.mark.parametrize("scan", [False, True])
+def test_each_heads_share_over_the_candidates(scan, monkeypatch):
+    """`ROUTE_SHARE` "cand" (2026-12-28, test time): with the walk (ROUTE_LOOK 2, heads by mass) each head's share is
+    taken over the query's candidates at the level, not every node of it: another read; the same read when every node
+    is followed; with one head the same ranking as the level's share (a constant per query and level)."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    every = RowReads(follow=torch.full((B, tree.levels + 1), 100, dtype=torch.long),
+                     cap=torch.full((B,), 24, dtype=torch.long), descent=torch.ones(B, dtype=torch.bool))
+    monkeypatch.setattr(ct, "ROUTE_LOOK", 2)
+    monkeypatch.setattr(ct, "ROUTE_HEADS", "mass")
+    with torch.no_grad():
+        level = ct.tree_read_sparse(q, k, v, **kw)
+        level_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        level_1 = ct.tree_read_sparse(q[:, :, :1], k, v, **kw)
+        monkeypatch.setattr(ct, "ROUTE_SHARE", "cand")
+        cand = ct.tree_read_sparse(q, k, v, **kw)
+        cand_all = ct.tree_read_sparse(q, k, v, **dict(kw, reads=every))
+        cand_1 = ct.tree_read_sparse(q[:, :, :1], k, v, **kw)
+        for win, ch in ((37, 48), (100000, 0)):                                          # windows across chunks
+            monkeypatch.setattr(ct, "EXACT_WINDOW", win)
+            torch.testing.assert_close(ct.tree_read_sparse(q, k, v, chunk=ch, **kw), cand, atol=2e-5, rtol=1e-4)
+    assert not torch.allclose(cand, level, atol=1e-3)                                    # it follows other nodes
+    torch.testing.assert_close(cand_all, level_all, atol=3e-5, rtol=1e-4)
+    torch.testing.assert_close(cand_1, level_1, atol=3e-5, rtol=1e-4)

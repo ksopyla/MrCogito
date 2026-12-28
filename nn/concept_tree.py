@@ -116,9 +116,16 @@ if os.environ.get("TREE_ROUTE_LOOK", "").strip() not in ("", "0"):
         raise ValueError(f"TREE_ROUTE_LOOK: n ≥ 1 levels down, not {ROUTE_LOOK}")
 if ROUTE_HEADS not in ("max", "norm", "mass"):
     raise ValueError(f"TREE_ROUTE_HEADS: max | norm | mass, not {ROUTE_HEADS!r}")
-if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ:
-    print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS} (from the environment)",
-          file=sys.stderr)
+# `ROUTE_SHARE` (2026-12-28, test time, with ROUTE_EXACT / ROUTE_LOOK and heads by mass): over what each head's share
+# of the mass is taken. "level": every node of the level the query may read (a pass over every concept, as built);
+# "cand": the query's candidates at the level only (what a walk that scores only its candidates can know: the
+# per-chunk walk for 10M). TREE_ROUTE_SHARE sets it from the environment.
+ROUTE_SHARE = os.environ.get("TREE_ROUTE_SHARE", "level")
+if ROUTE_SHARE not in ("level", "cand"):
+    raise ValueError(f"TREE_ROUTE_SHARE: level | cand, not {ROUTE_SHARE!r}")
+if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ or "TREE_ROUTE_SHARE" in os.environ:
+    print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS}, ROUTE_SHARE = {ROUTE_SHARE} "
+          f"(from the environment)", file=sys.stderr)
 # The box ranking (2026-12-27, the same kind of switch; Quest's page bound, arXiv 2406.10774, on the tree): a node is
 # followed by an upper bound of its best member concept's q·key/√d, Σ_i max(q_i·lo_i, q_i·hi_i)/√d, with lo / hi the
 # per-dimension least / largest key among the concepts under it. Two keys a node, no training, a score of the node
@@ -244,7 +251,8 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
                     logn: torch.Tensor, pool: str, keys_nodes: Optional[torch.Tensor] = None,
                     depth: int = 1) -> torch.Tensor:
     """For every node of levels ≥ 2: the mass its concepts hold for each query (log Σ exp of their own estimates per
-    head), pooled over the heads ("max", or "mass": log Σ_h of each head's share of its own mass at the level).
+    head), pooled over the heads ("max", or "mass": log Σ_h of each head's share of its own mass at the level; "none":
+    each head's own, [B, ch, h, E − C1], for `ROUTE_SHARE` "cand").
     qa [B, ch, h, d (+1)] the queries (|q|²/2d last with the variance term), qp [ch] their positions, qd [B, ch] their
     documents, keys1 [B, d (+1), C1] the concepts' keys / √d (and variances), logn [B, E]
     → [B, ch, E − C1] fp32, −inf where the query may not read the node. With `keys_nodes` [B, d (+1), E − C1] (the
@@ -256,7 +264,7 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     B, ch, h = qa.shape[:3]
     off = [int(o) for o in tree.off]
     Lv, C1, E = len(off) - 1, off[1], off[-1]
-    out = torch.full((B, ch, E - C1), -math.inf, device=qa.device)
+    out = torch.full((B, ch) + ((h,) if pool == "none" else ()) + (E - C1,), -math.inf, device=qa.device)
     if Lv < 2:
         return out
     plc = {}
@@ -321,7 +329,9 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
                         t = t.masked_fill(~vis[m - 2][:, :, None, :], -math.inf)
                     look.append(t)
                 lvl = look
-            if pool == "max":
+            if pool == "none":  # each head's own table [B, s, h, E − C1] (`ROUTE_SHARE` "cand" pools later)
+                pooled = torch.cat(lvl, -1)
+            elif pool == "max":
                 pooled = torch.cat(lvl, -1).amax(2)
             else:
                 sh = []
@@ -1491,8 +1501,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 qa_ = qcw.to(wd).float()
                 if variance:
                     qa_ = torch.cat([qa_, (qcw ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
+                pool = "max" if ROUTE_HEADS == "max" else ("none" if ROUTE_SHARE == "cand" else "mass")
                 ex_win[w0] = exact_node_mass(qa_, torch.arange(w0, w1, device=dev), doc[:, w0:w1], tree, exact_keys(),
-                                             logn, "max" if ROUTE_HEADS == "max" else "mass",
+                                             logn, pool,
                                              keys_nodes=node_keys() if ROUTE_LOOK else None,
                                              depth=int(ROUTE_LOOK) if ROUTE_LOOK else 1)  # [B, w, E − C1]
             b = min(s1, w1)
@@ -2007,7 +2018,11 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                 if lv >= 2:
                     km = min(max(kmax[lv], 1), N)
                     if ex_tab is not None:  # by the mass their concepts hold
-                        score = ex_tab.gather(2, (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1))
+                        gx = (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1)
+                        if ex_tab.dim() == 4:  # each head's share of its candidates' mass (`ROUTE_SHARE` "cand")
+                            score = _pool_heads(ex_tab.gather(3, gx[:, :, None, :].expand(-1, -1, h, -1)), cand)
+                        else:
+                            score = ex_tab.gather(2, gx)
                     elif ROUTE_HEADS != "max":  # the nodes to follow by another pooling over the heads
                         score = _pool_heads(cat(r_lg, t_lg, o_lg).detach(), cand)
                     top = score.masked_fill(~cand, NEG).topk(km, dim=-1)
