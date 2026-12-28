@@ -349,7 +349,9 @@ def exact_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     return out
 
 
-LOCAL_ELEMS = 1 << 27  # `local_node_mass`: query rows × descendants a product (one head) at most
+LOCAL_ELEMS = 1 << 27  # `local_node_mass`: query rows × heads × descendants a product at most
+LOCAL_GROUP = 256  # `local_node_mass`: queries that share one union of subtrees (2026-12-28: at 1M a call's 1,000 –
+# 2,000 queries share far less than 256 neighbours do, 136k descendants a query against 22k at level 4)
 
 
 def _kids_of(kids: dict, tree: "TreeIndex", bi: int, ids: torch.Tensor, lv: int) -> tuple:
@@ -376,12 +378,13 @@ def _nested_mass(qa: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, tree: "
     n_up = chain[-2][0].shape[0]
     if nb.numel() == 0:
         x = torch.full((s, h, n_up), -math.inf, device=qa.device)
-    else:
+    else:  # every head at once: the heads' rows one after another, each with its query's position and document
         kb = keys_b[None].contiguous()
         ln, fr, nn_, dc = (t[bi, nb][None].contiguous() for t in (logn, tree.frm, tree.n, tree.doc))
         pl = pb[None].contiguous()
-        x = torch.stack([sums(qa[None, :, hh].contiguous(), kb, ln, fr, nn_, dc, qpp, qdd[None], pl, n_up)[0]
-                         for hh in range(h)], 1)                                         # [s, h, n_up]
+        qh = qa.transpose(0, 1).reshape(1, h * s, qa.shape[-1]).contiguous()
+        x = sums(qh, kb, ln, fr, nn_, dc, qpp.repeat(h), qdd.repeat(h)[None].contiguous(), pl, n_up)[0]
+        x = x.view(h, s, n_up).transpose(0, 1)                                           # [s, h, n_up]
     tabs = []
     for i in range(len(chain) - 2, -1, -1):
         nodes = chain[i][0]
@@ -403,9 +406,9 @@ def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     candidates `ids` [B, s, N] of level lv ≥ 2 (`ok` [B, s, N] the real ones), each head's mass of each: log Σ exp of
     its descendants' own estimates `depth` levels down (the concepts' where that reaches them), each descendant and
     every node between it and the candidate readable by the query → [B, s, h, N] fp32, −inf where none or not ok.
-    The queries share one product over the union of their candidates' subtrees (2026-12-28: a chunk's queries need
-    nearly the same ones, ≈ 26k concepts a query at level 3 and 30k for 2,000 queries at 512k), so the cost follows
-    the candidates, not the length; the queries are sliced past `LOCAL_ELEMS`. With `cache` (a dict kept for one chunk
+    Each group of `LOCAL_GROUP` neighbouring queries shares one product over the union of their candidates'
+    subtrees (neighbours need nearly the same ones: ≈ 26k concepts a query at level 3 and 30k for 2,000 queries at
+    512k), so the cost follows the candidates, not the length; a group is sliced past `LOCAL_ELEMS`. With `cache` (a dict kept for one chunk
     of queries, the levels scored top down) the exact tables of the levels under a level summed from the concepts are
     kept and the next level's candidates read from them (its candidates are the children of the nodes followed).
     qa [B, s, h, d (+1)], qp [s], qd [B, s], keys1 [B, d (+1), C1], keys_nodes [B, d (+1), E − C1], logn [B, E], kids
@@ -416,14 +419,18 @@ def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     b_lv = max(lv - int(depth), 1)
     out = torch.full((B, s, h, N), -math.inf, device=qa.device)
     sums = _concept_sums_compiled() if _fused_exact(qa) else _concept_sums
+    G = max(1, int(LOCAL_GROUP))
     with torch.autocast(device_type=qa.device.type, enabled=False):
-        for bi in range(B):
-            sel = ok[bi]
-            U = torch.unique(ids[bi][sel])                                               # sorted
+        for bi, g0 in ((bi, g0) for bi in range(B) for g0 in range(0, s, G)):
+            g1 = min(s, g0 + G)
+            sg = g1 - g0
+            sel = ok[bi, g0:g1]
+            idg = ids[bi, g0:g1]
+            U = torch.unique(idg[sel])                                                   # sorted
             if U.numel() == 0:
                 continue
-            parts = []                                                                   # (sorted ids, [s, h, n])
-            kept = None if cache is None or b_lv > 1 else cache.setdefault(bi, {})
+            parts = []                                                                   # (sorted ids, [sg, h, n])
+            kept = None if cache is None or b_lv > 1 else cache.setdefault((bi, g0), {})
             if kept is not None and lv in kept:
                 cu, ctab = kept[lv]
                 pos = torch.searchsorted(cu, U).clamp(max=cu.shape[0] - 1)
@@ -435,9 +442,10 @@ def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
                     chain.append(_kids_of(kids, tree, bi, chain[-1][0], m))
                 nb = chain[-1][0]
                 keys_b = keys1[bi][:, nb] if b_lv == 1 else keys_nodes[bi][:, nb - C1]
-                step = max(1, LOCAL_ELEMS // max(nb.shape[0], 1))
-                cols = [_nested_mass(qa[bi, a:a + step].float(), qp[a:a + step], qd[bi, a:a + step], tree, bi,
-                                     chain, keys_b, logn, sums) for a in range(0, s, step)]
+                step = max(1, LOCAL_ELEMS // max(h * nb.shape[0], 1))
+                cols = [_nested_mass(qa[bi, a:min(a + step, g1)].float(), qp[a:min(a + step, g1)],
+                                     qd[bi, a:min(a + step, g1)], tree, bi, chain, keys_b, logn, sums)
+                        for a in range(g0, g1, step)]
                 tabs = [torch.cat(t, 0) for t in zip(*cols)] if len(cols) > 1 else cols[0]
                 parts.append((U, tabs[-1]))
                 if kept is not None:  # the levels under this one, summed from the concepts (added to what is kept)
@@ -447,13 +455,13 @@ def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
                             nodes, t = torch.cat([kept[key][0], nodes]), torch.cat([kept[key][1], t], -1)
                         o = nodes.argsort()
                         kept[key] = (nodes[o], t[..., o])
-            res = torch.full((s, h, N), -math.inf, device=qa.device)
+            res = torch.full((sg, h, N), -math.inf, device=qa.device)
             for cu, ctab in parts:
-                pos = torch.searchsorted(cu, ids[bi].contiguous()).clamp(max=cu.shape[0] - 1)
-                hit = (cu[pos] == ids[bi]) & sel
+                pos = torch.searchsorted(cu, idg.contiguous()).clamp(max=cu.shape[0] - 1)
+                hit = (cu[pos] == idg) & sel
                 g = ctab.gather(2, pos[:, None, :].expand(-1, h, -1))
                 res = torch.where(hit[:, None, :], g, res)
-            out[bi] = res.masked_fill(~sel[:, None, :], -math.inf)
+            out[bi, g0:g1] = res.masked_fill(~sel[:, None, :], -math.inf)
     return out
 
 

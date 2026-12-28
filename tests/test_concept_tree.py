@@ -2036,13 +2036,14 @@ def test_each_heads_share_over_the_candidates(scan, monkeypatch):
 
 
 @pytest.mark.parametrize("depth", [1, 2, 3])
-@pytest.mark.parametrize("elems", [1 << 26, 40])
-def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, monkeypatch):
+@pytest.mark.parametrize("elems,group", [(1 << 26, 256), (40, 256), (1 << 26, 7)])
+def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, group, monkeypatch):
     """`local_node_mass` (2026-12-28, `ROUTE_LOCAL`): each head's lookahead mass computed over the union of the
     candidates' subtrees equals `exact_node_mass`'s table (pool "none") at the candidates, −inf where the query may
     not read a candidate or it is not one; also when the queries are split (a tiny `LOCAL_ELEMS`)."""
     qa, qp, doc, tree, keys1, keysn, logn = _exact_inputs()
     monkeypatch.setattr(ct, "LOCAL_ELEMS", elems)
+    monkeypatch.setattr(ct, "LOCAL_GROUP", group)
     B, S, h = qa.shape[:3]
     C1 = tree.n_concepts
     ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, "none", keys_nodes=keysn, depth=depth)
@@ -2107,3 +2108,35 @@ def test_the_local_walk_reads_as_the_table(heads, scan, monkeypatch):
             monkeypatch.setattr(ct, "ROUTE_SHARE", "level")
             with pytest.raises(ValueError, match="ROUTE_LOCAL"):
                 ct.tree_read_sparse(q, k, v, **kw)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="the compiled concept sums run on CUDA")
+@pytest.mark.parametrize("depth", [1, 2])
+def test_the_local_scores_are_the_tables_on_cuda(depth):
+    """`local_node_mass` on CUDA (its products through the compiled concept sums) against the table, top down with a
+    cache, as the walk calls it."""
+    qa, qp, doc, tree, keys1, keysn, logn = (t.cuda() if torch.is_tensor(t) else t for t in _exact_inputs())
+    tree = dataclasses.replace(tree, **{f.name: getattr(tree, f.name).cuda() for f in dataclasses.fields(tree)
+                                        if torch.is_tensor(getattr(tree, f.name))})
+    B, S, h = qa.shape[:3]
+    C1 = tree.n_concepts
+    ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, "none", keys_nodes=keysn, depth=depth)
+    kids = ct.sparse_index(tree)["kids"]
+    g = torch.Generator().manual_seed(3)
+    cache, prev = {}, None
+    for lv in range(tree.levels, 1, -1):
+        lo, hi = tree.span(lv)
+        ids = lo + torch.randint(0, hi - lo, (B, S, 12), generator=g)
+        if prev is not None:
+            for bi in range(B):
+                kid, _ = ct._kids_of(kids, tree, bi, torch.unique(prev[bi]).cuda(), lv + 1)
+                if kid.numel():
+                    ids[bi, :, :6] = kid.cpu()[torch.randint(0, kid.numel(), (S, 6), generator=g)]
+        ok = torch.rand(B, S, 12, generator=g) < 0.8
+        ids, ok = ids.cuda(), ok.cuda()
+        out = ct.local_node_mass(qa, qp, doc, tree, keys1, keysn, logn, kids, ids, ok, lv, depth, cache=cache)
+        exp = ref.gather(3, (ids - C1)[:, :, None, :].expand(-1, -1, h, -1)).masked_fill(~ok[:, :, None, :], -math.inf)
+        assert torch.equal(torch.isfinite(out), torch.isfinite(exp)), lv
+        fin = torch.isfinite(exp)
+        torch.testing.assert_close(out[fin], exp[fin], atol=1e-4, rtol=1e-4)
+        prev = ids.cpu()
