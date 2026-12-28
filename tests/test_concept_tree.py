@@ -1930,6 +1930,12 @@ def test_route_switches_from_environment():
     assert run({"TREE_ROUTE_HEADS": "sum"}).returncode != 0
     assert run({"TREE_ROUTE_SHARE": "row"}).returncode != 0
     assert run({"TREE_ROUTE_LOOK": "-1"}).returncode != 0
+    code = "import nn.concept_tree as ct; print(ct.ROUTE_LOCAL, ct.LOCAL_MODE)"
+    r = run({"TREE_ROUTE_LOCAL": "1"})
+    assert r.returncode == 0 and r.stdout.split() == ["True", "group"] and "ROUTE_LOCAL = group" in r.stderr
+    r = run({"TREE_ROUTE_LOCAL": "anchor"})
+    assert r.returncode == 0 and r.stdout.split() == ["True", "anchor"] and "ROUTE_LOCAL = anchor" in r.stderr
+    assert run({}).stdout.split() == ["False", "group"]
 
 
 def _exact_inputs(seed=21):
@@ -2036,14 +2042,17 @@ def test_each_heads_share_over_the_candidates(scan, monkeypatch):
 
 
 @pytest.mark.parametrize("depth", [1, 2, 3])
-@pytest.mark.parametrize("elems,group", [(1 << 26, 256), (40, 256), (1 << 26, 7)])
-def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, group, monkeypatch):
+@pytest.mark.parametrize("mode,elems,group", [("group", 1 << 26, 256), ("group", 40, 256), ("group", 1 << 26, 7),
+                                              ("anchor", 1 << 26, 32), ("anchor", 40, 3), ("anchor", 1 << 26, 1)])
+def test_the_local_scores_are_the_tables_at_the_candidates(depth, mode, elems, group, monkeypatch):
     """`local_node_mass` (2026-12-28, `ROUTE_LOCAL`): each head's lookahead mass computed over the union of the
     candidates' subtrees equals `exact_node_mass`'s table (pool "none") at the candidates, −inf where the query may
     not read a candidate or it is not one; also when the queries are split (a tiny `LOCAL_ELEMS`)."""
     qa, qp, doc, tree, keys1, keysn, logn = _exact_inputs()
     monkeypatch.setattr(ct, "LOCAL_ELEMS", elems)
     monkeypatch.setattr(ct, "LOCAL_GROUP", group)
+    monkeypatch.setattr(ct, "LOCAL_ROWS", group)  # "anchor": queries a unit
+    monkeypatch.setattr(ct, "LOCAL_MODE", mode)
     B, S, h = qa.shape[:3]
     C1 = tree.n_concepts
     ref = ct.exact_node_mass(qa, qp, doc, tree, keys1, logn, "none", keys_nodes=keysn, depth=depth)
@@ -2085,7 +2094,8 @@ def test_the_local_scores_are_the_tables_at_the_candidates(depth, elems, group, 
 
 @pytest.mark.parametrize("heads", ["max", "mass"])
 @pytest.mark.parametrize("scan", [False, True])
-def test_the_local_walk_reads_as_the_table(heads, scan, monkeypatch):
+@pytest.mark.parametrize("mode", ["group", "anchor"])
+def test_the_local_walk_reads_as_the_table(heads, scan, mode, monkeypatch):
     """`ROUTE_LOCAL` (2026-12-28): the walk scored at each level's candidates reads as the walk scored from the table
     over every node, heads by max or by mass with `ROUTE_SHARE` "cand"; across chunks and with split products; and
     refuses the level's share, which needs a pass over every node."""
@@ -2100,6 +2110,7 @@ def test_the_local_walk_reads_as_the_table(heads, scan, monkeypatch):
     with torch.no_grad():
         ref = ct.tree_read_sparse(q, k, v, **kw)
         monkeypatch.setattr(ct, "ROUTE_LOCAL", True)
+        monkeypatch.setattr(ct, "LOCAL_MODE", mode)
         for ch, elems in ((None, 1 << 26), (48, 1 << 26), (None, 64)):
             monkeypatch.setattr(ct, "LOCAL_ELEMS", elems)
             out = ct.tree_read_sparse(q, k, v, **(kw if ch is None else dict(kw, chunk=ch)))
@@ -2112,9 +2123,11 @@ def test_the_local_walk_reads_as_the_table(heads, scan, monkeypatch):
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="the compiled concept sums run on CUDA")
 @pytest.mark.parametrize("depth", [1, 2])
-def test_the_local_scores_are_the_tables_on_cuda(depth):
+@pytest.mark.parametrize("mode", ["group", "anchor"])
+def test_the_local_scores_are_the_tables_on_cuda(depth, mode, monkeypatch):
     """`local_node_mass` on CUDA (its products through the compiled concept sums) against the table, top down with a
     cache, as the walk calls it."""
+    monkeypatch.setattr(ct, "LOCAL_MODE", mode)
     qa, qp, doc, tree, keys1, keysn, logn = (t.cuda() if torch.is_tensor(t) else t for t in _exact_inputs())
     tree = dataclasses.replace(tree, **{f.name: getattr(tree, f.name).cuda() for f in dataclasses.fields(tree)
                                         if torch.is_tensor(getattr(tree, f.name))})

@@ -128,10 +128,16 @@ if ROUTE_SHARE not in ("level", "cand"):
 # every node (`exact_node_mass`): the same choices (with heads by max, or by mass with `ROUTE_SHARE` "cand"), at a
 # cost that follows the candidates, not the length (the read past 1M).
 ROUTE_LOCAL = os.environ.get("TREE_ROUTE_LOCAL", "").strip() not in ("", "0")
+# How `local_node_mass` shares its products: "group" — neighbouring queries share the union of their candidates'
+# subtrees (`LOCAL_GROUP`); "anchor" (2026-12-28) — each candidate is scored with its siblings under their parent
+# (the anchor), for the queries that hold that parent's children, so a query pays only for its own subtrees (the
+# union of neighbours' grows with the length: 104k concepts a query at 1M against 31k of its own).
+# TREE_ROUTE_LOCAL=anchor picks it.
+LOCAL_MODE = "anchor" if os.environ.get("TREE_ROUTE_LOCAL", "").strip() == "anchor" else "group"
 if "TREE_ROUTE_LOOK" in os.environ or "TREE_ROUTE_HEADS" in os.environ or "TREE_ROUTE_SHARE" in os.environ \
         or "TREE_ROUTE_LOCAL" in os.environ:
     print(f"concept_tree: ROUTE_LOOK = {ROUTE_LOOK}, ROUTE_HEADS = {ROUTE_HEADS}, ROUTE_SHARE = {ROUTE_SHARE}"
-          f"{', ROUTE_LOCAL = True' if ROUTE_LOCAL else ''} (from the environment)", file=sys.stderr)
+          f"{f', ROUTE_LOCAL = {LOCAL_MODE}' if ROUTE_LOCAL else ''} (from the environment)", file=sys.stderr)
 # The box ranking (2026-12-27, the same kind of switch; Quest's page bound, arXiv 2406.10774, on the tree): a node is
 # followed by an upper bound of its best member concept's q·key/√d, Σ_i max(q_i·lo_i, q_i·hi_i)/√d, with lo / hi the
 # per-dimension least / largest key among the concepts under it. Two keys a node, no training, a score of the node
@@ -398,10 +404,179 @@ def _nested_mass(qa: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, tree: "
     return tabs
 
 
+LOCAL_ROWS = 32  # `local_node_mass` "anchor": queries a unit (one anchor's subtree against them; × the heads)
+
+
+@torch.no_grad()
+def local_dfs(tree: "TreeIndex") -> dict:
+    """For `local_node_mass` "anchor" (2026-12-28): every level's entries in the tree's depth-first order, so the
+    descendants of any node at any lower level are one range of that level's order (roots of a level after its
+    parented entries). rank [B, E]: each entry's place in its level's order; order[m] [B, n_m]: the level's global
+    ids in that order; first[m] / cnt[m] [B, E]: where the descendants at level m of each entry of level ≥ m start in
+    level m's order and how many (an entry of level m is its own); prank[m] [B, n_{m−1}]: for level m − 1 in its order,
+    the rank of each entry's parent at level m (−1: none). Parents as `sparse_index`'s children (frm and pfrm < BIG)."""
+    B, dev = tree.n.shape[0], tree.n.device
+    L = tree.levels
+    E = tree.n_entries
+    has = (tree.frm < BIG) & (tree.pfrm < BIG)
+    rank = torch.zeros(B, E, dtype=torch.long, device=dev)
+    order = {}
+    lo, hi = tree.span(L)
+    ar = torch.arange(hi - lo, device=dev)
+    order[L] = (ar + lo)[None].expand(B, -1).contiguous()
+    rank[:, lo:hi] = ar[None]
+    for m in range(L - 1, 0, -1):
+        lo, hi = tree.span(m)
+        plo, phi = tree.span(m + 1)
+        ar = torch.arange(hi - lo, device=dev)[None].expand(B, -1)
+        key = torch.where(has[:, lo:hi], rank.gather(1, tree.par[:, lo:hi]), (phi - plo) + ar)
+        o = key.argsort(dim=1, stable=True)
+        order[m] = o + lo
+        rank[:, lo:hi] = torch.empty_like(o).scatter_(1, o, ar)
+    first, cnt, prank = {}, {}, {}
+    for m in range(1, L + 1):
+        f = torch.zeros(B, E, dtype=torch.long, device=dev)
+        c = torch.zeros(B, E, dtype=torch.long, device=dev)
+        lo, hi = tree.span(m)
+        f[:, lo:hi] = rank[:, lo:hi]
+        c[:, lo:hi] = 1
+        for k in range(m + 1, L + 1):
+            clo, chi = tree.span(k - 1)
+            plo, phi = tree.span(k)
+            hk = has[:, clo:chi] & (c[:, clo:chi] > 0)
+            dst = torch.where(hk, tree.par[:, clo:chi], torch.full_like(tree.par[:, clo:chi], E))
+            fk = torch.full((B, E + 1), BIG, dtype=torch.long, device=dev).scatter_reduce_(
+                1, dst, torch.where(hk, f[:, clo:chi], torch.full_like(dst, BIG)), "amin")
+            ck = torch.zeros(B, E + 1, dtype=torch.long, device=dev).scatter_add_(
+                1, dst, torch.where(hk, c[:, clo:chi], torch.zeros_like(dst)))
+            c[:, plo:phi] = ck[:, plo:phi]
+            f[:, plo:phi] = torch.where(ck[:, plo:phi] > 0, fk[:, plo:phi], torch.zeros_like(fk[:, plo:phi]))
+        first[m], cnt[m] = f, c
+        if m >= 2:
+            o = order[m - 1]
+            prank[m] = torch.where(has.gather(1, o), rank.gather(1, tree.par.gather(1, o)), torch.full_like(o, -1))
+    return {"rank": rank, "order": order, "first": first, "cnt": cnt, "prank": prank}
+
+
+@torch.no_grad()
+def _unit_sums(qh: torch.Tensor, keys: torch.Tensor, ln: torch.Tensor, frm: torch.Tensor, n: torch.Tensor,
+               doc: torch.Tensor, qpp: torch.Tensor, qdd: torch.Tensor, place: torch.Tensor,
+               n_out: int) -> torch.Tensor:
+    """`_concept_sums` for a batch of units, each its own queries and entries: qh [U, R, d (+1)], keys [U, d (+1), S],
+    ln / frm / n / doc / place [U, S], qpp / qdd [U, R] → [U, R, n_out]."""
+    vis = (frm[:, None, :] <= qpp[:, :, None]) & (n[:, None, :] > 0) & (doc[:, None, :] == qdd[:, :, None])
+    x = (torch.bmm(qh, keys) + ln[:, None, :]).masked_fill(~vis, -math.inf)
+    return _lse_into(x, place, n_out)
+
+
+def _unit_sums_compiled():
+    if "units" not in _COMPILED:
+        _COMPILED["units"] = torch.compile(_unit_sums, dynamic=True)
+    return _COMPILED["units"]
+
+
+@torch.no_grad()
+def _anchor_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
+                 keys_nodes: torch.Tensor, logn: torch.Tensor, dfs: dict, ids: torch.Tensor, ok: torch.Tensor,
+                 lv: int, depth: int) -> torch.Tensor:
+    """`local_node_mass` "anchor": each candidate's anchor is its parent (itself if it has none); each (anchor, query)
+    pair is scored once, `LOCAL_ROWS` queries an anchor a unit: the anchor's descendants `depth` levels under the
+    candidates' level (one range of the depth-first order, `local_dfs`) against the unit's queries and heads, summed
+    up level by level as `_nested_mass` sums, and each candidate read from its anchor's table. A query pays for its
+    own candidates' subtrees and their siblings'; units of like sizes share a product, up to `LOCAL_ELEMS`."""
+    B, s, h = qa.shape[:3]
+    N = ids.shape[-1]
+    C1 = int(tree.off[1])
+    b = max(lv - int(depth), 1)
+    out = torch.full((B, s, h, N), -math.inf, device=qa.device)
+    sums = _unit_sums_compiled() if _fused_exact(qa) else _unit_sums
+    rank, order, first, cnt, prank = (dfs[k] for k in ("rank", "order", "first", "cnt", "prank"))
+    Rq = max(1, int(LOCAL_ROWS))
+    dev = qa.device
+    with torch.autocast(device_type=qa.device.type, enabled=False):
+        for bi in range(B):
+            qi, sj = ok[bi].nonzero(as_tuple=True)
+            if qi.numel() == 0:
+                continue
+            u = ids[bi, qi, sj]
+            par = (tree.frm[bi, u] < BIG) & (tree.pfrm[bi, u] < BIG)
+            a = torch.where(par, tree.par[bi, u], u)                                      # the anchors
+            uk, inv = torch.unique(a * s + qi, return_inverse=True)                       # (anchor, query), sorted
+            ua, uq = torch.div(uk, s, rounding_mode="floor"), uk % s
+            idx = torch.arange(uk.shape[0], device=dev)
+            new_a = torch.ones_like(ua, dtype=torch.bool)
+            new_a[1:] = ua[1:] != ua[:-1]
+            pos = idx - torch.cummax(torch.where(new_a, idx, torch.zeros_like(idx)), 0).values
+            new_u = new_a | (pos % Rq == 0)
+            unit = new_u.cumsum(0) - 1
+            n_u = int(unit[-1]) + 1
+            row = pos % Rq
+            u_anc = ua[new_u]                                                             # [n_u]
+            u_q = torch.full((n_u, Rq), -1, dtype=torch.long, device=dev)
+            u_q[unit, row] = uq
+            p_unit, p_row = unit[inv], row[inv]
+            p_loc = rank[bi, u] - first[lv][bi, a]
+            size = cnt[b][bi, u_anc]
+            so = size.argsort()
+            # units of like size (classes of 1.25×) in batches of at most `LOCAL_ELEMS` entries
+            cls = torch.floor(torch.log(size[so].clamp_min(1).double()) / math.log(1.25)).long()
+            starts = torch.nonzero(torch.cat([torch.ones(1, dtype=torch.bool, device=dev), cls[1:] != cls[:-1]]))
+            bounds = starts.flatten().tolist() + [n_u]
+            sz = size[so].tolist()
+            batches = []
+            for c0, c1 in zip(bounds[:-1], bounds[1:]):
+                per = max(1, int(LOCAL_ELEMS) // max(Rq * h * max(int(sz[c1 - 1]), 1), 1))
+                batches += [(x0, min(c1, x0 + per)) for x0 in range(c0, c1, per)]
+            bpos = torch.full((n_u,), -1, dtype=torch.long, device=dev)
+            for x0, x1 in batches:
+                U = so[x0:x1]
+                A = u_anc[U]
+                nU = U.shape[0]
+                Sb = int(sz[x1 - 1])
+                if Sb == 0:
+                    continue
+                qt = u_q[U]
+                qc = qt.clamp_min(0)
+                qh = qa[bi][qc].float().reshape(nU, Rq * h, qa.shape[-1]).contiguous()     # rows: query × head
+                qpp = qp[qc][:, :, None].expand(-1, -1, h).reshape(nU, Rq * h).contiguous()
+                qdd = qd[bi][qc][:, :, None].expand(-1, -1, h).reshape(nU, Rq * h).contiguous()
+
+                def span(m):
+                    S_m = max(int(cnt[m][bi, A].max()), 1)
+                    r = first[m][bi, A][:, None] + torch.arange(S_m, device=dev)[None]
+                    val = torch.arange(S_m, device=dev)[None] < cnt[m][bi, A][:, None]
+                    r = r.clamp(max=order[m].shape[1] - 1)
+                    return S_m, r, val, order[m][bi][r]
+
+                def places(m, r, val):  # each entry of level m − 1's place among the anchor's level m
+                    pl = prank[m][bi][r] - first[m][bi, A][:, None]
+                    return torch.where(val & (prank[m][bi][r] >= 0), pl, torch.full_like(pl, -1)).contiguous()
+
+                _, rb, vb, eb = span(b)
+                kb = (keys1[bi][:, eb] if b == 1 else keys_nodes[bi][:, eb - C1]).permute(1, 0, 2).float().contiguous()
+                nb_ = torch.where(vb, tree.n[bi, eb], torch.zeros_like(tree.n[bi, eb]))
+                S_up = span(b + 1)[0]
+                x = sums(qh, kb, logn[bi, eb].float().contiguous(), tree.frm[bi, eb].contiguous(),
+                         nb_.contiguous(), tree.doc[bi, eb].contiguous(), qpp, qdd, places(b + 1, rb, vb), S_up)
+                for m in range(b + 1, lv + 1):
+                    S_m, rm, vm, em = span(m)
+                    vis = ((tree.frm[bi, em][:, None, :] <= qpp[:, :, None]) & (tree.n[bi, em][:, None, :] > 0)
+                           & (tree.doc[bi, em][:, None, :] == qdd[:, :, None]) & vm[:, None, :])
+                    x = x.masked_fill(~vis, -math.inf)
+                    if m < lv:
+                        x = _lse_into(x, places(m + 1, rm, vm), span(m + 1)[0])
+                bpos[U] = torch.arange(nU, device=dev)
+                hit = bpos[p_unit] >= 0
+                bu, br, bl = bpos[p_unit[hit]], p_row[hit], p_loc[hit]
+                out[bi, qi[hit], :, sj[hit]] = x.view(nU, Rq, h, -1)[bu, br, :, bl]
+                bpos[U] = -1
+    return out
+
+
 @torch.no_grad()
 def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: "TreeIndex", keys1: torch.Tensor,
                     keys_nodes: torch.Tensor, logn: torch.Tensor, kids: dict, ids: torch.Tensor, ok: torch.Tensor,
-                    lv: int, depth: int, cache: Optional[dict] = None) -> torch.Tensor:
+                    lv: int, depth: int, cache: Optional[dict] = None, dfs: Optional[dict] = None) -> torch.Tensor:
     """`exact_node_mass` with `keys_nodes` (pool "none") at the candidates only (`ROUTE_LOCAL`, 2026-12-28): for the
     candidates `ids` [B, s, N] of level lv ≥ 2 (`ok` [B, s, N] the real ones), each head's mass of each: log Σ exp of
     its descendants' own estimates `depth` levels down (the concepts' where that reaches them), each descendant and
@@ -412,7 +587,11 @@ def local_node_mass(qa: torch.Tensor, qp: torch.Tensor, qd: torch.Tensor, tree: 
     of queries, the levels scored top down) the exact tables of the levels under a level summed from the concepts are
     kept and the next level's candidates read from them (its candidates are the children of the nodes followed).
     qa [B, s, h, d (+1)], qp [s], qd [B, s], keys1 [B, d (+1), C1], keys_nodes [B, d (+1), E − C1], logn [B, E], kids
-    `sparse_index(tree)["kids"]`."""
+    `sparse_index(tree)["kids"]`. With `LOCAL_MODE` "anchor": `_anchor_mass` (`dfs`: `local_dfs(tree)`, built here
+    if not given; no cache)."""
+    if LOCAL_MODE == "anchor":
+        return _anchor_mass(qa, qp, qd, tree, keys1, keys_nodes, logn, local_dfs(tree) if dfs is None else dfs, ids,
+                            ok, lv, depth)
     B, s, h = qa.shape[:3]
     N = ids.shape[-1]
     C1 = int(tree.off[1])
@@ -1534,6 +1713,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
     vu = vt if dv_tok is None else vt + dv_tok[:, :, 0].to(vt.dtype)
     gi = tree.cidx.groups
     ix = index if index is not None else sparse_index(tree)
+    loc_dfs: dict = {}                                                                   # `local_dfs`, built once
     logrho = summary_log_scale(ds, S, blk, sum_len) if summaries else None
     wide = tree.val_h is not None
     fol = reads.follow
@@ -2159,7 +2339,9 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
                     km = min(max(kmax[lv], 1), N)
                     if isinstance(ex_tab, str):  # at the candidates only (`ROUTE_LOCAL`)
                         lg = local_node_mass(loc_q(s0, s1), qp, qd, tree, exact_keys(), node_keys(), logn, ix["kids"],
-                                             ids_all, cand, lv, int(ROUTE_LOOK), cache=loc_cache)
+                                             ids_all, cand, lv, int(ROUTE_LOOK), cache=loc_cache,
+                                             dfs=(loc_dfs.setdefault("t", local_dfs(tree)) if "t" not in loc_dfs
+                                                  else loc_dfs["t"]) if LOCAL_MODE == "anchor" else None)
                         score = lg.amax(2) if ROUTE_HEADS == "max" else _pool_heads(lg, cand)
                     elif ex_tab is not None:  # by the mass their concepts hold
                         gx = (ids_all - C1).clamp(0, ex_tab.shape[-1] - 1)
