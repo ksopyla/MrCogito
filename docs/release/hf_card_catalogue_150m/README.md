@@ -50,7 +50,8 @@ model-index:
 [Training on W&B](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261119_221618_catalogue_reuse_n4_m120t_long) ·
 Same data, other reads: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt) ·
 [topic-index-140m-11.5bt](https://huggingface.co/Meridian21Lab/topic-index-140m-11.5bt) ·
-[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt)
+[full-attention-140m-11.5bt](https://huggingface.co/Meridian21Lab/full-attention-140m-11.5bt) ·
+Same first stage, later stages differ: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt)
 
 A 145.6M-parameter English base language model, trained from scratch on 11.5B tokens of public data for about
 $360. Its long-range read is a **catalogue**, our own design: as it reads, a small learned writer files every
@@ -365,7 +366,7 @@ release.
 |---|---|
 | **Parameters** | 145,607,265 (input and output share one token table, counted once); 126.7M without the 49,152 × 384 table, of which 4.1M are the card writer |
 | **Shape** | width 896; 13 distinct layers; one catalogue reading layer; local layers see the last 128 tokens |
-| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<|endoftext|>` |
+| **Tokenizer** | SmolLM2's (`HuggingFaceTB/SmolLM2-135M`), 49,152 tokens; every document starts with `<\|endoftext\|>` |
 | **Budget** | 11.5B tokens in three length stages: 8.0B at 4k-token rows → 3.0B at 16k → 0.5B at 64k |
 | **Optimizer** | Muon (peak 0.01) for the weight matrices, AdamW for the rest; bf16; seed 42 |
 | **Machine** | AWS spot nodes with 4 × NVIDIA L40S (48 GB); restarted from checkpoints twice (a spot interruption, and a crash on 16k rows packed with thousands of tiny documents, fixed in the code) |
@@ -488,6 +489,7 @@ the training tokens). See each dataset's card for its terms.
 
 - 2026-11-21: first release (weights, modeling code, card, evaluation page, raw results, figures), together with
   full-attention-140m-11.5bt and the aligned cards of concept-memory-140m-11.5bt and topic-index-140m-11.5bt.
+- 2026-12-05: link to concept-tree-140m-12.2bt (it shares this model's first training stage and layers).
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.

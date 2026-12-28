@@ -1204,10 +1204,46 @@ def _flex_call(qt, kt, vt, bm, enable_gqa):
     return _get_flex()(qt, kt, vt, block_mask=bm, enable_gqa=enable_gqa)
 
 
+# The compiled build of a block mask (2026-12-22). `create_block_mask(_compile=True)` ends in a stable sort of every
+# query block's row of key blocks, and the compiler writes a sort of up to 512 entries out as one kernel: for a row
+# of 65 to 128 key blocks that is 7-9 MB of assembly whose assembler ran for more than 8 minutes with the card idle
+# (Odra: a row of 8,448 tokens of the 141.5M model, the dense tree read of the 0.5B at 64k tokens, 72 key blocks).
+# MASK_SORT_EAGER: with no gradient (evaluation, generation), the two block grids are built compiled as before
+# (the predicate over every pair, block by block) and put in order in ordinary code: the same lists. Under a
+# gradient (training) and with the switch off, as first written.
+MASK_SORT_EAGER = True
+_MASK_GRIDS_FN = None
+
+
+def _mask_grids(mask_mod, B, H, Q_LEN, KV_LEN, device, block):
+    import torch.nn.attention.flex_attention as fa
+
+    m = fa.create_mask(mask_mod, B, H, Q_LEN, KV_LEN, device)
+    return fa._convert_mask_to_block_mask(m, Q_BLOCK_SIZE=block, KV_BLOCK_SIZE=block, separate_full_blocks=True)
+
+
+def compiled_block_mask(mask_mod, *, B, Q_LEN: int, KV_LEN: int, device, block: int = 128):
+    """`create_block_mask`, compiled on CUDA (the eager build materialises index grids over every pair; CPU keeps
+    it: no compiler cost in unit tests), with the lists' sort outside the compiled part where `MASK_SORT_EAGER`
+    applies. The same BlockMask either way."""
+    import torch.nn.attention.flex_attention as fa
+
+    if not torch.cuda.is_available():
+        return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
+                                    BLOCK_SIZE=block)
+    if (not MASK_SORT_EAGER or torch.is_grad_enabled()
+            or not hasattr(fa, "_create_sparse_block_from_block_mask")):
+        return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
+                                    BLOCK_SIZE=block, _compile=True)
+    global _MASK_GRIDS_FN
+    if _MASK_GRIDS_FN is None:
+        _MASK_GRIDS_FN = torch.compile(_mask_grids)
+    grids = _MASK_GRIDS_FN(mask_mod, 1 if B is None else B, 1, Q_LEN, KV_LEN, device, block)
+    return fa._create_sparse_block_from_block_mask(grids, mask_mod, (Q_LEN, KV_LEN), block, block)
+
+
 def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, batch,
                      sink=False, sink_pos=None):
-    from torch.nn.attention.flex_attention import create_block_mask
-
     batch_dependent = key_valid is not None or doc_ids is not None or sink_pos is not None
     key = None
     if not batch_dependent:
@@ -1233,10 +1269,7 @@ def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, bat
     # Always compile the mask build on CUDA: the eager path materialises int64 (Q_LEN, KV_LEN)
     # index grids (~8 GB transient at 32k, impossible at 256k); the compiled path works
     # block by block. CPU keeps the eager path (no inductor cost in unit tests).
-    bm = create_block_mask(
-        pred, B=batch if batch_dependent else None, H=None, Q_LEN=S, KV_LEN=S, device=device,
-        _compile=torch.cuda.is_available(),
-    )
+    bm = compiled_block_mask(pred, B=batch if batch_dependent else None, Q_LEN=S, KV_LEN=S, device=device)
     if key is not None:
         _FLEX_CACHE[key] = bm
     return bm
@@ -1252,7 +1285,7 @@ def _chunked_block_mask(pred, *, B: int, Q_LEN: int, KV_LEN: int, device, block:
                         max_pairs: int = 1 << 29):
     """`create_block_mask` over query chunks of ≤ `max_pairs` (query, key) pairs, stitched with
     `BlockMask.from_kv_blocks`. Same mask; peak transient memory ≈ `max_pairs` bytes."""
-    from torch.nn.attention.flex_attention import BlockMask, create_block_mask
+    from torch.nn.attention.flex_attention import BlockMask
 
     qc = max(block, (max_pairs // max(KV_LEN, 1)) // block * block)
     q0 = torch.zeros((), dtype=torch.int32, device=device)  # captured tensor: no recompile per chunk
@@ -1264,8 +1297,7 @@ def _chunked_block_mask(pred, *, B: int, Q_LEN: int, KV_LEN: int, device, block:
     for start in range(0, Q_LEN, qc):
         q0.fill_(start)
         n = min(qc, Q_LEN - start)
-        bm = create_block_mask(pred_c, B=B, H=None, Q_LEN=n, KV_LEN=KV_LEN, device=device,
-                               BLOCK_SIZE=block, _compile=torch.cuda.is_available())
+        bm = compiled_block_mask(pred_c, B=B, Q_LEN=n, KV_LEN=KV_LEN, device=device, block=block)
         parts.append((bm.kv_num_blocks, bm.kv_indices, bm.full_kv_num_blocks, bm.full_kv_indices))
     cat = [None if parts[0][i] is None else torch.cat([p[i] for p in parts], dim=2) for i in range(4)]
     return BlockMask.from_kv_blocks(cat[0], cat[1], cat[2], cat[3], BLOCK_SIZE=block, mask_mod=pred,
@@ -3451,8 +3483,8 @@ class Attention(nn.Module):
         members ‖ the readable summaries of every level (nn/concept_tree.py)."""
         from nn.concept_memory import attend_concepts, build_concepts
         from nn.concept_tree import (attend_tree, build_tree, fixed_reads, plan_tokens, reads_top_down, route_loss,
-                                     row_reads, scheduled_mix, token_update, tree_choice, tree_read_sparse,
-                                     tree_read_stream)
+                                     row_reads, scan_on, scheduled_mix, token_update, tree_choice,
+                                     tree_read_sparse, tree_read_stream)
         from nn.exact_read import _FLEX_MAX_NUMEL
 
         B, S = q.shape[:2]
@@ -3562,7 +3594,7 @@ class Attention(nn.Module):
                                    key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                    variance=c["variance"], summaries=c["summaries"],
                                    open_tokens=open_tok, dv_tok=dv_tok,
-                                   sum_len=c.get("sum_len", 0), reuse=done, scan=bool(t.get("scan")),
+                                   sum_len=c.get("sum_len", 0), reuse=done, scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)),
                                    span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
                                    carry=None if closed else self._tree_carry())
             if key is not None and done is None:
@@ -3580,7 +3612,7 @@ class Attention(nn.Module):
                                          key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                          variance=c["variance"], summaries=c["summaries"], open_tokens=False,
                                          dv_tok=dv_tok, sum_len=c.get("sum_len", 0), reuse=done_s,
-                                         scan=bool(t.get("scan")),
+                                         scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)),
                                          span=int(t.get("span", 0)) if closed_sumonly else 0,
                                          rerank=int(t.get("rerank", 0) or 0) if closed_sumonly else 0)
                 if ks is not None and done_s is None:
@@ -3600,9 +3632,9 @@ class Attention(nn.Module):
                                     key_valid=key_valid, top_k=c["top_k"], width=c["width"],
                                     variance=c["variance"], route=t["route"], summaries=c["summaries"],
                                     open_tokens=open_tok, dv_tok=dv_tok,
-                                    sum_len=c.get("sum_len", 0), scan=bool(t.get("scan")))
+                                    sum_len=c.get("sum_len", 0), scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)))
         opened, X = tree_choice(q, tree, doc, reads, top_k=c["top_k"], width=c["width"], variance=c["variance"],
-                                route=t["route"], open_tokens=open_tok, scan=bool(t.get("scan")))
+                                route=t["route"], open_tokens=open_tok, scan=scan_on(t, int(getattr(self, "tree_pass", 0) or 0)))
         if self.tree_stats is not None:
             from nn.concept_tree import read_stats
 
@@ -3619,9 +3651,13 @@ class Attention(nn.Module):
         are used). The read is the top-down read of the whole row for this call's queries; the memory then holds
         the row up to this call's end."""
         from nn.concept_memory import attend_concepts, build_concepts
-        from nn.concept_tree import build_tree, fixed_reads, reads_top_down, tree_read_sparse
+        import nn.concept_tree as ct_mod
+        from nn.concept_tree import _Clock, build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
         from nn.exact_read import doc_starts
 
+        clk = _Clock() if q.is_cuda else None
+        if clk is not None:
+            clk("win_join")
         st, c, t = self.stream, self.concept, self.tree
         i = st["pass"]
         st["pass"] += 1
@@ -3638,10 +3674,42 @@ class Attention(nn.Module):
             st["mem"].append((k_all, v_all))
         st["doc_new"] = doc_all
         B, S_all = doc_all.shape
-        ds = doc_starts(doc_all)
+        if clk is not None:
+            clk("win_doc_starts")
+        # the document starts: the memory's are the previous window's (a start depends only on the ids before it),
+        # and the passes of a window share them
+        ds_prev = st.get("ds")
+        if i > 0 and ds_prev is not None and ds_prev.shape[1] == S_all:                 # a later pass of the window
+            ds = ds_prev
+        else:
+            ds = doc_starts(doc_all, prev=None if ds_prev is None or int(st["len"]) <= 0
+                            else ds_prev[:, :int(st["len"])])
+        st["ds"] = ds
         sink = (torch.arange(S_all, device=q.device)[None] - ds < c["sinks"]) & (doc_all >= 0)
         cidx = None
-        if not self.concept_off:
+        n_kept_blocks = 0  # the blocks whose concepts are an earlier window's (their tree containers are kept too)
+        if clk is not None:
+            clk("win_concepts")
+        sliced = int(t.get("stream_slice", 0) or 0)  # set_stream_slice: the same concepts, built a chunk at a time
+        reuse = bool(t.get("stream_reuse", True))    # set_stream_reuse: blocks grouped by an earlier window are kept
+        if not self.concept_off and (sliced > 0 or reuse):
+            from nn.concept_memory import build_concepts_sliced
+            # The memory only grows at its end, and a block's grouping depends on its own keys alone: the blocks
+            # wholly inside the memory this window started from (`st["len"]`: every later window of this row, or of
+            # another continuation of the same kept memory, has the same keys there) keep the labels an earlier
+            # window gave them, one int8 a token per pass. Without it every window groups every block of the row
+            # again, in every pass: the part of a long read's time that grows with the square of its length.
+            known, kept = None, st.setdefault("labels", {}) if reuse else None
+            if reuse and kept.get(i) is not None:
+                n_keep = min(int(kept[i].shape[1]), int(st["len"]) // int(c["block"]))
+                known = kept[i][:, :n_keep] if n_keep > 0 else None
+                n_kept_blocks = max(n_keep, 0)
+            cidx = build_concepts_sliced(k_all, v_all, doc_all, sink, block=c["block"], per_block=c["per_block"],
+                                         iters=c["iters"], tau=c["tau"], chunk=sliced or 256, known=known,
+                                         centroid=False, ds=ds)
+            if reuse and cidx is not None:
+                kept[i] = cidx.labels.to(torch.int8 if int(c["per_block"]) < 128 else torch.int16)
+        elif not self.concept_off:
             cidx = build_concepts(k_all, v_all, None, doc_all, sink, block=c["block"], per_block=c["per_block"],
                                   iters=c["iters"], tau=c["tau"])
         if cidx is None:  # shorter than three blocks, or the memory switched off: sinks + window
@@ -3650,16 +3718,25 @@ class Attention(nn.Module):
             return attend_concepts(q, k, v, cidx=None, dv=None, doc=doc, key_valid=None, backend=self.backend,
                                    opened=None, sink=sink, ds=ds, n_sinks=c["sinks"], summaries=False,
                                    variance=c["variance"], block=c["block"])
-        tree = build_tree(cidx, probes=t["probes"], fan=t["fan"], iters=c["iters"], tau=c["tau"])
+        if clk is not None:
+            clk("win_tree")
+        # the tree's containers made only of kept blocks keep their grouping too (`build_tree`'s `known`)
+        t_kept = st.setdefault("tree_labels", {}) if reuse and ct_mod.TREE_REUSE else None
+        tree = build_tree(cidx, probes=t["probes"], fan=t["fan"], iters=c["iters"], tau=c["tau"],
+                          known=t_kept.get(i) if t_kept is not None else None, n_known=n_kept_blocks)
+        if t_kept is not None:
+            t_kept[i] = [lab.to(torch.int8) for lab in tree._labels]
         reads = fixed_reads(B, tree.levels, follow=t["follow"], top_k=c["top_k"], device=q.device,
                             cut=int(t.get("cut", 0)))
+        if clk is not None:
+            clk(None)
         if not reads_top_down(reads, t["route"]):
             raise ValueError("streamed reading needs a bounded read by a node's own estimate "
                              "(tree_follow > 0, tree_route descent)")
         return tree_read_sparse(q, k_all, v_all, tree=tree, reads=reads, doc=doc_all, ds=ds, n_sinks=c["sinks"],
                                 key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
                                 summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
-                                sum_len=c.get("sum_len", 0), q_offset=S_all - q.shape[1], scan=bool(t.get("scan")),
+                                sum_len=c.get("sum_len", 0), q_offset=S_all - q.shape[1], scan=scan_on(t, i),
                                 span=int(t.get("span", 0)), rerank=int(t.get("rerank", 0) or 0),
                                 carry=self._tree_carry())
 

@@ -1,0 +1,54 @@
+{
+  "backend": "ours",
+  "model": "Cache/e41/interp/soup_mixdocs40_3000x2_10",
+  "window": null,
+  "scoring": "argmax over the six rooms' first tokens after 'Answer: The answer is'",
+  "results": {
+    "512k": {
+      "qa1": {
+        "accuracy": 0.0,
+        "n": 10,
+        "mean_tokens": 498547.2,
+        "mean_tokens_seen": 498547.2,
+        "seconds_per_row": 175.62046706676483
+      },
+      "qa2": {
+        "accuracy": 0.1,
+        "n": 10,
+        "mean_tokens": 496683.4,
+        "mean_tokens_seen": 496683.4,
+        "seconds_per_row": 172.18540115356444
+      },
+      "qa3": {
+        "accuracy": 0.2,
+        "n": 10,
+        "mean_tokens": 504157.9,
+        "mean_tokens_seen": 504157.9,
+        "seconds_per_row": 173.89533991813659
+      }
+    },
+    "1M": {
+      "qa1": {
+        "accuracy": 0.0,
+        "n": 10,
+        "mean_tokens": 983245.5,
+        "mean_tokens_seen": 983245.5,
+        "seconds_per_row": 462.1361809253693
+      },
+      "qa2": {
+        "accuracy": 0.2,
+        "n": 10,
+        "mean_tokens": 982775.7,
+        "mean_tokens_seen": 982775.7,
+        "seconds_per_row": 411.5777727603912
+      },
+      "qa3": {
+        "accuracy": 0.2,
+        "n": 10,
+        "mean_tokens": 981205.9,
+        "mean_tokens_seen": 981205.9,
+        "seconds_per_row": 415.44668033123014
+      }
+    }
+  }
+}

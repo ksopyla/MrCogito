@@ -15,6 +15,225 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-26] - `bench_long_baselines --engine transformers`: hybrid models vLLM cannot serve (Olmicro)
+
+**Why:**
+- The 0.5B results page lacked Ai2's Olmicro (most of its layers keep a fixed-size state, so it competes on speed and
+  memory) and SmolLM3-3B. vLLM 0.36.0 has no Olmicro, so the long-read comparison needed a second engine.
+
+**Impact:**
+- Olmicro-450M and 810M and SmolLM3-3B-Base measured on one L40S on the 25 Dec text, 256k → 2M tokens (node
+  speed-cmp4-l40s, 21:18–21:46 UTC, ≈ $1). Reads at 2M: Olmicro-450M 163 s, 810M 324 s (24 GB of cache each);
+  SmolLM3 65 s at 256k and does not fit at 512k on 48 GB (vLLM: 36.1 GB of cache needed, 35.4 left at 97 %). None
+  finds the planted numbers past its 64k window; all three find both at 16k. Rows on S3 runs/speed/speed-cmp4-l40s/.
+
+**What changed:**
+- [added] `evaluation/bench_long_baselines.py` `--engine transformers`: the model's remote code pinned to a full
+  commit (`--revision`, refused without one for a Hub id), its document read in `--chunk` pieces into a cache
+  allocated once (a subclass of the model's own cache class), flash-attn's causal kernel against the cache, the
+  follow-up from the document's end (attention cache cut back, fixed states restored); `--check_len` compares one
+  forward with the pieces. The prompts are shared by both engines (`length_prompts`).
+- [added] `tests/test_bench_long_baselines.py`: the attention of a piece is the last rows of full causal attention,
+  the cache appends and goes back, the prompts are the vLLM loop's, a Hub id needs a pinned commit.
+
+## [2026-12-26] - Tree exports read fast by default (`fast_read: true`); `export_hub_model --set_fast_read`
+
+**Why:**
+- The fast read (the five Triton kernels, two read threads; 10.9× on a 10M read, as close to the reference as the
+  reference with another chunk size) was off by default in the Hub export, so `from_pretrained` users got the slow
+  read unless they knew the switch. The author's word on 2026-12-26: "switch to fast decoding".
+
+**Impact:**
+- A tree export's `config.json` now has `fast_read: true`: on a CUDA card with Triton the read's kernels run
+  around each forward; elsewhere (CPU, no Triton, other head sizes, under a gradient) each switch takes the torch
+  read, the same numbers to the bit. `from_pretrained(..., fast_read=False)` gives the reference read.
+- Both published tree models read fast by default since 08:31 UTC (Hub commits `287fc333` for
+  concept-tree-140m-12.2bt, `5bfcdc04` for 66.1bt; only `config.json` and `export_manifest.json` changed).
+  Checked first on an L40S from the 66.1bt release as downloaded plus `--set_fast_read`: the export and fast-read
+  tests with the real weights pass (72 passed, 1 skipped); `generate` at 300,007 tokens runs the kernels by default
+  (1.36M queries; none with `fast_read=False`), first call 22.6 s against 32.2 s, a follow-up 14.8 s against
+  32.8 s, peak 11.6 against 13.9 GB; its 32 answer tokens are the 25 Dec fast read's and the reference read's with
+  a quarter-size chunk (the yardstick), all three parting from the plain reference at token 12, a near-tie.
+
+**What changed:**
+- [changed] `scripts/export_hub_model.py` — `export_config` / `export` default `fast_read=True`; `--fast_read` /
+  `--no-fast_read` (default on); `--refresh_code` adds `fast_read: true` to an older export that lacks it.
+- [added] `--set_fast_read FOLDER` — sets only a published tree release's default (`config.json`; the manifest's
+  `config_changes`, `fast_read_changed_at` and the file's sha256); refuses a non-tree export or changed weights.
+- [changed] `evaluation/bench_hub_generate.py` — `--fast_read [on|off|config]` (config: the folder's own value);
+  rows record the value used and how many queries went through the read's kernels.
+- [fixed] `tests/test_build_reasoning_rows.py::test_list_facts_and_templates` expected the list sets before
+  `recall_512k` (added 2026-12-06); stale on dev since then.
+- [changed] `tests/test_hub_export.py`, `tests/test_fast_read_edges.py` — the default is on; a test of
+  `--set_fast_read`.
+
+## [2026-12-25] - The two published tree models' tokenizer reads the same under 🤗 Transformers 4 and 5; `export_hub_model --refresh_tokenizer`
+
+**Why:**
+- Under 🤗 Transformers 5, the published tree models' tokenizer (`tokenizer_class: GPT2Tokenizer`, as SmolLM2's is
+  saved) is built with GPT-2's own pre-tokenizer in place of the one in `tokenizer.json`, the tokenizer the models
+  were trained with: SmolLM2 splits digits apart first, so a blank line before a digit is one token there and two
+  under Transformers 5 (6,650 of the first 8,192 tokens of a markdown text shift). Readers on Transformers 5 gave
+  the models text they were not trained on. The author approved publishing the fix on 2026-12-25.
+
+**Impact:**
+- Both Hub models carry it (Hub commits `e7307f03` for concept-tree-140m-12.2bt and `516e4b18` for 66.1bt, 17:29
+  UTC): `tokenizer_class: PreTrainedTokenizerFast`, which reads `tokenizer.json` as it is, and `model_input_names:
+  [input_ids, attention_mask]`. Checked on both models under 4.57.6 and 5.27.1, from the Hub: every common call
+  (single and batched text, left and right padding, truncation, offsets, decoding, the chat template, special
+  tokens, 163,113 tokens of a markdown text) gives what the earlier tokenizer gave under 4.57.6; the Hub smoke test
+  passes with the published loss and sample. Weights, code and cards unchanged.
+- **A two-minute break, fixed:** the first upload (17:24:51 UTC, the class line alone) made Transformers 4 return
+  `token_type_ids` too, which the model's forward rejects; the smoke test caught it, both repos were reverted at
+  17:26:45 and the fix with `model_input_names` went up at 17:29:06. The earlier check had compared token ids only.
+
+**What changed:**
+- [changed] `scripts/export_hub_model.py` — an export writes `PreTrainedTokenizerFast` and the earlier class's
+  `model_input_names` into `tokenizer_config.json` when the folder has a `tokenizer.json`, the rest of the file
+  byte for byte as it was (the manifest's `tokenizer_changes`); `--refresh_code` does the same.
+- [added] `--refresh_tokenizer FOLDER` — the same change in a published export and nothing else (the manifest
+  records it and the file's new sha256); refuses a folder whose listed files differ from the manifest's.
+- [added] `tests/test_hub_export.py` — a miniature SmolLM2-style tokenizer: the export's tokenizer gives
+  `tokenizer.json`'s ids and only the inputs the forward takes; `--refresh_tokenizer` changes two files only, a
+  second run nothing, and refuses changed weights. Passes under 4.57.6 and 5.27.1; under 5.27.1 the old class
+  fails it (30 tokens for 27).
+
+## [2026-12-25] - The two published tree models' code updated for 🤗 Transformers 5; `export_hub_model --refresh_code`
+
+**Why:**
+- Under 🤗 Transformers 5, the published concept-tree-140m-12.2bt and concept-tree-140m-66.1bt models' `generate`
+  re-read the whole prompt for every new token: their code predated the cache-name fix of 2026-12-24 (the
+  generation cache is called `cache` in Transformers 5). The author approved re-publishing the code on 2026-12-25.
+
+**Impact:**
+- Both Hub models run the current code (the Hub commits `49b48443` and `d831459b`, 09:48 UTC): `generate` uses the
+  cache under Transformers 4.57 and 5.x; the faster streamed read of 2026-12-22/24 comes with it, its Triton kernels
+  behind `fast_read` (off by default; `config.json` gains `fast_read: false`). Weights, tokenizer and cards unchanged.
+- Checked on a CPU in fp32 with an 8,192-token text: the new code gives the old code's outputs (12.2bt identical to
+  the bit; 66.1bt per-token log-probabilities within 1.2e-5, the same top token at all 8,192 positions) and the same
+  32 greedy tokens; under Transformers 5.27.1, on the same token ids, identical to 4.57.6 to the bit. 32 tokens after
+  the 8k prompt under 5.27.1: 366 s with the old code, 12 s with the new. The Hub smoke test passes from both Hub
+  ids under 4.57.6 and 5.27.1 (66.1bt: the published sentence loss 2.0986 and sample again).
+- **Found, not changed (a Hub tokenizer change needs the author's yes):** Transformers 5 loads these tokenizers as
+  `GPT2Tokenizer`, which merges blank lines differently from the fast tokenizer the models were trained with (6,650
+  of the first 8,192 tokens of a long markdown text shift; SmolLM2-135M's own tokenizer does the same under 5.27.1).
+  `"tokenizer_class": "PreTrainedTokenizerFast"` in `tokenizer_config.json` gives identical ids under 4.57.6 and
+  5.27.1 (163,113 tokens). Published later that day (the entry above).
+
+**What changed:**
+- [added] `scripts/export_hub_model.py` `--refresh_code FOLDER` — regenerates a downloaded release's two code files
+  from the current source without its checkpoint: config values kept, fields the release lacks added, the earlier
+  source kept in the manifest's `code_history`; refuses a folder whose config loads other code or whose weights and
+  tokenizer differ from the manifest's sha256. Test in `tests/test_hub_export.py`.
+
+## [2026-12-24] - The streamed read 10.8× faster again: the scan and the read's gathers as Triton kernels, chunks by the card
+
+**Why:** the author asked for the 10M read another 10× faster with the same results ("keep the same results on fixed
+speed test set"), on the 3090's class and newer cards (Odra and AWS, $2,000 cap). After the first stage the scan of
+every concept was 70–90 % of a 2M–10M read, and past it the card waited on the host (62 % busy late in a 10M read).
+
+**What (the reference read stays the default; the fast read is a set of switches, see below):**
+- `nn/scan_triton.py`: the scan as one fused kernel (`SCAN_KERNEL`: fp32 `ieee`, `tf32x3`, or `fp16` with a proved
+  choice: fp16 scores choose a pool of 1.5 × the wanted concepts, rescored in fp32 and proved against the rounding
+  bound, else a 4 × pool, else an fp32 scan); the re-rank (`MEMBER_KERNEL`), the candidates' logits and weighted
+  values (`GATHER_KERNEL`, also the best head of each candidate), the softmax over the read's parts kept apart
+  (`MIX_KERNEL`) and the opened tokens (`OPEN_KERNEL`) as kernels; scan warps by card (2 on Ada);
+- `nn/concept_tree.py`: the read's chunks on several host threads, each on its own stream (`READ_THREADS`, bit
+  for bit the one-thread read); the largest chunk by the card (`chunk_max`: 2^32 elements on 40 GB or more, 2^30
+  below) and `CHUNK_BYTES` 1 (0.6–0.7 bytes an element measured, was 4); the tree's grouping of containers made of
+  kept blocks kept from window to window (`build_tree(known=)`, `TREE_REUSE`, bit for bit);
+- streamed read (`nn/perceiver_ar_lm.py`, `nn/exact_read.py`, `nn/concept_memory.py`): document starts shared by a
+  window's passes and extended window to window (`doc_starts(prev=)`); the farthest-point start no longer copies a
+  host index to the card at every pick; the sliced group index writes its counts into the int16 table directly;
+- fixed: a later pass's keys placed at a freed address were taken for the earlier pass's cached fp16 copy
+  (`5ccc0af5`).
+
+L40S, 141.5M, one 10,485,760-token text, bf16: the code merged on 2026-12-23 8,628 s → five kernels 1,187 s (the
+needle text's 8 answer tokens the same as the merged code's) → 797 s with everything (10.8×). 2M on an A10G (the 3090's class): 170 s
+(the first stage's 3090: 577 s). Same output, 524k read, 8,192 greedy next tokens: in bf16 the fast read differs
+from the reference by 157 (L40S) and 140 (A10G), the reference from itself with another chunk size by 159; in fp32
+by 50–78 tokens against 5, near-ties (median top-2 gap 0.02 logits). Measured and not kept: low-rank keys with a
+proof (the keys fill all 64 directions), the scan without its score store (at most 10 % of the scan), fp8 / int8
+scans (error bound 10–64× larger), a tile-first choice, three or more threads, 2^33 chunks.
+
+**One switch, and the 🤗 export:** `nn/concept_tree.py` `FAST_READ` (`read_settings(FAST_READ)` for a block,
+`set_fast_read()` for the process; each kernel falls back to the torch read off CUDA, without Triton or with other
+head sizes). The Hub export vendors `nn/scan_triton.py` into the flat file (Triton is imported in a `try`, so
+`trust_remote_code` still asks only for torch and transformers) and writes `fast_read: false` into a tree model's
+config: `from_pretrained(..., fast_read=True)` applies the fast settings around each forward and restores them.
+Fixed on the way: the export failed on this branch's tree code (`from nn import scan_triton` and
+`import nn.concept_tree as ct_mod` became broken lines of the flat file); `tests/test_hub_export.py` passes again.
+
+**Fixed by the tests on five cards (2026-12-25):** the fp16 key copies of `nn/scan_triton.py` were one entry shared
+by the read threads, so a thread could read a copy its stream had not yet written, or another thread could free it
+(two rows on two threads gave two different reads on a T4; with one row, the fp32 copy of the exact fallback scan
+was made lazily inside a thread): each thread now makes and reads its own. The re-rank kernel needed 68 KB of shared
+memory in fp32 and a T4 has 64 KB (the fp32 read crashed there): it takes fewer candidates a program where the card
+has less. The Hub model under 🤗 Transformers 5 (the generation cache is called `cache` there): a cache handed to
+`generate` was refused, and without one every new token read the whole prompt again; it now takes either name
+(`tests/test_hub_export.py` passes under 4.57.6, 5.0.0, 5.12.0 and 5.27.1; on a card with the real checkpoint under
+5.27.1 too). After the fixes: every card passes the GPU tests (L40S, A10G, L4, T4, RTX PRO 6000 Blackwell); from
+262k to 4M tokens, on each card, the fast read's greedy tokens are as close to the reference's as the reference's
+are to itself with other chunk sizes (bf16); the 0.5B reads 1M tokens 3.2× faster with the same closeness; the 10M
+read on the L40S 782 s (790 s before; the fixes cost nothing in an alternating timing). Not changed: the T4 cannot run
+bf16 (torch's compiler refuses it there, the reference too); it runs in fp32. `evaluation/bench_hub_generate.py
+--chunk_max_div` gives the yardstick for generated text.
+
+**How:** `evaluation/bench_long_session.py --fast_read` (or the five kernel flags with `--scan_elems 30
+--read_threads 2`); `evaluation/bench_hub_generate.py --hub --fast_read` for the exported model. Tools: `--stream_times`, `--kprof_window` (now with the card's
+idle gaps and its busy time over several streams), `--kprof_stack`, `--kprof_parts`; `check_stream_parity.py`
+settings `kern5`, `fast`, `fast30`, `tree`, `newq`. Tests: `tests/test_scan_triton.py` (87 passed on an A10G with
+`test_scan_fast.py`), `test_fast_read_edges.py` (two rows, several documents, a padded tail, masked keys, documents
+shorter than a block, chunks that do not divide the queries, more threads than chunks, exact ties, a pool too small
+for the proof, the streamed model read at odd lengths, the exported model with `fast_read`), `test_hub_export.py`,
+`test_concept_tree.py`, `test_sliced_build.py`, `test_stream_reuse.py`. Not merged into `dev`.
+Not measured: an RTX 3090 (Odra's cards busy), an H100 (no AWS capacity), the 0.5B model.
+
+## [2026-12-22] - Long sessions on one GPU: the far read twice as fast, questions without a re-read, sessions on disk
+
+**Why:** the author asked for the inference time of the tree models in long sessions (a 1M – 10M-token document read
+once, then many questions), measured before anything was changed; it also sets the cost per item of an evaluation on
+2M – 10M-token documents. The first code cut the far read's queries into pieces smaller than one block from 262k
+tokens on (a fixed budget of 2^28 elements that also counted the scan's products), so an RTX 3090 stood at 41 – 49 %
+use and a read was bound by the host; a question after a read copied the kept state or read the document again.
+
+**What (same output by default: the tests below, the streamed read of 524k tokens in fp32 and bf16 on both real
+checkpoints, far recall at 512k – 4M):**
+- top-down read (`nn/concept_tree.py`): a chunk of queries has 2^30 elements wherever the card has 10.7 GB free and
+  shrinks only below that (`chunk_elems`, `CHUNK_MAX`, `CHUNK_ROOM`); the scan's products are sliced on their own
+  (`SCAN_ELEMS`); the fast scan (`SCAN_FAST`, `scan_top`: the visible prefix only, all heads in one product, a
+  two-step top-k) picks the first scan's concepts bit for bit;
+- streamed read: each block's grouping is kept from window to window (`set_stream_reuse`,
+  `build_concepts_sliced(known=)`), the build runs a chunk of blocks at a time (`set_stream_slice`), session indexes
+  drop the unit mean keys;
+- cached decoder (`nn/incremental.py`): `mark` / `rollback` (a question without a copy of the read document),
+  `feed_window` (a question in one forward), `grow`, `save_session` / `load_session` (1.04 kB a token, 1.2 s to load);
+  `score_continuations` (2026-12-23, asked for by the comparison tier): the log-probability of each of several
+  candidate continuations after one read (a step per token from a mark, rolled back), so a harness's
+  log-likelihood requests on one document cost one read;
+- Hub wrapper (`nn/perceiver_ar_hub.py`): a cache handed to a later `generate` call over the same document goes back
+  to the end of the prompt (`feed_window_from`) instead of reading the document again;
+- block masks at inference: the compiled build stops before the sort of each row's key blocks
+  (`compiled_block_mask`, `MASK_SORT_EAGER`); the compiler wrote that sort out as one unrolled kernel and sat in the
+  assembler for over 8 minutes on shapes not yet in the cache.
+
+RTX 3090, first code → new. 141.5M, the read: 256k 75 → 28 s, 1M 345 – 402 → 197 – 205 s, 2M 1,013 → 577 s,
+4M 3,440 – 3,490 → 1,980 – 2,035 s, 10M 20,305 → 10,281 s (one text); a question after a 1M read 34 → 6.2 s as one
+window; kept state 4.2 → 2.2 GB per 1M tokens. 0.5B (40B tokens), the read: 1M 374 → 143 – 151 s, 2M 590 → 295 s;
+a question at 1M 11.3 → 2.9 s. Reordered float operations alone move 1.5 – 2 % of greedy next tokens in bf16
+(0.02 – 0.3 % in fp32); the yardstick for "same output" is the first code against itself with half-size chunks
+(`evaluation/check_stream_parity.py`).
+
+**Options that change the output (off by default, measured):** the scan in the first N reading passes only
+(`set_scan_passes`; with two: far recall kept at 512k and 1M, 1.24× faster at 1M, loss on 64k documents +0.008 nats),
+no scan, fewer reading passes (`--loop_rounds`), a half-precision pre-scan (`SCAN_PRE`, not worth it).
+
+**Tools and tests:** `evaluation/bench_long_session.py` (first read, steps, block ends, questions, `--profile`,
+`--dump`), `evaluation/check_stream_parity.py`, `evaluation/bench_hub_generate.py`; `tests/test_long_session.py`,
+`test_scan_fast.py`, `test_stream_reuse.py`, `test_block_mask_build.py`, `test_sliced_build.py`. Open: host-side
+stalls in reads past 2.5M tokens, a 10M session that fits one card, the published Hub export still carries the
+first code. Merged into `dev` together with the 0.5B branch's code it was built on (E42, as of 2026-12-22).
+
 ## [2026-12-25] Test-set overlap scan of the shards a run reads
 
 - `scripts/check_test_overlap.py`: looks up every 13-token window of every shard of a mix phase among the windows of
@@ -62,6 +281,7 @@ proposal E42a needs a teacher loss and a reasoning-dense mix; nothing is launche
 **Checks:** `tests/test_kd_teacher.py` 11 pass (KL against a hand computation, the teacher frozen and unsaved, loop
 matching, passes run, the code checks); `tests/test_build_m21_mix.py` 19 pass; think loop, hub export, concept tree
 and run_e33n suites 203 pass; a laptop smoke run through the real trainer with SmolLM2-135M as the teacher.
+
 
 ## [2026-12-21] - Fast generation on consumer GPUs; compiled layers keep flex fused; Muon on TF32
 

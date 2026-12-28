@@ -50,6 +50,28 @@ def planted(rng, word: str, kind: str) -> tuple[str, str, str]:
             f"The special magic {noun} for {word} mentioned in the provided text is", f" {value}")
 
 
+def token_margins(logits: torch.Tensor, want: list[int], cap: float | None) -> list[dict]:
+    """How sure the model was at each answer position (2026-12-24): `logits` [n, V] before the cap, as the scorer
+    takes its argmax; `want` the answer's n tokens. Per position: `said` (the argmax, the scored prediction), `gap`
+    (the right token's logit minus the best other token's, after the cap as the model's forward gives them:
+    positive = right by that much, negative = wrong by that much; the units of check_stream_parity's top-2 gap,
+    where reordered float ops alone flip tokens with gaps of 0.03-0.06 in bf16), `rank` of the right token (0 =
+    the first choice), and the natural-log probabilities of the right token and of the one said."""
+    lg = logits.float()
+    said = lg.argmax(-1)
+    lg = cap * torch.tanh(lg / cap) if cap else lg
+    lp = torch.log_softmax(lg, -1)
+    out = []
+    for i, w in enumerate(want):
+        row = lg[i]
+        others = row.clone()
+        others[w] = float("-inf")
+        out.append({"want": int(w), "said": int(said[i]), "gap": round(float(row[w] - others.max()), 4),
+                    "rank": int((row > row[w]).sum()), "logp_want": round(float(lp[i, w]), 4),
+                    "logp_said": round(float(lp[i, said[i]]), 4)})
+    return out
+
+
 def filler(mix: Path, sources: list[str], need: int, eot: int) -> np.ndarray:
     """`need` tokens of held-out text: the sources' val shards in turn, document marks dropped."""
     parts, have = [], 0
@@ -130,6 +152,30 @@ def main() -> None:
                     help="(2026-12-09) add: beside each later pass's own choice; replace: the first --carry_upto "
                          "passes choose, every later pass reads only their places")
     ap.add_argument("--carry_upto", type=int, default=2)
+    ap.add_argument("--slice_blocks", type=int, default=0,
+                    help="(2026-12-19) streamed rows: build each window's concepts and member links this many "
+                         "blocks at a time (nn/concept_tree.py set_stream_slice; the same read, a fraction of the "
+                         "peak memory, so 10M fits a 24 GB card). 0: the whole-row build")
+    ap.add_argument("--scan_passes", type=int, default=0,
+                    help="2026-12-22, changes the read: only the first N passes of the reading loop scan every "
+                         "closed concept (nn.concept_tree.set_scan_passes); 0: every pass")
+    ap.add_argument("--no_scan", action="store_true",
+                    help="2026-12-22, changes the read: no pass scans (the walk down the tree alone chooses)")
+    ap.add_argument("--loop_rounds", type=int, default=0,
+                    help="2026-12-22, changes the model's output: run only the first N passes of the reading loop "
+                         "(the model's `_loop_rounds_override`: what a pass costs and what it buys); 0: all")
+    ap.add_argument("--scan_kernel", default="", choices=["", "ieee", "tf32x3", "fp16"],
+                    help="SCAN_KERNEL: the scan as one fused Triton kernel (fp16: with a proved choice)")
+    ap.add_argument("--member_kernel", action="store_true", help="MEMBER_KERNEL: the re-rank as one fused kernel")
+    ap.add_argument("--gather_kernel", action="store_true", help="GATHER_KERNEL: the read's per-query gathers fused")
+    ap.add_argument("--mix_kernel", action="store_true", help="MIX_KERNEL: the read's softmax with its parts kept apart")
+    ap.add_argument("--open_kernel", action="store_true", help="OPEN_KERNEL: the opened tokens placed by one kernel")
+    ap.add_argument("--scan_pre", type=int, default=0,
+                    help="2026-12-22: nn.concept_tree.SCAN_PRE (half-precision products choose N x the candidates, "
+                         "fp32 scores decide, an unsafe margin is scanned in fp32); 0: off")
+    ap.add_argument("--first_code", action="store_true",
+                    help="2026-12-22: the streamed read and the scan as first written (every window groups the "
+                         "whole row again, a product per head): the reference of the long-session changes")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     part_i, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
@@ -169,6 +215,34 @@ def main() -> None:
     if a.carry:
         from nn.concept_tree import set_tree_carry
         set_tree_carry(model, a.carry, mode=a.carry_mode, upto=a.carry_upto)
+    if a.slice_blocks:
+        from nn.concept_tree import set_stream_slice
+        set_stream_slice(model, a.slice_blocks)
+    import nn.concept_tree as tree_mod
+    if a.loop_rounds:
+        model._loop_rounds_override = int(a.loop_rounds)
+    if a.scan_passes:
+        tree_mod.set_scan_passes(model, a.scan_passes)
+    if a.no_scan:
+        for mod in model.modules():
+            if isinstance(getattr(mod, "tree", None), dict):
+                mod.tree["scan"] = False
+    if a.scan_pre:
+        tree_mod.SCAN_PRE = a.scan_pre
+    if a.scan_kernel:
+        tree_mod.SCAN_KERNEL = a.scan_kernel
+    if a.member_kernel:
+        tree_mod.MEMBER_KERNEL = True
+    if a.gather_kernel:
+        tree_mod.GATHER_KERNEL = True
+    if a.mix_kernel:
+        tree_mod.MIX_KERNEL = True
+    if a.open_kernel:
+        tree_mod.OPEN_KERNEL = True
+    if a.first_code:
+        tree_mod.set_stream_reuse(model, False)
+        tree_mod.SCAN_FAST = False
+        tree_mod.CHUNK_ROOM, tree_mod.SCAN_ELEMS = 0.0, 0
     # the reading layer (the global layer: the tree, the concept memory, the topic index, full attention): the
     # test-time scales multiply its queries (q_norm's weight), so every logit of the far read is sharper by the factor
     reader = model.layers[model.config.global_layer_index].attn
@@ -185,7 +259,9 @@ def main() -> None:
     out = {"checkpoint": a.checkpoint, "lengths": {}, "modes": a.modes.split(","), "depths": a.depths,
            "q_scale": a.q_scale, "q_scale_log": a.q_scale_log, "per_block": a.per_block, "router": a.router,
            "part": a.part, "mix": str(a.mix), "filler_distinct_tokens": distinct, "generate": a.generate,
-           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto}
+           "carry": a.carry, "carry_mode": a.carry_mode, "carry_upto": a.carry_upto,
+           "slice_blocks": a.slice_blocks, "scan_passes": a.scan_passes, "no_scan": a.no_scan,
+           "scan_pre": a.scan_pre, "scan_kernel": a.scan_kernel, "member_kernel": a.member_kernel, "gather_kernel": a.gather_kernel, "mix_kernel": a.mix_kernel, "open_kernel": a.open_kernel, "first_code": a.first_code, "loop_rounds": a.loop_rounds}
 
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
@@ -221,7 +297,7 @@ def main() -> None:
                     norm.weight.copy_(w0 * f)
             print(f"L={S}: queries x{f:.4f} (log length scale, ref {a.q_scale_log})", flush=True)
         res = {m: {"all": 0, "first": 0, "rest": 0, "said": {}, "seconds": 0.0, "n": 0, "tok": 0, "toks": 0,
-                   "gen": 0, "gen_first": 0, "gen_seconds": 0.0, "replies": []} for m in out["modes"]}
+                   "gen": 0, "gen_first": 0, "gen_seconds": 0.0, "replies": [], "margins": []} for m in out["modes"]}
         for d in range(a.depths):
             word = rng.choice(WORDS)
             needle_t, ask_t, ans_t = planted(rng, word, a.value)
@@ -257,7 +333,9 @@ def main() -> None:
                             upto = [s for s in grid_starts(S, a.window, a.overlap) if s <= S - n][-1]
                             pre = StreamedPrefix(model, x, upto, window=a.window, overlap=a.overlap)
                         h = states()
-                        pred = torch.nn.functional.linear(h.float(), model.lm_head.weight.float()).argmax(-1).tolist()
+                        logits = torch.nn.functional.linear(h.float(), model.lm_head.weight.float())
+                        pred = logits.argmax(-1).tolist()
+                        margins = token_margins(logits, ans, model.config.logit_softcap)
                         torch.cuda.synchronize()
                         t1 = time.time()
                         if a.generate:
@@ -287,6 +365,8 @@ def main() -> None:
                     r["said"][w] = r["said"].get(w, 0) + 1
                 r["seconds"] += time.time() - t0
                 r["n"] += 1
+                r["margins"].append({"depth": d, "number": value, "tokens": [
+                    {**t, "want_text": tok.decode([t["want"]]), "said_text": tok.decode([t["said"]])} for t in margins]})
             print(f"L={S} depth {d + 1}/{a.depths}: " + "  ".join(
                 f"{m} {res[m]['all']}/{res[m]['n']} ({res[m]['seconds'] / res[m]['n']:.0f}s)" for m in out["modes"])
                 + "   after the first: " + " ".join(f"{res[m]['rest']}" for m in out["modes"])
@@ -299,6 +379,7 @@ def main() -> None:
                                       "digits_after_first": r["rest"] / max(r["n"], 1), "said_first_instead": r["said"],
                                       "later_tokens_right": r["tok"] / max(r["toks"], 1), "later_tokens": r["toks"],
                                       "seconds_per_row": r["seconds"] / max(r["n"], 1), "rows": r["n"],
+                                      "per_token": r["margins"],
                                       **({"said_the_number": r["gen"] / max(r["n"], 1),
                                           "said_first_is_the_teacher_forced_first": r["gen_first"] / max(r["n"], 1),
                                           "decode_seconds_per_row": r["gen_seconds"] / max(r["n"], 1),

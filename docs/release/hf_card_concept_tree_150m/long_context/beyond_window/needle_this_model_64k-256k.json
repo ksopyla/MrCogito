@@ -1,0 +1,56 @@
+{
+  "checkpoint": "Cache/e41/interp/soup_mixdocs40_3000x2_10",
+  "lengths": {
+    "65536": {
+      "on": {
+        "all_digits": 0.46875,
+        "first_token": 0.5,
+        "digits_after_first": 0.96875,
+        "said_first_instead": {
+          ":": 12,
+          " the": 3,
+          "\n": 1
+        },
+        "later_tokens_right": 0.9955357142857143,
+        "later_tokens": 224,
+        "seconds_per_row": 7.6662478148937225,
+        "rows": 32
+      }
+    },
+    "131072": {
+      "on": {
+        "all_digits": 0.53125,
+        "first_token": 0.625,
+        "digits_after_first": 0.78125,
+        "said_first_instead": {
+          " the": 4,
+          ":": 8
+        },
+        "later_tokens_right": 0.9508928571428571,
+        "later_tokens": 224,
+        "seconds_per_row": 17.054162606596947,
+        "rows": 32
+      }
+    },
+    "262144": {
+      "on": {
+        "all_digits": 0.65625,
+        "first_token": 0.75,
+        "digits_after_first": 0.75,
+        "said_first_instead": {
+          " the": 7,
+          " saffron": 1
+        },
+        "later_tokens_right": 0.9464285714285714,
+        "later_tokens": 224,
+        "seconds_per_row": 41.685339868068695,
+        "rows": 32
+      }
+    }
+  },
+  "modes": [
+    "on"
+  ],
+  "depths": 32,
+  "peak_gpu_gb": 8.669808387756348
+}

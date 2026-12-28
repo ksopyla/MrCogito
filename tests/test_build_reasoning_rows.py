@@ -471,8 +471,11 @@ LIST = {"kind": "lookup", "seq_len": 2048, "tokens": 2048 * 9, "facts": (4, 8), 
 
 
 def test_list_facts_and_templates():
-    assert set(b.LIST_SETS) == {"list_16k", "list_64k", "recall_16k", "recall_64k", "recall_128k", "recall_256k"}
+    assert set(b.LIST_SETS) == {"list_16k", "list_64k", "recall_16k", "recall_64k", "recall_128k", "recall_256k",
+                                "recall_512k"}
     assert not set(b.LIST_SETS) & set(b.SETS)
+    r512 = b.LIST_SETS["recall_512k"]                               # E41's longer-rows screen (2026-12-06)
+    assert r512["seq_len"] == 524288 and r512["join"] and r512["statements"] == 0.5
     for s in b.list_templates():
         assert b.banned_in(s) is None, s
     rng = random.Random(3)

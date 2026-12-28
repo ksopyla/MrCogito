@@ -1,0 +1,34 @@
+{
+  "checkpoint": "Cache/e41/cpt_ckpt/ckpt_C2rep50",
+  "lengths": {
+    "10485760": {
+      "on": {
+        "all_digits": 0.0,
+        "first_token": 1.0,
+        "digits_after_first": 0.0,
+        "said_first_instead": {},
+        "later_tokens_right": 0.8571428571428571,
+        "later_tokens": 7,
+        "seconds_per_row": 20327.792625427246,
+        "rows": 1
+      }
+    }
+  },
+  "modes": [
+    "on"
+  ],
+  "depths": 4,
+  "q_scale": 1.0,
+  "q_scale_log": 262144,
+  "per_block": 0,
+  "router": "",
+  "part": "1/4",
+  "mix": "Cache/e41/far/mix_xl1",
+  "filler_distinct_tokens": 13398810,
+  "generate": 0,
+  "carry": 64,
+  "carry_mode": "add",
+  "carry_upto": 2,
+  "slice_blocks": 128,
+  "peak_gpu_gb": 20.067214488983154
+}

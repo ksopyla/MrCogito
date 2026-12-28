@@ -1,0 +1,142 @@
+{
+  "tag": "cpt_C2rep50_core7",
+  "model_kind": "perceiver_ar",
+  "model": "Cache/e41/cpt_ckpt/ckpt_C2rep50",
+  "tasks": [
+    "arc_challenge",
+    "arc_easy",
+    "hellaswag",
+    "lambada_openai",
+    "piqa",
+    "sciq",
+    "winogrande",
+    "wikitext"
+  ],
+  "num_fewshot": 0,
+  "limit": null,
+  "max_length": 2048,
+  "elapsed_s": 212.97256731987,
+  "results": {
+    "arc_challenge": {
+      "alias": "arc_challenge",
+      "acc,none": 0.24232081911262798,
+      "acc_stderr,none": 0.012521593295800071,
+      "acc_norm,none": 0.2832764505119454,
+      "acc_norm_stderr,none": 0.013167478735134564
+    },
+    "arc_easy": {
+      "alias": "arc_easy",
+      "acc,none": 0.5374579124579124,
+      "acc_stderr,none": 0.010230952104570675,
+      "acc_norm,none": 0.4819023569023569,
+      "acc_norm_stderr,none": 0.010253060653479045
+    },
+    "hellaswag": {
+      "alias": "hellaswag",
+      "acc,none": 0.3181637124078869,
+      "acc_stderr,none": 0.004648115322328846,
+      "acc_norm,none": 0.3609838677554272,
+      "acc_norm_stderr,none": 0.004793042992395899
+    },
+    "lambada_openai": {
+      "alias": "lambada_openai",
+      "perplexity,none": 33.65838914319935,
+      "perplexity_stderr,none": 1.3029524575999378,
+      "acc,none": 0.36367164758393167,
+      "acc_stderr,none": 0.00670204642671233
+    },
+    "piqa": {
+      "alias": "piqa",
+      "acc,none": 0.6398258977149075,
+      "acc_stderr,none": 0.011200375176667329,
+      "acc_norm,none": 0.6490750816104461,
+      "acc_norm_stderr,none": 0.011135250564776647
+    },
+    "sciq": {
+      "alias": "sciq",
+      "acc,none": 0.816,
+      "acc_stderr,none": 0.01225945734093864,
+      "acc_norm,none": 0.722,
+      "acc_norm_stderr,none": 0.014174516461485272
+    },
+    "wikitext": {
+      "alias": "wikitext",
+      "word_perplexity,none": 30.416512137975356,
+      "word_perplexity_stderr,none": "N/A",
+      "byte_perplexity,none": 1.8938643706127487,
+      "byte_perplexity_stderr,none": "N/A",
+      "bits_per_byte,none": 0.9213330156791842,
+      "bits_per_byte_stderr,none": "N/A"
+    },
+    "winogrande": {
+      "alias": "winogrande",
+      "acc,none": 0.5082872928176796,
+      "acc_stderr,none": 0.01405055532282417
+    }
+  },
+  "versions": {
+    "arc_challenge": 1.0,
+    "arc_easy": 1.0,
+    "hellaswag": 1.0,
+    "lambada_openai": 1.0,
+    "piqa": 1.0,
+    "sciq": 1.0,
+    "wikitext": 2.0,
+    "winogrande": 1.0
+  },
+  "n_samples": {
+    "wikitext": {
+      "original": 62,
+      "effective": 62
+    },
+    "winogrande": {
+      "original": 1267,
+      "effective": 1267
+    },
+    "sciq": {
+      "original": 1000,
+      "effective": 1000
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "lambada_openai": {
+      "original": 5153,
+      "effective": 5153
+    },
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "lm_eval_config": {
+    "model": "Cache/e41/cpt_ckpt/ckpt_C2rep50",
+    "model_args": null,
+    "model_num_parameters": 141506208,
+    "model_dtype": "torch.bfloat16",
+    "model_revision": "main",
+    "model_sha": "",
+    "batch_size": null,
+    "batch_sizes": [
+      64
+    ],
+    "device": null,
+    "use_cache": null,
+    "limit": null,
+    "bootstrap_iters": 100000,
+    "gen_kwargs": null,
+    "random_seed": 1234,
+    "numpy_seed": 1234,
+    "torch_seed": 1234,
+    "fewshot_seed": 1234
+  }
+}

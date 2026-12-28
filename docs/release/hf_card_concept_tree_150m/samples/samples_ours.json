@@ -1,0 +1,51 @@
+{
+  "model": "Cache/e41/interp/soup_mixdocs40_3000x2_10",
+  "new_tokens": 60,
+  "start_tokens": [
+    0
+  ],
+  "sample": {
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "repetition_penalty": 1.1,
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "beam": {
+    "beams": 4,
+    "no_repeat_ngram": 3
+  },
+  "date_utc": "2026-12-05 18:20 UTC",
+  "prompts": [
+    {
+      "prompt": "The capital of France is",
+      "sample": {
+        "0": " Paris, the capital of France, and the capital of France.\n\nThe capital of France is Paris, the capital of France, and the capital of France.\n\nParis is a city that has been growing since 1830, and the city is located in the south of France",
+        "1": " Paris. Its very name comes from the French word \"monaco\" which means \"city of men.\"\n\nIn 1498, the king of France, Louis XIV, was forced to flee from the Continent. He was captured by the French army and then fled to England. He",
+        "2": " Paris, the most important city in France. The capital is located in the middle of the country, in the centre of the world. The capital of France is a great city, and is a city that can be a great place to live in. It is also a great place to travel, as"
+      },
+      "beam": " Paris. It is the largest city in the world, with a population of over 100 million people. The capital is located in the western part of the country, and it is surrounded by a network of roads, bridges, and canals. The city is known for its rich cultural heritage,"
+    },
+    {
+      "prompt": "In 1905, Albert Einstein published",
+      "sample": {
+        "0": " his famous work on the universe, The Theory of Relativity. Einstein's theory of relativity was a major breakthrough in the field of physics and was one of the first to provide an explanation for the behavior of spacetime at large distances. Einstein's work laid the foundation for the modern theory of general relativity, which",
+        "1": " a book on the work of the Japanese physicist in his thesis on \"The Light of the Universe.\" The work was a first-class scientific achievement, and its best-known contribution was the concept of a \"machine,\" a concept that Einstein and many other scientists had long been struggling to define.\n",
+        "2": " an article on the nature of light, which was considered a most important and important aspect of the theory of relativity. He believed that light is a fundamental force that is transmitted through matter and is a result of the interaction of atoms.\n\nIn his famous paper, Einstein demonstrated that light can be produced"
+      },
+      "beam": " his famous theory of general relativity, which is the foundation of modern physics. Einstein's theory is based on the assumption that the speed of light is constant. This means that as light travels at a constant speed, it will always travel at the same speed. This is known as Einstein's law of special"
+    },
+    {
+      "prompt": "def fibonacci(n):",
+      "sample": {
+        "0": "\nreturn fibonacci(n-1) + fibonacci(n-2) + ... + fibonacci(n-m)\n\nIn the following, we provide a simple method to calculate fibonacci numbers up to a given number n.\n\nReturn Fibonacci numbers\n\nThe following",
+        "1": "\n```python\ndef fibonacci(n):\n    if n < 1:\n        return 0\n    return fibonacci(n - 1) + fibonacci(n - 2)\n```\nThis function uses the Fibonacci sequence to calculate the nth term of the Fibonacci",
+        "2": "\ndef fibonacci(n):\nif n <= 0:\nreturn 0\nif n == 1:\nreturn 1\n\nIn the first two lines of the Fibonacci numbers, we are using the concept of the Fibonacci sequence.\n\nHere is a brief explanation"
+      },
+      "beam": "\nreturn fib(n+1)\n\ndef fib(x):\nif x == 0:\nreturn 0\nelse:\nfib(x) = fib(2*x-1) + fib(3*x+2) - fib(5*x)\n"
+    }
+  ]
+}

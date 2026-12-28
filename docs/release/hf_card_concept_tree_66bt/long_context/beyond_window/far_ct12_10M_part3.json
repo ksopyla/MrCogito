@@ -1,0 +1,28 @@
+{
+  "checkpoint": "far/soup_mixdocs40_3000x2_10",
+  "lengths": {
+    "10485760": {
+      "on": {
+        "all_digits": 0.0,
+        "first_token": 1.0,
+        "digits_after_first": 0.0,
+        "said_first_instead": {},
+        "later_tokens_right": 0.8571428571428571,
+        "later_tokens": 7,
+        "seconds_per_row": 20003.78980946541,
+        "rows": 1
+      }
+    }
+  },
+  "modes": [
+    "on"
+  ],
+  "depths": 4,
+  "q_scale": 1.0,
+  "q_scale_log": 262144,
+  "per_block": 0,
+  "part": "3/4",
+  "mix": "far/mix_xl1",
+  "filler_distinct_tokens": 13398810,
+  "peak_gpu_gb": 39.922632694244385
+}

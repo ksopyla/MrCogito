@@ -19,7 +19,9 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
   `PerceiverARForCausalLM`, `use_liger: false`, `tokenizer_name` → the Hub tokenizer id, `attn_backend: sdpa` and
   `attn_pad_multiple: 1` (the eval loader's settings: flex attention compiles one graph per shape, so short scoring
   and sampling loops run on sdpa; pass `attn_backend="flex"` to `from_pretrained` for long inputs on CUDA), and
-  `tie_word_embeddings: false` (the factorised head reuses the input table itself; 🤗's tying must stay off).
+  `tie_word_embeddings: false` (the factorised head reuses the input table itself; 🤗's tying must stay off), and
+  for a tree model `fast_read: true` (since 2026-12-26: the read's Triton kernels on a CUDA card, the torch read
+  elsewhere; `--no-fast_read` or `from_pretrained(..., fast_read=False)` for the reference read).
 * `generation_config.json` (bos / eos / pad ids), the weights (copied, or hard-linked with --link) and the tokenizer
   files saved with the checkpoint.
 * `export_manifest.json` — the source commit, the vendored modules, every config field changed (old → new) and the
@@ -27,6 +29,15 @@ and scores with `labels=` or samples with 🤗 `generate` over the cached decode
 
 Usage:
     uv run python scripts/export_hub_model.py <checkpoint_dir> <out_dir> [--card README.md] [--check]
+    uv run python scripts/export_hub_model.py --refresh_code <downloaded_release> [--check]
+    uv run python scripts/export_hub_model.py --refresh_tokenizer <downloaded_release>
+    uv run python scripts/export_hub_model.py --set_fast_read <downloaded_release> [--no-fast_read]
+
+`--refresh_code` regenerates the code of a release already on the Hub from the current source (weights, tokenizer,
+card and config values kept; config fields the release lacks added; the manifest's earlier source in
+`code_history`); upload the changed files after the tests. `--refresh_tokenizer` sets only the tokenizer class an
+export writes (`PreTrainedTokenizerFast`, which reads tokenizer.json alike under 🤗 Transformers 4 and 5).
+`--set_fast_read` sets only a tree release's default `fast_read` (config.json and the manifest).
 
 `--check` loads the folder with `AutoModelForCausalLM.from_pretrained(..., local_files_only=True)` on the CPU and
 runs one forward and a 4-token `generate`. The full equivalence tests are tests/test_hub_export.py.
@@ -62,12 +73,19 @@ AUTO_MAP = {
 HUB_TOKENIZER = "HuggingFaceTB/SmolLM2-135M"
 
 # Order matters: a module comes after every module whose names it uses at import time.
-SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "concept_tree", "perceiver_ar_lm",
-                "incremental", "perceiver_ar_hub")
+SOURCE_ORDER = ("exact_read", "lsa_buckets", "latent_memory", "concept_memory", "scan_triton", "concept_tree",
+                "perceiver_ar_lm", "incremental", "perceiver_ar_hub")
 ALLOWED_PACKAGES = set(sys.stdlib_module_names) | {"torch", "transformers"}
 TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.json", "merges.txt",
                    "added_tokens.json", "chat_template.jinja", "tokenizer.model")
 WEIGHT_PATTERNS = ("model.safetensors", "model-*.safetensors", "model.safetensors.index.json", "pytorch_model.bin")
+# The tokenizer class the export writes into tokenizer_config.json when the folder has a tokenizer.json. Under 🤗
+# Transformers 5, `AutoTokenizer` builds a `GPT2Tokenizer` (the class SmolLM2's tokenizer is saved with) with
+# GPT-2's own pre-tokenizer in place of the one in tokenizer.json, the tokenizer training used; it splits some
+# whitespace (blank lines) differently: 6,650 of the first 8,192 tokens of a markdown text moved. 4.x reads
+# tokenizer.json as it is. `PreTrainedTokenizerFast` reads tokenizer.json as it is under both (the same 163,113 tokens under
+# 4.57.6 and 5.27.1, 2026-12-25).
+FAST_TOKENIZER_CLASS = "PreTrainedTokenizerFast"
 # Internal machine names stay out of public files (model-release rule 11): the source comments that cite a run's
 # server say "our GPU server" in the export; local paths in the manifest become "<local path>".
 PUBLIC_NAMES = {"Odra": "our GPU server", "Polonez": "our GPU server"}
@@ -87,7 +105,7 @@ def vendored_modules(cfg: dict) -> list[str]:
     if read == "concept":
         want.add("concept_memory")
         if cfg.get("concept_tree"):
-            want.add("concept_tree")
+            want.update(("concept_tree", "scan_triton"))  # the tree read's Triton kernels (`fast_read`)
     elif read == "lsa":
         want.add("lsa_buckets")
     return [m for m in SOURCE_ORDER if m in want]
@@ -166,6 +184,15 @@ def _dropped_stub(name: str, module: str, src: "_Source") -> str:
             f"    raise NotImplementedError(\"{name}: this checkpoint's config does not use nn/{module}.py\")\n")
 
 
+def _module_alias(al: ast.alias, vendored: set[str], ind: str) -> str:
+    """`from nn import X [as Y]` in the flat file: X's names live in this module, so the name is bound to this module
+    itself; a module left out of the export raises where it is imported."""
+    if al.name in vendored:
+        return f"{ind}{al.asname or al.name} = sys.modules[__name__]  # nn/{al.name}.py: in this file\n"
+    return (f"{ind}raise NotImplementedError(\"this checkpoint's config does not use nn/{al.name}.py (left out of "
+            f"the export)\")\n")
+
+
 def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ()) -> tuple[str, list[str]]:
     """One module's text for the flat file, and the top-level import statements it needs (stdlib / torch /
     transformers, for the shared header). Top-level `nn.` imports are dropped (the names live in the flat file), the
@@ -184,7 +211,10 @@ def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ())
             mod = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
             if getattr(node, "level", 0):
                 raise SystemExit(f"nn/{src.name}.py:{a}: relative import")
-            if _root(mod) == "nn":
+            if mod == "nn":  # `from nn import module`: the module is this file (or left out)
+                header.append("import sys")
+                edits[a] = (b, "".join(_module_alias(al, vendored, "") for al in node.names))
+            elif _root(mod) == "nn":
                 dep = mod.split(".", 1)[1]
                 stubs = "" if dep in vendored else "".join(_dropped_stub(al.name, dep, _Source(dep))
                                                            for al in node.names)
@@ -213,10 +243,18 @@ def _flatten(src: _Source, vendored: set[str], skip_classes: Iterable[str] = ())
         mod = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
         if getattr(node, "level", 0):
             raise SystemExit(f"nn/{src.name}.py:{a}: relative import")
-        if _root(mod) == "nn":
+        if mod == "nn":  # `from nn import module` inside a function: the module is this file (or left out)
+            header.append("import sys")
+            edits[a] = (b, "".join(_module_alias(al, vendored, ind) for al in node.names))
+        elif _root(mod) == "nn":
             dep = mod.split(".", 1)[1]
             if dep in vendored:
-                alias = "".join(f"{ind}{al.asname} = {al.name}\n" for al in node.names if al.asname)
+                if isinstance(node, ast.Import):  # `import nn.X as Y`: Y is this file's module
+                    header.append("import sys")
+                    alias = "".join(f"{ind}{al.asname} = sys.modules[__name__]  # {al.name}: in this file\n"
+                                    for al in node.names if al.asname)
+                else:                             # `from nn.X import a as b`: a is a name of this file
+                    alias = "".join(f"{ind}{al.asname} = {al.name}\n" for al in node.names if al.asname)
                 edits[a] = (b, alias or f"{ind}pass  # {mod}: in this file\n")
             else:
                 edits[a] = (b, f"{ind}raise NotImplementedError(\"this checkpoint's config does not use "
@@ -368,7 +406,7 @@ def _public_value(v):
 
 
 # ---------------------------------------------------------------------------------------------- config + files
-def export_config(cfg: dict, tokenizer_name: str, attn_backend: str) -> tuple[dict, dict]:
+def export_config(cfg: dict, tokenizer_name: str, attn_backend: str, fast_read: bool = True) -> tuple[dict, dict]:
     cfg = dict(cfg)
     changes: dict = {}
 
@@ -384,6 +422,8 @@ def export_config(cfg: dict, tokenizer_name: str, attn_backend: str) -> tuple[di
     put("attn_backend", attn_backend)
     put("attn_pad_multiple", 1)
     put("tie_word_embeddings", False)  # TiedFactorizedHead reuses embed.tok itself; 🤗's tying would break it
+    if cfg.get("concept_tree"):        # the tree read's Triton kernels; from_pretrained(..., fast_read=False): off
+        put("fast_read", bool(fast_read))
     return cfg, changes
 
 
@@ -393,6 +433,61 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 24), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _model_input_names(cls_name: Optional[str]) -> list:
+    """The inputs the tokenizer class `cls_name` returns (`GPT2Tokenizer`: input ids and the attention mask)."""
+    import transformers
+
+    for name in (f"{cls_name}Fast", cls_name) if cls_name else ():
+        cls = getattr(transformers, name, None)
+        if cls is not None and getattr(cls, "model_input_names", None):
+            return list(cls.model_input_names)
+    return ["input_ids", "attention_mask"]
+
+
+def fast_tokenizer_class(folder: str | Path) -> dict:
+    """Set `tokenizer_class` in the folder's tokenizer_config.json to `PreTrainedTokenizerFast` when the folder has
+    a tokenizer.json (FAST_TOKENIZER_CLASS says why), and `model_input_names` to the inputs the earlier class
+    returned when the file names none (`PreTrainedTokenizerFast` returns `token_type_ids` too under 🤗 Transformers
+    4, which the model's forward does not take); the rest of the file is written back as it was. Returns
+    {field: [old, new]} for each field changed, or {} when nothing changed."""
+    folder = Path(folder)
+    tj, tc = folder / "tokenizer.json", folder / "tokenizer_config.json"
+    if not (tj.is_file() and tc.is_file()):
+        return {}
+    d = json.loads(tc.read_text(encoding="utf-8"))
+    old = d.get("tokenizer_class")
+    if old == FAST_TOKENIZER_CLASS:
+        return {}
+    was_sorted = list(d) == sorted(d)
+    changes = {"tokenizer_class": [old, FAST_TOKENIZER_CLASS]}
+    d["tokenizer_class"] = FAST_TOKENIZER_CLASS
+    if "model_input_names" not in d:
+        d["model_input_names"] = _model_input_names(old)
+        changes["model_input_names"] = [None, d["model_input_names"]]
+    if was_sorted:  # new keys go where 🤗's save would put them; nested orders (the added tokens by id) stay
+        d = dict(sorted(d.items()))
+    tc.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return changes
+
+
+def _check_listed(out: Path, man: dict, written: set) -> None:
+    """Refuse a folder whose listed files, other than those about to be written and the card (which may change
+    after a release), are not the ones the manifest recorded."""
+    bad = [name for name, f in man.get("files", {}).items()
+           if name not in written | {"README.md"} and (out / name).is_file()
+           and ((out / name).stat().st_size != f["bytes"] or _sha256(out / name) != f["sha256"])]
+    if bad:
+        raise SystemExit(f"{out}: {bad} differ from the manifest's sha256; not refreshing")
+
+
+def _rehash(out: Path, man: dict, names: set) -> None:
+    files = dict(man.get("files", {}))
+    for name in names | ({"README.md"} & set(files)):
+        if (out / name).is_file():
+            files[name] = {"bytes": (out / name).stat().st_size, "sha256": _sha256(out / name)}
+    man["files"] = dict(sorted(files.items()))
 
 
 def _copy(src: Path, dst: Path, link: bool) -> None:
@@ -409,7 +504,7 @@ def _copy(src: Path, dst: Path, link: bool) -> None:
 
 def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str = HUB_TOKENIZER,
            attn_backend: str = "sdpa", link: bool = False, card: Optional[str | Path] = None,
-           overwrite: bool = False) -> dict:
+           overwrite: bool = False, fast_read: bool = True) -> dict:
     """Write the Hub folder; returns the manifest."""
     ckpt, out = Path(checkpoint), Path(out_dir)
     cfg = json.loads((ckpt / "config.json").read_text())
@@ -423,7 +518,7 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
     (out / MODELING_FILE).write_text(_public(build_modeling(modules, prov)), encoding="utf-8")
     requires = sorted(set(check_code(out / CONFIG_FILE)) | set(check_code(out / MODELING_FILE)))
 
-    new_cfg, changes = export_config(cfg, tokenizer_name, attn_backend)
+    new_cfg, changes = export_config(cfg, tokenizer_name, attn_backend, fast_read)
     (out / "config.json").write_text(json.dumps(new_cfg, indent=2, sort_keys=True) + "\n")
     import transformers
 
@@ -440,6 +535,7 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
     tok_files = [ckpt / f for f in TOKENIZER_FILES if (ckpt / f).exists()]
     for p in tok_files:
         shutil.copy2(p, out / p.name)
+    tok_changes = fast_tokenizer_class(out)
     warnings = []
     if not tok_files:
         warnings.append(f"no tokenizer files in the checkpoint: save {tokenizer_name}'s tokenizer into the folder")
@@ -463,6 +559,7 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
         "left_out": [f"nn/{m}.py" for m in SOURCE_ORDER if m not in modules],
         "remote_code_requires": requires,
         "config_changes": {k: [_public_value(a), b] for k, (a, b) in changes.items()},
+        "tokenizer_changes": tok_changes,
         "auto_map": AUTO_MAP,
         "exported_with": {"transformers": transformers.__version__, "torch": torch.__version__},
         "warnings": warnings,
@@ -470,6 +567,97 @@ def export(checkpoint: str | Path, out_dir: str | Path, *, tokenizer_name: str =
     }
     (out / "export_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
+
+
+def refresh_code(folder: str | Path) -> dict:
+    """Regenerate a published export's code from the current source, keeping its weights, tokenizer and card.
+
+    Writes the two code files again, adds to `config.json` only the fields this export sets that the folder lacks
+    (an older export has no `fast_read`; its existing values stay as they are), sets the tokenizer class an export
+    writes (`fast_tokenizer_class`), and updates the manifest: the new source commit, the earlier one under
+    `code_history`, the config fields added, the tokenizer change, and the sha256 of the files it wrote (and of the
+    card, which may change after a release). Refuses a folder whose `auto_map` / `architectures` are not the
+    exporter's, or whose other listed files (weights, tokenizer) differ from the manifest's sha256. Returns the
+    manifest."""
+    out = Path(folder)
+    man = json.loads((out / "export_manifest.json").read_text())
+    cfg = json.loads((out / "config.json").read_text())
+    # the code this folder loads is the exporter's: a release whose config points elsewhere is not ours to refresh
+    if cfg.get("auto_map") != AUTO_MAP or cfg.get("architectures") != [MODEL_CLASS]:
+        raise SystemExit(f"{out}/config.json: auto_map / architectures are not the exporter's; not refreshing")
+    # every listed file this does not write must be the one the manifest recorded
+    regenerated = {CONFIG_FILE, MODELING_FILE, "config.json"}
+    _check_listed(out, man, regenerated)
+    modules = vendored_modules(cfg)
+    prov = _provenance()
+
+    (out / CONFIG_FILE).write_text(_public(build_configuration(prov)), encoding="utf-8")
+    (out / MODELING_FILE).write_text(_public(build_modeling(modules, prov)), encoding="utf-8")
+    requires = sorted(set(check_code(out / CONFIG_FILE)) | set(check_code(out / MODELING_FILE)))
+
+    full, _ = export_config(cfg, cfg.get("tokenizer_name", HUB_TOKENIZER), cfg.get("attn_backend", "sdpa"))
+    added = {k: v for k, v in full.items() if k not in cfg}
+    if added:
+        (out / "config.json").write_text(json.dumps(dict(cfg, **added), indent=2, sort_keys=True) + "\n")
+    tok_change = fast_tokenizer_class(out)
+    _tokenizer_into_manifest(man, tok_change)
+    import torch
+    import transformers
+
+    man["code_history"] = man.get("code_history", []) + [
+        {k: man.get(k) for k in ("exported_at", "source", "vendored_modules", "exported_with")}]
+    man["exported_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    man["source"] = prov
+    man["vendored_modules"] = [f"nn/{m}.py" for m in modules]
+    man["left_out"] = [f"nn/{m}.py" for m in SOURCE_ORDER if m not in modules]
+    man["remote_code_requires"] = requires
+    man["config_changes"] = dict(man.get("config_changes", {}), **{k: [None, v] for k, v in added.items()})
+    man["exported_with"] = {"transformers": transformers.__version__, "torch": torch.__version__}
+    _rehash(out, man, regenerated | ({"tokenizer_config.json"} if tok_change else set()))
+    (out / "export_manifest.json").write_text(json.dumps(man, indent=2) + "\n")
+    return man
+
+
+def _tokenizer_into_manifest(man: dict, change: dict) -> None:
+    if change:
+        man["tokenizer_changes"] = dict(man.get("tokenizer_changes", {}), **change)
+        man["tokenizer_changed_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def refresh_tokenizer(folder: str | Path) -> dict:
+    """Set the tokenizer class an export writes (`fast_tokenizer_class`) in a published export, changing nothing
+    else: tokenizer_config.json and the manifest (the change, when it was made, the file's new sha256). Refuses a
+    folder whose listed files differ from the manifest's sha256 (the card excepted). Returns the manifest."""
+    out = Path(folder)
+    man = json.loads((out / "export_manifest.json").read_text())
+    _check_listed(out, man, set())
+    change = fast_tokenizer_class(out)
+    if change:
+        _tokenizer_into_manifest(man, change)
+        _rehash(out, man, {"tokenizer_config.json"})
+        (out / "export_manifest.json").write_text(json.dumps(man, indent=2) + "\n")
+    return man
+
+
+def set_fast_read(folder: str | Path, on: bool = True) -> dict:
+    """Set a published tree export's default `fast_read` (config.json), changing nothing else: the manifest records
+    the change (old -> new in `config_changes`, when, the file's new sha256). Refuses a folder that is not a tree
+    model of the exporter's, or whose listed files differ from the manifest's sha256 (the card excepted). Returns
+    the manifest."""
+    out = Path(folder)
+    man = json.loads((out / "export_manifest.json").read_text())
+    cfg = json.loads((out / "config.json").read_text())
+    if cfg.get("auto_map") != AUTO_MAP or not cfg.get("concept_tree"):
+        raise SystemExit(f"{out}/config.json: not a tree model of the exporter's; `fast_read` not set")
+    _check_listed(out, man, set())
+    if cfg.get("fast_read") is not bool(on):
+        old = man.get("config_changes", {}).get("fast_read", [None, None])[0]
+        man["config_changes"] = dict(man.get("config_changes", {}), fast_read=[old, bool(on)])
+        man["fast_read_changed_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        (out / "config.json").write_text(json.dumps(dict(cfg, fast_read=bool(on)), indent=2, sort_keys=True) + "\n")
+        _rehash(out, man, {"config.json"})
+        (out / "export_manifest.json").write_text(json.dumps(man, indent=2) + "\n")
+    return man
 
 
 def quick_check(out_dir: str | Path) -> dict:
@@ -489,18 +677,45 @@ def quick_check(out_dir: str | Path) -> dict:
 
 def main(argv: Optional[list[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("checkpoint", help="perceiver_ar checkpoint directory (config.json + weights)")
-    ap.add_argument("out_dir", help="the Hub folder to write")
+    ap.add_argument("checkpoint", nargs="?", help="perceiver_ar checkpoint directory (config.json + weights)")
+    ap.add_argument("out_dir", nargs="?", help="the Hub folder to write")
+    ap.add_argument("--refresh_code", default=None, metavar="FOLDER",
+                    help="regenerate the code of an existing export (a downloaded Hub release) from the current "
+                         "source, keeping its weights, tokenizer and card; no checkpoint needed")
+    ap.add_argument("--refresh_tokenizer", default=None, metavar="FOLDER",
+                    help="set the tokenizer class an export writes (PreTrainedTokenizerFast) in an existing export, "
+                         "changing nothing else")
     ap.add_argument("--tokenizer_name", default=HUB_TOKENIZER, help="config.tokenizer_name in the export")
     ap.add_argument("--attn_backend", default="sdpa", choices=("sdpa", "flex"),
                     help="default attention backend of the export (from_pretrained(attn_backend=...) overrides)")
+    ap.add_argument("--set_fast_read", default=None, metavar="FOLDER",
+                    help="set only a published tree export's default `fast_read` (from --fast_read / --no-fast_read)")
+    ap.add_argument("--fast_read", action=argparse.BooleanOptionalAction, default=True,
+                    help="a tree model's default `fast_read`: the read's Triton kernels on a CUDA card, the torch "
+                         "read elsewhere (default on; from_pretrained(fast_read=...) overrides)")
     ap.add_argument("--card", default=None, help="model card to copy as README.md")
     ap.add_argument("--link", action="store_true", help="hard-link the weights instead of copying them")
     ap.add_argument("--overwrite", action="store_true", help="write into a non-empty out_dir")
     ap.add_argument("--check", action="store_true", help="load the export on the CPU and generate 4 tokens")
     a = ap.parse_args(argv)
+    if a.set_fast_read:
+        man = set_fast_read(a.set_fast_read, a.fast_read)
+        print(json.dumps({k: man.get(k) for k in ("config_changes", "fast_read_changed_at")}, indent=2))
+        return
+    if a.refresh_tokenizer:
+        man = refresh_tokenizer(a.refresh_tokenizer)
+        print(json.dumps({k: man.get(k) for k in ("tokenizer_changes", "tokenizer_changed_at")}, indent=2))
+        return
+    if a.refresh_code:
+        man = refresh_code(a.refresh_code)
+        print(json.dumps({k: man[k] for k in ("source", "config_changes", "code_history")}, indent=2))
+        if a.check:
+            print(json.dumps(quick_check(a.refresh_code), indent=2))
+        return
+    if not (a.checkpoint and a.out_dir):
+        ap.error("checkpoint and out_dir are required (or pass --refresh_code FOLDER)")
     man = export(a.checkpoint, a.out_dir, tokenizer_name=a.tokenizer_name, attn_backend=a.attn_backend,
-                 link=a.link, card=a.card, overwrite=a.overwrite)
+                 link=a.link, card=a.card, overwrite=a.overwrite, fast_read=a.fast_read)
     print(json.dumps({k: man[k] for k in ("vendored_modules", "left_out", "remote_code_requires", "config_changes",
                                           "warnings")}, indent=2))
     for name, f in man["files"].items():

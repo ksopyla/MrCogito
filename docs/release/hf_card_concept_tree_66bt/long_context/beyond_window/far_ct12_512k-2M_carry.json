@@ -1,0 +1,64 @@
+{
+  "checkpoint": "far/soup_mixdocs40_3000x2_10",
+  "lengths": {
+    "524288": {
+      "on": {
+        "all_digits": 0.75,
+        "first_token": 0.75,
+        "digits_after_first": 1.0,
+        "said_first_instead": {
+          "\n": 1,
+          ":": 1
+        },
+        "later_tokens_right": 1.0,
+        "later_tokens": 56,
+        "seconds_per_row": 121.55112996697426,
+        "rows": 8
+      }
+    },
+    "1048576": {
+      "on": {
+        "all_digits": 0.5,
+        "first_token": 0.75,
+        "digits_after_first": 0.625,
+        "said_first_instead": {
+          ":": 1,
+          ",": 1
+        },
+        "later_tokens_right": 0.9464285714285714,
+        "later_tokens": 56,
+        "seconds_per_row": 363.31184577941895,
+        "rows": 8
+      }
+    },
+    "2097152": {
+      "on": {
+        "all_digits": 0.375,
+        "first_token": 0.75,
+        "digits_after_first": 0.5,
+        "said_first_instead": {
+          ":": 1,
+          "\n": 1
+        },
+        "later_tokens_right": 0.9285714285714286,
+        "later_tokens": 56,
+        "seconds_per_row": 1022.0741057395935,
+        "rows": 8
+      }
+    }
+  },
+  "modes": [
+    "on"
+  ],
+  "depths": 8,
+  "q_scale": 1.0,
+  "q_scale_log": 262144,
+  "per_block": 0,
+  "router": "",
+  "part": "",
+  "mix": "far/mix_xl1",
+  "filler_distinct_tokens": 13398810,
+  "generate": 0,
+  "carry": 64,
+  "peak_gpu_gb": 9.86080551147461
+}

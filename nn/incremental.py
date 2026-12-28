@@ -334,6 +334,7 @@ class IncrementalDecoder:
         m, cfg = self.m, self.cfg
         self._epoch += 1
         self._gs = None  # graphs of an earlier row (`_graph_step`)
+        self.__dict__.pop("_stream_labels", None)
         mult = int(cfg.attn_pad_multiple)
         S0 = buf.shape[1]
         if mult > 1 and S0 % mult:  # the forward's own right padding (`_pad_inputs`), done once here
@@ -397,7 +398,7 @@ class IncrementalDecoder:
         if self.kind == "lsa":
             self._build_lsa()
         elif self.kind == "concept":
-            self._build_concepts()
+            self._build_concepts(known=self.__dict__.pop("_stream_labels", None) if stream is not None else None)
         elif self.kind == "living":
             self._build_living()
         elif self.kind == "catalogue":
@@ -513,6 +514,8 @@ class IncrementalDecoder:
                 st = att.stream
                 if last:
                     mem = list(st["mem"])
+                    # each pass's grouping of the prompt's closed blocks, as the windows made it (`stream_reuse`)
+                    self._stream_labels = (dict(st.get("labels") or {}), int(st["len"]))
                 st["doc"], st["len"], st["pass"] = st["doc_new"][:, :b], b, 0
                 st["mem"] = [(km[:, :b], vm[:, :b]) for km, vm in st["mem"]]              # without a padded tail
         finally:
@@ -572,20 +575,27 @@ class IncrementalDecoder:
             members = ChoiceList(gidx, self.B, 1, cap=c["top_k"], m=1).members()
             self.lsa_groups.append((centroids, gidx, members))
 
-    def _build_concepts(self, closed: Optional[int] = None) -> None:
+    def _build_concepts(self, closed: Optional[int] = None, known: Optional[tuple] = None) -> None:
         """E37: each pass's concepts of the written row (nn.concept_memory.build_concepts, as `_concept_read`), the
         reasoner's value updates, per concept and spread to the member tokens.
 
         `closed` (a step at a block end, 2026-12-21): block `closed` holds every position written since the last
         build, and the keys are grouped block by block, so only that block is grouped again (`_regroup`, most of a
         build's time); the statistics, member links, tree and index are rebuilt from the kept labels by the
-        forward's own functions (`build_concepts(labels=...)`, `build_tree`)."""
-        from nn.concept_memory import build_concepts, token_update
+        forward's own functions (`build_concepts(labels=...)`, `build_tree`).
+
+        `known` ({pass: labels [B, n, block]}, length; 2026-12-22): after a streamed prefill, the grouping its
+        windows made of the prompt's blocks (the same keys, so the same labels): the blocks wholly inside `length`
+        are not grouped a second time. Without a reasoner (no states to pool) the build is the chunked one
+        (`build_concepts_sliced`: the same index, without the whole row's one-hots at once, which at 10M tokens
+        are several times a 24 GB card)."""
+        from nn.concept_memory import build_concepts, build_concepts_sliced, token_update
 
         self._epoch += 1  # new plans: a graph that reads them is captured again
         att = self.m.layers[self.gi].attn
         c = att.concept
         doc = self.doc
+        self._labels_ok = int(self.t) // int(c["block"])  # blocks wholly written: their grouping does not change
         ds = doc_starts(doc)
         pos = torch.arange(self.S, device=doc.device)[None]
         sink = (pos - ds < int(c["sinks"])) & (doc >= 0)
@@ -593,7 +603,8 @@ class IncrementalDecoder:
         self.cc = []
         self.tt = []  # E41: each pass's tree (with the reasoner's corrections) and its plan per token
         self.ts = []  # E41 top-down read: each pass's sparse plan (`_sparse_plan`) or None
-        self.tp = []  # each pass's constants of the dense per-token read (`_dense_plan`)
+        self.tp = []  # each pass's constants of the dense per-token read (`_dense_plan`, through `_plan`)
+        self._tp_src = [None] * self.passes
         tc = getattr(att, "tree", None)
         trs = getattr(att, "tree_reasoner", None)
         for r in range(self.passes):
@@ -609,9 +620,20 @@ class IncrementalDecoder:
             labels = None
             if prev is not None and r < len(prev) and prev[r] is not None:
                 labels = self._regroup(prev[r][0].labels, self.K[(self.gi, r)], doc, sink, c, closed)
-            cidx = build_concepts(self.K[(self.gi, r)], self.V[(self.gi, r)], x, doc, sink, block=int(c["block"]),
-                                  per_block=int(c["per_block"]), iters=int(c["iters"]), tau=float(c["tau"]),
-                                  labels=labels)
+            if x is None:
+                have = labels
+                if have is None and known is not None and known[0].get(r) is not None:
+                    n_keep = min(int(known[0][r].shape[1]), int(known[1]) // int(c["block"]),
+                                 int(self.t) // int(c["block"]))
+                    have = known[0][r][:, :n_keep] if n_keep > 0 else None
+                cidx = build_concepts_sliced(self.K[(self.gi, r)], self.V[(self.gi, r)], doc, sink,
+                                             block=int(c["block"]), per_block=int(c["per_block"]),
+                                             iters=int(c["iters"]), tau=float(c["tau"]), known=have,
+                                             centroid=False)
+            else:
+                cidx = build_concepts(self.K[(self.gi, r)], self.V[(self.gi, r)], x, doc, sink,
+                                      block=int(c["block"]), per_block=int(c["per_block"]), iters=int(c["iters"]),
+                                      tau=float(c["tau"]), labels=labels)
             if cidx is None:
                 self.cc.append(None)
                 self.tt.append(None)
@@ -637,7 +659,11 @@ class IncrementalDecoder:
                 reads = fixed_reads(self.B, tree.levels, follow=int(tc["follow"]), top_k=int(c["top_k"]),
                                     device=tree.key.device, cut=int(tc.get("cut", 0)))
                 self.ts[r] = self._sparse_plan(att, tree, reads)
-                self.tp[r] = self._dense_plan(att, cidx, None, tree, reads, r)
+                self._tp_src[r] = (cidx, None, tree, reads)
+                # every later step reads top-down (`_static_read`, `_concept_read`): the dense read's constants
+                # (≈ 1 KB a token over the passes) are made only if a read asks for them (`_plan`)
+                if not (self.ts[r] is not None and self.t + 1 >= int(self.sparse_from)):
+                    self._plan(r)
                 continue
             self.tt.append(None)
             dv = dv_tok = None
@@ -646,6 +672,15 @@ class IncrementalDecoder:
                 dv_tok = token_update(cidx, dv, self.S)
             self.cc.append((cidx, dv, dv_tok))
             self.tp[r] = self._dense_plan(att, cidx, dv, None, None, r)
+
+    def _plan(self, r: int) -> Optional[dict]:
+        """Pass r's constants of the dense per-token read (`tp[r]`), made at the build, or at the first read that
+        asks when the build left them out (a row every step of which reads top-down)."""
+        if r >= len(self.tp):
+            return None
+        if self.tp[r] is None and self._tp_src[r] is not None:
+            self.tp[r] = self._dense_plan(self.m.layers[self.gi].attn, *self._tp_src[r], r)
+        return self.tp[r]
 
     @staticmethod
     def _regroup(labels: torch.Tensor, K: torch.Tensor, doc: torch.Tensor, sink: torch.Tensor, c: dict,
@@ -1143,12 +1178,12 @@ class IncrementalDecoder:
         vt = V[:, :n]
         ks, vs, sbias = None, None, None
         wide_h = None  # E41 wide summaries: [B, entries, h, d], a value slice per head
-        built, pre = self.cc[r], self.tp[r] if r < len(self.tp) else None
+        built, pre = self.cc[r], self._plan(r)
         tree_built = self.tt[r] if (getattr(att, "tree", None) is not None and r < len(self.tt)) else None
         if self._tq is None:
             self._tq = torch.tensor([t], device=q.device)
         if built is not None and tree_built is not None:  # E41: the top-down read of the query t
-            from nn.concept_tree import choose_chunk
+            from nn.concept_tree import choose_chunk, scan_on
 
             cidx, _, dv_tok = built
             tree = tree_built[0]
@@ -1157,7 +1192,7 @@ class IncrementalDecoder:
             ids, off, Xc = choose_chunk(q, doc_t[:, None], self._tq, tree, pre["reads"], top_k=cap,
                                         width=int(c["width"]), variance=bool(c["variance"]),
                                         route=str(tc["route"]), open_tokens=bool(c.get("open", True)),
-                                        need_x=not pre["flat"], scan=bool(tc.get("scan")),
+                                        need_x=not pre["flat"], scan=scan_on(tc, r),
                                         rerank=int(tc.get("rerank", 0) or 0), kt=K[:, :n, 0])
             row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
             if ids is not None:
@@ -1233,7 +1268,7 @@ class IncrementalDecoder:
         those keys and values are gathered, so a token's cost does not grow with the row: the children of the nodes
         it follows, the roots of its block's documents, `top_k` opened tokens, 2 blocks of window. (With `tree_scan`
         the choice scores every closed concept, one product per concept: the read itself stays bounded.)"""
-        from nn.concept_tree import tree_read_sparse
+        from nn.concept_tree import scan_on, tree_read_sparse
 
         from nn.concept_tree import sparse_index
 
@@ -1253,7 +1288,7 @@ class IncrementalDecoder:
                                 key_valid=None, top_k=c["top_k"], width=c["width"], variance=c["variance"],
                                 summaries=c["summaries"], open_tokens=bool(c.get("open", True)),
                                 dv_tok=self.cc[r][2], sum_len=c.get("sum_len", 0), q_offset=t, index=index,
-                                scan=bool(tc.get("scan")), span=int(tc.get("span", 0)),
+                                scan=scan_on(tc, r), span=int(tc.get("span", 0)),
                                 rerank=int(tc.get("rerank", 0) or 0), carry=carry)
 
     def _carried(self, r, att, hit, rank, same):
@@ -1454,7 +1489,7 @@ class IncrementalDecoder:
             K, V = self.K[(self.gi, r)], self.V[(self.gi, r)]
             kk, vv = K[:, :n, 0].float(), V[:, :n, 0].float()
             if built is not None and att.concept["summaries"]:
-                pre = self.tp[r]
+                pre = self._plan(r)
                 kk, vv = torch.cat([kk, pre["ks"]], 1), torch.cat([vv, pre["vs"]], 1)
             else:
                 kk, vv = kk.clone(), vv.clone()
@@ -1478,7 +1513,7 @@ class IncrementalDecoder:
         below top_k - and, per tree level, the parts of `node_logit` and of the choice that do not depend on the query
         (the same tensors choose_chunk computes per call). Builds the re-rank's member table too (kept on the index).
         Kept on the build's plan of the pass (`tp[r]`)."""
-        pre = self.tp[r]
+        pre = self._plan(r)
         got = pre.get("static")
         if got is not None:
             return got
@@ -1633,13 +1668,15 @@ class IncrementalDecoder:
         sbias = ks = vs = wide_h = None
         built = self.cc[r]
         if built is not None:  # the tree's read (`_static_read`)
+            from nn.concept_tree import scan_on
+
             cidx, _, dv_tok = built
-            pre, tree, tc = self.tp[r], self.tt[r][0], att.tree
+            pre, tree, tc = self._plan(r), self.tt[r][0], att.tree
             G, C1 = cidx.groups.n_groups, tree.n_concepts
             ids, off, Xc = self._choose_static(
                 q, doc_t[:, None], t1, tree, pre["reads"], self._static_consts(r, att), top_k=cap,
                 width=int(c["width"]), variance=bool(c["variance"]), open_tokens=bool(c.get("open", True)),
-                need_x=not pre["flat"], scan=bool(tc.get("scan")), rerank=int(tc.get("rerank", 0) or 0),
+                need_x=not pre["flat"], scan=scan_on(tc, r), rerank=int(tc.get("rerank", 0) or 0),
                 kt=K[:, :n, 0])
             row = torch.full((B, G), cap, dtype=torch.int32, device=q.device)              # the table's row of t
             if ids is not None:
@@ -1862,21 +1899,318 @@ class IncrementalDecoder:
 
     @torch.no_grad()
     def ask(self, snap: dict, question: torch.Tensor, new: int, *, eos: int,
-            check: Optional[Callable[[torch.Tensor, int, torch.Tensor], torch.Tensor]] = None) -> torch.Tensor:
-        """One question from a document's cache: restore `snap` (taken after `prefill`), write the question, decode
-        up to `new` tokens. Returns the answer tokens [B, ≤ new]. The prefilled row needs free slots for both:
-        L0 + len(question) + new ≤ its length."""
+            check: Optional[Callable[[torch.Tensor, int, torch.Tensor], torch.Tensor]] = None,
+            window: Optional[int] = None) -> torch.Tensor:
+        """One question from a document's cache: restore `snap` (taken after `prefill`; a `mark` is rolled back to
+        instead), write the question, decode up to `new` tokens. Returns the answer tokens [B, ≤ new]. The prefilled
+        row needs free slots for both: L0 + len(question) + new ≤ its length. `window` (an overlap in tokens): the
+        question is written in one forward (`feed_window`) instead of one step per token."""
         n = int(question.shape[-1])
         limit = self.max_new_tokens()
         if limit is not None and n + int(new) > limit:
             _refuse(f"question + answer longer than {limit} tokens for this read")
-        self.restore(snap)
+        self.rollback(snap) if snap.get("_light") else self.restore(snap)
         if self.t + n + int(new) > self.S:
             raise ValueError(f"the row has {self.S - self.t} free slots; the question and answer need {n + int(new)}")
-        h = self.feed(question)
+        h = self.feed(question) if window is None else self.feed_window(question, overlap=int(window))
         t0 = int(self.t)
         t = self._decode(h, new, eos, check)
         return self.buf[:, t0:t].clone()
+
+    def _logits(self, h: torch.Tensor) -> torch.Tensor:
+        """Next-token logits [B, V] from a final-norm hidden state [B, d], as `_decode` computes them."""
+        logits = F.linear(h, self.m.lm_head.weight).float()
+        cap = self.cfg.logit_softcap
+        return cap * torch.tanh(logits / cap) if cap else logits
+
+    @torch.no_grad()
+    def score_continuations(self, h: torch.Tensor, continuations) -> tuple:
+        """After one read: the log-probability of each of several continuations of the current position, what an
+        evaluation harness's log-likelihood requests ask of one context (multiple choice with long options, several
+        candidate answers on one document). `h`: the hidden state of the position before the current one, as
+        `prefill`, `feed` or `feed_window` returned it; `continuations`: token rows [n] (the same for every batch
+        row) or [B, n], n ≥ 1, of any lengths. Each is written a step per token from a mark (a snapshot where the
+        read has no mark) and the row is rolled back, so the decoder is left at the position it was at and the
+        document is read once for all of them. A continuation of n tokens costs n − 1 steps: its first token is
+        scored from `h`, and its last one is never written. Returns (logp [k, B]: summed natural-log probabilities;
+        greedy [k, B]: whether every token was the model's first choice)."""
+        conts = []
+        for c in continuations:
+            c = torch.as_tensor(c, dtype=torch.long, device=self.buf.device)
+            c = c[None].expand(self.B, -1) if c.dim() == 1 else c
+            if c.dim() != 2 or c.shape[0] != self.B or c.shape[1] == 0:
+                raise ValueError("a continuation is [n] or [B, n] token ids, n ≥ 1")
+            conts.append(c)
+        if not conts:
+            raise ValueError("score_continuations needs at least one continuation")
+        steps = max(c.shape[1] for c in conts) - 1
+        limit = self.max_new_tokens()
+        if limit is not None and steps > limit:
+            _refuse(f"continuations longer than {limit + 1} tokens for this read")
+        if self.t + steps > self.S:
+            raise ValueError(f"the row has {self.S - self.t} free slots; the longest continuation needs {steps}")
+        light = self.kind == "concept" and not self.X
+        here = (self.mark() if light else self.snapshot()) if steps else None
+        first = torch.log_softmax(self._logits(h), -1)
+        first_top = first.argmax(-1)
+        logp, greedy = [], []
+        for c in conts:
+            lp = first.gather(1, c[:, :1]).squeeze(1)
+            gr = first_top == c[:, 0]
+            for j in range(1, c.shape[1]):
+                nxt = torch.log_softmax(self._logits(self.step(c[:, j - 1])), -1)
+                lp = lp + nxt.gather(1, c[:, j:j + 1]).squeeze(1)
+                gr = gr & (nxt.argmax(-1) == c[:, j])
+            if c.shape[1] > 1:
+                self.rollback(here) if light else self.restore(here)
+            logp.append(lp)
+            greedy.append(gr)
+        return torch.stack(logp), torch.stack(greedy)
+
+    # ------------------------------------------------------------------ long sessions (2026-12-22)
+    def _rings(self) -> dict:
+        """Local layers' ring sizes by layer (0: a cache of every position, as the reading layer's)."""
+        return {b.attn.layer_idx: self._ring_size(b.attn) for b in self.m.layers}
+
+    def mark(self) -> dict:
+        """A snapshot that does not copy the document: what `rollback` needs to return to this position after
+        questions and answers were written behind it. The steps only append to the reading layer's keys and values
+        (a position is written before it is read, and the positions after the current one are never read), and a
+        block end replaces the indexes instead of changing them; so the mark keeps the local layers' rings (small:
+        their windows), the free slots of the row and references to the indexes. `snapshot` doubles the memory of a
+        read document (20 GB at 10M tokens); a mark of the same document is a few megabytes. The concept read only,
+        without a reasoner; one row state at a time (the mark belongs to this decoder's current row)."""
+        if self.kind != "concept" or self.X:
+            _refuse("a mark is the concept read's, without a reasoner (use snapshot)")
+        rings = self._rings()
+        t = int(self.t)
+        return {"_light": True, "row": self.K[(self.gi, 0)], "t": t, "L0": int(self.L0),
+                "tail": (self.buf[:, t:].clone(), self.doc[:, t:].clone()),
+                "rings": {k: (self.K[k].clone(), self.V[k].clone()) for k in self.K if rings.get(k[0], 0)},
+                "ds0": self._ds0, "ds_cols": dict(self._ds_cols), "labels_ok": int(self._labels_ok),
+                "lists": {n: list(getattr(self, n)) for n in ("cc", "tt", "ts", "tp", "_tp_src")}}
+
+    def rollback(self, mark: dict) -> None:
+        """Back to a `mark` of this row (any number of times)."""
+        if not mark.get("_light") or mark["row"] is not self.K.get((self.gi, 0)):
+            raise ValueError("rollback needs a mark of this decoder's current row")
+        t = int(mark["t"])
+        self.t, self.L0 = t, int(mark["L0"])
+        self.buf[:, t:], self.doc[:, t:] = mark["tail"][0], mark["tail"][1]
+        for k, (kk, vv) in mark["rings"].items():
+            self.K[k].copy_(kk)
+            self.V[k].copy_(vv)
+        self._ds0, self._ds_cols = mark["ds0"], dict(mark["ds_cols"])
+        for n, v in mark["lists"].items():
+            setattr(self, n, list(v))
+        self._labels_ok = int(mark["labels_ok"])
+        self._row_of = (None, None)  # `_row_state`: the document starts and sinks of the row as it is again
+        self._epoch += 1
+        self._gs = None
+
+    @torch.no_grad()
+    def grow(self, room: int) -> bool:
+        """At least `room` free slots after the current position: the row and the reading layer's keys and values
+        are copied to longer buffers (one tensor at a time, so the peak is one buffer above the state) and the
+        indexes rebuilt from the kept grouping, instead of reading the document again when a session outgrows the
+        slots its prefill left. Marks of the shorter row no longer apply. Returns whether the row changed."""
+        if self.kind != "concept" or self.X:
+            _refuse("growing a row is the concept read's, without a reasoner")
+        need = int(self.t) + int(room)
+        if need <= self.S:
+            return False
+        mult = max(256, int(self.cfg.attn_pad_multiple))
+        S, old = -(-need // mult) * mult, int(self.S)
+        rings_old = self._rings()
+        blk = int(self.m.layers[self.gi].attn.concept["block"])
+        ok = min(int(self._labels_ok), int(self.t) // blk)
+        known = ({r: self.cc[r][0].labels[:, :ok].to(torch.int8 if int(self.cc[r][0].per_block) < 128
+                                                     else torch.int16)
+                  for r in range(self.passes) if self.cc[r] is not None}, ok * blk)
+        self.cc = self.tt = self.ts = self.tp = None  # the old indexes go before the longer buffers come
+        self.buf = F.pad(self.buf, (0, S - old), value=int(self.buf[0, -1]) if old > self.t else 0)
+        self.doc = F.pad(self.doc, (0, S - old), value=-1)
+        self.S = S
+        rings = self._rings()
+        for store in (self.K, self.V):
+            for key in list(store):
+                x = store[key]
+                size = rings.get(key[0], 0) or S
+                if rings_old.get(key[0], 0) and size == x.shape[1]:
+                    continue  # a local layer's ring of its whole window: unchanged
+                # the reading layer's cache, or the ring of a row shorter than a local window (slot j = j there)
+                y = x.new_zeros((x.shape[0], size) + tuple(x.shape[2:]))
+                y[:, :x.shape[1]] = x
+                store[key] = y
+                del x, y
+        self._ds0 = doc_starts(self.doc)  # the written slots are document 0: the starts the steps wrote
+        self._ds_cols = {}
+        self._dsf = self._ds0.clone()
+        self._row_of = (None, None)
+        self._gs = None
+        self._build_concepts(known=known)
+        return True
+
+    @torch.no_grad()
+    def feed_window(self, tokens: torch.Tensor, *, overlap: int = 8192) -> torch.Tensor:
+        """Write `tokens` [B, n] (or [n]) at the next positions in one forward, and return the final-norm hidden
+        state of the last one [B, d]: the streamed read's next window (`_prefill_streamed`), started at the current
+        position. The local layers see the `overlap` tokens before it as left context, the reading layer reads the
+        whole row so far through its kept keys and values, and the new positions' keys join them; afterwards the
+        row is as a streamed prefill whose last window began here would leave it (the same numbers when the
+        current position is a window start of that read; tests/test_long_session.py), so a 2,000-token question
+        after a long document costs one forward instead of 2,000 steps. Against `feed` (a step per token, each
+        with every earlier position's exact cache) the states differ as the streamed read differs from a single
+        forward: the local layers' reach beyond the overlap. Models the streamed read takes (`stream_refusal`)."""
+        why = self.stream_refusal()
+        if why is not None:
+            _refuse(why)
+        if tokens.dim() == 1:
+            tokens = tokens[None].expand(self.B, -1)
+        n = int(tokens.shape[1])
+        if n == 0:
+            raise ValueError("feed_window needs at least one token")
+        m, cfg, gi = self.m, self.cfg, self.gi
+        att = m.layers[gi].attn
+        blk = int(att.concept["block"])
+        t0, t1 = int(self.t), int(self.t) + n
+        if t1 > self.S:
+            raise RuntimeError(f"the row has {self.S - t0} free slots, the window needs {n}")
+        if self.X:
+            _refuse("feed_window with a reasoner's states")
+        lo = max(0, t0 - max(0, int(overlap)))
+        rings = self._rings()
+        if any(r and max(0, t1 - r) < lo for r in rings.values()):
+            _refuse(f"a local window ({max(rings.values())}) longer than the {t1 - lo} tokens read (raise the overlap)")
+        self.buf[:, t0:t1] = tokens.to(self.buf.device)
+        self.doc[:, t0:t1] = 0  # as the steps: every written slot after the prompt is document 0
+        ds0 = doc_starts(self.doc)
+        calls: list = []
+
+        def hook(mod, args, kwargs):  # each local layer's keys and values of its last window (as `_prefill_streamed`)
+            ring = rings[mod.layer_idx]
+            if not ring:
+                return
+            j0 = max(0, t1 - ring)
+            sl = slice(j0 - lo, t1 - lo)
+            x, xkv, ids = args[0], kwargs.get("x_kv"), kwargs.get("ids")
+            k_raw, v = mod.kv_raw((x if xkv is None else xkv[0])[:, sl], None if ids is None else ids[:, sl],
+                                  xv=None if xkv is None else xkv[1][:, sl])
+            k = mod.k_norm(k_raw)
+            if mod.use_rope:
+                pos = torch.arange(j0, t1, device=k.device)[None] - ds0[:, j0:t1]
+                cos, sin = rope_cos_sin(pos, cfg.head_dim, cfg.rope_theta, kwargs["cos"].dtype)
+                k = apply_rope(k, cos, sin)
+            calls.append((mod.layer_idx, k, v, j0))
+
+        no_carry = not att.tree.get("sparse") and getattr(att, "tree_carry_store", None) is not None
+        carry_store = att.tree_carry_store if no_carry else None
+        if no_carry:
+            att.tree_carry_store = None
+        ok = min(int(self._labels_ok), t0 // blk)
+        labels = {}
+        if att.tree.get("stream_reuse", True) and ok > 0:
+            labels = {r: self.cc[r][0].labels[:, :ok].to(torch.int8 if int(att.concept["per_block"]) < 128
+                                                         else torch.int16)
+                      for r in range(self.passes) if self.cc[r] is not None and self.cc[r][0].labels.shape[1] >= ok}
+        att.stream = {"overlap": t0 - lo, "pass": 0, "doc": self.doc[:, :t0], "len": t0, "doc_new": None,
+                      "mem": [(self.K[(gi, r)][:, :t0], self.V[(gi, r)][:, :t0]) for r in range(self.passes)],
+                      "labels": labels}
+        if t0 == 0:
+            att.stream.update(mem=[], doc=None)
+        handles = [b_.attn.register_forward_pre_hook(hook, with_kwargs=True) for b_ in m.layers]
+        try:
+            h = m.hidden_states(self.buf[:, lo:t1], doc_ids=self.doc[:, lo:t1])
+            st = att.stream
+        finally:
+            for hd in handles:
+                hd.remove()
+            att.stream = None
+            if no_carry:
+                att.tree_carry_store = carry_store
+        if len(st["mem"]) != self.passes:
+            raise RuntimeError("feed_window: the reading layer ran a different number of passes than the prefill")
+        for r, (km, vm) in enumerate(st["mem"]):
+            self.K[(gi, r)][:, t0:t1] = km[:, t0:t1]
+            self.V[(gi, r)][:, t0:t1] = vm[:, t0:t1]
+        seen: dict = {}
+        for li, k, v, j0 in calls:
+            r = seen.get(li, 0)
+            seen[li] = r + 1
+            slot = torch.arange(j0, t1, device=k.device) % rings[li]
+            self.K[(li, r)].index_copy_(1, slot, k.to(self.K[(li, r)].dtype))
+            self.V[(li, r)].index_copy_(1, slot, v.to(self.V[(li, r)].dtype))
+        known = (dict(st.get("labels") or {}), t1)
+        self.L0 = self.t = t1  # the row is a prompt up to here: its document starts are the row's own
+        self._ds0, self._ds_cols = ds0, {}
+        self._dsf = ds0.clone()
+        self._row_of = (None, None)
+        self._gs = None
+        self._build_concepts(known=known)
+        return h[:, t1 - 1 - lo]
+
+    def save_session(self, path: str) -> None:
+        """The read row on disk: tensors, numbers and strings only (`torch.load(..., weights_only=True)` reads it).
+        Kept: the tokens, the reading layer's keys and values of the written positions (one pair per loop pass:
+        most of the file), the local layers' rings, and each pass's grouping of the closed blocks (one int8 a
+        token), so `load_session` rebuilds the indexes without grouping the document again. The concept read
+        without a reasoner."""
+        if self.kind != "concept" or self.X:
+            _refuse("a session file is the concept read's, without a reasoner")
+        rings, t, gi = self._rings(), int(self.t), self.gi
+        ok = int(self._labels_ok)
+        state = {"format": 1, "kind": self.kind, "t": t, "S": int(self.S), "B": int(self.B),
+                 "passes": int(self.passes), "labels_ok": ok,
+                 "hidden": int(self.cfg.hidden_size), "layers": len(self.m.layers),
+                 "buf": self.buf[:, :t].cpu(), "doc": self.doc[:, :t].cpu(),
+                 "K": {f"{li}.{r}": (x if rings.get(li, 0) else x[:, :t]).cpu() for (li, r), x in self.K.items()},
+                 "V": {f"{li}.{r}": (x if rings.get(li, 0) else x[:, :t]).cpu() for (li, r), x in self.V.items()},
+                 "labels": {str(r): self.cc[r][0].labels[:, :ok].to(torch.int8).cpu()
+                            for r in range(self.passes) if self.cc[r] is not None and ok > 0
+                            and int(self.cc[r][0].per_block) < 128}}
+        torch.save(state, path)
+
+    @torch.no_grad()
+    def load_session(self, path: str, room: int = 4096, device=None) -> None:
+        """A row saved by `save_session`, with `room` free slots after it: the state `prefill` over the same tokens
+        leaves (the keys and values are the saved ones; the indexes are rebuilt from them and the saved grouping,
+        seconds for millions of tokens). The decoder must be of the same model."""
+        st = torch.load(path, map_location="cpu", weights_only=True)
+        cfg = self.cfg
+        if st.get("format") != 1 or st["kind"] != self.kind or st["hidden"] != int(cfg.hidden_size) \
+                or st["layers"] != len(self.m.layers):
+            raise ValueError("the session file is of another model or format")
+        dev = device if device is not None else next(self.m.parameters()).device
+        t, B = int(st["t"]), int(st["B"])
+        mult = max(1, int(cfg.attn_pad_multiple))
+        S = -(-(t + int(room)) // mult) * mult
+        self._epoch += 1
+        self._gs = None
+        self.B, self.S, self.L0, self.t = B, S, t, t
+        self.buf = torch.full((B, S), int(cfg.pad_token_id), dtype=st["buf"].dtype, device=dev)
+        self.doc = torch.full((B, S), -1, dtype=torch.long, device=dev)
+        self.buf[:, :t], self.doc[:, :t] = st["buf"].to(dev), st["doc"].to(dev)
+        rings = self._rings()
+        self.K, self.V, self.X = {}, {}, {}
+        for name, store in (("K", self.K), ("V", self.V)):
+            for key, x in st[name].items():
+                li, r = (int(z) for z in key.split("."))
+                if rings.get(li, 0):
+                    if x.shape[1] != rings[li]:
+                        raise ValueError("the session's local windows do not fit this row (raise `room`)")
+                    store[(li, r)] = x.to(dev)
+                else:
+                    full = torch.zeros((B, S) + tuple(x.shape[2:]), dtype=x.dtype, device=dev)
+                    full[:, :t] = x.to(dev)
+                    store[(li, r)] = full
+        self.passes = int(st["passes"])
+        self._ds0 = doc_starts(self.doc)
+        self._ds_cols = {}
+        self._dsf = self._ds0.clone()
+        self._row_of = (None, None)
+        known = ({int(r): x.to(dev) for r, x in st["labels"].items()}, int(st["labels_ok"]) * int(
+            self.m.layers[self.gi].attn.concept["block"]))
+        self._build_concepts(known=known)
 
 
 __all__ = ["IncrementalDecoder", "decode_kind"]

@@ -134,13 +134,170 @@ def test_export_folder(exported, arm):
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
     want = {"concept": {"nn/concept_memory.py"}, "lsa": {"nn/lsa_buckets.py"},
-            "tree": {"nn/concept_memory.py", "nn/concept_tree.py"},
-            "tree_think": {"nn/concept_memory.py", "nn/concept_tree.py"}}.get(arm, set())
-    for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
+            "tree": {"nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py"},
+            "tree_think": {"nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py"}}.get(arm, set())
+    for opt in ("nn/concept_memory.py", "nn/scan_triton.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
         assert (opt in man["vendored_modules"]) == (opt in want)
+    assert ("fast_read" in cfg) == arm.startswith("tree") and cfg.get("fast_read", True) is True  # on by default
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())
+
+
+@pytest.mark.parametrize("arm", ["tree", "concept"])
+def test_refresh_code_updates_a_release_without_its_checkpoint(exported, arm, tmp_path):
+    """`--refresh_code` on a downloaded release made with older code: the two code files become a fresh export's,
+    `config.json` keeps every value it had and gains only the fields it lacked (`fast_read` for a tree model), the
+    manifest keeps the earlier source in `code_history` and the hashes of the files it lists, and the weights and
+    the card stay as they were. A folder whose config loads other code, or whose weights are not the manifest's, is
+    refused before anything is written."""
+    import shutil
+
+    ex = _exporter()
+    _, out, man0 = exported[arm]
+    rel = tmp_path / f"release_{arm}"
+    shutil.copytree(out, rel)
+    old = (out / "modeling_perceiver_ar.py").read_text() + "\n# older code\n"
+    (rel / "modeling_perceiver_ar.py").write_text(old)
+    cfg = json.loads((rel / "config.json").read_text())
+    cfg.pop("fast_read", None)
+    cfg["attn_backend"] = "flex"  # a value the release chose stays
+    (rel / "config.json").write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n")
+    (rel / "README.md").write_text("the card\n")  # a file the manifest does not list
+
+    man = ex.refresh_code(rel)
+    for f in ("modeling_perceiver_ar.py", "configuration_perceiver_ar.py"):
+        assert (rel / f).read_text() == (out / f).read_text()
+    assert json.loads((rel / "config.json").read_text()) == dict(cfg, **({"fast_read": True} if arm == "tree"
+                                                                          else {}))
+    assert ("fast_read" in man["config_changes"]) == (arm == "tree")
+    assert man["code_history"][-1]["source"] == man0["source"]
+    assert man["code_history"][-1]["exported_at"] == man0["exported_at"]
+    assert set(man["files"]) == set(man0["files"])
+    for name, f in man["files"].items():
+        assert f["sha256"] == ex._sha256(rel / name)
+    assert man["files"]["model.safetensors"] == man0["files"]["model.safetensors"]
+    assert (rel / "README.md").read_text() == "the card\n"
+    a, b = _load(rel).state_dict(), _load(out).state_dict()
+    assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+    # refused: a config that loads other code, weights that are not the manifest's
+    bad = tmp_path / f"other_code_{arm}"
+    shutil.copytree(out, bad)
+    c = json.loads((bad / "config.json").read_text())
+    c["auto_map"]["AutoModelForCausalLM"] = "other_code.Model"
+    (bad / "config.json").write_text(json.dumps(c))
+    with pytest.raises(SystemExit, match="auto_map"):
+        ex.refresh_code(bad)
+    bad = tmp_path / f"other_weights_{arm}"
+    shutil.copytree(out, bad)
+    with open(bad / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.refresh_code(bad)
+    assert (bad / "modeling_perceiver_ar.py").read_text() == (out / "modeling_perceiver_ar.py").read_text()
+
+
+# SmolLM2's splitting in miniature: digits apart first, then GPT-2's byte-level rules. 🤗 Transformers 5 builds a
+# `GPT2Tokenizer` with GPT-2's rules alone, so a blank line before a digit comes out as two newline tokens there
+_TOK_TEXT = "Total:\n\n2024 was long.\n\n3 items, 12 rows.\n\nThe end:\n\n7\n"
+
+
+def _smollm2_like_tokenizer(folder: Path) -> None:
+    from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+    from transformers import GPT2TokenizerFast
+
+    tk = Tokenizer(models.BPE())
+    tk.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Digits(individual_digits=True),
+                                                pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=True)])
+    tk.decoder = decoders.ByteLevel()
+    tk.train_from_iterator([_TOK_TEXT] * 20, trainers.BpeTrainer(
+        vocab_size=320, special_tokens=["<|endoftext|>"], initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+    GPT2TokenizerFast(tokenizer_object=tk, bos_token="<|endoftext|>", eos_token="<|endoftext|>").save_pretrained(folder)
+
+
+def test_export_writes_the_tokenizer_class_both_transformers_read_alike(tmp_path):
+    """A checkpoint saved with `tokenizer_class: GPT2Tokenizer` (SmolLM2's) is exported with
+    `PreTrainedTokenizerFast`, the rest of tokenizer_config.json as it was: the folder's tokenizer gives the ids of
+    its tokenizer.json (the one training used), under 🤗 Transformers 4 and 5 alike. `--refresh_tokenizer` makes the
+    same change in a release exported before it and nothing else (bytes of every other file kept, manifest hash of
+    the new file), changes nothing a second time, and refuses a release whose weights are not the manifest's."""
+    import shutil
+
+    from tokenizers import Tokenizer
+    from transformers import AutoTokenizer
+
+    ex = _exporter()
+    ckpt = tmp_path / "ckpt"
+    _tiny("concept").save_pretrained(ckpt)
+    _smollm2_like_tokenizer(ckpt)
+    tc0 = json.loads((ckpt / "tokenizer_config.json").read_text())
+    assert tc0["tokenizer_class"] == "GPT2Tokenizer"
+    out = tmp_path / "export"
+    man = ex.export(ckpt, out)
+    tc = json.loads((out / "tokenizer_config.json").read_text())
+    inputs = ["input_ids", "attention_mask"]  # what GPT2Tokenizer returns; no token_type_ids for the forward
+    assert tc == dict(tc0, tokenizer_class="PreTrainedTokenizerFast", model_input_names=inputs)
+    want = {"tokenizer_class": ["GPT2Tokenizer", "PreTrainedTokenizerFast"], "model_input_names": [None, inputs]}
+    assert man["tokenizer_changes"] == want
+    assert man["files"]["tokenizer_config.json"]["sha256"] == ex._sha256(out / "tokenizer_config.json")
+    ref = Tokenizer.from_file(str(out / "tokenizer.json")).encode(_TOK_TEXT).ids
+    tok = AutoTokenizer.from_pretrained(str(out))
+    assert tok(_TOK_TEXT).input_ids == ref
+    assert tok.decode(ref) == _TOK_TEXT
+    enc = tok(_TOK_TEXT, return_tensors="pt")
+    assert list(enc) == list(AutoTokenizer.from_pretrained(str(ckpt))(_TOK_TEXT)) == inputs
+    enc["input_ids"] = enc["input_ids"] % 97  # the tiny model's vocabulary; the forward takes every input returned
+    with torch.no_grad():
+        assert torch.isfinite(_load(out)(**enc, labels=enc["input_ids"]).loss)
+
+    # a release exported before the change: the checkpoint's tokenizer_config.json, the manifest recording it
+    rel = tmp_path / "release"
+    shutil.copytree(out, rel)
+    shutil.copy2(ckpt / "tokenizer_config.json", rel / "tokenizer_config.json")
+    old = json.loads((rel / "export_manifest.json").read_text())
+    old.pop("tokenizer_changes")
+    old["files"]["tokenizer_config.json"] = {"bytes": (rel / "tokenizer_config.json").stat().st_size,
+                                             "sha256": ex._sha256(rel / "tokenizer_config.json")}
+    (rel / "export_manifest.json").write_text(json.dumps(old, indent=2) + "\n")
+    before = {p.name: p.read_bytes() for p in rel.iterdir()}
+    man = ex.refresh_tokenizer(rel)
+    after = {p.name: p.read_bytes() for p in rel.iterdir()}
+    assert {n for n in before if before[n] != after[n]} == {"tokenizer_config.json", "export_manifest.json"}
+    assert after["tokenizer_config.json"] == (out / "tokenizer_config.json").read_bytes()
+    assert man["tokenizer_changes"] == want
+    assert man["files"]["tokenizer_config.json"]["sha256"] == ex._sha256(rel / "tokenizer_config.json")
+    assert {k: v for k, v in man.items() if k not in ("tokenizer_changes", "tokenizer_changed_at", "files")} == \
+        {k: v for k, v in old.items() if k != "files"}
+    ex.refresh_tokenizer(rel)
+    assert {p.name: p.read_bytes() for p in rel.iterdir()} == after
+    with open(rel / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.refresh_tokenizer(rel)
+    assert (rel / "export_manifest.json").read_bytes() == after["export_manifest.json"]
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_fast_read_off_the_card_is_the_reference(exported, arm):
+    """A tree export carries the read's Triton kernels (nn/scan_triton.py in the flat file) behind `fast_read`, on
+    by default since 2026-12-26. Where they cannot run (here: no CUDA card), each switch takes the torch read: the
+    same logits to the bit as `fast_read=False`, and the module's settings as they were after the forward."""
+    from transformers import AutoModelForCausalLM
+
+    _, out, _ = exported[arm]
+    ids = _prompt(150, B=2)
+    with torch.no_grad():
+        off = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
+                                                   dtype=torch.float32, fast_read=False).eval()
+        assert off.config.fast_read is False
+        ref = off(ids).logits
+        fast = _load(out)
+        assert fast.config.fast_read is True
+        mod = sys.modules[type(fast).__module__]
+        before = mod.SCAN_KERNEL, mod.READ_THREADS
+        assert torch.equal(fast(ids).logits, ref)
+        assert (mod.SCAN_KERNEL, mod.READ_THREADS) == before
 
 
 @pytest.mark.parametrize("arm", list(ARMS))
@@ -422,3 +579,81 @@ def test_real_checkpoint_on_cuda(tmp_path):
         "gpu": torch.cuda.get_device_name(0),
     }
     print("HUB_EXPORT_REPORT " + json.dumps(report))
+
+
+# A long document (`HUB_EXPORT_LONG_DOC=<npz>:<key>`, retokenised ids, e.g. a held-out book of the release tests'
+# document cache): the short text above closes no 512-token block, so the tree / concept / notes reads are built only
+# here. Both loaders run flex attention (the long-input setting the card names), bf16, 16,384 tokens.
+LONG_DOC = os.environ.get("HUB_EXPORT_LONG_DOC")
+
+
+@pytest.mark.skipif(not (CKPT and LONG_DOC and torch.cuda.is_available()),
+                    reason="set HUB_EXPORT_CHECKPOINT and HUB_EXPORT_LONG_DOC on a CUDA machine")
+def test_real_checkpoint_long_document_on_cuda(tmp_path):
+    import numpy as np
+    from transformers import AutoModelForCausalLM
+
+    from evaluation.lm_eval_perceiver_ar import load_perceiver_ar_for_eval
+
+    path, key = LONG_DOC.rsplit(":", 1)
+    n = int(os.environ.get("HUB_EXPORT_LONG_TOKENS", 16384))
+    ids = torch.from_numpy(np.load(path)[key][:n].astype("int64"))[None].cuda()
+    assert ids.shape[1] == n
+    out = Path(os.environ.get("HUB_EXPORT_OUT") or tmp_path / "export")
+    if not (out / "config.json").exists():
+        _exporter().export(CKPT, out, overwrite=True)
+    model = AutoModelForCausalLM.from_pretrained(str(out), trust_remote_code=True, local_files_only=True,
+                                                 dtype=torch.bfloat16, attn_backend="flex").cuda().eval()
+    ref = load_perceiver_ar_for_eval(CKPT, device="cuda", dtype=torch.bfloat16, attn_backend="flex")
+    t0 = time.time()
+    with torch.no_grad():
+        got = model(input_ids=ids, labels=ids, logits_to_keep=1)
+        torch.cuda.synchronize()
+        t_score = time.time() - t0
+        _, per, valid = ref(input_ids=ids, labels=ids, return_per_token_loss=True)
+    ref_loss = float(per.sum() / valid.sum())
+    assert abs(float(got.loss) - ref_loss) < 1e-3, (float(got.loss), ref_loss)
+    # the last 16 positions' greedy continuation through the cached decoder after the long prefix
+    pre = ids[:, : n - 256]
+    g = model.generate(input_ids=pre, max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    want = _harness_greedy(ref, pre, 16, int(model.config.eos_token_id))
+    assert torch.equal(g[:, :want.shape[1]], want)
+    print("HUB_EXPORT_LONG_REPORT " + json.dumps({
+        "checkpoint": CKPT, "tokens": n, "loss_export": round(float(got.loss), 5), "loss_eval_loader": round(ref_loss, 5),
+        "greedy_16_after_prefix": int(pre.shape[1]), "seconds_score": round(t_score, 1),
+        "peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1), "gpu": torch.cuda.get_device_name(0)}))
+
+
+def test_set_fast_read_changes_only_the_default(exported, tmp_path):
+    """`--set_fast_read` on a published tree release: config.json's `fast_read` and the manifest (old -> new, when,
+    the file's sha256) change, nothing else; setting it again changes nothing. A non-tree export, or a release whose
+    weights are not the manifest's, is refused before anything is written."""
+    import shutil
+
+    ex = _exporter()
+    rel = tmp_path / "release"
+    shutil.copytree(exported["tree"][1], rel)
+    cfg0 = json.loads((rel / "config.json").read_text())
+    before = {p.name: p.read_bytes() for p in rel.iterdir()}
+    man = ex.set_fast_read(rel, False)
+    after = {p.name: p.read_bytes() for p in rel.iterdir()}
+    assert {n for n in before if before[n] != after[n]} == {"config.json", "export_manifest.json"}
+    assert json.loads((rel / "config.json").read_text()) == dict(cfg0, fast_read=False)
+    assert man["config_changes"]["fast_read"][1] is False and man["fast_read_changed_at"]
+    assert man["files"]["config.json"]["sha256"] == ex._sha256(rel / "config.json")
+    assert _load(rel).config.fast_read is False
+    ex.set_fast_read(rel, False)
+    assert {p.name: p.read_bytes() for p in rel.iterdir()} == after
+    man = ex.set_fast_read(rel, True)
+    assert json.loads((rel / "config.json").read_text()) == cfg0 and man["config_changes"]["fast_read"][1] is True
+
+    other = tmp_path / "concept"
+    shutil.copytree(exported["concept"][1], other)
+    with pytest.raises(SystemExit, match="not a tree model"):
+        ex.set_fast_read(other, True)
+    with open(rel / "model.safetensors", "ab") as f:
+        f.write(b"\0")
+    kept = (rel / "config.json").read_bytes()
+    with pytest.raises(SystemExit, match="model.safetensors"):
+        ex.set_fast_read(rel, False)
+    assert (rel / "config.json").read_bytes() == kept
