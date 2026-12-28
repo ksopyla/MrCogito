@@ -140,7 +140,7 @@ def cmd_build(a) -> None:
             row, P = qb.plant(clean, L, items, enc, ends, a.near, seed)
             gist = qb.gist_cuts(clean, P, a.g_n, a.g_ctx, a.g_cand, seed) if natural and a.g_n else []
             d.mkdir(parents=True, exist_ok=True)
-            np.save(d / "clean.npy", clean[:P + reserve].astype(np.uint16))
+            np.save(d / "clean.npy", clean.astype(np.uint16))      # all L + reserve: the gist cuts reach its end
             np.save(d / "planted.npy", row.astype(np.uint16))
             rows = qb.as_json(items)
             for r in rows:
