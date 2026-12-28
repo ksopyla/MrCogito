@@ -6893,6 +6893,27 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
      square of the length, as full attention does over the concepts. Fine for 128k rows and 512k – 1M reads; at 10M
      only the per-chunk design (score each query chunk's candidate subtrees, E41 log, the walk's cost) helps, and
      its heads' shares would be taken over the candidates, not the whole level, so its choices need re-measuring.
+- **2026-12-28 12:11 UTC, the walk needs no whole-text total: each head's share taken over a query's candidates only
+  reads as well as over the whole level (0.002 better at 256k – 512k), so the 10M walk can score only its candidates.**
+  `ROUTE_SHARE` (claude/tree-route-heads 10520599, test time, `TREE_ROUTE_SHARE` level | cand): with the two-level
+  lookahead and heads pooled by mass, a head's share of a candidate's mass is taken over the candidates the query is
+  choosing between at that level ("cand"), not every node of the level ("level", as built: a pass over every concept,
+  the one part of the walk whose cost grows with the length). Tests: the same read when every node is followed, the
+  same ranking with one head, windows across chunks; 174 pass. Run on the 12 lbv2b texts at 524,288 (scan off,
+  `Cache/ops/route_share.sh`, cards 0 and 2, 10:48 – 12:10 UTC, 78 – 81 min each with the faster code; paired nats a
+  token, buckets 32k / 64k / 128k / 256k – 512k, `stream_pair.py`):
+  - candidates against the level, normal read: +0.0002 / −0.0002 / −0.0002 / **−0.0020 [−0.0040, −0.0004]** (9 of 12
+    better far); summaries only: +0.0000 / +0.0002 / −0.0005 / −0.0007 [−0.0012, −0.0003];
+  - the faster code against the walk's first run (entry 04:04, the same switches): within ± 0.0003 in every bucket of
+    both reads, 0.0003 at most: the speed-up of entry 10:41 keeps the choices on all 12 texts, not only on the one
+    profiled;
+  - candidates against the release (scanned read): +0.0012 / +0.0006 / −0.0026 / **−0.0123 [−0.0175, −0.0075]** (11 of
+    12 better far; the level version gave −0.0105 there); summaries only −0.0089 / −0.0165 / −0.0334 / −0.0613
+    (12 of 12 better in every bucket).
+  So a walk that never sums the whole level loses nothing, and the scaled design (per chunk of queries, the union of
+  their candidates' subtrees: ≈ 168,000 entries a query at 10M against the scan's ≈ 2.6M, entry 05:13) keeps the
+  choices measured here. Building it is the next step for reads past 1M; it is a test-time read, adopting it the
+  author's call.
 
 ## Result
 <Filled in after, by experiment-track.>

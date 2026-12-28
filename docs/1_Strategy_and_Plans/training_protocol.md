@@ -47,8 +47,9 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
    training length (part 0 F, G1). As built the walk was 3.6 – 5.3× slower than the scanned read; with the same
    choices made faster on 28 December it reads a 512k text in 210 s against the release's 105 s (2×). It still
    scores every concept for every query, so its cost grows with the square of the length; the design that would make
-   it ≈ 15× cheaper than the scan at 10M is not built (E41 log, the walk's cost). Adopting it in a released read is
-   the author's call.
+   it ≈ 15× cheaper than the scan at 10M is not built (E41 log, the walk's cost). That design needs no whole-text
+   total: each head's share taken over a query's candidates only reads as well (0.002 better at 256k – 512k, 12
+   texts, 28 December), so it keeps the choices measured here. Adopting it in a released read is the author's call.
 7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
    item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smokes 2026-12-28): 45 s a step against 28
    s with the walk off and 33 s for item 4 as released, so ≈ 7.5 h on one home card (11.5 h before the speed-up).
