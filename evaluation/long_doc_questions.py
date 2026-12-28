@@ -408,7 +408,10 @@ def compare(model, ha, hb, ids: list[int]) -> dict:
     diff = (la - lb).abs()
     top2 = la.topk(2, -1).values
     gap = (top2[:, 0] - top2[:, 1])[pa != pb]
+    per = diff.max(-1).values
     return {"positions": int(pa.numel()), "same": int((pa == pb).sum()), "max_logit_diff": round(float(diff.max()), 4),
+            "worst_position": int(per.argmax()), "positions_over_0.01": int((per > 0.01).sum()),
+            "over_0.01_at": (per > 0.01).nonzero().flatten()[:20].tolist(),
             "mean_logit_diff": round(float(diff.mean()), 5),
             "median_gap_where_differ": round(float(gap.median()), 4) if gap.numel() else None}
 
@@ -429,6 +432,7 @@ def cmd_parity(a) -> None:
     for it in s["items"]:
         by_kind.setdefault(it["kind"], []).append(it)
     chosen = [x for k in qb.KINDS if k in by_kind for x in rng.sample(by_kind[k], min(a.per_kind, len(by_kind[k])))]
+    chosen = chosen[:a.max_items or None]
     sess = Session(model, s["planted"], 8192, None)
     log(f"kept read {sess.read_s:.1f} s")
     outp = Path(a.out)
@@ -541,6 +545,7 @@ def main() -> None:
     p = sub.choices["parity"]
     p.add_argument("--set", required=True)
     p.add_argument("--per_kind", type=int, default=2)
+    p.add_argument("--max_items", type=int, default=0)
     p.add_argument("--no_yardstick", action="store_true", help="skip the quarter-chunk read (fp32: exact is the bar)")
     m = sub.choices["multirow"]
     m.add_argument("--set", required=True)
