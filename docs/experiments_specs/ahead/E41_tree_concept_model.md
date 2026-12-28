@@ -6828,5 +6828,25 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   the facts* if it reads at least the release's whole numbers − 1 and later digits − 4; *finds more* at + 2 numbers
   or more; *loses facts* at − 2 or fewer. With 8 numbers a length this is a direction, no claim.
 
+- **2026-12-28 08:07 UTC, planted numbers at 512k and 1M: the two-level walk finds more than the release (a direction,
+  the mark "finds more" met at both lengths).** Entry 05:18's read, done 08:07 UTC (walk 05:16 – 07:40, release 07:18 –
+  08:07, cards 0 and 2). Whole numbers right of 8 a length, later digits right of 56:
+
+  | length | release (scan, largest head) | two-level walk (no scan, mass) |
+  |---|---|---|
+  | 524,288 | 4 / 8, 49 / 56 | **7 / 8, 55 / 56** |
+  | 1,048,576 | 2 / 8, 49 / 56 | **6 / 8, 53 / 56** |
+
+  Paired by planted depth (same filler, same number): the walk alone finds 8 numbers, the release alone 1 (512k depth
+  3 of part 0); a sign test on those 9 gives p ≈ 0.04, on one filler mix and 16 numbers, so a direction, no claim. Every
+  first digit is right on both arms: the misses are later digits, as before. Against the marks of 05:18: + 3 numbers
+  at 512k and + 4 at 1M, both past "finds more" (+ 2). This agrees with the nats of 04:04 and 05:10 (the walk's gain
+  grows with length). **Cost, as built:** ≈ 370 s a number at 512k against 102 s for the release, ≈ 1,620 s against
+  303 s at 1M (3.6× and 5.3×), because the walk here measures every node's mass for every query
+  (`exact_node_mass`); the per-chunk design that would make it cheaper than the scan past 1M (entry on the walk's cost)
+  is still not built. The release's own planted-number read (8 tokens a summary, carry 64: 4/4 at 512k, 2/4 at 1M, 4 numbers
+  a length) used other settings; here both arms read 4 tokens a summary with no carry, and only the ranking differs.
+  Outputs: `far/out/N22n128p16{ns_look2mass,_ownmax}_L524288+1048576_d8_qlog262144_xl1_p{0,1}of2.json` on Odra.
+
 ## Result
 <Filled in after, by experiment-track.>
