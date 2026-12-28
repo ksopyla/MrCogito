@@ -1,10 +1,11 @@
-# The training protocol for our 150M memory models (v4.0, 2026-12-28; v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v4.1, 2026-12-28; v4.0, 2026-12-28; v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
 
 ## The protocol, v4, on one page (2026-12-28)
 
 Every line in force today, with its status (**measured** here, **published** elsewhere, **proposed**) and where its
 evidence is. The version notes below and parts 0 – 7 keep the history; the E41 log has every run. v4 adds the read at
-length (item 6) and gathers v2.2 – v3.2 into one place; nothing earlier is reversed.
+length (item 6) and gathers v2.2 – v3.2 into one place; nothing earlier is reversed. v4.1 (same day): the walk of
+item 6 holds to 1M and loses its lead at 2M; what that means for items 7 and 10.
 
 **Where the recipe stands.** The interim tree model (141.5M weights, ≈ 66B tokens) with the last stage of item 4:
 core 50.1 % (7 tasks, chance ≈ 29; SmolLM2-135M 53.5, Qwen3-0.6B-Base 60.5, Qwen3.5-0.8B-Base 62.5), RULER at 16k
@@ -54,12 +55,24 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
    647 s against 695 s at 1M), but words that share one product follow different branches as the text grows, so its
    cost a word still grows. Scored per branch instead (each candidate with its siblings under its parent, for the
    queries that hold them) a word pays for its own branches only: the same choices, 1M in 527 s at 7.3 GB against
-   695 s at 18.1 GB, a cost a word that should hold to 10M (planted numbers at 2M and 4M running). Adopting the
-   walk in a released read is the author's call.
+   695 s at 18.1 GB, a cost a word that should hold to 10M. **At 2M the walk loses its lead** (v4.1, E41 log 28
+   December 17:56 – 21:17 UTC): planted numbers, later digits right 24 of 56 against the release's 40 (one whole
+   number of 8 each), at 1.6× the release's time a row. Not the heads' share (at 1M the candidates' share costs 2
+   digits: 51 of 56 against 53); the length. The walk keeps 64 nodes a level: to 1M every level-5 node (≈ 4k concepts,
+   ≈ 16k tokens) is followed and the first cut is among level-4 nodes; at 2M the walk must also drop 48 of ≈ 112
+   level-5 nodes, where one planted number is a small part of a node's mass. Following levels 5 and 6 in full bought
+   nothing on the first two texts (4 digits of 14 against 5; the release 12) at 3.6× the time: it only moves the cut
+   to level 4, which then keeps 64 of ≈ 1,000 nodes. The release loses less because its scan opens tokens from the
+   best concepts of the whole row, past the walk. So the walk is the better read to 1M; at 2M the release is, until a
+   trace of the level at which each missed number leaves the walk (queued, `e41_needle_why.py --walk`) says which cut
+   to fix. Adopting the walk in a released read is the author's call.
 7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
    item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smokes 2026-12-28): 45 s a step against 28
    s with the walk off and 33 s for item 4 as released, so ≈ 7.5 h on one home card (11.5 h before the speed-up).
-   Marks: ≥ 0.015 nats a token better than today's walk at 256k – 512k, no more than 0.003 worse near.
+   Marks: ≥ 0.015 nats a token better than today's walk at 256k – 512k, no more than 0.003 worse near. Its rows
+   (128k) never make the walk cut among coarse nodes: at 128k every level-4 node is followed and the first cut is at
+   level 3, while at 2M the cuts start at level 5. So it can teach the cuts that hold to 1M, not the coarse cuts that
+   fail at 2M (v4.1); a recipe for those waits on the trace of item 6.
 8. **How every recipe is judged** (the same harness for every model). Core (7 tasks, lm-eval); RULER at 16k (13 tasks,
    paired by prompt; the one long ID flips between seeds, so judge the other twelve); the 64k documents read
    normally and through the summaries alone; held-out real texts at 512k – 1M (12 and 3 texts, paired by text,
@@ -74,7 +87,9 @@ them the order flips: planted numbers 2M tokens back, later digits right 27 of 2
 10. **Open, in order of the prize.** (a) Training with the walk (item 7). (b) What a summary holds, the one content
     lever left: smaller summaries (2 tokens: 0.003 better at 256k – 512k, 0.002 worse at 512k – 1M), a value
     correction, several keys a node, groups by keys and values (only a run trained on them can judge them): each a
-    change to the summary, the author's call. (c) The walk made cheap enough for 4M – 10M reads and for training.
+    change to the summary, the author's call. (c) The walk past 1M: the level where it loses planted numbers at 2M (trace queued), then a cut that holds
+    to 10M — a width or a node score by node size, or training rows whose walk meets coarse cuts — cheap enough for
+    4M – 10M reads and for training.
     (d) The next trunk with reasoning traces (item 1), for short-text skill per weight. (e) The same recipe on our
     other memory models (part 0 D): the summary-size lever already carries to the concept memory (18 → 37 → 68 % of
     the far gain at 8 → 4 → 2 tokens, nothing trained).
