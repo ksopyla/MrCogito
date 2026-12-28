@@ -405,6 +405,11 @@ Spent $2,854 + second cool-down ≈ $210 = ≈ $3,064 · data build + pilot ≈ 
   *Note 2026-12-28 21:30 UTC: the planted number has 7 digits and the SmolLM2 tokenizer writes " 4829175" as a
   space then one token a digit, so "first answer token" is the space and "later digits" are all 7 digits of the
   number (S2's "later digits of 56" = every digit of 8 numbers).*
+  *Note 2026-12-28 22:20 UTC: "no test-time switch" in S2 and in the entries above means no carry switch (the carry
+  is trained in). Every read past 256k, this model's and the comparison models', applied the length scale: the
+  reading layer's queries × ln N / ln 262,144 (`--q_scale_log 262144`; ×1.055 at 512k, ×1.2957 at 10M, logged per
+  read). It is a fixed formula with no tuning and nothing changes within 256k, but it is a test-time change, and the
+  release card says so. S2's verdict stands because the comparison models had the same scale.*
 - **2026-12-26 23:44 UTC — the 125B model's scoring done** (rest of the tier, against the pilot data arm): full MATH
   (5,000, math_verify) 18.66 % (16.3), HumanEval 6.1 % (0), BBH without steps 29.9 % (26.3; guessing 26.1), BoolQ
   63.2 % (53.0), HellaSwag 46.4 (47.7), ARC-Challenge 34.3 (33.8), ARC-Easy 64.5 (65.3), PIQA 67.2 (67.7), WinoGrande
