@@ -94,6 +94,7 @@ def _pool_heads(lg: torch.Tensor, cand: torch.Tensor) -> torch.Tensor:
 # logits are unchanged; only which nodes are followed. `EXACT_ELEMS`: concept scores held at once.
 ROUTE_EXACT = False
 EXACT_ELEMS = 1 << 25
+EXACT_WINDOW = 2048  # the walk's scoring table: queries a call at least (`tree_read_sparse`'s `ex_rows`)
 # `EXACT_COMPILE` (2026-12-28): on CUDA, each head's concept scores and their sums into the level-2 nodes run as one
 # torch.compile'd function (`_concept_sums`): the visibility, the size term, the log-sum-exp and the scatter fuse
 # into two passes over the [queries, concepts] table instead of about ten. The same numbers up to float rounding.
@@ -1467,6 +1468,34 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
             kn = bigs[KEY][:, C1:].detach().float() * sc
             nd_keys.append((torch.cat([kn, var[:, C1:, None]], -1) if variance else kn).transpose(1, 2).contiguous())
         return nd_keys[0]
+
+    ex_win: dict = {}                                                                    # window start → its rows
+
+    def ex_rows(s0: int, s1: int) -> torch.Tensor:
+        """Rows s0 … s1 of the walk's scoring table (`exact_node_mass`), computed a window of queries at a time (one
+        slice of `EXACT_ELEMS`, at least `EXACT_WINDOW`) and kept for the next chunks and the backward pass's
+        recompute, the last two windows (2026-12-28: training's chunks hold 512 queries, and one call a chunk was
+        mostly per-call overhead). Each query's row is its own, so the table is the one chunk by chunk."""
+        W = max(int(EXACT_WINDOW), EXACT_ELEMS // max(C1, 1))
+        parts, a = [], s0
+        while a < s1:
+            w0 = q0 + (a - q0) // W * W
+            w1 = min(q0 + Q, w0 + W)
+            if w0 not in ex_win:
+                while len(ex_win) >= 2:
+                    ex_win.pop(next(iter(ex_win)))
+                qcw = q[:, w0 - q0:w1 - q0].detach()
+                qa_ = qcw.to(wd).float()
+                if variance:
+                    qa_ = torch.cat([qa_, (qcw ** 2).sum(-1, keepdim=True) / (2 * d)], -1)
+                ex_win[w0] = exact_node_mass(qa_, torch.arange(w0, w1, device=dev), doc[:, w0:w1], tree, exact_keys(),
+                                             logn, "max" if ROUTE_HEADS == "max" else "mass",
+                                             keys_nodes=node_keys() if ROUTE_LOOK else None,
+                                             depth=int(ROUTE_LOOK) if ROUTE_LOOK else 1)  # [B, w, E − C1]
+            b = min(s1, w1)
+            parts.append(ex_win[w0][:, a - w0:b - w0])
+            a = b
+        return parts[0] if len(parts) == 1 else torch.cat(parts, 1)
     # what the fast scan makes from the tree alone (its key matrix and bias row: a pass over every concept) is kept
     # on the tree between calls without a gradient, for as long as the tree holds the same tensors
     scan_sig = (bool(variance), str(q.dtype), id(tree.key), id(tree.route_key), id(tree.var), id(tree.n),
@@ -1875,11 +1904,7 @@ def tree_read_sparse(q, k, v, *, tree: TreeIndex, reads: RowReads, doc, ds, n_si
         elif ROUTE_EXACT or ROUTE_LOOK:  # the nodes to follow by the mass their concepts (or children) hold
             if ROUTE_EXACT and ROUTE_LOOK:
                 raise ValueError("ROUTE_EXACT and ROUTE_LOOK are two rankings: set one")
-            qa_ = torch.cat([qw.detach().float(), qq], -1) if variance else qw.detach().float()
-            ex_tab = exact_node_mass(qa_, qp, qd, tree, exact_keys(), logn,
-                                     "max" if ROUTE_HEADS == "max" else "mass",
-                                     keys_nodes=node_keys() if ROUTE_LOOK else None,
-                                     depth=int(ROUTE_LOOK) if ROUTE_LOOK else 1)        # [B, ch, E − C1]
+            ex_tab = ex_rows(s0, s1)                                                     # [B, ch, E − C1]
         rho = logrho[:, s0:s1][:, :, None, None] if logrho is not None else 0.0
         cat = lambda *ts: torch.cat([t for t in ts if t is not None], -1)
         f_ids, f_ok = None, None                                                         # followed one level up

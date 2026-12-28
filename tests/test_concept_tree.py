@@ -1971,3 +1971,31 @@ def test_the_compiled_concept_sums_give_the_eager_table_on_cuda(pool, monkeypatc
     assert torch.equal(torch.isfinite(out), torch.isfinite(ref))
     fin = torch.isfinite(ref)
     torch.testing.assert_close(out[fin], ref[fin], atol=1e-4, rtol=1e-4)
+
+
+@pytest.mark.parametrize("scan", [False, True])
+def test_the_walks_table_by_windows_gives_the_read_chunk_by_chunk(scan, monkeypatch):
+    """`ex_rows` (2026-12-28): the walk's scoring table computed a window of queries at a time, windows that cut the
+    chunks anywhere, gives the read and its gradients the per-chunk table gave, with the walk on (ROUTE_LOOK 2, mass)."""
+    q, k, v, x, doc, sink, ds = _inputs(S=592, seed=21)
+    q, k, v = q.requires_grad_(), k.requires_grad_(), v.requires_grad_()
+    tree = _tree(k, v, x, doc, sink)
+    B = doc.shape[0]
+    kw = dict(tree=tree, reads=_reads(tree, B, "two", 24), doc=doc, ds=ds, n_sinks=2, key_valid=None, top_k=24,
+              width=12, scan=scan)
+    monkeypatch.setattr(ct, "ROUTE_LOOK", 2)
+    monkeypatch.setattr(ct, "ROUTE_HEADS", "mass")
+    monkeypatch.setattr(ct, "EXACT_ELEMS", 3 * tree.n_concepts)                          # several query slices
+    base = ct.tree_read_sparse(q, k, v, **kw)
+    g_base = torch.autograd.grad(base.pow(2).sum(), [q, k, v], retain_graph=True, allow_unused=True)
+    for win, ch in ((37, 48), (37, 16), (100000, 48), (5, 100)):                         # windows across chunks
+        monkeypatch.setattr(ct, "EXACT_WINDOW", win)
+        out = ct.tree_read_sparse(q, k, v, chunk=ch, **kw)
+        torch.testing.assert_close(out, base, atol=2e-5, rtol=1e-4)
+        g = torch.autograd.grad(out.pow(2).sum(), [q, k, v], retain_graph=True, allow_unused=True)
+        for a, b in zip(g, g_base):
+            assert (a is None) == (b is None)
+            if a is not None:
+                torch.testing.assert_close(a, b, atol=5e-4, rtol=5e-3)
+    monkeypatch.setattr(ct, "ROUTE_LOOK", False)
+    assert not torch.allclose(ct.tree_read_sparse(q, k, v, **kw), base, atol=1e-3)       # the walk changes the read
