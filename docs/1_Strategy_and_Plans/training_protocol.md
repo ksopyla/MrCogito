@@ -1,4 +1,73 @@
-# The training protocol for our 150M memory models (v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+# The training protocol for our 150M memory models (v4.0, 2026-12-28; v3.2, 2026-12-26; v3.1 2026-12-26; v3.0 2026-12-25; v2.9 2026-12-25; v2.8 2026-12-25; v2.7 2026-12-24; v2.6 2026-12-24; v2.5 2026-12-23; v2.4 2026-12-22; v2.3 2026-12-19; v2.2 2026-12-18; v2.1 2026-12-09; v2 2026-12-05; v1 2026-11-29)
+
+## The protocol, v4, on one page (2026-12-28)
+
+Every line in force today, with its status (**measured** here, **published** elsewhere, **proposed**) and where its
+evidence is. The version notes below and parts 0 – 7 keep the history; the E41 log has every run. v4 adds the read at
+length (item 6) and gathers v2.2 – v3.2 into one place; nothing earlier is reversed.
+
+**Where the recipe stands.** The interim tree model (141.5M weights, ≈ 66B tokens) with the last stage of item 4:
+core 50.1 % (7 tasks, chance ≈ 29; SmolLM2-135M 53.5, Qwen3-0.6B-Base 60.5, Qwen3.5-0.8B-Base 62.5), RULER at 16k
+59.7 (Qwen3-0.6B 67.9, Qwen3.5-0.8B 79.0). The gap inside the rivals' windows is short-text skill per weight; past
+them the order flips: planted numbers 2M tokens back, later digits right 27 of 28 (half the set; Qwen3.5-0.8B 6 of
+56 on all of it).
+
+1. **Trunk** (measured). High-quality short text in rows of 4,096, read normally (the bounded read only from 16k):
+   filtered web, code, maths and synthetic question-answer text (Nemotron-CC high-quality and diverse QA, DCLM-edu,
+   FineWeb-Edu, Stack-Edu, Nemotron-CC maths; ≈ 30 % synthetic; `m21mix_v5`). At 141.5M weights it pays to ≈ 40B
+   tokens and then stops (part 0 H1): more of the same trunk is not the lever. **Proposed for the next trunk:**
+   worked reasoning traces at 10 – 20 % from the start (published at 150M, part 2 item 13; ours has none), rewrites
+   rather than repeats (item 6 there), long rows chosen by their far dependency after a duplicate filter (item 17).
+2. **Cool-down** (measured). 3B tokens in 16k rows and 0.5B in 64k rows with the summary recipe of item 5. Its length
+   trades short skill for the long read: 0.35B tokens lifted core 1.5 points, 3.5B lost 0.9 and bought the long read
+   (part 0 H6). **Proposed** (N4): a quarter short question-style text in it, as the long-data decay forgets SciQ and
+   ARC.
+3. **One long stage** (measured). 0.6B tokens in rows of 262,144: natural long documents in three quarters of the
+   rows, short high-quality web text packed into the rest, each query block scoring only its own documents'
+   summaries (part 0 H3 – H5). Nothing short comes after it (v2.3). Recall rows (stage R) only for a model with no
+   such stage.
+4. **Last long stage, part J** (measured, v3.2). 600 rows of 128k from the interim model, Muon 3e-4 on the matrices
+   and AdamW 2e-5 on the rest, falling to a tenth: 0.75 natural long documents, a tenth cold-item rows (facts in
+   public-domain books, long identifiers, asked again inside the document), a twentieth film plots with questions
+   people wrote, a tenth worked maths solutions. Against the control: RULER 16k 48.8 → 59.7, core 47.9 → 50.1, the
+   far read and the 64k documents unchanged (part 0 J).
+5. **How the summaries are trained** (measured). Every weight trains; two fifths of the long rows are read through
+   the summaries alone, exactly as the tests read them (every level, the test's width, no token opened; part 0 B1 –
+   B2); natural documents, not synthetic retrieval puzzles, in those rows (B3). Read at **4 tokens a summary** in
+   the long stages, a setting of the read: trained at 8 and switched, or trained at 4, within 0.003 (N10, v2.5). Data
+   does not change what a summary holds: no row kind moved the summaries' share at 64k
+   off 57 – 58.5 % (part 0 J, "Open").
+6. **The read at length** (measured at test time, new in v4; E41 log 27 – 28 December). Past ≈ 256k the summaries'
+   job is the routing: which parts of the tree a query opens. **Walk down the tree, scoring each candidate node by
+   the summed estimates of its grandchildren, with the heads pooled by their share of the mass, and drop the scan of
+   every concept.** On held-out texts it beats the released scanned read by 0.010 nats a token at 256k – 512k (12 of
+   12 texts) and 0.030 at 512k – 1M (3 texts), within 0.001 of the exact ranking; it finds more planted numbers, 7 of
+   8 against 4 at 512k and 6 against 2 at 1M; near (32k) the scan still adds 0.001 – 0.003. Beside it the reading
+   layer's log-length scale (queries × max(1, log N / log 64k) up to 256k, log 256k past it) and the carry past the
+   training length (part 0 F, G1). As built the walk is 3.6 – 5.3× slower than the scanned read; the design that would
+   make it ≈ 15× cheaper at 10M is not built (E41 log, the walk's cost). Adopting it in a released read is the
+   author's call.
+7. **Training with the walk** (proposed, ready, the author's call). Item 4's recipe with the scan off and the walk of
+   item 6 in training (`claude/tree-route-heads`, `Cache/ops/walk_ft.sh`; smoke 2026-12-28): ≈ 11.5 h on one home card.
+   Marks: ≥ 0.015 nats a token better than today's walk at 256k – 512k, no more than 0.003 worse near.
+8. **How every recipe is judged** (the same harness for every model). Core (7 tasks, lm-eval); RULER at 16k (13 tasks,
+   paired by prompt; the one long ID flips between seeds, so judge the other twelve); the 64k documents read
+   normally and through the summaries alone; held-out real texts at 512k – 1M (12 and 3 texts, paired by text,
+   nats a token by distance); planted numbers at 512k / 1M / 2M on repeat-free filler; held-out cold items and plot
+   questions. Two trained models compared past 256k need ≥ 0.015 nats a token or two seeds. Never train on SQuAD,
+   HotpotQA, TriviaQA, BoolQ or MuSiQue, nor on any test's template.
+9. **Tried and not taken** (measured): writer-only training, the normal read as the summaries' teacher, a wider
+   writer, a falling summaries-only share, weighting hard words, a pull to the start model (part 0 B2); state rows
+   (G4); woven rows, report summaries, chains of names, near restatements, selected rows on part J (part 0 J); stage
+   R after a 256k stage and short text after the long stage (v2.3); a learned routing key per concept (F, R1) and a
+   recalibrated node estimate (E41 log 27 December 18:44 UTC).
+10. **Open, in order of the prize.** (a) Training with the walk (item 7). (b) What a summary holds, the one content
+    lever left: smaller summaries (2 tokens: 0.003 better at 256k – 512k, 0.002 worse at 512k – 1M), a value
+    correction, several keys a node, groups by keys and values (only a run trained on them can judge them): each a
+    change to the summary, the author's call. (c) The walk made cheap enough for 4M – 10M reads and for training.
+    (d) The next trunk with reasoning traces (item 1), for short-text skill per weight. (e) The same recipe on our
+    other memory models (part 0 D): the summary-size lever already carries to the concept memory (18 → 37 → 68 % of
+    the far gain at 8 → 4 → 2 tokens, nothing trained).
 
 > **v3.2 (2026-12-26): part J takes a tenth worked maths solutions (N22), the plain rows at 0.75.** Against N20 at the
 > same seed: RULER 16k 59.7, +2.5 [+1.0, +4.0] on the twelve tasks without the coin-flip long ID (frequent words
