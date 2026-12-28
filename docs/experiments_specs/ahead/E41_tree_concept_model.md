@@ -6767,5 +6767,22 @@ and fast multipole codes (far field by moments, opened where it matters); BEST-R
   `route_rank4.sh look2 mass ns on lbv2c 1048576` queued (card 0, since 04:03 UTC), the same 3 texts as entry
   02:58 and its marks.
 
+- **2026-12-28 04:24 UTC, at 1M the one-level lookahead without the scan is 0.024 better than the released scanned read
+  at 512k – 1M (3 texts, a direction): the scan's worth shrinks with length, the walk's grows.** Entry 02:58's two reads
+  of the 3 held-out texts of 1,048,576 tokens (lbv2c), paired with the release's own read of them (nats a token,
+  buckets 32k / 64k / 128k / 256k – 512k / 512k – 1M; card 2, ≈ 26 min a text for the lookahead, 5 min in all for
+  the own estimate):
+  - walk by a node's own estimate (no scan) against the release: +0.0098 / +0.0129 / +0.0213 / +0.0092 / −0.0036
+    [−0.0141, +0.0104]: the scan is worth 0.01 – 0.02 up to 256k and nothing past 512k;
+  - one-level lookahead (no scan) against the release: +0.0033 / +0.0035 / +0.0030 / −0.0063 [−0.0107, −0.0014] /
+    **−0.0242 [−0.0327, −0.0195]**, better on 3 of 3 texts in both far buckets; against the own estimate −0.0065 /
+    −0.0094 / −0.0183 / −0.0155 / −0.0205 (3 of 3 better everywhere).
+  Entry 02:58's marks (512k – 1M within ± 0.005 = keeps up with the scan; ≥ 0.010 worse = needs training): passed
+  the other way, 0.024 better. Near (32k – 128k) the 0.003 the scan adds matches the 12 texts at 512k (entry 01:23).
+  With 3 texts this is a direction, not a claim: the farther the read, the more a walk that ranks nodes by the mass
+  under them beats a scan that ranks every concept by its largest head, so the read for 10M is the walk, not the scan.
+  The two-level lookahead at 1M (card 0, since 04:03 UTC, ≈ 05:25) says whether two levels add again at 1M what they
+  added at 512k (entry 04:04: −0.0076 over one level far).
+
 ## Result
 <Filled in after, by experiment-track.>
