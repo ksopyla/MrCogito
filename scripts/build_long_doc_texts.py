@@ -8,10 +8,10 @@ text) and DIR/<id>.meta.json (title, source, licence, dates, every raw file fetc
 cached under DIR/raw/ so a rerun fetches nothing.
 
   hansard    UK Parliament debates from ParlParse's XML (the files TheyWorkForYou serves; the same source as the
-             Common Pile's UK Hansard): one House, the latest version of each sitting day, speeches in order with
+             Common Pile's UK Hansard): one House or several (day by day), the latest version of each sitting day, speeches in order with
              the speaker's name, headings kept, division lists dropped. Open Parliament Licence v3.0.
-  crec       US Congressional Record, one section (Senate or House) of each daily issue in a date range, the
-             issue's granules in page order (govinfo's MODS lists them; each granule is GPO's plain text in <pre>):
+  crec       US Congressional Record, one section (Senate, House, Extensions) or all of each daily issue in a date
+             range (all: the three sections of each issue in the printed order), the issue's granules in page order (govinfo's MODS lists them; each granule is GPO's plain text in <pre>):
              page markers and the online-edition header dropped, the fixed-width lines joined into paragraphs.
              A work of the US government: public domain (17 U.S.C. 105).
   gutenberg  Project Gutenberg ebooks (the volumes of one work, in order), the PG header and licence footer removed.
@@ -141,23 +141,29 @@ def hansard_day(xml: bytes, house: str, day: dt.date) -> str:
 
 
 def run_hansard(a) -> None:
-    folder, prefix, house = HOUSES[a.house]
-    raw = Path(a.out) / "raw" / "hansard" / folder
-    files = {}
-    for year in sorted({d.year for d in days(a.start, a.end)}):
-        files.update(hansard_listing(folder, prefix, raw, year))
-    want = [(d, files[d.isoformat()]) for d in days(a.start, a.end) if d.isoformat() in files]
-    log(f"{house}: {len(want)} sitting days from {a.start} to {a.end}")
+    """One House, or several (comma-separated: each sitting day's debates of every House in turn, day by day)."""
+    houses = a.house.split(",")
+    want = []                                                   # (day, house order, folder, file, house name)
+    for hi, h in enumerate(houses):
+        folder, prefix, house = HOUSES[h]
+        raw = Path(a.out) / "raw" / "hansard" / folder
+        files = {}
+        for year in sorted({d.year for d in days(a.start, a.end)}):
+            files.update(hansard_listing(folder, prefix, raw, year))
+        want += [(d, hi, folder, files[d.isoformat()], house) for d in days(a.start, a.end) if d.isoformat() in files]
+    want.sort(key=lambda x: (x[0], x[1]))
+    names = " and ".join(HOUSES[h][2] for h in houses)
+    log(f"{names}: {len(want)} sitting days from {a.start} to {a.end}")
     parts, fetched = [], []
-    for d, name in want:
-        data = fetch(f"{TWFY}/{folder}/{name}", raw / name)
+    for d, _, folder, name, house in want:
+        data = fetch(f"{TWFY}/{folder}/{name}", Path(a.out) / "raw" / "hansard" / folder / name)
         if data is None:
             continue
         parts.append(hansard_day(data, house, d))
         fetched.append({"file": f"{TWFY}/{folder}/{name}", "sha256": sha(data), "date": d.isoformat()})
     text = "\n\n".join(parts) + "\n"
     write_text(a, text, {
-        "title": f"{house} debates (Hansard), {want[0][0]} to {want[-1][0]}",
+        "title": f"{names} debates (Hansard), {want[0][0]} to {want[-1][0]}",
         "kind": "parliamentary debates", "source": "hansard", "publisher": "UK Parliament (via mySociety ParlParse XML)",
         "published_from": want[0][0].isoformat(), "published_to": want[-1][0].isoformat(),
         "licence": LICENCES["hansard"], "raw_files": fetched})
@@ -167,9 +173,12 @@ def run_hansard(a) -> None:
 GOV = "https://www.govinfo.gov"
 
 
+SECTIONS = {"S": "Senate", "H": "House", "E": "Extensions"}      # the daily issue's printed order
+
+
 def granule_key(g: str):
     m = re.search(r"Pg([A-Z])(\d+)(?:-(\d+))?$", g)
-    return (m.group(1), int(m.group(2)), int(m.group(3) or 0))
+    return ("SHE".index(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
 
 
 def crec_text(page: bytes) -> str:
@@ -200,7 +209,7 @@ def crec_text(page: bytes) -> str:
 
 
 def run_crec(a) -> None:
-    letter = {"senate": "S", "house": "H", "extensions": "E"}[a.section]
+    letters = {"senate": "S", "house": "H", "extensions": "E", "all": "SHE"}[a.section]
     raw = Path(a.out) / "raw" / "crec"
     parts, fetched, sitting = [], [], []
     for d in days(a.start, a.end):
@@ -208,7 +217,7 @@ def run_crec(a) -> None:
         mods = fetch(f"{GOV}/metadata/pkg/{pkg}/mods.xml", raw / pkg / "mods.xml")
         if mods is None:
             continue
-        grans = sorted(set(re.findall(rf"{pkg}-pt\d+-Pg{letter}\d+(?:-\d+)?", mods.decode("utf-8", "replace"))),
+        grans = sorted(set(re.findall(rf"{pkg}-pt\d+-Pg[{letters}]\d+(?:-\d+)?", mods.decode("utf-8", "replace"))),
                        key=granule_key)
         if not grans:
             continue
@@ -218,21 +227,23 @@ def run_crec(a) -> None:
 
         with cf.ThreadPoolExecutor(max_workers=a.threads) as ex:
             pages = dict(ex.map(one, grans))
-        day_parts = []
+        day_parts: dict = {}
         for g in grans:
             if pages[g] is None:
                 continue
             t = crec_text(pages[g])
             if t:
-                day_parts.append(t)
+                day_parts.setdefault(granule_key(g)[0], []).append(t)
             fetched.append({"file": f"{GOV}/content/pkg/{pkg}/html/{g}.htm", "sha256": sha(pages[g])})
         if day_parts:
             sitting.append(d)
-            parts.append(f"Congressional Record, {a.section.title()}, {d:%A}, {d:%B} {d.day}, {d.year}\n\n"
-                         + "\n\n".join(day_parts))
+            for k in sorted(day_parts):
+                parts.append(f"Congressional Record, {SECTIONS['SHE'[k]]}, {d:%A}, {d:%B} {d.day}, {d.year}\n\n"
+                             + "\n\n".join(day_parts[k]))
         log(f"{pkg}: {len(grans)} {a.section} granules, {sum(len(p) for p in parts) / 1e6:.1f}M characters so far")
     write_text(a, "\n\n".join(parts) + "\n", {
-        "title": f"Congressional Record, Volume {sitting[0].year - 1854}, {a.section.title()} section, "
+        "title": f"Congressional Record, Volume {sitting[0].year - 1854}, "
+                 f"{'all sections (Senate, House, Extensions of Remarks)' if a.section == 'all' else a.section.title() + ' section'}, "
                  f"{sitting[0]} to {sitting[-1]}",
         "kind": "parliamentary debates", "source": "crec", "publisher": "US Government Publishing Office (govinfo)",
         "published_from": sitting[0].isoformat(), "published_to": sitting[-1].isoformat(),
@@ -315,9 +326,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     h = sub.add_parser("hansard")
-    h.add_argument("--house", choices=sorted(HOUSES), required=True)
+    h.add_argument("--house", required=True, help=f"one of {sorted(HOUSES)}, or several comma-separated (day by day)")
     c = sub.add_parser("crec")
-    c.add_argument("--section", choices=("senate", "house", "extensions"), required=True)
+    c.add_argument("--section", choices=("senate", "house", "extensions", "all"), required=True)
     c.add_argument("--threads", type=int, default=3)
     g = sub.add_parser("gutenberg")
     g.add_argument("--ids", required=True, help="ebook numbers, the volumes in order")
