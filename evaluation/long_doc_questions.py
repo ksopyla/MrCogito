@@ -515,16 +515,19 @@ def cmd_multirow(a) -> None:
         head = s["planted"] if ref == "score" else s["clean"][:P]
         row = np.concatenate([head, np.asarray(tail, dtype=np.uint16)])
         t0 = time.time()
+        _peak_gb(reset=True)
         h = fresh_states(model, row, len(tail))
-        read_s = time.time() - t0
+        _sync()
+        read_s, peak = time.time() - t0, _peak_gb()
         for qid, st, n, mask in spans:
             ids = tail[:st + n]
             sc = score_answer(model, h[:st + n], ids, n, mask)
             with outp.open("a") as fh:
                 fh.write(json.dumps({"text": meta["text"], "length": L, "qid": qid, "kind": qid.rsplit("-", 1)[0],
                                      "ref": ref, "layout": "multirow", **sc, "row_read_s": round(read_s, 1),
-                                     "tail_tokens": len(tail)}) + "\n")
-        log(f"{meta['text']} L={L:,} {ref}: one row of {len(row):,} tokens, {len(spans)} questions, {read_s:.0f} s")
+                                     "row_peak_gb": round(peak, 2), "tail_tokens": len(tail)}) + "\n")
+        log(f"{meta['text']} L={L:,} {ref}: one row of {len(row):,} tokens, {len(spans)} questions, {read_s:.0f} s, "
+            f"peak {peak:.1f} GB")
 
 
 def main() -> None:
