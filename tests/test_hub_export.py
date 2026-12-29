@@ -444,6 +444,31 @@ def test_long_prompts_prefill_window_by_window(exported, arm, monkeypatch):
 
 
 @pytest.mark.parametrize("arm", ["tree", "tree_think"])
+def test_the_folders_own_code_reads_once_and_asks_many(exported, arm, tmp_path):
+    """The folder's own `read` / `ask` / `save_document` / `load_document` (2026-12-29; tests/test_long_session.py
+    tests them in the repo): two questions after one read, and after a reload, answer as a fresh generate does."""
+    model = _load(exported[arm][1])
+    model.length_scale_from = 256                  # the document is past it: the folder's own query scale
+    ids = _prompt(400, B=1)
+    doc, qs = ids[:, :300], [ids[:, 320:340], ids[:, 350:362]]
+    kw = dict(max_new_tokens=16, min_new_tokens=16, do_sample=False)
+    cache = model.read(doc)
+    assert cache.q_scale > 1.0
+    got = [model.ask(cache, q, **kw) for q in qs]
+    model.save_document(cache, str(tmp_path / "doc.pt"))
+    again = [model.ask(model.load_document(str(tmp_path / "doc.pt")), q, **kw) for q in qs]
+    model.length_scale_from = 0
+    reader = model.layers[model.config.global_layer_index].attn.q_norm.weight
+    w0 = reader.detach().clone()
+    with torch.no_grad():
+        reader.copy_((w0.float() * cache.q_scale).to(w0.dtype))
+    want = [model.generate(input_ids=torch.cat([doc, q], 1), **kw)[:, 300 + q.shape[1]:] for q in qs]
+    with torch.no_grad():
+        reader.copy_(w0)
+    assert all(torch.equal(a, b) and torch.equal(c, b) for a, b, c in zip(got, want, again))
+
+
+@pytest.mark.parametrize("arm", ["tree", "tree_think"])
 def test_the_step_read_switches_at_decode_sparse_from(exported, arm, monkeypatch):
     """The folder's own code: below `decode_sparse_from` a step reads each query densely, from there on top-down
     (IncrementalDecoder.sparse_from); an answer that crosses it writes the uncached path's tokens."""

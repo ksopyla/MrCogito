@@ -47,10 +47,18 @@ launches from Python; the same numbers as the eager step, bit for bit. Per call
 (`generate(..., decode_graphs=False)`) or on the model.
 
 `use_cache=False` (in `generate` or a plain call) is the model's own forward over the given ids (the scoring path).
+
+Read once, ask many (2026-12-29): `cache = model.read(doc_ids)` reads a document once and keeps it; each
+`model.ask(cache, question_ids, **generate_kwargs)` goes back to the document's end, writes the question and returns
+the answer's ids (a question costs its own tokens and the answer's, not the document's); `model.save_document(cache,
+path)` / `model.load_document(path)` keep the read on disk. Past `length_scale_from` tokens (262,144) a tree model's
+reading layer reads with its queries scaled by ln N / ln 262,144 (the release card's long-text setting), applied on
+every call with that cache and undone after it. evaluation/read_ask_check.py measures it on one GPU.
 """
 from __future__ import annotations
 
 import contextlib
+import math
 from typing import Optional, Union
 
 import torch
@@ -109,6 +117,9 @@ class PerceiverARCache:
         # None when the read has none). A later call whose ids begin with that prompt goes back to it instead of
         # reading the prompt again, whatever was written after it.
         self.mark: Optional[dict] = None
+        # read once, ask many (2026-12-29): the factor on the reading layer's queries for every forward with this
+        # cache (`PerceiverARForCausalLM.read` sets it for a long document; 1.0 = the weights as loaded)
+        self.q_scale = 1.0
 
     def get_seq_length(self, layer_idx: int = 0) -> int:
         return 0 if self.dec is None else int(self.dec.t)
@@ -207,7 +218,8 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
         cache: Optional[PerceiverARCache] = None,  # 🤗 5's name for past_key_values
     ) -> CausalLMOutputWithPast:
         past_key_values = past_key_values if past_key_values is not None else cache
-        with self._read_settings():
+        scale = float(getattr(past_key_values, "q_scale", 1.0) or 1.0)
+        with self._read_settings(), self._query_scale(scale):
             return self._forward(input_ids, attention_mask, labels, past_key_values, use_cache, logits_to_keep,
                                  doc_ids, inputs_embeds, output_attentions, output_hidden_states)
 
@@ -219,6 +231,95 @@ class PerceiverARForCausalLM(PerceiverARLM, GenerationMixin):
             return contextlib.nullcontext()
         from nn import concept_tree
         return concept_tree.read_settings(concept_tree.FAST_READ)
+
+    # ------------------------------------------------------------------ read once, ask many (2026-12-29)
+    # A tree model's reading layer reads a document longer than this many tokens with its queries multiplied by
+    # ln N / ln length_scale_from (the release card's long-text setting: × 1.11 at 1M, × 1.30 at 10M); 0 = never.
+    # `read` and `load_document` set it on the cache they return, so the weights stay as loaded.
+    length_scale_from: int = 262144
+
+    def length_scale(self, n_tokens: int) -> float:
+        """The factor on the reading layer's queries for a document of `n_tokens` (1.0 at or below
+        `length_scale_from`, and for models other than the tree)."""
+        frm = int(self.length_scale_from)
+        if frm <= 0 or int(n_tokens) <= frm or not getattr(self.config, "concept_tree", False):
+            return 1.0
+        return math.log(int(n_tokens)) / math.log(frm)
+
+    @contextlib.contextmanager
+    def _query_scale(self, f: float):
+        """The reading layer's query norm multiplied by `f` inside the block (in place, so a step replayed from a CUDA
+        graph reads it), its loaded values back after it."""
+        if f == 1.0:
+            yield
+            return
+        w = self.layers[self.config.global_layer_index].attn.q_norm.weight
+        keep = w.detach().clone()
+        with torch.no_grad():
+            w.copy_((keep.float() * f).to(keep.dtype))
+        try:
+            yield
+        finally:
+            with torch.no_grad():
+                w.copy_(keep)
+
+    @torch.no_grad()
+    def read(self, input_ids: torch.Tensor, room: int = 4096) -> PerceiverARCache:
+        """Read a document once and keep it: the cache to hand to `ask` (or to `generate(past_key_values=...)` with the
+        document's ids at the start of each row) and to `save_document`. `input_ids` [n] or [B, n], no padding.
+        `room`: free slots after the document for a question and its answer (a longer pair grows the row: the kept
+        keys and values are copied, the document is not read again). Past `length_scale_from` tokens the reading
+        layer's queries are scaled for this document (`length_scale`), in every call with this cache only."""
+        if input_ids.dim() == 1:
+            input_ids = input_ids[None]
+        cache = PerceiverARCache(headroom=max(1, int(room)))
+        cache.q_scale = self.length_scale(int(input_ids.shape[1]))
+        self(input_ids=input_ids, past_key_values=cache, use_cache=True, logits_to_keep=1)
+        if cache.dec is None or cache.mark is None:
+            raise NotImplementedError("this model's read is not kept between calls; use generate on each question")
+        return cache
+
+    @torch.no_grad()
+    def ask(self, cache: PerceiverARCache, question_ids: torch.Tensor, **generate_kwargs) -> torch.Tensor:
+        """One question about a document kept by `read` or `load_document`: the answer's token ids [B, ≤ new tokens].
+        The cache goes back to the document's end (earlier questions and answers are dropped), the question is
+        written one step per token (`feed_window_from=N`: N or more in one forward), and 🤗 `generate` decodes with
+        the given options (greedy by default; `max_new_tokens` 64 unless given)."""
+        if cache is None or cache.dec is None or cache.mark is None:
+            raise ValueError("ask needs a cache from read or load_document")
+        if question_ids.dim() == 1:
+            question_ids = question_ids[None]
+        doc = cache.dec.buf[:, :int(cache.mark["t"])]
+        row = torch.cat([doc, question_ids.to(doc.device).expand(doc.shape[0], -1)], 1)
+        generate_kwargs.setdefault("max_new_tokens", 64)
+        out = self.generate(input_ids=row, attention_mask=torch.ones_like(row), past_key_values=cache,
+                            **generate_kwargs)
+        seq = out if torch.is_tensor(out) else out.sequences
+        return seq[:, row.shape[1]:]
+
+    def save_document(self, cache: PerceiverARCache, path: str) -> None:
+        """The document a cache holds, on disk: its tokens, the reading layer's keys and values (most of the file), the
+        local layers' last window and the reading layer's grouping, as tensors and numbers that
+        `torch.load(weights_only=True)` reads. Questions and answers written after the document are not kept."""
+        if cache is None or cache.dec is None or cache.mark is None:
+            raise ValueError("save_document needs a cache from read or load_document")
+        cache.dec.rollback(cache.mark)
+        cache.since = 0
+        cache.dec.save_session(str(path))
+
+    @torch.no_grad()
+    def load_document(self, path: str, room: int = 4096) -> PerceiverARCache:
+        """A document saved by `save_document` (with this model), ready for `ask`, without reading it again: the
+        state `read` left, its indexes rebuilt from the saved keys and grouping."""
+        dec = IncrementalDecoder(self)
+        dec.sparse_from = int(self.decode_sparse_from)
+        dec.graphs = self.decode_graphs
+        with self._read_settings():
+            dec.load_session(str(path), room=max(1, int(room)))
+        cache = PerceiverARCache(headroom=max(1, int(room)))
+        cache.dec, cache.since, cache.mark = dec, 0, dec.mark()
+        cache.q_scale = self.length_scale(int(dec.t))
+        return cache
 
     def _forward(self, input_ids, attention_mask, labels, past_key_values, use_cache, logits_to_keep, doc_ids,
                  inputs_embeds, output_attentions, output_hidden_states) -> CausalLMOutputWithPast:

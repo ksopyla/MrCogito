@@ -256,3 +256,81 @@ def test_continuations_are_scored_after_one_read(arm, stream):
             torch.testing.assert_close(dec.step(ids[:, t]), ref.step(ids[:, t]), atol=1e-6, rtol=1e-6, msg=f"t={t}")
         with pytest.raises(ValueError):
             dec.score_continuations(h, [ids[0, :S]])      # longer than the row's free slots
+
+
+# ------------------------------------------------------------------ read once, ask many: the public API (2026-12-29)
+def _hub_arm(arm):
+    from nn.perceiver_ar_hub import PerceiverARForCausalLM
+
+    model = _tiny("tree_think", cls=PerceiverARForCausalLM, **TRUNK) if arm == "trunk" else _tiny(
+        arm, cls=PerceiverARForCausalLM)
+    model.stream_prefill_from, model.stream_prefill_window, model.stream_prefill_overlap = 256, W, OV
+    return model
+
+
+@pytest.mark.parametrize("arm", ARMS)
+def test_read_once_ask_many_save_and_load(arm, tmp_path, monkeypatch):
+    """`read` a document once, `ask` several questions (one longer than the room left: the row grows): each answer is
+    the tokens a fresh `generate` over document + question writes. `save_document` / `load_document` answer the same
+    without reading the document again."""
+    import nn.incremental as inc
+    from tests.test_hub_export import _prompt
+
+    model = _hub_arm(arm)
+    ids = _prompt(700, B=1)
+    doc_ids = ids[:, :331]
+    qs = {"q1": ids[:, 400:431], "q2": ids[:, 500:519], "q3": ids[:, 331:700]}
+    kw = dict(max_new_tokens=24, min_new_tokens=24, do_sample=False)
+    fresh = {}
+    for name, q in qs.items():
+        row = torch.cat([doc_ids, q], 1)
+        fresh[name] = model.generate(input_ids=row, **kw)[:, row.shape[1]:]
+    prefills = []
+    real = inc.IncrementalDecoder.prefill
+    monkeypatch.setattr(inc.IncrementalDecoder, "prefill", lambda self, *a, **k: prefills.append(1) or real(self, *a, **k))
+    cache = model.read(doc_ids[0], room=64)
+    assert len(prefills) == 1 and cache.q_scale == 1.0
+    for name in ("q1", "q2", "q3", "q1"):                               # q3 needs more than the 64 free slots
+        assert torch.equal(model.ask(cache, qs[name], **kw), fresh[name]), name
+    path = tmp_path / "doc.pt"
+    model.save_document(cache, str(path))
+    assert torch.load(path, map_location="cpu", weights_only=True)["t"] == 331   # the document only
+    loaded = model.load_document(str(path), room=64)
+    for name in ("q2", "q1", "q3"):
+        assert torch.equal(model.ask(loaded, qs[name], **kw), fresh[name]), name
+    assert torch.equal(model.ask(cache, qs["q2"], **kw), fresh["q2"])   # the saved cache still answers
+    assert len(prefills) == 1, "the document was read again"
+    with pytest.raises(ValueError):
+        model.ask(None, qs["q1"])
+
+
+def test_read_scales_a_long_documents_queries_and_restores_the_weights():
+    """Past `length_scale_from` tokens, `read`'s cache multiplies the reading layer's queries by ln N / ln that length
+    in each of its calls (the answers of a model scaled by hand), and the loaded weights are unchanged after each."""
+    import copy
+    import math
+
+    from tests.test_hub_export import _prompt
+
+    model = _hub_arm("tree")
+    model.length_scale_from = 128
+    ids = _prompt(700, B=1)
+    doc_ids, q = ids[:, :331], ids[:, 400:431]
+    kw = dict(max_new_tokens=24, min_new_tokens=24, do_sample=False)
+    w = model.layers[model.config.global_layer_index].attn.q_norm.weight
+    w0 = w.detach().clone()
+    cache = model.read(doc_ids, room=64)
+    f = math.log(331) / math.log(128)
+    assert cache.q_scale == pytest.approx(f) and torch.equal(w, w0)
+    got = model.ask(cache, q, **kw)
+    assert torch.equal(w, w0)
+    ref = copy.deepcopy(model)
+    ref.length_scale_from = 0
+    with torch.no_grad():
+        ref.layers[ref.config.global_layer_index].attn.q_norm.weight.copy_((w0.float() * f).to(w0.dtype))
+    row = torch.cat([doc_ids, q], 1)
+    assert torch.equal(got, ref.generate(input_ids=row, **kw)[:, row.shape[1]:])
+    plain = copy.deepcopy(model)
+    plain.length_scale_from = 0
+    with torch.no_grad():                                               # the scale changes what the model computes
+        assert not torch.allclose(ref(input_ids=row).logits, plain(input_ids=row).logits)
