@@ -15,6 +15,40 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-29] - Long-document question test: real questions about one 0.5–4M-token text, read once
+
+**Why:**
+- "Reads 10M tokens" rested on one planted number per read. This test asks 280 questions of seven kinds
+  (literal, paraphrase, three under one key, latest of a changed value, chains of 2 and 3, count) plus gist
+  (next passage, far-context loss) of one natural long text read once, each question from the kept state at
+  the cost of one window, with floor / ceiling / score per question and same-size opponents.
+
+**Impact:**
+- Texts: UK Hansard (Commons, Lords) and the US Congressional Record (Senate, House), Jul–Dec 2026, and two
+  Gutenberg books; none of their documents is in the Common Pile datasets the checkpoint read (by id); for the
+  10M step both Houses day by day (10.59M tokens) and the whole Record (18.42M). Manifest in
+  `evaluation/long_doc_texts.json`.
+- Kept state = fresh read (512k): fp32 76/76 answer tokens, every window position the same; bf16 136/136,
+  99.8 % of positions against 96.2 % for the chunk-size yardstick.
+- 141.5M checkpoint, Odra RTX 3090, 2026-12-28 22:20 – 2026-12-29 05:33 UTC (6 texts at 512k, 5 at 1M, 4 at 2M
+  and 4M, plus joined-documents texts): a literal fact from far back 47 / 34 / 31 / 33 % at 512k / 1M / 2M / 4M
+  (ceiling 99–100 %; BM25 top-4 search with SmolLM2-135M 77–85 %); paraphrase, three-under-one-key, chains and
+  count at the floor for every model; far context lowers next-token loss by 0.05–0.19 nats per token. Read 32 /
+  64 / 148 / 394 s; asking from a kept 4M state needs 20.2 GB, so a 10M state does not fit one card (about 47 GB).
+
+**What changed:**
+- [added] `scripts/build_long_doc_texts.py` (Hansard by House or all Houses, Congressional Record by section or
+  all, Gutenberg; tokenize), `scripts/check_long_doc_absence.py` (by id and date, seeded 13-gram sample with
+  controls; `--manifest`).
+- [added] `evaluation/long_doc_qbuild.py` (the question ladder, planted at depths 5 / 50 / 90 %),
+  `evaluation/long_doc_questions.py` (`build`, `run`: one read, a mark, each question one window, sessions
+  saved, resumable without re-reading a finished phase, growable CUDA segments; `parity`: kept state vs fresh
+  read with the yardstick; `multirow`: every question in one row, the 10M design, with its peak memory),
+  `evaluation/long_doc_opponents.py` (SmolLM2-135M: last window; BM25 filling the window; BM25 top 4 before the
+  question), `evaluation/long_doc_summary.py` (every table, intervals over texts).
+- [added] `tests/test_long_doc_questions.py`: 7 CPU tests on a tiny tree model (items, planting, gist cuts,
+  kept state = fresh read in fp32, one-row spans, BM25, rerun bookkeeping).
+
 ## [2026-12-26] - `bench_long_baselines --engine transformers`: hybrid models vLLM cannot serve (Olmicro)
 
 **Why:**

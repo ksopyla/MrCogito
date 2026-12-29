@@ -172,7 +172,7 @@ def main() -> None:
     w("Floor: the evidence removed. Ceiling: the evidence in the last 2k tokens. Score: the evidence far back. "
       "Kept: (score - floor) / (ceiling - floor), 95 % interval over texts. Opponents (SmolLM2-135M, 8k window): "
       "last = its last window only; search = the BM25 passages for the question, as many as fill its window, in text "
-      "order; search, top 4 = the 4 best passages only, the best nearest the question.\n")
+      "order; search, top 4 = the 4 best passages only, between the near text and the question, the best last.\n")
     w("| kind | length | texts | floor | ceiling | score | kept [95 %] | last window | search | search, top 4 | "
       "search found all evidence (top 4) |")
     w("|---|---|---|---|---|---|---|---|---|---|---|")
@@ -224,9 +224,8 @@ def main() -> None:
         w("Items whose four codes (set, then three changes) start with four different digits. Latest = the asked "
           "code; earlier = one of the three older codes of the same vault; none = neither. By chance with no "
           "evidence: latest 11 %, earlier 33 %. Picking among the four codes at random: latest 25 %, earlier 75 %.\n")
-        w("| length | items | floor: latest / earlier / none | ceiling | score | last window (score) | "
-          "search (score) | search, top 4 (score) |")
-        w("|---|---|---|---|---|---|---|---|")
+        w("| length | items | floor: latest / earlier / none | ceiling | score |")
+        w("|---|---|---|---|---|")
         for L in lengths:
             def cell(sel):
                 if not sel:
@@ -237,11 +236,9 @@ def main() -> None:
                     for ref in ("floor", "ceiling", "score")}
             if not mine["score"]:
                 continue
-            texts = {r["text"] for r in mine["score"]}
-            o = {m: [r for r in opp if r["length"] == L and r.get("mode") == m and r["ref"] == "score"
-                     and r["text"] in texts and "pick" in r] for m in ("last", "bm25", "bm25top4")}
+            # (the opponents' rows keep no predicted tokens, so their pick is not known)
             w(f"| {L_name(L)} | {len(mine['score'])} | {cell(mine['floor'])} | {cell(mine['ceiling'])} | "
-              f"{cell(mine['score'])} | {cell(o['last'])} | {cell(o['bm25'])} | {cell(o['bm25top4'])} |")
+              f"{cell(mine['score'])} |")
         w("")
 
     # ---- depth x length, exact kinds pooled
