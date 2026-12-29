@@ -543,10 +543,10 @@ def speed() -> None:
     ax.set_xlabel("length of the text, tokens")
     clean_axes(ax)
     fig.text(0.01, 0.01, "One 48 GB NVIDIA L40S; this model's released weights measured 2026-12-29, the references "
-             "2026-12-25. The other models read with positions extended past their training window:\nspeed only, "
-             "they do not find facts there. Memory: the cache that holds the text, measured to 8M for this model and "
-             "to 2M for the others; dashed = the cache a model\nwould need, from its own measured cache per token "
-             "(at 4M Qwen2.5-0.5B and Qwen3.5-0.8B-Base need 48 GB and did not fit). Raw rows in references/speed/.",
+             "2026-12-25 and 12-29. The other models read with positions extended past their training window:\nspeed only, "
+             "they do not find facts there. Memory: the cache that holds the text, measured to 8M for this model, "
+             "to 4M for Gemma 3 1B and to 2M for the others; dashed = the cache a\nmodel would need, from its own measured cache "
+             "per token (at 4M Qwen2.5-0.5B and Qwen3.5-0.8B-Base need 48 GB and did not fit). Raw rows in references/speed/.",
              fontsize=7.5, color=MUTED)
     fig.subplots_adjust(left=0.13, right=0.78, top=0.92, bottom=0.22, wspace=0.32)
     fig.savefig(OUT / "speed.png", dpi=160)

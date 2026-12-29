@@ -561,7 +561,7 @@ on its own 48 GB NVIDIA L40S): 4, 6, 7 and 7 digits of 7 from the farthest numbe
 
 ## Reading speed and memory
 
-<p align="center"><img src="figures/speed.png" width="860" alt="Two panels. Left: time to read a 2M-token text once on one 48 GB GPU: this model 117 s, Olmicro-450M 163 s, Gemma 3 1B 224 s, Olmicro-810M 324 s, Qwen3.5-0.8B-Base 616 s, Qwen2.5-0.5B 1,108 s; Qwen3-0.6B-Base and SmolLM3-3B do not fit. Right: memory that holds the text, 256k to 8M tokens, log scales: this model measured to 18.1 GB at 8M; the others measured to 2M and computed beyond: Gemma 3 1B 32 GB, Olmicro-450M, Olmicro-810M, Qwen3.5-0.8B-Base and Qwen2.5-0.5B 96 GB, SmolLM3-3B 576 GB, Qwen3-0.6B-Base 896 GB at 8M."></p>
+<p align="center"><img src="figures/speed.png" width="860" alt="Two panels. Left: time to read a 2M-token text once on one 48 GB GPU: this model 117 s, Olmicro-450M 163 s, Gemma 3 1B 224 s, Olmicro-810M 324 s, Qwen3.5-0.8B-Base 616 s, Qwen2.5-0.5B 1,108 s; Qwen3-0.6B-Base and SmolLM3-3B do not fit. Right: memory that holds the text, 256k to 8M tokens, log scales: this model measured to 18.1 GB at 8M; Gemma 3 1B measured to 16 GB at 4M; the others measured to 2M; beyond that computed: Gemma 3 1B 32 GB, Olmicro-450M, Olmicro-810M, Qwen3.5-0.8B-Base and Qwen2.5-0.5B 96 GB, SmolLM3-3B 576 GB, Qwen3-0.6B-Base 896 GB at 8M."></p>
 
 **The released weights**, one 48 GB NVIDIA L40S, 2026-12-29 09:42–10:11 UTC, `evaluation/bench_long_session.py
 --fast_read --ask mark --feed_window 8192` (64 decoding steps, 2 questions; held-out text with no repeats): read one
@@ -589,8 +589,9 @@ trained window where needed (speed only: those models do not find facts there). 
 one step / cache memory needed): Qwen2.5-0.5B 1,108 s / 3.4 s / 39.6 ms / 24 GB; Qwen3.5-0.8B-Base 616 s / 3.2 s /
 38.3 ms / 24 GB; Olmicro-450M 163 s / 2.9 s / 44.2 ms / 24 GB; Olmicro-810M 324 s / 3.0 s / 44.9 ms / 24 GB; Gemma 3
 1B (`unsloth/gemma-3-1b-pt`) 224 s / 1.7 s / 16.4 ms / 8 GB. At 4M (2026-12-29) Qwen2.5-0.5B and Qwen3.5-0.8B-Base
-need 48.0 GB of cache, past the 45 GB vLLM can use on the card; Gemma 3 1B's engine did not start at 4M or 8M (not a
-memory limit: it would need 16 and 32 GB), so it has no row there. Qwen3-0.6B-Base was timed at 256k only (43.5 s,
+need 48.0 GB of cache, past the 45 GB vLLM can use on the card. Gemma 3 1B, rerun 2026-12-29 with a local copy of its
+weights: 2M 223.7 s (the 2026-12-25 row: 224.3 s), 4M 866.8 s / 3.07 s / 28.2 ms / 16.0 GB, found neither planted
+number at either length; at 8M vLLM ran out of memory (32.77 GiB of cache needed, 32.38 GiB free). Qwen3-0.6B-Base was timed at 256k only (43.5 s,
 28 GB of cache, 44.2 ms a step); SmolLM3-3B at 256k (65 s, 18 GB, 36.9 ms), and at 1M and 2M its cache (72 and 144
 GB) does not fit the card. Raw rows: `references/speed/`.
 
