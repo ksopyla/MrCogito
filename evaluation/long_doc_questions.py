@@ -510,13 +510,21 @@ def cmd_multirow(a) -> None:
     model, f = load_model(a.checkpoint, a.dtype, a.carry, a.q_scale_log, L, not a.reference_read)
     items = [it for it in s["items"] if it["kind"] in set(a.kinds.split(","))]
     outp = Path(a.out)
+    done = set()  # a rerun skips the reference points whose rows (this read window) are all written
+    if outp.exists():
+        for line in outp.read_text().splitlines():
+            r = json.loads(line)
+            done.add((r["text"], r["length"], r["ref"], r.get("read_window", READ_WINDOW), r["qid"]))
     for ref in a.refs.split(","):
         tail, spans = multirow_layout(s, ref, items, meta["seed"])
+        if all((meta["text"], L, ref, a.read_window, qid) in done for qid, *_ in spans):
+            log(f"{meta['text']} L={L:,} {ref}: rows already written, skipped")
+            continue
         head = s["planted"] if ref == "score" else s["clean"][:P]
         row = np.concatenate([head, np.asarray(tail, dtype=np.uint16)])
         t0 = time.time()
         _peak_gb(reset=True)
-        h = fresh_states(model, row, len(tail))
+        h = fresh_states(model, row, len(tail), window=a.read_window)
         _sync()
         read_s, peak = time.time() - t0, _peak_gb()
         for qid, st, n, mask in spans:
@@ -525,7 +533,8 @@ def cmd_multirow(a) -> None:
             with outp.open("a") as fh:
                 fh.write(json.dumps({"text": meta["text"], "length": L, "qid": qid, "kind": qid.rsplit("-", 1)[0],
                                      "ref": ref, "layout": "multirow", **sc, "row_read_s": round(read_s, 1),
-                                     "row_peak_gb": round(peak, 2), "tail_tokens": len(tail)}) + "\n")
+                                     "row_peak_gb": round(peak, 2), "tail_tokens": len(tail),
+                                     "read_window": a.read_window}) + "\n")
         log(f"{meta['text']} L={L:,} {ref}: one row of {len(row):,} tokens, {len(spans)} questions, {read_s:.0f} s, "
             f"peak {peak:.1f} GB")
 
@@ -574,6 +583,8 @@ def main() -> None:
     m.add_argument("--set", required=True)
     m.add_argument("--kinds", default=",".join(qb.KINDS))
     m.add_argument("--refs", default="score,floor")
+    m.add_argument("--read_window", type=int, default=READ_WINDOW,
+                   help="tokens per streamed read window (overlap 8,192); smaller needs less card memory")
     a = ap.parse_args()
     {"build": cmd_build, "run": cmd_run, "parity": cmd_parity, "multirow": cmd_multirow}[a.cmd](a)
 

@@ -362,7 +362,9 @@ def main() -> None:
         w("Exact value right, %: one row / one per window (same verdict, %). In one row the earlier questions and "
           "their answers sit before each question, so they also serve as worked examples of the answer format.\n")
         one = {(r["text"], r["length"], r["qid"], r["ref"]): r for r in q}
-        for key in sorted({(r["text"], r["length"]) for r in mr}):
+        mr_all, mr = mr, [r for r in mr if r.get("read_window", 65536) == 65536]
+        for key in sorted({(r["text"], r["length"]) for r in mr
+                           if (r["text"], r["length"], r["qid"], r["ref"]) in one}):
             refs = [x for x in ("floor", "ceiling", "score") if any(r["ref"] == x for r in mr
                                                                      if (r["text"], r["length"]) == key)]
             w(f"{key[0]}, {L_name(key[1])}:\n")
@@ -380,6 +382,36 @@ def main() -> None:
                                  f"({100 * np.mean([int(x['value_right'] == y['value_right']) for x, y in pair]):.0f})"
                                  if pair else "—")
                 w(f"| {NAMES.get(kind, 'all, pooled')} | " + " | ".join(cells) + " |")
+            w("")
+
+        # ---- the one-row ladder: the same text at every length it was read in one row (the 10M step)
+        w("## The one-row ladder: floor / ceiling / score by length, exact value right, %\n")
+        w("Every question in one row of one fresh read, per text; columns are lengths (read window in tokens if not "
+          "65,536). Read = seconds for the score row; peak = the largest card memory of the text's rows at that "
+          "length.\n")
+        for text in sorted({r["text"] for r in mr_all}):
+            cols = sorted({(r["length"], r.get("read_window", 65536)) for r in mr_all if r["text"] == text})
+            name = lambda c: L_name(c[0]) + ("" if c[1] == 65536 else f" ({c[1] // 1024}k windows)")
+            w(f"{text}:\n")
+            w("| kind | " + " | ".join(name(c) for c in cols) + " |")
+            w("|---|" + "---|" * len(cols))
+            for kind in KINDS + ("all",):
+                cells = []
+                for c in cols:
+                    sel = [r for r in mr_all if r["text"] == text and (r["length"], r.get("read_window", 65536)) == c
+                           and (kind == "all" or r["kind"] == kind)]
+                    by = {ref: [r["value_right"] for r in sel if r["ref"] == ref] for ref in ("floor", "ceiling", "score")}
+                    cells.append(" / ".join(f"{100 * np.mean(v):.0f}" if v else "—" for v in by.values()))
+                w(f"| {NAMES.get(kind, 'all, pooled')} | " + " | ".join(cells) + " |")
+            reads, peaks = [], []
+            for c in cols:
+                sel = [r for r in mr_all if r["text"] == text and (r["length"], r.get("read_window", 65536)) == c]
+                sc = [r["row_read_s"] for r in sel if r["ref"] == "score"]
+                reads.append(f"{sc[0]:.0f} s" if sc else "—")
+                pk = [r["row_peak_gb"] for r in sel if "row_peak_gb" in r]
+                peaks.append(f"{max(pk):.1f} GB" if pk else "—")
+            w("| read (score row) | " + " | ".join(reads) + " |")
+            w("| card memory, peak | " + " | ".join(peaks) + " |")
             w("")
     text = "\n".join(lines)
     if a.out:
