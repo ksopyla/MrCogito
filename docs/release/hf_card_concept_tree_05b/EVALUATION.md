@@ -591,7 +591,8 @@ one step / cache memory needed): Qwen2.5-0.5B 1,108 s / 3.4 s / 39.6 ms / 24 GB;
 1B (`unsloth/gemma-3-1b-pt`) 224 s / 1.7 s / 16.4 ms / 8 GB. At 4M (2026-12-29) Qwen2.5-0.5B and Qwen3.5-0.8B-Base
 need 48.0 GB of cache, past the 45 GB vLLM can use on the card. Gemma 3 1B, rerun 2026-12-29 with a local copy of its
 weights: 2M 223.7 s (the 2026-12-25 row: 224.3 s), 4M 866.8 s / 3.07 s / 28.2 ms / 16.0 GB, found neither planted
-number at either length; at 8M vLLM ran out of memory (32.77 GiB of cache needed, 32.38 GiB free). Qwen3-0.6B-Base was timed at 256k only (43.5 s,
+number at either length; at 8M it does not fit, even with the whole card given to vLLM (32.77 GiB of cache needed, 31.35 GiB left after
+loading the model; vLLM's longest length that fits: 8,018,496 tokens). Qwen3-0.6B-Base was timed at 256k only (43.5 s,
 28 GB of cache, 44.2 ms a step); SmolLM3-3B at 256k (65 s, 18 GB, 36.9 ms), and at 1M and 2M its cache (72 and 144
 GB) does not fit the card. Raw rows: `references/speed/`.
 
