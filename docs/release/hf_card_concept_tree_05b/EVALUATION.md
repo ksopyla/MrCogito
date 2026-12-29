@@ -7,24 +7,120 @@ repository (`eval_results/`, `long_context/`, `ruler/`, `far_read/`, `samples/`,
 full-attention-140m-11.5bt's `fa_`; the reference models' `ref_` or sit in `references/`.
 
 ## Contents
-1. [Harness and settings](#harness-and-settings)
-2. [Loading with from_pretrained](#loading-with-from_pretrained)
-3. [Standard benchmarks](#standard-benchmarks)
-4. [Knowledge, maths and code](#knowledge-maths-and-code)
-5. [What the long stages changed](#what-the-long-stages-changed)
-6. [The thinking loop](#the-thinking-loop)
-7. [Tool calls](#tool-calls)
-8. [Test-set overlap](#test-set-overlap)
-9. [Long documents](#long-documents)
-10. [Our own long-context tests](#our-own-long-context-tests)
-11. [RULER](#ruler)
-12. [Planted numbers to 10M tokens](#planted-numbers-to-10m-tokens)
-13. [Reading speed and memory](#reading-speed-and-memory)
-14. [Text samples](#text-samples)
-15. [Reference models](#reference-models)
-16. [What we have not measured](#what-we-have-not-measured)
-17. [Training procedure](#training-procedure)
-18. [Reproducibility](#reproducibility)
+1. [All results in one table](#all-results-in-one-table)
+2. [Harness and settings](#harness-and-settings)
+3. [Loading with from_pretrained](#loading-with-from_pretrained)
+4. [Standard benchmarks](#standard-benchmarks)
+5. [Knowledge, maths and code](#knowledge-maths-and-code)
+6. [What the long stages changed](#what-the-long-stages-changed)
+7. [The thinking loop](#the-thinking-loop)
+8. [Tool calls](#tool-calls)
+9. [Test-set overlap](#test-set-overlap)
+10. [Long documents](#long-documents)
+11. [Our own long-context tests](#our-own-long-context-tests)
+12. [RULER](#ruler)
+13. [Planted numbers to 10M tokens](#planted-numbers-to-10m-tokens)
+14. [Reading speed and memory](#reading-speed-and-memory)
+15. [Text samples](#text-samples)
+16. [Reference models](#reference-models)
+17. [What we have not measured](#what-we-have-not-measured)
+18. [Training procedure](#training-procedure)
+19. [Reproducibility](#reproducibility)
+
+## All results in one table
+
+One harness, run by us ([dates and machines](#harness-and-settings)): EleutherAI's lm-evaluation-harness
+0.4.11, each model in bf16, all test items unless a count is given. Sizes are parameters; training tokens as each card
+states them. Accuracy in %, higher is better; best under 1B in **bold** (SmolLM3-3B is the upper reference); "—" = not
+measured or past the model's reach.
+
+| Test | Guessing | **this model** · 0.49B · 127B | concept-tree-140m-66.1bt · 0.14B · 66B | SmolLM2-360M · 0.36B · 4T | Olmicro-450M · 0.45B · 954B | Qwen2.5-0.5B · 0.49B · 18T | Qwen3-0.6B-Base · 0.60B · 36T | Qwen3.5-0.8B-Base · 0.75B · ¹ | Olmicro-810M · 0.81B · 1.6T | SmolLM3-3B · 3.1B · 11.2T |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Standard tests, 0-shot** | | | | | | | | | | |
+| Science quiz (ARC-Easy) ² | 25 | 61.2 | 48.2 | 68.3 | 64.0 | 58.3 | 58.0 | 67.5 | **71.6** | 76.9 |
+| Hard science quiz (ARC-Challenge) ² | 25 | 32.7 | 28.3 | 38.3 | 34.0 | 32.2 | 38.1 | **40.4** | **40.4** | 51.8 |
+| Sensible continuation (HellaSwag) ² | 25 | 46.0 | 36.1 | 56.4 | 49.2 | 52.1 | 53.7 | 54.9 | **57.7** | 75.2 |
+| Physical common sense (PIQA) ² | 50 | 67.3 | 64.9 | **72.0** | 69.2 | 69.6 | 70.0 | 71.5 | 71.9 | 78.8 |
+| Science with a passage (SciQ) ² | 25 | **93.1** | 72.2 | 86.7 | 92.4 | 90.4 | 91.5 | 92.0 | 92.8 | 92.1 |
+| Last word of a passage (LAMBADA) | ≈0 | 46.1 | 36.4 | 53.3 | 47.6 | 51.8 | 53.7 | 50.8 | **56.2** | 69.8 |
+| Pronoun resolution (WinoGrande) | 50 | 55.8 | 50.8 | 58.8 | 55.6 | 56.8 | 58.6 | **60.1** | 59.7 | 67.9 |
+| **Mean of the 7 tasks above** | 28.6 | 57.46 | 48.13 | 61.96 | 58.85 | 58.75 | 60.50 | 62.46 | **64.33** | 73.19 |
+| Grammar (BLiMP, 67 sets) | 50 | 80.28 | 80.47 | 81.63 | 83.23 | 82.43 | 82.06 | 81.22 | **84.86** | 81.38 ⁹ |
+| Wikipedia text (WikiText-2), bits per byte ↓ | — | 0.839 | 0.921 | 0.766 | 0.794 | 0.803 | 0.789 | 0.797 | **0.747** | 0.632 |
+| Yes/no questions on a passage (BoolQ) | 50 | 59.8 | 52.8 | — | — | — | **69.5** | — | — | — |
+| **Knowledge and reasoning, few-shot** | | | | | | | | | | |
+| Knowledge, 57 subjects (MMLU, 5-shot) | 25 | 29.1 | 25.8 | 25.2 | 41.6 | 47.5 | **52.5** | 48.3 | 48.9 | 61.5 |
+| Harder knowledge (MMLU-Pro, 5-shot, 280 items) ³ | 11.1 | 12.5 | 11.1 | 12.1 | 13.9 | 13.6 | **23.2** | **23.2** | 18.6 | 32.5 |
+| BIG-Bench Hard, step by step (3-shot, 540 items) ³ | 26.1 | 27.4 | 20.6 | 27.2 | 29.6 | 28.1 | 42.0 | **45.0** | 32.0 | 56.5 |
+| Trivia, closed book (TriviaQA, 5-shot, 3,000 items) | 0 | 13.0 | 7.2 | 26.5 | 17.4 | 18.7 | 19.7 | 19.6 | **28.7** | 56.2 |
+| **Maths and code, generation** | | | | | | | | | | |
+| School maths (GSM8K, 8-shot) | 0 | 42.2 | 1.0 | 4.2 | 28.8 | 36.8 | **55.3** | 36.4 | 40.8 | 67.7 |
+| Competition maths (MATH-500, 4-shot) ⁴ | 0 | 19.4 | 3.4 | 4.8 | 12.2 | 16.6 | **30.6** | 21.4 | 16.4 | 37.6 |
+| Python from a description (MBPP, 3-shot) | 0 | 21.6 | 1.2 | 19.2 | 20.4 | 29.4 | **39.4** | 24.8 | 26.2 | 50.4 |
+| Python from a docstring (HumanEval): stock prompt / no final newline ⁵ | 0 | 4.9 / 23.8 | 0.0 / — | 0.0 / 12.2 | 16.5 / 8.5 | 28.7 / 2.4 | **28.7 / 29.9** | 21.3 / 21.3 | 17.7 / 9.8 | 36.6 / 22.6 |
+| Predict a program's output (CRUXEval-O) | ≈0 | 23.0 | — | 19.5 | 19.5 | 21.8 | **26.5** | 25.2 | 21.8 | 35.2 |
+| **Tool calls** | | | | | | | | | | |
+| Write the right function call (BFCL simple) ⁶ | 0 | 0.25 | — | 61.0 | 49.8 | 42.0 | 79.0 | **81.0** | 41.0 | 87.2 |
+| Call a tool, ask, or decline (When2Call) ⁷ | ≈36 | 68.1 | — | 40.2 | — | — | 36.0 | — | — | — |
+| **Long context** | | | | | | | | | | |
+| RULER at 32k, the 5 needle tasks (0–1) | ≈0 | 0.902 | 0.776 | — | — | — | 0.856 | **0.956** | — | — |
+| RULER, all 13 tasks, at 16k / 32k (0–1) | ≈0 | 0.623 / 0.611 | 0.489 / 0.468 | — | — | — | 0.679 / 0.597 | **0.790 / 0.766** | — | — |
+| Long documents, bits per byte ↓ (most context read) | — | 0.753 (61k) | 0.776 (61k) | — | — | — | 0.732 (32k) | **0.711** (61k) | — | — |
+| A planted number at 1M tokens, digits right of 56 ⁸ | ≈6 | **56** | 55 | — | — | — | 1 | 15 | 18 | — |
+| A planted number at 4M tokens, digits right of 56 ⁸ | ≈6 | **50** | 48 | — | — | — | — | — | 6 | — |
+
+¹ Qwen3.5-0.8B-Base's card states no token count. ² Length-normalised accuracy (`acc_norm`); plain accuracy, which
+the 140M cards print and which reorders ARC-Easy and SciQ, in [below](#standard-benchmarks). ³
+20 questions per subject or task. ⁴ Scored with math_verify. 118 of the 500 problems appear in our data sources: this
+model scores 15.7 % on the 382 others, 23.5 % on the 68 in sources it read and 42.0 % on the 50 found only in a source
+filtered out of its training, so the found problems are mostly easier ones ([test-set overlap](#test-set-overlap)). ⁵ SmolLM2's tokenizer (this model's and
+SmolLM2-360M's) merges the stock prompt's final newline with the next indent, which breaks replies; dropping it costs
+others points. ⁶ 400 questions, the call parsed and matched field by field; Qwen3-0.6B-Base and SmolLM2-360M rescored
+with a parser that also reads calls whose tags the tokenizer dropped (Qwen3-0.6B-Base's stock parse: 7.0). ⁷ 3,652 multiple-choice items; this model trained on When2Call's training split
+(0.02 % of the main stage, 0.15 % of the 16k stage), the others did not. ⁸ 8 texts; this model with the length scale,
+concept-tree-140m-66.1bt with the scale and its carry, the Qwen models their last 32k or 262k tokens, Olmicro-810M
+the whole text with a test-time length scale (1 at 1M without it). ⁹ With `<|begin_of_text|>` before each sentence, the start token its generation settings name; the harness's default for a tokenizer without one (end-of-text) gives 69.64 ([check](#standard-benchmarks)).
+
+**What "bits per byte" means.** The bits a model needs, on average, to store each byte (about one character) of text
+it has not seen, using its own predictions: 0 would be perfect prediction, 8 is plain text with no prediction, lower is
+better; there is no 0-to-1 scale. On the long-document pages below gzip needs 2.49, xz 1.97 and bzip2 1.77; this model
+0.753, under a tenth of the pages' size. Counting bytes, not tokens, lets models with different tokenizers compare.
+
+<p align="center"><img src="figures/radar.png" width="560" alt="Radar chart of six standard benchmarks for this model, Qwen3-0.6B-Base and Qwen3.5-0.8B-Base. This model is furthest out on SciQ, between the two Qwen models on ARC-Easy, close on grammar and WikiText, inside both on HellaSwag and ARC-Challenge."></p>
+
+*Six standard benchmarks against the two same-size references; each axis as a share of the best of the three.*
+
+**Against concept-tree-140m-66.1bt.** 3.5× the parameters,
+1.9× the tokens, other data (more maths, code and worked reasoning), and two parts trained in from the first step:
+the **carry** (each later pass of the looped reading layer also reads the places earlier passes opened; a test-time
+switch on the 140M model) and a **thinking loop** (the upper 8 layers run T times with shared weights, T drawn from
+1–3 in training, 2 by default). Past its 256k-token training rows one test-time change remains, the length scale ([loading](#loading-with-from_pretrained)). The data differ, so comparisons with the 140M model are not controlled: against it, the seven standard tests
++9.3 points, GSM8K 1.0 → 42.2 %, WikiText 0.082 bits per byte better, RULER +0.10–0.14, long documents better; grammar level.
+
+**Score per training token.**
+
+<p align="center"><img src="figures/data_eff.png" width="860" alt="Two panels, score against training tokens on a log scale. GSM8K: this model at 127B tokens and 42 %, above Olmicro-450M, Olmicro-810M, Qwen2.5-0.5B and SmolLM2-360M, which trained on 7–140 times more tokens; below Qwen3-0.6B-Base and SmolLM3-3B. Seven standard tasks: this model at 57.5 %, 1–1.5 points below Olmicro-450M and Qwen2.5-0.5B, 4.5 below SmolLM2-360M, below Qwen3-0.6B-Base, Olmicro-810M and SmolLM3-3B."></p>
+
+**School maths:** 42.2 % from 127B tokens, above models trained on 7.5× (Olmicro-450M), 13× (Olmicro-810M), 32×
+(SmolLM2-360M) and 140× (Qwen2.5-0.5B) more text. **Seven standard tests:** 1.3–1.4 points below Olmicro-450M and
+Qwen2.5-0.5B, 4.5 points below SmolLM2-360M (4T). **The confound:** architecture and data are not separated (≈30 % of
+the main stage is maths and worked solutions).
+
+**Scope and trade-offs.**
+
+- **Base model, one training seed.** No instruction, preference or safety tuning; it makes things up; English and
+  code; not for high-stakes or user-facing use.
+- **Knowledge and multi-step answers** grow with tokens: MMLU 29.1 % (other references under 1B: 41.6–52.5 %,
+  SmolLM2-360M 25.2 %), TriviaQA 13.0 % (17.4–28.7 %); BIG-Bench Hard (27.4 %) and MMLU-Pro (12.5 %) near guessing.
+- **Tool calls:** it almost never writes a function call (BFCL simple 0.25 %), though it picks the right kind of reply
+  on When2Call, whose format it trained on (5 % of the main stage was tool-calling and coding-agent text).
+- **Inside the references' windows**, Qwen3-0.6B-Base and Qwen3.5-0.8B-Base read long documents 0.02–0.04 bits per
+  byte better and follow chains of variables in RULER (0.74 and 0.68 against 0.02).
+- **The far read:** at 128k the whole document scores the same as its last 61k (15 documents); at 10M the two
+  farthest numbers are not given whole; 8 texts per length (4 at 10M), so a few digits are within chance.
+- **The thinking loop** adds compute and, so far, no measured gain: on the 125B-token checkpoint before the long
+  stages, GSM8K 45.6 / 44.8 / 44.9 % and MATH-500 17.4 / 17.2 / 17.2 % at T = 1 / 2 / 3.
+- **Speed** and memory were measured on an earlier 86B-token checkpoint ([below](#reading-speed-and-memory)).
 
 ## Harness and settings
 
@@ -64,6 +160,28 @@ experiment log), loading the folder with `AutoModelForCausalLM.from_pretrained(.
 
 The Hub smoke test (the model loaded from its Hub id in a clean environment) passed on Transformers 4.57.6 and
 5.27.1; its record is `hub_smoke_test.json`.
+
+**Using it** (the card's quick start shows loading, sampling and the length scale):
+
+- `generate` is 🤗 Transformers' own, over the model's cached decoder; a base model, not a chat model. Defaults: the
+  thinking loop runs T = 2 (`think_loop_eval_rounds=1` or `3` in `from_pretrained` changes it), the carry is on.
+- **Long documents:** `attn_backend="flex"` (PyTorch flex attention on CUDA) suits them; `sdpa`, the config's
+  default, builds a dense mask and suits short inputs. To score a long document, pass `labels` and
+  `logits_to_keep=1`: the loss is computed in chunks. For exact scores, avoid left padding (it moves block edges).
+- **Past 256k tokens, the length scale:** there a query faces more and stronger candidates, so the reading layer's
+  queries are multiplied by ln N / ln 262,144 for an N-token text (×1.11 at 1M, ×1.30 at 10M); a test-time change of
+  the loaded model (reload it to undo):
+
+  ```python
+  import math
+  n = 1_048_576                                   # tokens in the text to read
+  reader = model.layers[model.config.global_layer_index].attn
+  with torch.no_grad():
+      reader.q_norm.weight.mul_(max(1.0, math.log(n) / math.log(262144)))
+  ```
+
+  Our numbers past 256k used the streamed read of `scripts/e41_long_needle.py`, which applies the same scale.
+- `modeling_perceiver_ar.py` is generated from, and holds only, MrCogito code ([`dcb0d9be`](https://github.com/ksopyla/MrCogito/tree/dcb0d9be)).
 
 ## Standard benchmarks
 
@@ -259,6 +377,14 @@ model 2026-12-27; the references 2026-11-18 (SmolLM2-135M, Gemma 3 270M, Granite
 | Qwen3-0.6B-Base | 596.0M | 32,768 | 0.777 | 0.757 | 0.741 | 0.733 | 0.732 (limit) | 0.045 [0.036, 0.056] | 98 % | 0.759 |
 | Qwen3.5-0.8B-Base | 752.4M | 262,144 | 0.780 | 0.759 | 0.740 | 0.730 | 0.711 | 0.069 [0.054, 0.085] | 100 % | 0.757 |
 
+<p align="center"><img src="figures/long_docs.png" width="860" alt="Bits per byte on the last pages of 55 held-out 64k-token documents against the context each model is given. This model improves steadily up to 61k tokens and ends at 0.753, ahead of concept-tree-140m-66.1bt, Granite 4.0 350M, Gemma 3 270M, SmolLM2-135M and LFM2.5-350M; Qwen3-0.6B-Base and Qwen3.5-0.8B-Base are ahead."></p>
+
+- **Ahead of every model up to 350M parameters:** concept-tree-140m-66.1bt and Granite 4.0 350M by 0.023 bits per
+  byte (better on 91 % and 73 % of the documents), Gemma 3 270M by 0.052, SmolLM2-135M by 0.080.
+- **It reads the content:** with another document's far past (its own last 4k tokens kept) it scores 0.786, worse
+  than the real past on 98 % of the documents. Switching the far read off costs 0.25 nats per token at 64k; the
+  summaries alone keep 46 % of what the far past is worth (the 140M model 58 %).
+
 Each model with the most of the document it can take, against this model with the whole document:
 
 | Model | its bits per byte | this model | difference (+ = this model better) | documents where this model is better |
@@ -390,6 +516,8 @@ their training included planted-fact lookups of a similar shape (different templ
 
 ## Planted numbers to 10M tokens
 
+<p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 512k to 10M tokens, this model against concept-tree-140m-66.1bt, Qwen3.5-0.8B-Base, Olmicro-810M and Qwen3-0.6B-Base."></p>
+
 `scripts/e41_long_needle.py`: RULER's number needle (`One of the special magic numbers for <word> is: <7 digits>.`)
 planted at 8 depths (4 at 10M) in held-out books, papers and reports joined to the asked length, with RULER's question
 at the end; no filler text repeated (13,398,810 distinct tokens for rows up to 10M). Scored teacher-forced: the first
@@ -432,6 +560,8 @@ on its own 48 GB NVIDIA L40S): 4, 6, 7 and 7 digits of 7 from the farthest numbe
 42.97 GB. concept-tree-140m-66.1bt with its carry: 5, 6, 7 and 7.
 
 ## Reading speed and memory
+
+<p align="center"><img src="figures/speed.png" width="860" alt="Two panels: time to read a 2M-token text once and the memory that holds the text, this design against the small open models we compared."></p>
 
 **Measured on an earlier checkpoint of this model, at 86B tokens** (the 80B-token trunk plus a 6B-token cool-down;
 the same layers and read, other weights), not on the released weights. One 48 GB NVIDIA L40S, `evaluation/bench_long_session.py`: read one long document once (time and cache memory), then answer questions about
@@ -505,6 +635,16 @@ store's export (one row per model, task and metric, with protocol, date and harn
   them to 256k); energy use; chat or instruction use (it is a base model).
 
 ## Training procedure
+
+Full attention rereads every page for every word, at a cost that grows with the square of the length; this model
+reads a **book with a table of contents**, opening only the parts that matter and rereading the best-matching words.
+
+```
+ tokens ─► 4 local layers ─► [ tree-reading layer ─► 1 local layer ] × 4 ─► 24 local ─► [ 8 local ] × T ─► 2 local ─► next token
+ local layers: the last 128 tokens, rotary positions · tree-reading layer: no positions, one softmax over the first
+   4 tokens + the current and previous 512-token block + up to 512 opened earlier tokens + one summary per branch
+   not followed + (the carry) the 64 best places earlier passes opened · the tree has no learned weights
+```
 
 - **Shape:** 489,783,396 parameters, the 49,152 × 1,024 token table shared by input and output (439.5M without it);
   40 layers of width 1,024, SwiGLU 2,816, 16 query heads and one key/value head of 64. Layers 0–3 local (128-token

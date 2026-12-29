@@ -356,7 +356,262 @@ def data_efficiency() -> None:
     print("wrote data_eff.png")
 
 
+# ------------------------------------------------------------------------------------- how the tree reads (diagram)
+LIGHT_GREEN = "#e3f1e5"
+
+
+def how_it_reads() -> None:
+    """A schematic, not data: 32 blocks of the past, 4 summaries above them, one summary of all at the top."""
+    from matplotlib.patches import FancyBboxPatch
+
+    fig, ax = plt.subplots(figsize=(11.2, 4.9))
+    ax.set_xlim(0, 112)
+    ax.set_ylim(0, 49)
+    ax.axis("off")
+
+    def box(x, y, w, h, fc, ec, lw=1.2, z=2):
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.6", fc=fc, ec=ec, lw=lw,
+                                    zorder=z))
+
+    def link(x0, y0, x1, y1, col, lw):
+        ax.plot([x0, x1], [y0, y1], color=col, linewidth=lw, zorder=1, solid_capstyle="round")
+
+    n, x0, w, gap, yb, hb = 32, 14.0, 2.2, 0.35, 5.0, 4.2  # the blocks of the past
+    bx = [x0 + i * (w + gap) for i in range(n)]
+    chosen_chapter, chosen_block = 1, 13
+    # level 2: one summary of the whole past; level 1: four summaries of 8 blocks each
+    root = (x0 + (bx[-1] + w - x0) / 2, 38.5)
+    chap = [((bx[8 * c] + bx[8 * c + 7] + w) / 2, 22.5) for c in range(4)]
+    for c, (cx, cy) in enumerate(chap):
+        on = c == chosen_chapter
+        link(root[0], root[1], cx, cy + 3.2, GREEN if on else GRID, 2.4 if on else 1.0)
+        for i in range(8 * c, 8 * c + 8):
+            hit = on and i == chosen_block
+            link(cx, cy, bx[i] + w / 2, yb + hb, GREEN if hit else GRID, 2.4 if hit else 0.7)
+    box(root[0] - 9, root[1], 18, 4.6, LIGHT_GREEN, GREEN, 1.8)
+    ax.text(root[0], root[1] + 2.3, "summary of everything", ha="center", va="center", fontsize=8.5, color=INK)
+    for c, (cx, cy) in enumerate(chap):
+        on = c == chosen_chapter
+        box(cx - 5.5, cy, 11, 3.6, LIGHT_GREEN if on else SURFACE, GREEN if on else MUTED, 1.8 if on else 1.0)
+        ax.text(cx, cy + 1.8, "followed" if on else "one summary", ha="center", va="center", fontsize=8,
+                color=INK if on else INK2, fontweight="bold" if on else "normal")
+    for i, x in enumerate(bx):
+        hit = i == chosen_block
+        local = i == n - 1
+        box(x, yb, w, hb, LIGHT_GREEN if (hit or local) else "#f1f0ec", GREEN if (hit or local) else GRID,
+            1.6 if (hit or local) else 0.8)
+        if hit:  # three earlier words opened word for word
+            for k, yy in enumerate((yb + 0.9, yb + 2.1, yb + 3.3)):
+                ax.plot([x + 0.5, x + w - 0.5], [yy, yy], color=GREEN if k != 1 else MUTED, linewidth=2.2,
+                        solid_capstyle="round", zorder=3)
+    # the word being written
+    nx = bx[-1] + w + 3.2
+    box(nx, yb, 5.6, hb, GREEN, GREEN, 1.6)
+    ax.text(nx + 2.8, yb + hb / 2, "next\nword", ha="center", va="center", fontsize=8, color="white",
+            fontweight="bold")
+    # left-hand level labels
+    for y, t in ((root[1] + 2.3, "whole past"), (chap[0][1] + 1.8, "every 4k tokens"),
+                 (yb + hb / 2, "512-token blocks")):
+        ax.text(x0 - 1.5, y, t, ha="right", va="center", fontsize=8.5, color=INK2)
+    # numbered steps, plain words
+    steps = [((root[0] + 9.8, root[1] + 2.3), "1  start at the top", "left"),
+             (((root[0] + chap[1][0]) / 2 - 1.5, 31.5), "2  follow only the branches that match", "right"),
+             ((bx[chosen_block] + w / 2, yb - 1.4), "3  open the best-matching earlier words, word for word", "center"),
+             ((chap[3][0] + 6, chap[3][1] + 5.6), "4  every other branch: one summary each", "right"),
+             ((bx[-1] + w, yb - 1.4), "5  the last lines in full", "right")]
+    for (x, y, *_), (txt, ha) in zip([s[0] for s in steps], [(s[1], s[2]) for s in steps]):
+        ax.text(x, y, txt, ha=ha, va="top" if txt[0] in "35" else "center", fontsize=9, color=INK)
+    ax.text(0.5, 47.5, "How the model reads a long text: a book with a table of contents", fontsize=11.5, color=INK,
+            fontweight="bold", va="top")
+    ax.text(0.5, 44.6, "For every new word it opens only the parts that matter, so the cost per word grows slowly with "
+            "the text, and every earlier word stays readable.", fontsize=9, color=INK2, va="top")
+    ax.text(0.5, 0.2, "Schematic: the real tree has more levels (4k, 32k and 256k tokens), files each 512-token block "
+            "into 64 groups of similar words, and opens up to 512 earlier tokens per word. The tree has no weights of "
+            "its own.", fontsize=7.5, color=MUTED)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
+    fig.savefig(OUT / "how_it_reads.png", dpi=160)
+    plt.close(fig)
+    print("wrote how_it_reads.png")
+
+
+# ------------------------------------------------------------------------------------------- reading time and memory
+# (file in references/speed, chart label, this model?) — this design measured on its 86B-token checkpoint
+SPEED = [("concept_tree_490m_86b_checkpoint.jsonl", "this design", True),
+         ("olmicro_450m.jsonl", "Olmicro-450M", False), ("gemma3_1b.jsonl", "Gemma 3 1B", False),
+         ("olmicro_810m.jsonl", "Olmicro-810M", False), ("qwen35_08b.jsonl", "Qwen3.5-0.8B-Base", False),
+         ("qwen25_05b.jsonl", "Qwen2.5-0.5B", False), ("qwen3_06b.jsonl", "Qwen3-0.6B-Base", False),
+         ("smollm3_3b.jsonl", "SmolLM3-3B", False)]
+
+
+def speed_rows() -> dict[str, dict[int, dict]]:
+    out = {}
+    for fname, label, _ in SPEED:
+        f = REF / "speed" / fname
+        rows = {}
+        for line in open(f):
+            r = json.loads(line)
+            if "length" in r and "error" not in r:
+                rows[int(r["length"])] = {"read_s": r.get("read_s", r.get("prefill_s")),
+                                          "gb": r.get("cache_gb_needed", r.get("cache_gb"))}
+            elif "error" in r and r.get("max_model_len"):  # did not fit: what the cache would need
+                rows[int(r["max_model_len"]) // 1024 * 1024] = {"read_s": None, "gb": r["cache_gb_needed"]}
+        out[label] = rows
+    return out
+
+
+def need_at(rows: dict[int, dict], L: int) -> tuple[float, bool]:
+    """Cache GB at length L: measured if a row has it, else scaled from the longest measured row (computed)."""
+    if L in rows and rows[L]["gb"]:
+        return rows[L]["gb"], rows[L]["read_s"] is None
+    k = max(x for x, v in rows.items() if v["read_s"])
+    return rows[k]["gb"] * L / k, True
+
+
+def speed() -> None:
+    data = speed_rows()
+    L = 2097152
+    fig, axs = plt.subplots(1, 2, figsize=(11.6, 4.6), gridspec_kw={"width_ratios": [1.05, 1]})
+    # left: time to read a 2M-token text once
+    ax = axs[0]
+    bars = []
+    for _, label, mine in SPEED:
+        r = data[label].get(L)
+        bars.append((label, r["read_s"] if r else None, mine))
+    bars.sort(key=lambda b: (b[1] is None, b[1] or 0))
+    ys = list(range(len(bars)))[::-1]
+    xmax = max(b[1] for b in bars if b[1])
+    for y, (label, t, mine) in zip(ys, bars):
+        if t:
+            ax.barh(y, t, height=0.62, color=GREEN if mine else "#b9b8b1", zorder=3)
+            ax.text(t + xmax * 0.015, y, f"{t:,.0f} s  (≈{max(1, round(t / 60))} min)" if not mine else
+                    f"{t:,.0f} s  (≈1.5 min)", va="center", fontsize=8.5, color=INK if mine else INK2,
+                    fontweight="bold" if mine else "normal")
+        else:
+            gb, _ = need_at(data[label], L)
+            ax.text(xmax * 0.015, y, f"does not fit on the card: its cache would need {gb:,.0f} GB", va="center",
+                    fontsize=8.5, color=INK2)
+    ax.set_yticks(ys)
+    ax.set_yticklabels([b[0] for b in bars], fontsize=9)
+    for tl, b in zip(ax.get_yticklabels(), bars):
+        if b[2]:
+            tl.set_fontweight("bold")
+            tl.set_color(INK)
+    ax.set_ylim(-0.6, len(bars) - 0.4)
+    ax.set_xlim(0, xmax * 1.32)
+    ax.set_title("Time to read a 2M-token text once, seconds ↓", fontsize=10, color=INK, loc="left")
+    ax.grid(axis="x", color=GRID, linewidth=0.6)
+    ax.grid(axis="y", visible=False)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    # right: memory to keep the text, by length; models with one measured length extended to 2M, dashed (computed)
+    ax = axs[1]
+    ends = {}
+    for _, label, mine in SPEED:
+        rows = data[label]
+        pts = sorted((k, v["gb"]) for k, v in rows.items() if v["gb"] and v["read_s"] and k >= 262144)
+        col, lw = (GREEN, 2.6) if mine else ("#b9b8b1", 1.3)
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=col, linewidth=lw, marker="o",
+                markersize=7 if mine else 4, markeredgecolor=SURFACE, markeredgewidth=1.2, zorder=5 if mine else 3)
+        end, computed = need_at(rows, L)
+        if pts[-1][0] < L:
+            ax.plot([pts[-1][0], L], [pts[-1][1], end], color=col, linewidth=lw, linestyle=(0, (3, 2)), zorder=2)
+        key = round(end)
+        ends.setdefault(key, []).append((label, mine, computed, end))
+    for gb, t in ((24, "24 GB gaming card"), (48, "48 GB card")):
+        ax.axhline(gb, color=MUTED, linewidth=0.8, linestyle=(0, (2, 2)), zorder=1)
+        ax.text(L * 0.93, gb * 1.06, t, fontsize=7.5, color=MUTED, ha="right", va="bottom")
+    groups = sorted(ends.values(), key=lambda g: g[0][3])
+    pos = spread([math.log10(g[0][3]) for g in groups], 0.13, -1, 3)
+    for g, yy in zip(groups, pos):
+        names = ", ".join(x[0] for x in g)
+        if len(g) > 2:
+            names = ", ".join(x[0] for x in g[:2]) + ",\n" + ", ".join(x[0] for x in g[2:])
+        mine = g[0][1]
+        txt = f"{names}  {g[0][3]:,.1f} GB" if mine else f"{names}  {g[0][3]:,.0f} GB" + (" (computed)" if g[0][2] else "")
+        ax.annotate(txt, xy=(L, g[0][3]), xytext=(L * 1.25, 10 ** yy), va="center", fontsize=8,
+                    color=INK if mine else INK2, fontweight="bold" if mine else "normal", annotation_clip=False,
+                    arrowprops=dict(arrowstyle="-", color=GRID, linewidth=0.8, shrinkB=2, relpos=(0, 0.5)))
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks([262144, 524288, 1048576, 2097152])
+    ax.set_xticklabels(["256k", "512k", "1M", "2M"])
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_xlim(240000, L * 1.12)
+    ax.set_title("Memory to keep the text, GB ↓ (log scales)", fontsize=10, color=INK, loc="left")
+    ax.set_xlabel("length of the text, tokens")
+    clean_axes(ax)
+    fig.text(0.01, 0.01, "One 48 GB NVIDIA L40S. This design measured on an earlier checkpoint (86B tokens, the same "
+             "layers and read). The other models read with positions extended past their training\nwindow: speed "
+             "only, they do not find facts there. Memory: the cache that holds the text; dashed = the cache a model "
+             "would need at that length, from its own measured\ncache per token (it did not fit). This design "
+             "also read 4M tokens on a 24 GB RTX 3090 and 10M on the 48 GB card. Raw rows in references/speed/.",
+             fontsize=7.5, color=MUTED)
+    fig.subplots_adjust(left=0.13, right=0.78, top=0.92, bottom=0.22, wspace=0.32)
+    fig.savefig(OUT / "speed.png", dpi=160)
+    plt.close(fig)
+    print("wrote speed.png")
+
+
+# ------------------------------------------------------------------------------------- how far back each model reads
+# (label, native context, longest context its model card claims with an extension, source) — from each model's
+# config.json and model card, 2026-12-29; this model: the longest text it was tested on (far_read/far_rows.json)
+REACH = [("SmolLM2-360M", 8192, None, "8k"), ("Qwen3-0.6B-Base", 32768, None, "32k"),
+         ("Qwen2.5-0.5B", 32768, None, "32k"), ("Gemma 3 1B", 32768, None, "32k"),
+         ("Olmicro-810M", 65536, None, "64k"), ("SmolLM3-3B", 65536, 131072, "64k native, 128k with YaRN"),
+         ("Qwen3.5-0.8B-Base", 262144, 1010000, "262k native, 1.01M with an extension")]
+
+
+def reach() -> None:
+    rows = json.load(open(FR / "far_rows.json"))
+    mine = [r for r in rows if r["series"] == "this_model"]
+    far = max(mine, key=lambda r: r["length"])
+    fig, ax = plt.subplots(figsize=(10.4, 4.3))
+    items = [(n, a, b, t, False) for n, a, b, t in REACH] + [("this model", far["length"], None, "10M", True)]
+    ys = list(range(len(items)))
+    for y, (name, native, ext, label, me) in zip(ys, items):
+        if ext:
+            ax.barh(y, ext, height=0.6, color=SURFACE, edgecolor="#9c9b95", linewidth=1.0, hatch="////", zorder=2)
+        ax.barh(y, native, height=0.6, color=GREEN if me else "#b9b8b1", zorder=3)
+        end = ext or native
+        if me:
+            txt = (f"{label} tokens: finds a planted 7-digit number ({far['right']} of {far['of']} "
+                   f"digits right), one GPU")
+            ax.text(native * 0.985, y, txt, ha="right", va="center", fontsize=9, color="white", fontweight="bold",
+                    zorder=4)
+        else:
+            ax.text(end + 60000, y, label, va="center", fontsize=8.5, color=INK2)
+    ax.set_yticks(ys)
+    ax.set_yticklabels([i[0] for i in items], fontsize=9.5)
+    tl = ax.get_yticklabels()[-1]
+    tl.set_fontweight("bold")
+    tl.set_color(INK)
+    ax.set_xlim(0, far["length"] * 1.01)
+    ticks = [0, 2 * 1048576, 4 * 1048576, 6 * 1048576, 8 * 1048576, 10 * 1048576]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels(["0"] + [f"{t // 1048576}M" for t in ticks[1:]])
+    ax.set_xlabel("tokens of text (linear scale); 10M tokens ≈ 40 MB of plain text, about 75 novels")
+    ax.grid(axis="x", color=GRID, linewidth=0.6)
+    ax.grid(axis="y", visible=False)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.set_title("How much text each model can take: this model and the small open models we compared", fontsize=11, color=INK, loc="left")
+    fig.text(0.01, 0.01, "Grey: the context in each model's config; hatched: the longest its model card claims with "
+             "a position extension (YaRN). Green: the longest text this model\nwas tested on (4 texts); "
+             "it trained on texts of at most 256k tokens. Tokens to text: ≈4 bytes per token on held-out books, a "
+             "90,000-word novel ≈0.55 MB.", fontsize=7.5, color=MUTED)
+    fig.subplots_adjust(left=0.15, right=0.98, top=0.91, bottom=0.2)
+    fig.savefig(OUT / "reach.png", dpi=160)
+    plt.close(fig)
+    print("wrote reach.png")
+
+
 if __name__ == "__main__":
+    reach()
+    how_it_reads()
+    speed()
     far_read()
     radar()
     long_docs()
