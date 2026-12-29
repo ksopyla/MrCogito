@@ -1,0 +1,503 @@
+{
+ "about": "Natural long texts for the long-document question test (evaluation/long_doc_questions.py), SmolLM2 tokenizer; each published after every training source's snapshot, and checked against the Common Pile dataset of its kind, which every training mix reads in full (scripts/check_long_doc_absence.py: by id and date, and by a sample of word 13-grams).",
+ "check": {
+  "gram": 13,
+  "sampled_per_text": 2000,
+  "seed": 20261228
+ },
+ "texts": [
+  {
+   "id": "commons_2026h2",
+   "title": "House of Commons debates (Hansard), 2026-07-01 to 2026-12-17",
+   "kind": "parliamentary debates",
+   "source": "hansard",
+   "publisher": "UK Parliament (via mySociety ParlParse XML)",
+   "published_from": "2026-07-01",
+   "published_to": "2026-12-17",
+   "licence": "Open Parliament Licence v3.0 (Parliamentary copyright; https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/)",
+   "characters": 26762811,
+   "words": 4528497,
+   "tokens": 5654404,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "a7eb596da76f2e6002486150c5c75946fc4524f80c4dc876e36ed9e028615b25",
+   "built_utc": "2026-12-28T20:53:42Z",
+   "source_documents": 63,
+   "first_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/debates/debates2026-07-01b.xml",
+   "last_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/debates/debates2026-12-17a.xml",
+   "raw_files_sha256": "74beb5589772fa78d0fa4be7c5c07c81659cab8e7e3491554c5e02144d92297d",
+   "absence": {
+    "dataset": "common-pile/uk_hansard_filtered",
+    "dataset_documents": 47909,
+    "dataset_newest_date": "2024",
+    "own_documents": 63,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 16,
+    "found_rate": 0.008,
+    "examples": [
+     {
+      "gram": "statutory effect under the provisions of the provisional collection of taxes act 1968",
+      "doc": "ministerial2006-03-27b"
+     },
+     {
+      "gram": "statutory effect under the provisions of the provisional collection of taxes act 1968",
+      "doc": "ministerial2006-03-27b"
+     },
+     {
+      "gram": "england and wales only by or with the consent of the director of",
+      "doc": "daylord2023-06-26a"
+     },
+     {
+      "gram": "england and wales only by or with the consent of the director of",
+      "doc": "daylord2017-10-31a"
+     },
+     {
+      "gram": "england and wales only by or with the consent of the director of",
+      "doc": "daylord2012-10-30a"
+     }
+    ],
+    "controls": {
+     "control_commons_2024": {
+      "found_rate": 0.995,
+      "sampled": 2000,
+      "published": [
+       "2024-01-08",
+       "2024-01-11"
+      ]
+     },
+     "control_commons_2022": {
+      "found_rate": 0.989,
+      "sampled": 2000,
+      "published": [
+       "2022-03-07",
+       "2022-03-09"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "lords_2026h2",
+   "title": "House of Lords debates (Hansard), 2026-07-01 to 2026-12-17",
+   "kind": "parliamentary debates",
+   "source": "hansard",
+   "publisher": "UK Parliament (via mySociety ParlParse XML)",
+   "published_from": "2026-07-01",
+   "published_to": "2026-12-17",
+   "licence": "Open Parliament Licence v3.0 (Parliamentary copyright; https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/)",
+   "characters": 23881243,
+   "words": 3997885,
+   "tokens": 4936727,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "06fde9cccc38584c106b03caba40ef3cc11cd6ca5e8ff21bdb8e676df177ca5d",
+   "built_utc": "2026-12-28T20:54:12Z",
+   "source_documents": 72,
+   "first_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/lordspages/daylord2026-07-01a.xml",
+   "last_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/lordspages/daylord2026-12-17a.xml",
+   "raw_files_sha256": "7f8928105084407fd1b223923c062fab5281e1827a93a346bc09349e592bdd22",
+   "absence": {
+    "dataset": "common-pile/uk_hansard_filtered",
+    "dataset_documents": 47909,
+    "dataset_newest_date": "2024",
+    "own_documents": 72,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 5,
+    "found_rate": 0.0025,
+    "examples": [
+     {
+      "gram": "november on behalf of the house i extend our condolences to the noble",
+      "doc": "daylord2016-11-28a"
+     },
+     {
+      "gram": "november on behalf of the house i extend our condolences to the noble",
+      "doc": "daylord2022-11-07a"
+     },
+     {
+      "gram": "november on behalf of the house i extend our condolences to the noble",
+      "doc": "daylord2013-11-25a"
+     },
+     {
+      "gram": "november on behalf of the house i extend our condolences to the noble",
+      "doc": "daylord2018-11-27a"
+     },
+     {
+      "gram": "amendment in a group and may therefore speak to other amendments in the",
+      "doc": "daylord2022-07-18b"
+     }
+    ],
+    "controls": {
+     "control_commons_2024": {
+      "found_rate": 0.995,
+      "sampled": 2000,
+      "published": [
+       "2024-01-08",
+       "2024-01-11"
+      ]
+     },
+     "control_commons_2022": {
+      "found_rate": 0.989,
+      "sampled": 2000,
+      "published": [
+       "2022-03-07",
+       "2022-03-09"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "crec_senate_2026h2",
+   "title": "Congressional Record, Volume 172, Senate section, 2026-07-02 to 2026-12-24",
+   "kind": "parliamentary debates",
+   "source": "crec",
+   "publisher": "US Government Publishing Office (govinfo)",
+   "published_from": "2026-07-02",
+   "published_to": "2026-12-24",
+   "licence": "Public domain: a work of the United States Government (17 U.S.C. 105)",
+   "characters": 35709113,
+   "words": 5496996,
+   "tokens": 8849612,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "e68d287d2301b48a5b2c4cbb61fbde9c92194e8332061c4b5c4523d00a7fced7",
+   "built_utc": "2026-12-28T21:02:03Z",
+   "source_documents": 4083,
+   "first_source": "https://www.govinfo.gov/content/pkg/CREC-2026-07-02/html/CREC-2026-07-02-pt1-PgS3721.htm",
+   "last_source": "https://www.govinfo.gov/content/pkg/CREC-2026-12-24/html/CREC-2026-12-24-pt1-PgS6861-3.htm",
+   "raw_files_sha256": "d4ebc11cf9f4eef0720096ec511d23fd63ae1308b2267522279df92e7f5e6a0a",
+   "absence": {
+    "dataset": "common-pile/usgpo_filtered",
+    "dataset_documents": 2009402,
+    "dataset_newest_date": "2024-09-25",
+    "own_documents": 82,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 499,
+    "found_rate": 0.2495,
+    "examples": [
+     {
+      "gram": "representatives of the united states of america in congress assembled section 1 short",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "representatives of the united states of america in congress assembled section 1 short",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "congress assembled section 1 short title this act may be cited as the",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "representatives of the united states of america in congress assembled section 1 short",
+      "doc": "BILLS-118hr9397ih"
+     },
+     {
+      "gram": "representatives of the united states of america in congress assembled section 1 short",
+      "doc": "BILLS-118hr9397ih"
+     }
+    ],
+    "controls": {
+     "control_crec_senate_2024": {
+      "found_rate": 0.98,
+      "sampled": 2000,
+      "published": [
+       "2024-03-05",
+       "2024-03-06"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "crec_house_2026h2",
+   "title": "Congressional Record, Volume 172, House section, 2026-07-02 to 2026-12-24",
+   "kind": "parliamentary debates",
+   "source": "crec",
+   "publisher": "US Government Publishing Office (govinfo)",
+   "published_from": "2026-07-02",
+   "published_to": "2026-12-24",
+   "licence": "Public domain: a work of the United States Government (17 U.S.C. 105)",
+   "characters": 31322938,
+   "words": 4798075,
+   "tokens": 8123051,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "e85560b620aebe70a63aafdf1c42a77b790726555432410ef12cb1317bd10645",
+   "built_utc": "2026-12-28T21:02:09Z",
+   "source_documents": 4807,
+   "first_source": "https://www.govinfo.gov/content/pkg/CREC-2026-07-02/html/CREC-2026-07-02-pt1-PgH4367.htm",
+   "last_source": "https://www.govinfo.gov/content/pkg/CREC-2026-12-24/html/CREC-2026-12-24-pt1-PgH8176-15.htm",
+   "raw_files_sha256": "04d7771b993ab70e84829bfa5e391f3d8e0ade8ba900db48d88e7326bd622995",
+   "absence": {
+    "dataset": "common-pile/usgpo_filtered",
+    "dataset_documents": 2009402,
+    "dataset_newest_date": "2024-09-25",
+    "own_documents": 74,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 413,
+    "found_rate": 0.2065,
+    "examples": [
+     {
+      "gram": "speaker in each case for consideration of such provisions as fall within the",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "speaker in each case for consideration of such provisions as fall within the",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "consideration of such provisions as fall within the jurisdiction of the committee concerned",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "executive order to be kept secret in the interest of national defense or",
+      "doc": "CFR-2023-title16-vol2"
+     },
+     {
+      "gram": "congress assembled section 1 short title table of contents a short title this",
+      "doc": "BILLS-118hr8812rh"
+     }
+    ],
+    "controls": {
+     "control_crec_senate_2024": {
+      "found_rate": 0.98,
+      "sampled": 2000,
+      "published": [
+       "2024-03-05",
+       "2024-03-06"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "herzen_past_and_thoughts",
+   "title": "My Past and Thoughts (Alexander Herzen, tr. Constance Garnett), vols 1-6",
+   "kind": "book",
+   "source": "gutenberg",
+   "publisher": "Project Gutenberg",
+   "published_from": "2025-07-31/2026-04-06",
+   "published_to": "2025-07-31/2026-04-06",
+   "licence": "Public domain in the USA (Project Gutenberg; the PG trademark and licence text removed)",
+   "characters": 3793689,
+   "words": 658203,
+   "tokens": 950762,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "1d09d1162adff8a9bf9fc494aaceaf69865b4db519facc2c8331f0b8c8eb887f",
+   "built_utc": "2026-12-28T20:53:23Z",
+   "source_documents": 6,
+   "first_source": "https://www.gutenberg.org/cache/epub/76599/pg76599.txt",
+   "last_source": "https://www.gutenberg.org/cache/epub/78377/pg78377.txt",
+   "raw_files_sha256": "4a85062d210ac063f1816330c2753e085542b4ba7b979e11d872b601eb595d5e",
+   "absence": {
+    "dataset": "common-pile/project_gutenberg_filtered",
+    "dataset_documents": 55454,
+    "dataset_newest_date": "",
+    "own_documents": 6,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 0,
+    "found_rate": 0.0,
+    "examples": [],
+    "controls": {
+     "control_pg7281": {
+      "found_rate": 1.0,
+      "sampled": 2000,
+      "published": [
+       "",
+       ""
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "mackintosh_civilisation_scotland",
+   "title": "The History of Civilisation in Scotland (John Mackintosh), vols 1-4",
+   "kind": "book",
+   "source": "gutenberg",
+   "publisher": "Project Gutenberg",
+   "published_from": "2026-06-24",
+   "published_to": "2026-06-24",
+   "licence": "Public domain in the USA (Project Gutenberg; the PG trademark and licence text removed)",
+   "characters": 5104569,
+   "words": 838342,
+   "tokens": 1319025,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "9dd41945b52175e341768d535c7b8503e8d897006bb86da88fa989b87b170cfc",
+   "built_utc": "2026-12-28T20:53:32Z",
+   "source_documents": 4,
+   "first_source": "https://www.gutenberg.org/cache/epub/78937/pg78937.txt",
+   "last_source": "https://www.gutenberg.org/cache/epub/78941/pg78941.txt",
+   "raw_files_sha256": "5af5d44f8a12c71b11c2fa6415337ae5978db4d19c788a120276e46aa39c5a88",
+   "absence": {
+    "dataset": "common-pile/project_gutenberg_filtered",
+    "dataset_documents": 55454,
+    "dataset_newest_date": "",
+    "own_documents": 4,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 40,
+    "found_rate": 0.02,
+    "examples": [
+     {
+      "gram": "byzantium savonarola and our puritan ancestors were justified in their mistrust of plastic",
+      "doc": "11559"
+     },
+     {
+      "gram": "consequently so long as they are not actually perceived by me or do",
+      "doc": "12506"
+     },
+     {
+      "gram": "sensibility and nervous exaltation gave it a better gift still the gift of",
+      "doc": "12628"
+     },
+     {
+      "gram": "pretended to govern him if you flattered him you might lead him like",
+      "doc": "12788"
+     },
+     {
+      "gram": "consider each and consequently the less vivid and distinct will be the information",
+      "doc": "13656"
+     }
+    ],
+    "controls": {
+     "control_pg7281": {
+      "found_rate": 1.0,
+      "sampled": 2000,
+      "published": [
+       "",
+       ""
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "crec_all_2026h2",
+   "title": "Congressional Record, Volume 172, all sections (Senate, House, Extensions of Remarks), 2026-07-02 to 2026-12-24",
+   "kind": "parliamentary debates",
+   "source": "crec",
+   "publisher": "US Government Publishing Office (govinfo)",
+   "published_from": "2026-07-02",
+   "published_to": "2026-12-24",
+   "licence": "Public domain: a work of the United States Government (17 U.S.C. 105)",
+   "characters": 73488101,
+   "words": 11304801,
+   "tokens": 18421667,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "595c1cb144366532c24c07173a90b4a130a1ba9e6147ac39ae54e743a8535976",
+   "built_utc": "2026-12-28T22:33:00Z",
+   "source_documents": 11620,
+   "first_source": "https://www.govinfo.gov/content/pkg/CREC-2026-07-02/html/CREC-2026-07-02-pt1-PgS3721.htm",
+   "last_source": "https://www.govinfo.gov/content/pkg/CREC-2026-12-24/html/CREC-2026-12-24-pt1-PgE1474.htm",
+   "raw_files_sha256": "7d863706e8db8e19715201d07948e348103082225911329ee996c9bc0a0d550b",
+   "absence": {
+    "dataset": "common-pile/usgpo_filtered",
+    "dataset_documents": 2009402,
+    "dataset_newest_date": "2024-09-25",
+    "own_documents": 88,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 379,
+    "found_rate": 0.1895,
+    "examples": [
+     {
+      "gram": "subsequently determined by the speaker in each case for consideration of such provisions",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "determined by the speaker in each case for consideration of such provisions as",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "determined by the speaker in each case for consideration of such provisions as",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "consideration of such provisions as fall within the jurisdiction of the committee concerned",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "enacted by the senate and house of representatives of the united states of",
+      "doc": "BILLS-118hr8862ih"
+     }
+    ],
+    "controls": {
+     "control_crec_senate_2024": {
+      "found_rate": 0.98,
+      "sampled": 2000,
+      "published": [
+       "2024-03-05",
+       "2024-03-06"
+      ]
+     }
+    }
+   },
+   "use": "10M-token texts (the first 10,444,800 tokens + the reserve after them)"
+  },
+  {
+   "id": "parliament_2026h2",
+   "title": "House of Commons and House of Lords debates (Hansard), 2026-07-01 to 2026-12-17",
+   "kind": "parliamentary debates",
+   "source": "hansard",
+   "publisher": "UK Parliament (via mySociety ParlParse XML)",
+   "published_from": "2026-07-01",
+   "published_to": "2026-12-17",
+   "licence": "Open Parliament Licence v3.0 (Parliamentary copyright; https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/)",
+   "characters": 50644055,
+   "words": 8526382,
+   "tokens": 10591130,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "e44a3991e2f5824f38cbc9de438d7db1cf865dbf7f900cb5c30cc528f83dfa12",
+   "built_utc": "2026-12-28T22:28:01Z",
+   "source_documents": 135,
+   "first_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/debates/debates2026-07-01b.xml",
+   "last_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/lordspages/daylord2026-12-17a.xml",
+   "raw_files_sha256": "8fca553539ab9694aef141301154d16246ee1c16ef1015928a9f56d9b1352c7e",
+   "absence": {
+    "dataset": "common-pile/uk_hansard_filtered",
+    "dataset_documents": 47909,
+    "dataset_newest_date": "2024",
+    "own_documents": 135,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 12,
+    "found_rate": 0.006,
+    "examples": [
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2003-07-09a"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-03-03a"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-04-27c"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-04-27c"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2013-10-28a"
+     }
+    ],
+    "controls": {
+     "control_commons_2024": {
+      "found_rate": 0.995,
+      "sampled": 2000,
+      "published": [
+       "2024-01-08",
+       "2024-01-11"
+      ]
+     }
+    }
+   },
+   "use": "10M-token texts (the first 10,444,800 tokens + the reserve after them)"
+  }
+ ]
+}
