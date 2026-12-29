@@ -76,6 +76,26 @@ def add_first_digit(rows: list[dict], starts_of: dict) -> None:
         r["first_right"] = int(all(r["right"][i] for i in st if i < len(r["right"])))
 
 
+def code_firsts(it: dict) -> list[int] | None:
+    """The token of each code's first digit for a d item (set, then each change; the last is asked), or None when
+    two codes start with the same digit (then the pick is ambiguous). The digit tokens come from the answer."""
+    st = value_starts(it["a_mask"])[0]
+    off = it["a_ids"][st] - int(it["values"][-1][0])
+    firsts = [off + int(v[0]) for v in it["values"]]
+    return firsts if len(set(firsts)) == len(firsts) else None
+
+
+def add_pick(rows: list[dict], firsts_of: dict) -> None:
+    """`pick` for the d kind: whose first digit the model gives (teacher-forced), the latest code, an earlier code
+    of the same vault, or none of them."""
+    for r in rows:
+        f = firsts_of.get((r.get("text"), r.get("length"), r.get("qid")))
+        if f is None or r.get("kind") != "d_latest" or "pred" not in r:
+            continue
+        p = r["pred"][f[1]]
+        r["pick"] = "latest" if p == f[0][-1] else ("earlier" if p in f[0][:-1] else "none")
+
+
 def per_text(rows: list[dict], key: str = "value_right") -> dict:
     by = defaultdict(list)
     for r in rows:
@@ -129,15 +149,19 @@ def main() -> None:
     if a.natural_only:
         rows = [r for r in rows if not r["text"].startswith("joined")]
     opp = read(a.opp)
-    starts_of = {}
+    starts_of, firsts_of = {}, {}
     if a.sets:
         for t, L in sorted({(r["text"], r["length"]) for r in rows if r.get("kind") in KINDS}):
             f = Path(a.sets) / f"{t}_{L}" / "items.json"
             if f.exists():
                 for it in json.loads(f.read_text()):
                     starts_of[(t, L, it["qid"])] = value_starts(it["a_mask"])
+                    if it["kind"] == "d_latest" and code_firsts(it):
+                        firsts_of[(t, L, it["qid"])] = (code_firsts(it), value_starts(it["a_mask"])[0])
     add_first_digit(rows, starts_of)
     add_first_digit(opp, starts_of)
+    add_pick(rows, firsts_of)
+    add_pick(opp, firsts_of)
     q = [r for r in rows if r.get("kind") in KINDS]
     lengths = sorted({r["length"] for r in q})
     lines = []
@@ -189,6 +213,32 @@ def main() -> None:
             w(f"| {NAMES[kind]} | {L_name(L)} | {pct(mean(fl))} | {pct(mean(ce))} | {pct(mean(sc))} | "
               f"{cell_share(v, ci)} | {om('last')} | {om('bm25')} |")
     w("")
+
+    # ---- d: which of the vault's codes the model gives
+    if any("pick" in r for r in q):
+        w("## d. a value changed 3 times: which code the model gives (first digit), %\n")
+        w("Items whose four codes (set, then three changes) start with four different digits. Latest = the asked "
+          "code; earlier = one of the three older codes of the same vault; none = neither. By chance with no "
+          "evidence: latest 11 %, earlier 33 %. Picking among the four codes at random: latest 25 %, earlier 75 %.\n")
+        w("| length | items | floor: latest / earlier / none | ceiling | score | last window (score) | "
+          "search (score) |")
+        w("|---|---|---|---|---|---|---|")
+        for L in lengths:
+            def cell(sel):
+                if not sel:
+                    return "—"
+                return " / ".join(f"{100 * np.mean([r['pick'] == k for r in sel]):.0f}"
+                                  for k in ("latest", "earlier", "none"))
+            mine = {ref: [r for r in q if r["length"] == L and r["ref"] == ref and "pick" in r]
+                    for ref in ("floor", "ceiling", "score")}
+            if not mine["score"]:
+                continue
+            texts = {r["text"] for r in mine["score"]}
+            o = {m: [r for r in opp if r["length"] == L and r.get("mode") == m and r["ref"] == "score"
+                     and r["text"] in texts and "pick" in r] for m in ("last", "bm25")}
+            w(f"| {L_name(L)} | {len(mine['score'])} | {cell(mine['floor'])} | {cell(mine['ceiling'])} | "
+              f"{cell(mine['score'])} | {cell(o['last'])} | {cell(o['bm25'])} |")
+        w("")
 
     # ---- depth x length, exact kinds pooled
     w("## By depth (exact kinds pooled): score, % (kept, %)\n")
@@ -308,21 +358,28 @@ def main() -> None:
     mr = read(a.multirow)
     if mr:
         w("## Every question in one row (the 10M design) against one question per window\n")
-        w("| text | length | ref | questions | exact value right, one row % | one per window % | "
-          "same verdict % |")
-        w("|---|---|---|---|---|---|---|")
+        w("Exact value right, %: one row / one per window (same verdict, %). In one row the earlier questions and "
+          "their answers sit before each question, so they also serve as worked examples of the answer format.\n")
         one = {(r["text"], r["length"], r["qid"], r["ref"]): r for r in q}
-        for key in sorted({(r["text"], r["length"], r["ref"]) for r in mr}):
-            sel = [r for r in mr if (r["text"], r["length"], r["ref"]) == key]
-            pair = [(r, one.get((r["text"], r["length"], r["qid"], r["ref"]))) for r in sel]
-            pair = [(x, y) for x, y in pair if y is not None]
-            if not pair:
-                continue
-            w(f"| {key[0]} | {L_name(key[1])} | {key[2]} | {len(pair)} | "
-              f"{100 * np.mean([x['value_right'] for x, _ in pair]):.1f} | "
-              f"{100 * np.mean([y['value_right'] for _, y in pair]):.1f} | "
-              f"{100 * np.mean([int(x['value_right'] == y['value_right']) for x, y in pair]):.1f} |")
-        w("")
+        for key in sorted({(r["text"], r["length"]) for r in mr}):
+            refs = [x for x in ("floor", "ceiling", "score") if any(r["ref"] == x for r in mr
+                                                                     if (r["text"], r["length"]) == key)]
+            w(f"{key[0]}, {L_name(key[1])}:\n")
+            w("| kind | " + " | ".join(refs) + " |")
+            w("|---|" + "---|" * len(refs))
+            for kind in KINDS + ("all",):
+                cells = []
+                for ref in refs:
+                    sel = [r for r in mr if (r["text"], r["length"], r["ref"]) == (*key, ref)
+                           and (kind == "all" or r["kind"] == kind)]
+                    pair = [(r, one.get((r["text"], r["length"], r["qid"], r["ref"]))) for r in sel]
+                    pair = [(x, y) for x, y in pair if y is not None]
+                    cells.append(f"{100 * np.mean([x['value_right'] for x, _ in pair]):.0f} / "
+                                 f"{100 * np.mean([y['value_right'] for _, y in pair]):.0f} "
+                                 f"({100 * np.mean([int(x['value_right'] == y['value_right']) for x, y in pair]):.0f})"
+                                 if pair else "—")
+                w(f"| {NAMES.get(kind, 'all, pooled')} | " + " | ".join(cells) + " |")
+            w("")
     text = "\n".join(lines)
     if a.out:
         Path(a.out).write_text(text)
