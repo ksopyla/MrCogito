@@ -187,15 +187,21 @@ out = model.generate(**inputs, max_new_tokens=40, do_sample=True, temperature=0.
 print(tok.decode(out[0], skip_special_tokens=True))
 ```
 
-**Texts longer than 256k tokens:** multiply the reading layer's queries by ln N / ln 262,144 for an N-token text
-(× 1.11 at 1M, × 1.30 at 10M); reload the model to undo it.
+**A long text: read it once, ask many questions.** `read` keeps the text; each `ask` costs its question and answer,
+not the text (2M tokens on one 24 GB RTX 3090: 187 s to read once, then ≈ 3 s a short answer; [measured](EVALUATION.md#reading-speed-and-memory)). Past 256k tokens `read` sets
+the long-text setting itself (the reading layer's queries × ln N / ln 262,144: × 1.11 at 1M, × 1.30 at 10M), for
+that text only.
 
 ```python
-import math
-n = 1_048_576                                   # tokens in the text to read
-reader = model.layers[model.config.global_layer_index].attn
-with torch.no_grad():
-    reader.q_norm.weight.mul_(max(1.0, math.log(n) / math.log(262144)))
+text = open("book.txt").read()
+doc = tok("<|endoftext|>" + text, return_tensors="pt").input_ids.to("cuda")   # start as the training documents did
+cache = model.read(doc)                                                       # once
+for q in ["\nAccording to the text, the treaty was signed by",                 # a base model: write each question
+          "\nAccording to the text, the treaty was signed in the year"]:     # as the text would go on
+    q_ids = tok(q, return_tensors="pt", add_special_tokens=False).input_ids.to("cuda")
+    answer = model.ask(cache, q_ids, max_new_tokens=32)                       # greedy; any generate option
+    print(tok.decode(answer[0], skip_special_tokens=True))
+model.save_document(cache, "book.pt")        # later, without reading again: cache = model.load_document("book.pt")
 ```
 
 Scoring, long-document settings and the streamed read we used past 256k: [EVALUATION.md](EVALUATION.md#loading-with-from_pretrained).
@@ -247,6 +253,8 @@ licences, NVIDIA's terms for Nemotron-CC-v2 and Nemotron-CC-Math-v1 among them (
 
 ## Changelog and contact
 
+- 2026-12-29: read once, ask many in the model's code (`read`, `ask`, `save_document`, `load_document`; the long-text
+  setting applied by `read`).
 - 2026-12-29: public release; the card rewritten as a short overview, the full tables moved to [EVALUATION.md](EVALUATION.md).
 - 2026-12-28: first upload (private).
 

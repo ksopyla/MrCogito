@@ -15,6 +15,27 @@ exact code version. Tag format: `arch/{feature}` for architecture changes,
 
 ---
 
+## [2026-12-29] - Hub model: read once, ask many (`read` / `ask` / `save_document` / `load_document`)
+
+**Why:**
+- People would use the tree models to ask questions of one text too long for other models on a GPU. The public code
+  could keep a read document between `generate` calls (since 2026-12-22), but only by handing the cache back with
+  the whole document's ids in every row, and a long text needed the reading layer's query norm scaled by hand
+  ("reload the model to undo it"). The card showed neither, so a reader re-read 2M tokens for every question.
+
+**Impact:**
+- `nn/perceiver_ar_hub.py` (vendored into every export): `model.read(ids, room=4096)` reads once and returns the
+  cache; `model.ask(cache, question_ids, **generate_kwargs)` returns the answer's ids from the document's end (earlier
+  questions dropped, a longer question grows the row); `save_document` / `load_document` keep the read on disk
+  (`IncrementalDecoder.save_session` / `load_session`). `length_scale_from` (262,144): past it a tree model's cache
+  carries `q_scale` = ln N / ln 262,144, applied to the reading layer's query norm around each forward with that cache
+  and restored after (in place, so CUDA-graph steps read it); a plain `generate` is unchanged.
+- Tests: `tests/test_long_session.py` (each answer equals a fresh generate over document + question, a row that
+  grows, save + load, the document prefilled once; the scale equals scaling by hand and leaves the weights as
+  loaded), `tests/test_hub_export.py` (the same through an exported folder's own code).
+- `evaluation/read_ask_check.py`: the API on one GPU with a natural long text and planted numbers (read seconds and
+  memory, seconds per question, the file, the load, a fresh generate compared token by token).
+
 ## [2026-12-29] - Long-document question test: real questions about one 0.5–4M-token text, read once
 
 **Why:**

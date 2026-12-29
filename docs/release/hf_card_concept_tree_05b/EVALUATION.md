@@ -577,6 +577,23 @@ that length (`references/speed/concept_tree_490m_final.jsonl`).
 | 4M | 275.9 s | 9.13 GB | 23.5 GB | 5.80 s, then 5.45 s | 66.1 ms |
 | 8M | 713.1 s | 18.05 GB | 42.9 GB | 10.17 s, then 9.03 s | 88.4 ms |
 
+**Read once, ask many through the model's own code** (`read` / `ask` / `save_document` / `load_document`, the Quick
+start's snippet; added 2026-12-29), one 24 GB RTX 3090, 2026-12-29 20:27–20:37 UTC, `evaluation/read_ask_check.py`:
+a 2026 UK Commons record (not in the training data) with 4 planted 7-digit numbers at depths 12.5–87.5 %, read once;
+the 4 questions asked from that read (greedy, 12 answer tokens), again after saving and reloading the read, and the
+first one also as a fresh `generate` over text + question, which reads the text again
+(`references/speed/read_ask_rtx3090.jsonl`).
+
+| Length | read once | peak while reading | a question from the kept read | the same question, read again | file on disk | save / reload | numbers found |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1M | 96.8 s | 7.4 GB | 2.4–3.1 s (the first 9.7 s) | 93.1 s | 1.0 GB | 2.0 s / 1.0 s | 3 of 4 |
+| 2M | 186.8 s | 9.2 GB | 2.8–3.1 s | 188.6 s | 2.0 GB | 4.1 s / 2.2 s | 4 of 4 |
+
+The answer from the kept read equals the fresh read's token for token (both lengths), the answers after reloading
+equal those before it (8 of 8), and the model's weights are as loaded after every call (`read` sets the long-text
+scale for its own text). The missed number at 1M (depth 12.5 %) was answered with another planted number, the same
+in the fresh read.
+
 **An earlier checkpoint (86B tokens: the 80B-token trunk plus a 6B-token cool-down; the same layers, other weights)**
 read faster on the same card and text: 11.2 / 20.0 / 42.8 / 91.4 / 198.8 / 437.2 s from 256k to 8M, a decoding step
 of 9.5 / 12.0 / 17.9 / 30.2 ms to 2M, and at 8M it ran out of memory while answering, after the read
