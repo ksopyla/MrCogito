@@ -372,6 +372,132 @@
      }
     }
    }
+  },
+  {
+   "id": "crec_all_2026h2",
+   "title": "Congressional Record, Volume 172, all sections (Senate, House, Extensions of Remarks), 2026-07-02 to 2026-12-24",
+   "kind": "parliamentary debates",
+   "source": "crec",
+   "publisher": "US Government Publishing Office (govinfo)",
+   "published_from": "2026-07-02",
+   "published_to": "2026-12-24",
+   "licence": "Public domain: a work of the United States Government (17 U.S.C. 105)",
+   "characters": 73488101,
+   "words": 11304801,
+   "tokens": 18421667,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "595c1cb144366532c24c07173a90b4a130a1ba9e6147ac39ae54e743a8535976",
+   "built_utc": "2026-12-28T22:33:00Z",
+   "source_documents": 11620,
+   "first_source": "https://www.govinfo.gov/content/pkg/CREC-2026-07-02/html/CREC-2026-07-02-pt1-PgS3721.htm",
+   "last_source": "https://www.govinfo.gov/content/pkg/CREC-2026-12-24/html/CREC-2026-12-24-pt1-PgE1474.htm",
+   "raw_files_sha256": "7d863706e8db8e19715201d07948e348103082225911329ee996c9bc0a0d550b",
+   "absence": {
+    "dataset": "common-pile/usgpo_filtered",
+    "dataset_documents": 2009402,
+    "dataset_newest_date": "2024-09-25",
+    "own_documents": 88,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 379,
+    "found_rate": 0.1895,
+    "examples": [
+     {
+      "gram": "subsequently determined by the speaker in each case for consideration of such provisions",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "determined by the speaker in each case for consideration of such provisions as",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "determined by the speaker in each case for consideration of such provisions as",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "consideration of such provisions as fall within the jurisdiction of the committee concerned",
+      "doc": "BILLS-118hr8862ih"
+     },
+     {
+      "gram": "enacted by the senate and house of representatives of the united states of",
+      "doc": "BILLS-118hr8862ih"
+     }
+    ],
+    "controls": {
+     "control_crec_senate_2024": {
+      "found_rate": 0.98,
+      "sampled": 2000,
+      "published": [
+       "2024-03-05",
+       "2024-03-06"
+      ]
+     }
+    }
+   },
+   "use": "10M-token texts (the first 10,444,800 tokens + the reserve after them)"
+  },
+  {
+   "id": "parliament_2026h2",
+   "title": "House of Commons and House of Lords debates (Hansard), 2026-07-01 to 2026-12-17",
+   "kind": "parliamentary debates",
+   "source": "hansard",
+   "publisher": "UK Parliament (via mySociety ParlParse XML)",
+   "published_from": "2026-07-01",
+   "published_to": "2026-12-17",
+   "licence": "Open Parliament Licence v3.0 (Parliamentary copyright; https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/)",
+   "characters": 50644055,
+   "words": 8526382,
+   "tokens": 10591130,
+   "tokenizer": "HuggingFaceTB/SmolLM2-135M (49,152 ids)",
+   "text_sha256": "e44a3991e2f5824f38cbc9de438d7db1cf865dbf7f900cb5c30cc528f83dfa12",
+   "built_utc": "2026-12-28T22:28:01Z",
+   "source_documents": 135,
+   "first_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/debates/debates2026-07-01b.xml",
+   "last_source": "https://www.theyworkforyou.com/pwdata/scrapedxml/lordspages/daylord2026-12-17a.xml",
+   "raw_files_sha256": "8fca553539ab9694aef141301154d16246ee1c16ef1015928a9f56d9b1352c7e",
+   "absence": {
+    "dataset": "common-pile/uk_hansard_filtered",
+    "dataset_documents": 47909,
+    "dataset_newest_date": "2024",
+    "own_documents": 135,
+    "own_documents_found_by_id": 0,
+    "sampled_13grams": 2000,
+    "found": 12,
+    "found_rate": 0.006,
+    "examples": [
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2003-07-09a"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-03-03a"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-04-27c"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2016-04-27c"
+     },
+     {
+      "gram": "instrument has been laid before and approved by a resolution of each house",
+      "doc": "daylord2013-10-28a"
+     }
+    ],
+    "controls": {
+     "control_commons_2024": {
+      "found_rate": 0.995,
+      "sampled": 2000,
+      "published": [
+       "2024-01-08",
+       "2024-01-11"
+      ]
+     }
+    }
+   },
+   "use": "10M-token texts (the first 10,444,800 tokens + the reserve after them)"
   }
  ]
 }
