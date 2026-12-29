@@ -1,13 +1,17 @@
 ---
-# MrCogito / Meridian21 model card — STANDARD v4 (2026-11-18). Every Hub release uses this structure.
+# MrCogito / Meridian21 model card — STANDARD v5 (2026-12-29). Every Hub release uses this structure.
+# v5 = v4 + the 0.5B tree release: the README is a ≈200-line landing page for developers, their agents and investors
+# (tagline, number tiles, a hero figure, a how-it-works diagram, why it matters, a searched and dated uniqueness claim,
+# use it for / not yet, one key-results table); every full table moves to EVALUATION.md, which opens with
+# "All results in one table". Speed and memory are results, measured on the released weights.
 # v4 = v3 + the second release (topic index): Hub ids instead of 'ours'/'sibling', one section order for every card,
 # models trained on the same data as columns of each other's tables, shared sections from one template.
 # v3 = v2 (survey of SmolLM2/3, OLMo, Gemma 3, Qwen3, Granite 4.0, Pythia, LFM2 cards) + the author's review of the
 # first release: short card + EVALUATION.md, wins first, trade-offs reported not judged, one comparison table, the
 # leaderboard table with our rows, units explained, sampled text, how-to-use at the bottom, BibTeX + project page.
-# Reference filled cards: docs/release/hf_card_concept_memory_150m/ and docs/release/hf_card_topic_index_150m/
-# (the same data, aligned by this template: diff them section by section to see what is shared).
-# Fill every {{PLACEHOLDER}}; aim for ≤ ~300 lines after the YAML.
+# Reference filled card (v5): docs/release/hf_card_concept_tree_05b/ (README + EVALUATION.md).
+# Family alignment (v4): docs/release/hf_card_concept_memory_150m/ and docs/release/hf_card_topic_index_150m/.
+# Fill every {{PLACEHOLDER}}; aim for ≈200 lines after the YAML.
 language:
   - en
 license: {{LICENSE}}                 # apache-2.0 for from-scratch; gemma for Gemma-derived; other → license_name + license_link
@@ -25,36 +29,113 @@ model-index:                         # the headline same-harness numbers
         metrics: [{type: {{METRIC}}, value: {{VALUE}}, name: {{METRIC_LABEL_WITH_DIRECTION}}}]
 ---
 
-# {{HUB_REPO_NAME}}: {{ONE_LINE_WHAT_IT_DOES}}
+# {{HUB_REPO_NAME}}
 
-**`{{ORG}}/{{HUB_REPO_NAME}}`** · [Project page](https://ai.ksopyla.com/projects/concept-reasoning/) ·
-[Code]({{CODE_URL_AT_COMMIT}}) · [Evaluation details](EVALUATION.md) · [Training on W&B]({{WANDB_URL}}) ·
-Same data, other read: [{{FAMILY_HUB_ID}}](https://huggingface.co/{{ORG}}/{{FAMILY_HUB_ID}})   <!-- one per family model -->
+**{{TAGLINE: what it does, in plain words, at a scale anyone can picture ("reads 10 million tokens on one GPU, about
+75 novels at once, and recalls a number hidden anywhere in them")}}**
 
-{{SUMMARY}}  <!-- 3 short paragraphs, the same shape in every card:
-  1. size, data, cost; the one new part in plain words with the standing analogy (a borrowed method: its authors'
-     name, paper and code, and "not a model from the authors");
-  2. which project it belongs to; "research release: base model, N seeds, not instruction-tuned";
-  3. "Meridian21 trains several models on the same data, in the same order, for the same budget, with the same layers,
-     and changes only the reading layer, so each card compares them on the same tests. Released so far: this model
-     and [{{FAMILY_HUB_ID}}](…) ({{ITS_READ}}). The two tie on … ; … finds more … ." (omit if no family yet) -->
+[Meridian21 Lab](https://huggingface.co/Meridian21Lab) · [Project page](https://ai.ksopyla.com/projects/concept-reasoning/) ·
+[Code]({{CODE_URL_AT_COMMIT}}) · [Full evaluation](EVALUATION.md) · {{LICENSE_NAME}}
+<!-- family models by Hub id in this line or in "What it is" -->
 
-## Highlights
+| **{{BIG_NUMBER_1}}** | **{{BIG_NUMBER_2}}** | **{{BIG_NUMBER_3}}** | **{{BIG_NUMBER_4}}** |
+|:---:|:---:|:---:|:---:|
+| {{WHAT_IT_MEANS_AND_AGAINST_WHAT}} | … | … | … |
+<!-- 3–4 tiles: the distinctive capability first; each line names its comparison or its hardware -->
 
-- **{{WIN_1}}** {{NUMBER_UNIT_DIRECTION_AND_THE_MODELS_IT_BEATS}}
-- **{{WIN_2}}** …  <!-- 3–5 bullets, wins only, each a measured result with its comparison. The model's distinctive
-                       capability first. No "where it is weak" here: trade-offs go to "Scope and trade-offs". -->
+<p align="center"><img src="figures/{{HERO}}.png" width="820" alt="{{ALT: every number in the chart}}"></p>
+<!-- one idea: what this model can do against the models compared (reach, far recall, speed …) -->
 
-<p align="center"><img src="figures/radar.png" width="600" alt="{{RADAR_ALT}}"></p>
+## What it is
 
-*{{RADAR_CAPTION}}*  <!-- six standard benchmarks (BLiMP, ARC-Easy, ARC-Challenge, SciQ, HellaSwag, WikiText), this
-                         model + one family model (or a second same-size reference) + SmolLM2-135M at its earliest
-                         checkpoint; three lines at most (the palette's all-pairs limit); each axis a share of the best
-                         of the three; training tokens named. -->
+{{ONE_PARAGRAPH: size, data, cost; the new part in plain words with the standing analogy; base model, not chat}}
+
+<p align="center"><img src="figures/how_it_reads.png" width="760" alt="{{ALT}}"></p>
+<!-- a schematic in roles (blocks, summaries, the word being written), numbered steps, no class names -->
+
+## Why it matters
+
+- **{{BENEFIT_1}}.** {{NUMBER_WITH_ITS_COMPARISON}}  <!-- ≤ 5 bullets; speed and memory count as benefits -->
+
+## Is there anything like it?
+
+{{SCOPED_CLAIM: "To our knowledge (search to {{DATE}}), the only …" — searched first (rule 21 in ../SKILL.md)}}
+
+| Model | Size | Length claimed / tested | Hardware it needs |
+|---|---:|---:|---|
+| **this model** | | | |
+<!-- the nearest models from the search; near-misses (task-specific fine-tunes) in one line below the table -->
+
+## What you can use it for
+
+- {{USE_1: a task the numbers support}}
+
+**Not yet:** {{FACTS_WITH_NUMBERS, no verdict}}
+
+## Key results
+
+| Measure | **this model** | {{REF_1}} | {{REF_2}} | {{REF_3}} |
+|---|---:|---:|---:|---:|
+<!-- ≤ 5 models, ≈12 rows: size and training tokens, the distinctive capability, then the standard tests; footnotes;
+     the full table with every reference is EVALUATION.md's first section -->
+
+## Quick start
+
+If `from_pretrained` works: the 5-line snippet, tested from the Hub id, with the date, and any switch the headline
+result needs (e.g. the length scale past the training length). If not: two sentences on why, the engineering task,
+and the repo commit + loader name. Never code that fails for a reader. More in EVALUATION.md ("Loading with
+from_pretrained").
+
+## How it was made
+
+One table: parameters (with and without the token table), shape, tokenizer, budget by stage with Hub links to every
+dataset, hardware (generic names), time and cost. Per-stage settings in EVALUATION.md.
+
+## What's next
+
+3–5 bullets naming queued or running work (controls, larger runs, features switched off here, `from_pretrained`).
+
+## Citation
+
+```bibtex
+@misc{{{CITE_KEY}},
+  author       = {Sopyła, Krzysztof},
+  title        = {{{PLAIN_NAME}}: {{SUBTITLE}}},
+  year         = {{{YEAR}}},
+  publisher    = {Hugging Face},
+  howpublished = {\url{https://huggingface.co/{{ORG}}/{{HUB_REPO_NAME}}}},
+  note         = {Meridian21 Lab, MrCogito project. Code: \url{https://github.com/ksopyla/MrCogito}}
+}
+
+@online{sopyla2026mrcogito,
+  author  = {Sopyła, Krzysztof},
+  title   = {MrCogito: Concept Reasoning Model},
+  year    = {2026},
+  url     = {https://ai.ksopyla.com/projects/concept-reasoning/},
+  urldate = {{{DATE}}}
+}
+```
+
+## Licence
+
+Weights and card: {{LICENSE}}. Training data licences by source, with the share of tokens under non-standard terms.
+
+## Changelog and contact
+
+- {{DATE}}: first release (weights, modeling code, card, evaluation page, raw results, figures).
+
+Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
+· questions and errors: open a discussion on this page.
+
+<!--
+EVALUATION.md (same repo, linked from the links line) opens with "All results in one table", then its Contents and
+the sections below. The first section holds, from the v4 README: the full results table with every reference as a
+column, the leaderboard place, the units paragraph, the radar, "Against <family model>", data efficiency, and the
+scope-and-trade-offs bullets (facts, not verdicts).
 
 ## Results at a glance
 
-{{HARNESS_LINE}}  <!-- harness + version, shots, max length, precision per model, machine, dates -->
+{{HARNESS_LINE}}  ( harness + version, shots, max length, precision per model, machine, dates )
 
 | Measure | Chance | **{{HUB_REPO_NAME}}** · {{TOKENS}} | {{FAMILY_HUB_ID}} ¹ · {{T}} | {{SAME_SIZE_REF}} · {{T}} ² | {{DATA_MATCHED_REF}} · {{T}} ³ | {{MODERN_REF}} · {{T}} ⁴ |
 |---|---:|---:|---:|---:|---:|---:|
@@ -126,66 +207,23 @@ Facts, not verdicts: base model; tests where references lead, with the training-
 the tested context and what happens past it; capabilities that fall with length; controls not run yet (seeds,
 same-data baseline); facts and safety.
 
-## What's next
 
-3–5 bullets naming queued or running work (controls, larger runs, features switched off here, `from_pretrained`).
+After those: harness and settings (precision per model, start tokens, exclusions and why, where the family models'
+files come from); "Loading with from_pretrained" (export tests, clean-environment smoke test, the board tests through
+the stock hf model, the switches for long texts); "Models on the same data" (one table: every test, both models, paired
+difference with a 95 % interval and a verdict); the full benchmark and leaderboard tables; the cross-model test per
+budget + head-to-head; our own diagnostic tests; reading speed and memory (released weights; references measured
+where they fit, computed beyond, labelled); text samples and sampling settings; what we have not measured; per-stage
+training settings; reproducibility (W&B, files, scripts, spec, commit).
 
-## How to use
+SECTION ORDER (README, every card): tagline + links · number tiles · hero figure · What it is (+ diagram) · Why it
+matters · Is there anything like it? · What you can use it for (+ Not yet) · Key results · Quick start · How it was
+made · What's next · Citation · Licence · Changelog and contact. A model's strengths lead its tiles and its "Why it
+matters", not the section order.
 
-If `from_pretrained` works: the 5-line snippet, tested from the Hub id, with the date. If not: two sentences on why,
-the engineering task, and the repo commit + loader name. Never code that fails for a reader.
-
-## Citation
-
-```bibtex
-@misc{{{CITE_KEY}},
-  author       = {Sopyła, Krzysztof},
-  title        = {{{PLAIN_NAME}}: {{SUBTITLE}}},
-  year         = {{{YEAR}}},
-  publisher    = {Hugging Face},
-  howpublished = {\url{https://huggingface.co/{{ORG}}/{{HUB_REPO_NAME}}}},
-  note         = {Meridian21 Lab, MrCogito project. Code: \url{https://github.com/ksopyla/MrCogito}}
-}
-
-@online{sopyla2026mrcogito,
-  author  = {Sopyła, Krzysztof},
-  title   = {MrCogito: Concept Reasoning Model},
-  year    = {2026},
-  url     = {https://ai.ksopyla.com/projects/concept-reasoning/},
-  urldate = {{{DATE}}}
-}
-```
-
-## Licence
-
-Weights and card: {{LICENSE}}. Training data licences by source, with the share of tokens under non-standard terms.
-
-## Changelog and contact
-
-- {{DATE}}: first release (weights, modeling code, card, evaluation page, raw results, figures).
-
-Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
-· questions and errors: open a discussion on this page.
-
-<!--
-EVALUATION.md (same repo, linked at the top) holds, in this order and with the same Contents in every family card:
-harness and settings (precision per model, start tokens, exclusions and why, where the family models' files come
-from); "Models on the same data" (one table: every test, both models, paired difference with a 95 % interval and a
-verdict; which comparisons are paired and why; one paragraph "Reading it"); the full benchmark table with ± and every
-reference checkpoint, the family models as columns; the full leaderboard table; the full
-data-efficiency table; the cross-model test per budget + head-to-head; our own diagnostic tests; the full generation
-benchmark table and any correction notice; sampling settings; what we have not measured; per-stage training
-settings; "Loading with from_pretrained" (export tests, clean-environment smoke test, the board tests through the
-stock hf model); reproducibility (W&B, files, scripts, spec, commit).
-
-SECTION ORDER (README, every card): Highlights (+ radar) · Results at a glance · Long documents · Finding facts far
-back (RULER) · Tiny-ML Leaderboard · Data efficiency · What its text looks like · How the … works · Training · Scope and
-trade-offs · What's next · How to use · Citation · Licence · Changelog and contact. A model's strengths lead its
-Highlights, not the section order.
-
-STANDARD RULES v3 (checked before every upload; reasons in ../SKILL.md)
+STANDARD RULES v5 (checked before every upload; reasons in ../SKILL.md)
 1. Wins first, measured; trade-offs as facts in "Scope and trade-offs"; no self-judging labels.
-2. README ≤ ~300 lines after the YAML; detail in EVALUATION.md or <details>.
+2. README ≈200 lines after the YAML, a landing page in the order above; every full table in EVALUATION.md.
 3. One comparison table (models as columns); our row inside the leaderboard table.
 4. References chosen before running: same-size strongest, data-matched with checkpoints, a modern one (≤ 12 months),
    earliest public checkpoint for big-data references; base models only.
@@ -201,4 +239,6 @@ STANDARD RULES v3 (checked before every upload; reasons in ../SKILL.md)
     template, one figure script and one colour per model in every card.
 14. Export and smoke-test before writing numbers; the board tests through the stock hf model on the export must equal
     the adapter's.
+15. A "first / only / no other" claim: searched for counterexamples, scoped and dated, the nearest models shown.
+16. Speed and memory measured on the released weights, one named GPU; computed values drawn dashed and labelled.
 -->

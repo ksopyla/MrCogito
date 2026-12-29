@@ -1,6 +1,6 @@
 ---
 name: model-release
-description: How to present a MrCogito / Meridian21 model to the public - the model card (README) and its evaluation page, which comparisons to run against which models, how to show results (one comparison table, the community leaderboard table, radar and long-context charts), how to explain units, how to show text samples, and the tone (lead with measured wins, report trade-offs without judging, honest about limits, written to attract collaborators and funding). Use this skill whenever a model is about to be published, a Hugging Face card is drafted, reworked or reviewed, results are being prepared "for the community", "for VCs" or "for a release", someone asks how our model compares with other small models, or asks whether we can claim something (data-efficient, long context, better than X) in public. Also when several of our models were trained on the same data and their cards must be aligned, cross-linked and updated together, or a new model needs a public name. Pair with huggingface-project for the Hub mechanics (naming, upload, licence gates) and experiment-evaluate for running the scripts. Not for internal run reports or the experiment registry (experiment-track).
+description: How to present a MrCogito / Meridian21 model to the public - the model card (README, a short landing page: tagline, number tiles, diagrams, a checked uniqueness claim) and its evaluation page, which comparisons to run against which models, how to show results (one comparison table, the community leaderboard table, radar and long-context charts), how to explain units, how to show text samples, and the tone (lead with measured wins, report trade-offs without judging, honest about limits, written to attract collaborators and funding). Use this skill whenever a model is about to be published, a Hugging Face card is drafted, reworked or reviewed, results are being prepared "for the community", "for VCs" or "for a release", someone asks how our model compares with other small models, or asks whether we can claim something (data-efficient, long context, better than X) in public. Also when several of our models were trained on the same data and their cards must be aligned, cross-linked and updated together, or a new model needs a public name. Pair with huggingface-project for the Hub mechanics (naming, upload, licence gates) and experiment-evaluate for running the scripts. Not for internal run reports or the experiment registry (experiment-track).
 ---
 
 # Model release
@@ -28,7 +28,8 @@ and upload steps live in `huggingface-project`; running the evaluation scripts l
    the YAML (the reference card: 650 → ~320 with three more models and the leaderboard table added).
    Method, per-test tables, our own diagnostic switches and long result tables go to `EVALUATION.md` in the same Hub
    repo (linked at the top), or into `<details>` blocks. *Why:* the first card was 650 lines and the strengths were
-   buried; detail is for the reader who asks for it.
+   buried; detail is for the reader who asks for it. **Since 2026-12-29 the README is a landing page of ≈200 lines
+   (rule 20)**; this rule's annex is where the full material lives.
 3. **One place to compare.** One *Results at a glance* table (measures as rows, models as columns, ours first) holds
    every same-harness number for every reference; a second table puts our model, at its computed rank, **inside the
    community leaderboard** we report against (for the Tiny-ML Leaderboard: rank, model, parameters, training tokens,
@@ -120,6 +121,55 @@ and upload steps live in `huggingface-project`; running the evaluation scripts l
     must equal our adapter's numbers). *Why:* "start with making the AutoModel and from_pretrained available as we
     did in 150M concept model … I want the evaluations run the same template, methodology" (2026-11-18).
 
+## Added after the 0.5B tree release (2026-12-29), with the reason for each
+
+20. **The README is a landing page; `EVALUATION.md` is the archive.** The card is read by developers, their coding
+    agents and possible investors, most of whom stop after the first screen. In simple words and pictures it says what
+    the model is, what it is for, and what the reader gets from it. Aim for ≈200 lines after the YAML, in this order:
+    1. **Tagline and links.** The title, then one bold tagline in plain words: what it does, at a scale anyone can
+       picture ("reads 10 million tokens on one GPU, about 75 novels at once"). Then one line of links.
+    2. **Number tiles.** 3–4 tiles, as a one-row table: a big number, and under it one line saying what it means and
+       what it is compared with.
+    3. **Hero figure.** One figure showing what it can do against the models compared.
+    4. **What it is.** One paragraph and a how-it-works diagram; label the boxes with roles, not class names.
+    5. **Why it matters.** At most 5 bullets, each a benefit with its number and comparison. Speed and memory count.
+    6. **Is there anything like it?** Rule 21.
+    7. **What you can use it for**, then **Not yet**, as facts with numbers and no verdict.
+    8. **Key results.** One table of at most 5 models and about 12 rows.
+    9. **The rest:** quick start, how it was made (one table), what's next, citation, licence and changelog.
+
+    Everything else goes to `EVALUATION.md`, which opens with **All results in one table**: every reference model as
+    a column, the leaderboard table, radar, data efficiency and the scope-and-trade-offs bullets. Then come the
+    per-test sections, the method and the usage details. Rules 1–19 still hold for what each page says.
+    Reference filled card: `docs/release/hf_card_concept_tree_05b/`.
+    *Why:* the author, 2026-12-29, of a ≈330-line card: "it contains to much text, and users do not know why it is
+    for, what it brings, why they should use it, this page plays the marketing role … it should impress and in simple
+    word or diagrams explains what it is, what for, and how they can benefit". The rewrite that shipped is 190 lines.
+21. **A "first", "only" or "no other model" claim is searched first, then written with a dated scope.**
+    - **Search for counterexamples first,** in papers, on the Hub and in vendor announcements (`research-scout`).
+    - **Then write the claim with its scope and the search date:** "To our knowledge (search to 29 Dec 2026), the only
+      open-weight general-purpose base model under 2B parameters with a published recall test at 10 million tokens".
+    - **Show the nearest models** in a small table: size, the length each claims, the hardware it needs.
+    - **Name the near-misses.** Models fine-tuned for one task count as near-misses: say so (RMT/ARMT reach 10M on
+      BABILong after task training).
+
+    *Why:* the author asked for the claim "(needs to be checked)". Two easy drafts were false. "No other open model
+    reads 10M" is wrong: Llama 4 Scout advertises 10M. "First small model at 1M+" is wrong: Chuxin-1.6B-1M,
+    Larimar and Infini-attention came first.
+22. **Speed and memory are results; measure them on the released weights.** Measure each of these on one named GPU,
+    with the same engine settings, at lengths up to where the references stop fitting:
+    - the time to read the text once;
+    - the memory that holds the text;
+    - the peak memory while answering;
+    - the time for a follow-up question;
+    - the time per generated token.
+
+    Past the length where a reference no longer fits, compute its memory from its own measured cache per token. Draw
+    it dashed and label it "computed". Before the card gives a reason why a reference failed, diagnose it: a missing
+    weight download was first written up as an engine failure. *Why:* "or you can use our speed evaluations as an
+    value" (the author, 2026-12-29). The first draft quoted an earlier checkpoint that read 2M tokens in 91 s; the
+    released weights take 117 s, so a peer session had to correct the card.
+
 ## Workflow
 
 1. **Collect the facts** from the run report and the spec: parameters (with and without the token table), token
@@ -140,7 +190,8 @@ and upload steps live in `huggingface-project`; running the evaluation scripts l
    per chart). Look at every PNG before using it (clipped labels, overlapping end labels, legend colours).
 5. **Write the card** from [references/card_template.md](references/card_template.md) and the long material into
    `EVALUATION.md`; fill the shared sections from the same template as the family's other cards (rule 17) and add
-   this model to every other family card's tables in the same change. Reference cards:
+   this model to every other family card's tables in the same change. The README follows the landing-page order of
+   rule 20 (reference: `docs/release/hf_card_concept_tree_05b/`); for the shared sections of a family, see
    `docs/release/hf_card_concept_memory_150m/` and `docs/release/hf_card_topic_index_150m/`.
 6. **Export and check:** `uv run python scripts/export_hub_model.py <checkpoint> <export_dir> --card README.md`
    (modeling code, `auto_map`, weights, tokenizer, `export_manifest.json`), run `tests/test_hub_export.py` with
@@ -150,14 +201,25 @@ and upload steps live in `huggingface-project`; running the evaluation scripts l
    lists files from the previous run.
 7. **Publish the family together.** A family card that links a private repo shows the public a 404: switch the new
    repo public and push the updated family cards in one step, after the author has looked at the rendered pages.
-   Ask before changing any public card.
+   Ask before changing any public card. To change a card that is already public, change only the card files:
+   - Re-export from the pushed commit into an empty folder, to confirm that the weights, config and code still match
+     the Hub. Only the commit line in the code may differ.
+   - Upload the changed card files and `export_manifest.json` with its README entry re-hashed, in one commit made on
+     top of the head you checked.
+   - Afterwards, check with a no-login read that the weights and code are unchanged. The code the public loads never
+     changes for a card edit.
 8. **Record** the Hub URL in the run report and the result files' location on the ledger (append-only).
 
 ## Before publishing — checklist
 
-- [ ] First screen: what is new, the wins with numbers, one figure; no verdict language about our own model.
-- [ ] README ≤ ~300 lines after the YAML; method and long tables in `EVALUATION.md` or `<details>`.
-- [ ] One results table with every reference as a column; our row inside the leaderboard table.
+- [ ] First screen: a plain-words tagline, 3–4 number tiles with their comparisons, one hero figure; no verdict
+      language about our own model.
+- [ ] README ≈200 lines after the YAML, in rule 20's order (what it is with a diagram, why it matters, anything like
+      it, use it for / not yet, key results); method and long tables in `EVALUATION.md`.
+- [ ] Any "first / only / no other" claim searched, scoped and dated (rule 21); the nearest models shown.
+- [ ] Speed and memory from the released weights (rule 22); computed values labelled as such.
+- [ ] `EVALUATION.md` opens with one results table with every reference as a column, and our row inside the
+      leaderboard table.
 - [ ] References include a same-size model, a modern one (≤ 12 months), and the earliest public checkpoint of any
       big-data reference; chosen before running; post-trained (chat) weights excluded.
 - [ ] Every number has a unit, a direction and a comparison; every unit is explained once with its scale.
