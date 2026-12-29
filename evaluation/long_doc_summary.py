@@ -171,9 +171,11 @@ def main() -> None:
     w("## Exact-fact questions: share right (exact value), %\n")
     w("Floor: the evidence removed. Ceiling: the evidence in the last 2k tokens. Score: the evidence far back. "
       "Kept: (score - floor) / (ceiling - floor), 95 % interval over texts. Opponents (SmolLM2-135M, 8k window): "
-      "last = its last window only; search = the BM25 passages for the question.\n")
-    w("| kind | length | texts | floor | ceiling | score | kept [95 %] | last window | search | search found all evidence |")
-    w("|---|---|---|---|---|---|---|---|---|---|")
+      "last = its last window only; search = the BM25 passages for the question, as many as fill its window, in text "
+      "order; search, top 4 = the 4 best passages only, the best nearest the question.\n")
+    w("| kind | length | texts | floor | ceiling | score | kept [95 %] | last window | search | search, top 4 | "
+      "search found all evidence (top 4) |")
+    w("|---|---|---|---|---|---|---|---|---|---|---|")
     for kind in KINDS:
         for L in lengths:
             sel = [r for r in q if r["kind"] == kind and r["length"] == L]
@@ -183,21 +185,23 @@ def main() -> None:
             v, ci, n = share_kept(fl, ce, sc)
             texts = sorted(sc)
             o = [r for r in opp if r["kind"] == kind and r["length"] == L and r["text"] in texts and r["ref"] == "score"]
-            ol, ob = ([r for r in o if r["mode"] == m] for m in ("last", "bm25"))
+            ol, ob, ot = ([r for r in o if r["mode"] == m] for m in ("last", "bm25", "bm25top4"))
             found = [int(r["evidence_retrieved"] == r["evidence_total"]) for r in ob if "evidence_retrieved" in r]
+            found4 = [int(r["evidence_retrieved"] == r["evidence_total"]) for r in ot if "evidence_retrieved" in r]
             mean = (lambda d: np.mean(list(d.values())) if d else None)
             w(f"| {NAMES[kind]} | {L_name(L)} | {len(texts)} | {pct(mean(fl))} | {pct(mean(ce))} | {pct(mean(sc))} | "
               f"{cell_share(v, ci)} | {pct(np.mean([r['value_right'] for r in ol]) if ol else None)} | "
               f"{pct(np.mean([r['value_right'] for r in ob]) if ob else None)} | "
-              f"{pct(np.mean(found)) if found else '—'} |")
+              f"{pct(np.mean([r['value_right'] for r in ot]) if ot else None)} | "
+              f"{pct(np.mean(found)) if found else '—'} ({pct(np.mean(found4)) if found4 else '—'}) |")
     w("")
     w("Guessing: a 7-digit value ~0 %; the count (f) 12.5 %.\n")
 
     w("## The first digit of each value (where the model picks the fact), %\n")
     w("Teacher-forced, the digits after the first are mostly copied once the first is given; the first digit is the "
       "choice. Guessing: 11 % for one value (1-9), 0.1 % for three (c), 12.5 % for the count (f).\n")
-    w("| kind | length | floor | ceiling | score | kept [95 %] | last window | search |")
-    w("|---|---|---|---|---|---|---|---|")
+    w("| kind | length | floor | ceiling | score | kept [95 %] | last window | search | search, top 4 |")
+    w("|---|---|---|---|---|---|---|---|---|")
     for kind in KINDS:
         for L in lengths:
             sel = [r for r in q if r["kind"] == kind and r["length"] == L]
@@ -211,7 +215,7 @@ def main() -> None:
             om = (lambda m: pct(np.mean([r["first_right"] for r in o if r["mode"] == m and "first_right" in r]))
                   if any(r["mode"] == m and "first_right" in r for r in o) else "—")
             w(f"| {NAMES[kind]} | {L_name(L)} | {pct(mean(fl))} | {pct(mean(ce))} | {pct(mean(sc))} | "
-              f"{cell_share(v, ci)} | {om('last')} | {om('bm25')} |")
+              f"{cell_share(v, ci)} | {om('last')} | {om('bm25')} | {om('bm25top4')} |")
     w("")
 
     # ---- d: which of the vault's codes the model gives
@@ -221,8 +225,8 @@ def main() -> None:
           "code; earlier = one of the three older codes of the same vault; none = neither. By chance with no "
           "evidence: latest 11 %, earlier 33 %. Picking among the four codes at random: latest 25 %, earlier 75 %.\n")
         w("| length | items | floor: latest / earlier / none | ceiling | score | last window (score) | "
-          "search (score) |")
-        w("|---|---|---|---|---|---|---|")
+          "search (score) | search, top 4 (score) |")
+        w("|---|---|---|---|---|---|---|---|")
         for L in lengths:
             def cell(sel):
                 if not sel:
@@ -235,9 +239,9 @@ def main() -> None:
                 continue
             texts = {r["text"] for r in mine["score"]}
             o = {m: [r for r in opp if r["length"] == L and r.get("mode") == m and r["ref"] == "score"
-                     and r["text"] in texts and "pick" in r] for m in ("last", "bm25")}
+                     and r["text"] in texts and "pick" in r] for m in ("last", "bm25", "bm25top4")}
             w(f"| {L_name(L)} | {len(mine['score'])} | {cell(mine['floor'])} | {cell(mine['ceiling'])} | "
-              f"{cell(mine['score'])} | {cell(o['last'])} | {cell(o['bm25'])} |")
+              f"{cell(mine['score'])} | {cell(o['last'])} | {cell(o['bm25'])} | {cell(o['bm25top4'])} |")
         w("")
 
     # ---- depth x length, exact kinds pooled

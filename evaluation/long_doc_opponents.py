@@ -7,6 +7,10 @@ the text is then re-tokenized, as scripts/e41_long_needle_hf.py does) answers th
   bm25     the same model given the passages a plain word-match search (Okapi BM25 over 128-token passages of the
            text, the question as the query) ranks highest, in text order, as many as fit its window beside the near
            text and the question: the honest rival at 10M, since search costs nothing per token of text.
+  bm25top4 the usual retrieval setup: only the 4 best passages (512 tokens), the best nearest the question. Filling
+           the window (bm25) also brings in every planted line that shares the question's template words (38 of
+           the 40 "special magic number" lines for a literal question at 512k): the right passage ranks first,
+           and the reader must then pick it among look-alikes. --top sets the 4.
 Each with the three reference points of our model (floor: the clean text; ceiling: the evidence in the near text;
 score: the planted text), scored teacher-forced in the opponent's own tokens. The gist kinds (g_next, g_loss) are
 asked with the last window only (search has no query for them): the contiguous tokens before each passage, all of
@@ -80,7 +84,8 @@ def main() -> None:
     ap.add_argument("--sets", required=True, help="comma-separated set folders (evaluation/long_doc_questions.py build)")
     ap.add_argument("--window", type=int, default=0, help="tokens the model may see (0: its max_position_embeddings)")
     ap.add_argument("--passage", type=int, default=128)
-    ap.add_argument("--modes", default="last,bm25")
+    ap.add_argument("--modes", default="last,bm25,bm25top", help="bm25top: the --top best passages only")
+    ap.add_argument("--top", type=int, default=4)
     ap.add_argument("--refs", default="floor,ceiling,score")
     ap.add_argument("--gist", action="store_true", help="also the gist kinds (its last window)")
     ap.add_argument("--dtype", default="bfloat16")
@@ -157,6 +162,7 @@ def main() -> None:
                 mask = [int(any(ch.isdigit() for ch in tok.decode([t]))) for t in ans]
                 for mode in a.modes.split(","):
                     t0 = time.time()
+                    name = f"bm25top{a.top}" if mode == "bm25top" else mode
                     room = W - len(near_q) - len(ans) - 1
                     if mode == "last":
                         head = heads[ref]
@@ -165,13 +171,14 @@ def main() -> None:
                     else:
                         cut, bm = index["planted" if ref == "score" else "clean"]
                         picked, used = [], 0
-                        for i in bm.top(question_text, 4 * room // a.passage + 8):
+                        for i in bm.top(question_text, a.top if mode == "bm25top" else 4 * room // a.passage + 8):
                             if used + len(cut[i]) > room:
                                 break
                             picked.append(i)
                             used += len(cut[i])
                         ctx = []
-                        for i in sorted(picked):
+                        # bm25: in text order; bm25top: by rank, the best last (nearest the question)
+                        for i in (picked[::-1] if mode == "bm25top" else sorted(picked)):
                             ctx += ids_of(cut[i])
                         ctx = ctx[-room:] + near_q
                         found = sum(1 for at, ev in zip(it["ev_at"], it["ev_ids"])
@@ -179,9 +186,9 @@ def main() -> None:
                             if ref == "score" else None
                     sc = score(ctx, ans, mask)
                     r = {"text": meta["text"], "length": L, "qid": it["qid"], "kind": it["kind"], "depth": it["depth"],
-                         "ref": ref, "model": a.model, "mode": mode, "seen": len(ctx) + len(ans), **sc,
+                         "ref": ref, "model": a.model, "mode": name, "seen": len(ctx) + len(ans), **sc,
                          "q_s": round(time.time() - t0, 3)}
-                    if mode == "bm25" and ref == "score":
+                    if mode != "last" and ref == "score":
                         r["evidence_retrieved"] = found
                         r["evidence_total"] = len(it["ev_ids"])
                     rows.append(r)
