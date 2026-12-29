@@ -163,3 +163,15 @@ def test_bm25_finds_the_key():
     top = bm.top("List every parcel number held in locker Varnok.", 2)
     assert passages[top[0]].startswith("Locker Varnok")
     assert "the" not in words("The house")
+
+
+def test_a_rerun_finds_the_gist_rows_it_already_wrote():
+    s = {"meta": {"text": "a", "length": 8}, "gist": {"next": [{}, {}]}}
+    ps = {"meta": {"text": "b", "length": 8}, "gist": {"next": [{}]}}
+    own, swapped = ("a", 8, "g_loss", "own", "a"), ("b", 8, "g_loss", "swapped", "a")
+    kinds = {"g_next", "g_loss"}
+    assert not ldq.gist_done(set(), s, ps, kinds)
+    assert not ldq.gist_done({own}, s, ps, kinds)
+    assert ldq.gist_done({own, swapped}, s, ps, kinds)
+    assert ldq.gist_done({own}, s, None, kinds)
+    assert ldq.gist_done({("a", 8, "g_next-001", "own", "a")}, s, None, {"g_next"})

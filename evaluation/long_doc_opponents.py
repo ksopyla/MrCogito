@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -28,7 +29,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
-import torch
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")  # before torch, as in the runner
+import torch  # noqa: E402
 
 STOP = set("""a an the and or of to in on at by for from with as is are was were be been being it its this that these
 those which who whom what when where why how there here i you he she we they them his her our your their my me us do does

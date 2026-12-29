@@ -36,10 +36,15 @@ import contextlib
 import hashlib
 import json
 import math
+import os
 import random
 import sys
 import time
 from pathlib import Path
+
+# asking from a 4M kept state peaks at ~20 GB of a 24 GB card; without growable segments the allocator's
+# fragmentation (3.2 GB reserved, unused) ran one 4M run out of memory. Set before torch is imported.
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import numpy as np
 
@@ -311,6 +316,19 @@ def gist_rows(model, sess: Session, s: dict, ref: str, kinds: set) -> list[dict]
     return out
 
 
+def gist_done(done: set, s: dict, ps: dict | None, kinds: set) -> bool:
+    """True when a rerun already holds the gist rows of `s` (own) and of its partner (swapped): each set's
+    last gist row (g_loss, else its last g_next) is in `done`."""
+    def last(x: dict) -> str:
+        return "g_loss" if "g_loss" in kinds else f"g_next-{len(x['gist']['next']) - 1:03d}"
+
+    t, L = s["meta"]["text"], s["meta"]["length"]
+    ok = (t, L, last(s), "own", t) in done
+    if ps is not None:
+        ok = ok and (ps["meta"]["text"], L, last(ps), "swapped", t) in done
+    return ok
+
+
 def cmd_run(a) -> None:
     import torch
 
@@ -345,8 +363,10 @@ def cmd_run(a) -> None:
         tag = f"{meta['text']}_{L}_{a.dtype}{'' if not a.reference_read else '_ref'}"
         for phase in ("clean", "planted"):
             want = [r for r in refs if (r in ("floor", "ceiling")) == (phase == "clean")]
-            gist_here = phase == "clean" and any(k in kinds for k in qb.GIST_KINDS)
-            if not want and not gist_here:
+            gist_here = phase == "clean" and any(k in kinds for k in qb.GIST_KINDS) and not gist_done(
+                done, s, load_set(partner) if partner is not None else None, kinds)
+            want = [r for r in want if any((meta["text"], L, it["qid"], r, meta["text"]) not in done for it in items)]
+            if not want and not gist_here:  # a rerun: nothing left for this phase, so no read
                 continue
             ids = s["clean"][:P] if phase == "clean" else s["planted"]
             sess = Session(model, ids, room, sess_dir / f"{tag}_{phase}.pt" if sess_dir else None)
