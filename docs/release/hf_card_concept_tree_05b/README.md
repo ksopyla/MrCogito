@@ -85,7 +85,7 @@ the **carry** (each later pass of the looped reading layer also reads the places
 switch on the 140M model) and a **thinking loop** (the upper 8 layers run T times with shared weights, T drawn from
 1–3 in training, 2 by default). Past its 256k-token training rows one test-time change remains, the length scale (How
 to use). The data differ, so comparisons with the 140M model are not controlled: against it, the seven standard tests
-+9.3 points, GSM8K 1.0 → 42.2 %, WikiText 0.082 bits per byte better, RULER +0.13, long documents better; grammar level.
++9.3 points, GSM8K 1.0 → 42.2 %, WikiText 0.082 bits per byte better, RULER +0.10–0.14, long documents better; grammar level.
 
 ## Highlights
 
@@ -108,7 +108,7 @@ to use). The data differ, so comparisons with the 140M model are not controlled:
   is better; scale below): 0.023 better than concept-tree-140m-66.1bt (on 91 % of the documents) and Granite 4.0
   350M (0.776), 0.052 better than Gemma 3 270M; Qwen3-0.6B-Base (0.732, its 32k window) and Qwen3.5-0.8B-Base
   (0.711) lead.
-- **One line to load** (`trust_remote_code=True`), matching our evaluation code (WikiText 0.839218 against 0.839227
+- **One line to load** (`trust_remote_code=True`), matching our evaluation code (WikiText 0.839218 against 0.839199
   bits per byte); every training source is a public Hugging Face dataset, every number has its raw file here.
 
 <p align="center"><img src="figures/far_read.png" width="760" alt="Digits of a planted number right against the length of the text, 512k to 10M tokens. This model stays at 100 % to 2M, 89 % at 4M and 86 % at 10M; concept-tree-140m-66.1bt with its carry switched on 98–100 % to 2M, 86 % at 4M and 89 % at 10M; Qwen3.5-0.8B-Base falls from 55 % at 512k to 11 % at 2M; Olmicro-810M with a test-time length scale stays near 30 % to 1M and falls to 11 % at 4M; Qwen3-0.6B-Base falls past its 32k window."></p>
@@ -119,8 +119,8 @@ to use). The data differ, so comparisons with the 140M model are not controlled:
 
 One harness, run by us ([dates and machines](EVALUATION.md#harness-and-settings)): EleutherAI's lm-evaluation-harness
 0.4.11, each model in bf16, all test items unless a count is given. Sizes are parameters; training tokens as each card
-states them. Accuracy in %, higher is better; best under 1B in **bold** (SmolLM3-3B is the upper reference). "…" =
-measured later (`PENDING.md`); "—" = not measured or past the model's reach.
+states them. Accuracy in %, higher is better; best under 1B in **bold** (SmolLM3-3B is the upper reference); "—" = not
+measured or past the model's reach.
 
 | Test | Guessing | **this model** · 0.49B · 127B | concept-tree-140m-66.1bt · 0.14B · 66B | SmolLM2-360M · 0.36B · 4T | Olmicro-450M · 0.45B · 954B | Qwen2.5-0.5B · 0.49B · 18T | Qwen3-0.6B-Base · 0.60B · 36T | Qwen3.5-0.8B-Base · 0.75B · ¹ | Olmicro-810M · 0.81B · 1.6T | SmolLM3-3B · 3.1B · 11.2T |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -133,8 +133,8 @@ measured later (`PENDING.md`); "—" = not measured or past the model's reach.
 | Last word of a passage (LAMBADA) | ≈0 | 46.1 | 36.4 | 53.3 | 47.6 | 51.8 | 53.7 | 50.8 | **56.2** | 69.8 |
 | Pronoun resolution (WinoGrande) | 50 | 55.8 | 50.8 | 58.8 | 55.6 | 56.8 | 58.6 | **60.1** | 59.7 | 67.9 |
 | **Mean of the 7 tasks above** | 28.6 | 57.46 | 48.13 | 61.96 | 58.85 | 58.75 | 60.50 | 62.46 | **64.33** | 73.19 |
-| Grammar (BLiMP, 67 sets) | 50 | 80.28 | 80.47 | … | … | … | **82.06** | 81.22 | … | … |
-| Wikipedia text (WikiText-2), bits per byte ↓ | — | 0.839 | 0.921 | **0.766** | … | … | 0.789 | 0.797 | … | … |
+| Grammar (BLiMP, 67 sets) | 50 | 80.28 | 80.47 | 81.63 | 83.23 | 82.43 | 82.06 | 81.22 | **84.86** | 81.38 ⁹ |
+| Wikipedia text (WikiText-2), bits per byte ↓ | — | 0.839 | 0.921 | 0.766 | 0.794 | 0.803 | 0.789 | 0.797 | **0.747** | 0.632 |
 | Yes/no questions on a passage (BoolQ) | 50 | 59.8 | 52.8 | — | — | — | **69.5** | — | — | — |
 | **Knowledge and reasoning, few-shot** | | | | | | | | | | |
 | Knowledge, 57 subjects (MMLU, 5-shot) | 25 | 29.1 | 25.8 | 25.2 | 41.6 | 47.5 | **52.5** | 48.3 | 48.9 | 61.5 |
@@ -145,14 +145,14 @@ measured later (`PENDING.md`); "—" = not measured or past the model's reach.
 | School maths (GSM8K, 8-shot) | 0 | 42.2 | 1.0 | 4.2 | 28.8 | 36.8 | **55.3** | 36.4 | 40.8 | 67.7 |
 | Competition maths (MATH-500, 4-shot) ⁴ | 0 | 19.4 | 3.4 | 4.8 | 12.2 | 16.6 | **30.6** | 21.4 | 16.4 | 37.6 |
 | Python from a description (MBPP, 3-shot) | 0 | 21.6 | 1.2 | 19.2 | 20.4 | 29.4 | **39.4** | 24.8 | 26.2 | 50.4 |
-| Python from a docstring (HumanEval): stock prompt / no final newline ⁵ | 0 | 4.9 / … | 0.0 / — | 0.0 / 12.2 | 16.5 / 8.5 | 28.7 / 2.4 | **28.7 / 29.9** | 21.3 / 21.3 | 17.7 / 9.8 | 36.6 / 22.6 |
-| Predict a program's output (CRUXEval-O) | ≈0 | … | — | 19.5 | 19.5 | 21.8 | **26.5** | 25.2 | 21.8 | 35.2 |
+| Python from a docstring (HumanEval): stock prompt / no final newline ⁵ | 0 | 4.9 / 23.8 | 0.0 / — | 0.0 / 12.2 | 16.5 / 8.5 | 28.7 / 2.4 | **28.7 / 29.9** | 21.3 / 21.3 | 17.7 / 9.8 | 36.6 / 22.6 |
+| Predict a program's output (CRUXEval-O) | ≈0 | 23.0 | — | 19.5 | 19.5 | 21.8 | **26.5** | 25.2 | 21.8 | 35.2 |
 | **Tool calls** | | | | | | | | | | |
 | Write the right function call (BFCL simple) ⁶ | 0 | 0.25 | — | 61.0 | 49.8 | 42.0 | 79.0 | **81.0** | 41.0 | 87.2 |
 | Call a tool, ask, or decline (When2Call) ⁷ | ≈36 | 68.1 | — | 40.2 | — | — | 36.0 | — | — | — |
 | **Long context** | | | | | | | | | | |
 | RULER at 32k, the 5 needle tasks (0–1) | ≈0 | 0.902 | 0.776 | — | — | — | 0.856 | **0.956** | — | — |
-| RULER at 16k, all 13 tasks (0–1) | ≈0 | 0.623 | 0.489 | — | — | — | 0.679 | **0.790** | — | — |
+| RULER, all 13 tasks, at 16k / 32k (0–1) | ≈0 | 0.623 / 0.611 | 0.489 / 0.468 | — | — | — | 0.679 / 0.597 | **0.790 / 0.766** | — | — |
 | Long documents, bits per byte ↓ (most context read) | — | 0.753 (61k) | 0.776 (61k) | — | — | — | 0.732 (32k) | **0.711** (61k) | — | — |
 | A planted number at 1M tokens, digits right of 56 ⁸ | ≈6 | **56** | 55 | — | — | — | 1 | 15 | 18 | — |
 | A planted number at 4M tokens, digits right of 56 ⁸ | ≈6 | **50** | 48 | — | — | — | — | — | 6 | — |
@@ -167,7 +167,7 @@ others points. ⁶ 400 questions, the call parsed and matched field by field; Qw
 with a parser that also reads calls whose tags the tokenizer dropped (Qwen3-0.6B-Base's stock parse: 7.0). ⁷ 3,652 multiple-choice items; this model trained on When2Call's training split
 (0.02 % of the main stage, 0.15 % of the 16k stage), the others did not. ⁸ 8 texts; this model with the length scale,
 concept-tree-140m-66.1bt with the scale and its carry, the Qwen models their last 32k or 262k tokens, Olmicro-810M
-the whole text with a test-time length scale (1 at 1M without it).
+the whole text with a test-time length scale (1 at 1M without it). ⁹ With `<|begin_of_text|>` before each sentence, the start token its generation settings name; the harness's default for a tokenizer without one (end-of-text) gives 69.64 ([check](EVALUATION.md#standard-benchmarks)).
 
 **What "bits per byte" means.** The bits a model needs, on average, to store each byte (about one character) of text
 it has not seen, using its own predictions: 0 would be perfect prediction, 8 is plain text with no prediction, lower is
@@ -211,9 +211,9 @@ reads window by window with every earlier token still readable. More rows: [EVAL
   ≈6.6M tokens before the question) are not given whole. At 512k one reply began with a colon (all 56 digits right).
 - **Cost:** a 4M text ≈63 minutes and 20.3 GB on one RTX 3090; 10M ≈6.1 hours and 43.0 GB on one 48 GB NVIDIA L40S.
 
-**RULER** at 16k (13 tasks, 100 prompts each, 0 to 1; not zero-shot for our models, whose training had lookups of a
-similar shape): **0.623**; Qwen3-0.6B-Base 0.679, Qwen3.5-0.8B-Base 0.790, concept-tree-140m-66.1bt 0.489. Level with
-Qwen3-0.6B-Base on five of six task families, far behind on chains of variables (0.02 against 0.74; [per task](EVALUATION.md#ruler)).
+**RULER**, all 13 tasks (not zero-shot for our models: similar lookups in training), 4k → 8k → 16k → 32k: **0.711 →
+0.671 → 0.623 → 0.611**, a loss of 0.10 like Qwen3.5-0.8B-Base's (0.868 → 0.766); Qwen3-0.6B-Base loses 0.24 (0.835 →
+0.597). Chains of variables stay near zero (≤ 0.05 against 0.61–0.92; [per task](EVALUATION.md#ruler)).
 
 ## Data efficiency
 

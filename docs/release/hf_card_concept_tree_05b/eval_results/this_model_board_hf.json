@@ -10,7 +10,7 @@
  "num_fewshot": 0,
  "limit": null,
  "max_length": 2048,
- "elapsed_s": 535.7802052497864,
+ "elapsed_s": 534.2612805366516,
  "results": {
   "arc_easy": {
    "alias": "arc_easy",
@@ -361,11 +361,11 @@
   },
   "wikitext": {
    "alias": "wikitext",
-   "word_perplexity,none": 22.43568342168945,
+   "word_perplexity,none": 22.433355326180095,
    "word_perplexity_stderr,none": "N/A",
-   "byte_perplexity,none": 1.7890908833871837,
+   "byte_perplexity,none": 1.7890561645294714,
    "byte_perplexity_stderr,none": "N/A",
-   "bits_per_byte,none": 0.8392266762001341,
+   "bits_per_byte,none": 0.8391986791820251,
    "bits_per_byte_stderr,none": "N/A"
   }
  },
@@ -743,7 +743,7 @@
  "tiny_ml_board": {
   "blimp": 80.28208955223882,
   "arc": 63.089225589225585,
-  "wiki": 1.7890908833871837,
+  "wiki": 1.7890561645294714,
   "params": 489783396,
   "wiki_score": 100.0,
   "overall": 81.12377171382147,

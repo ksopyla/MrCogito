@@ -1,0 +1,58 @@
+{
+ "tag": "e42-long-256k_tools",
+ "model_kind": "perceiver_ar",
+ "model": "<local path>",
+ "tasks": [
+  "cruxeval_o",
+  "humaneval_nl"
+ ],
+ "num_fewshot": 0,
+ "limit": null,
+ "max_length": 2048,
+ "elapsed_s": 347.7696256637573,
+ "results": {
+  "cruxeval_o": {
+   "alias": "cruxeval_o",
+   "pass@1,none": 0.23,
+   "pass@1_stderr,none": 0.014887983915942133
+  },
+  "humaneval_nl": {
+   "alias": "humaneval_nl",
+   "pass@1,none": 0.23780487804878048,
+   "pass@1_stderr,none": 0.0333464540866534
+  }
+ },
+ "versions": {
+  "cruxeval_o": 1.0,
+  "humaneval_nl": 1.0
+ },
+ "n_samples": {
+  "humaneval_nl": {
+   "original": 164,
+   "effective": 164
+  },
+  "cruxeval_o": {
+   "original": 800,
+   "effective": 800
+  }
+ },
+ "lm_eval_config": {
+  "model": "<local path>",
+  "model_args": null,
+  "model_num_parameters": 489783396,
+  "model_dtype": "torch.bfloat16",
+  "model_revision": "main",
+  "model_sha": "",
+  "batch_size": null,
+  "batch_sizes": [],
+  "device": null,
+  "use_cache": null,
+  "limit": null,
+  "bootstrap_iters": 100000,
+  "gen_kwargs": null,
+  "random_seed": 1234,
+  "numpy_seed": 1234,
+  "torch_seed": 1234,
+  "fewshot_seed": 1234
+ }
+}

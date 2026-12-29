@@ -4,8 +4,7 @@ The method and the full tables behind the [model card](README.md). Every number 
 repository (`eval_results/`, `long_context/`, `ruler/`, `far_read/`, `samples/`, `references/`), and
 `figures/make_figures.py` draws the card's figures from those files. This model's files are named `this_model_*`
 (or carry no prefix in `long_context/` and `ruler/`); concept-tree-140m-66.1bt's carry `ct66_`;
-full-attention-140m-11.5bt's `fa_`; the reference models' `ref_` or sit in `references/`. Items still running are
-marked **pending** and listed in `PENDING.md`.
+full-attention-140m-11.5bt's `fa_`; the reference models' `ref_` or sit in `references/`.
 
 ## Contents
 1. [Harness and settings](#harness-and-settings)
@@ -30,7 +29,7 @@ marked **pending** and listed in `PENDING.md`.
 ## Harness and settings
 
 - **Machine:** one NVIDIA RTX 3090 (24 GB) per job for every test of this model, 2026-12-27 03:57 UTC to
-  2026-12-28 (benchmarks, long documents, RULER 16k and 32k, planted numbers to 4M, samples); the 10M planted numbers
+  2026-12-28 23:14 UTC (benchmarks, long documents, RULER 4k to 32k, planted numbers to 4M, samples); the 10M planted numbers
   on four 48 GB NVIDIA L40S cards, one text each. Reference models: RTX 3090 and L40S cards, 2026-11-18 to 2026-12-28
   (dates per model under [Reference models](#reference-models)).
 - **Harness:** EleutherAI lm-evaluation-harness 0.4.11, bf16 for every model (each was trained in bf16). This model
@@ -50,14 +49,16 @@ marked **pending** and listed in `PENDING.md`.
 ## Loading with from_pretrained
 
 The release folder was exported from commit [`dcb0d9be`](https://github.com/ksopyla/MrCogito/tree/dcb0d9be)
-(2026-12-28 21:02 UTC) and its board tests rerun through lm-eval's stock `hf` model, loading the folder with
-`AutoModelForCausalLM.from_pretrained(..., trust_remote_code=True)` (`eval_results/this_model_board_hf.json`):
+and its board tests rerun through lm-eval's stock `hf` model on an export of the same weights from
+[`c2d2da22`](https://github.com/ksopyla/MrCogito/tree/c2d2da22) (2026-12-29; the commits in between change only the
+experiment log), loading the folder with `AutoModelForCausalLM.from_pretrained(..., trust_remote_code=True)`
+(`eval_results/this_model_board_hf.json`):
 
 | Test | our evaluation code | stock `hf` loader |
 |---|---:|---:|
-| WikiText-2 bits per byte | 0.839218 | 0.839227 |
-| WikiText-2 byte perplexity | 1.78908 | 1.78909 |
-| WikiText-2 word perplexity | 22.4349 | 22.4357 |
+| WikiText-2 bits per byte | 0.839218 | 0.839199 |
+| WikiText-2 byte perplexity | 1.78908 | 1.78906 |
+| WikiText-2 word perplexity | 22.4349 | 22.4334 |
 | BLiMP (67 sets) | 80.2821 | 80.2821 |
 | ARC-Easy acc / acc_norm | 63.0892 / 61.1532 | 63.0892 / 61.1532 |
 
@@ -97,23 +98,35 @@ LAMBADA 0.7, WinoGrande 1.4 points.
 
 **Board tests** (`eval_results/*_board.json`; max length 2,048):
 
-| Test | **this model** | concept-tree-140m-66.1bt | Qwen3-0.6B-Base | Qwen3.5-0.8B-Base |
-|---|---:|---:|---:|---:|
-| BLiMP, 67 sets (acc) | 80.28 | 80.47 | 82.06 | 81.22 |
-| WikiText-2 bits per byte ↓ | 0.839 | 0.921 | 0.789 | 0.797 |
-| WikiText-2 word perplexity ↓ | 22.43 | 30.42 | 18.66 | 19.22 |
-| ARC-Easy acc (board run) | 63.09 | 53.79 | 65.36 | 70.50 |
+| Test | **this model** | concept-tree-140m-66.1bt | SmolLM2-360M | Olmicro-450M | Qwen2.5-0.5B | Qwen3-0.6B-Base | Qwen3.5-0.8B-Base | Olmicro-810M | SmolLM3-3B |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BLiMP, 67 sets (acc) | 80.28 | 80.47 | 81.63 | 83.23 | 82.43 | 82.06 | 81.22 | 84.86 | 81.38 (69.64) |
+| WikiText-2 bits per byte ↓ | 0.839 | 0.921 | 0.766 | 0.794 | 0.803 | 0.789 | 0.797 | 0.747 | 0.632 |
+| WikiText-2 word perplexity ↓ | 22.43 | 30.42 | 17.11 | 19.00 | 19.63 | 18.66 | 19.22 | 15.93 | 10.42 |
+| ARC-Easy acc (board run) | 63.09 | 53.79 | 70.16 | 66.54 | 64.48 | 65.36 | 70.50 | 73.65 | 78.66 |
 
 The board's ARC-Easy (63.09) differs from the core-7 run's (63.30): separate runs, batched differently (left padding
-moves the block edges); the card uses the core-7 run. SmolLM2-360M's WikiText-2 comes from its core-7 run (same
-settings, max length 2,048): 0.766 bits per byte, word perplexity 17.11, the best measured so far. Its BLiMP,
-and BLiMP and WikiText for Olmicro-450M, Qwen2.5-0.5B, Olmicro-810M and SmolLM3-3B: **pending**.
+moves the block edges); the card uses the core-7 run. The five references from SmolLM2-360M to SmolLM3-3B:
+`references/board/<model>_board.json` (2026-12-28/29, stock `hf` model, bf16); SmolLM2-360M's WikiText-2 equals its
+core-7 run's (0.766 bits per byte, word perplexity 17.11).
+
+- **SmolLM3-3B's BLiMP and the start token.** BLiMP scores each sentence alone, so its first word is scored after the
+  token the harness puts first: the tokenizer's start token, or its end-of-text token when it has none. SmolLM3-3B's
+  tokenizer has none, and with end-of-text first it scores 69.64, below every model here; it fails the sets whose two
+  sentences differ in the first word (`superlative_quantifiers_2` 28.2, `only_npi_licensor_present` 36.7). With
+  `<|begin_of_text|>` first, the start token its `generation_config.json` names: 81.38
+  (`references/board/smollm3-3b_blimp_begin_of_text.json`, `blimp_prefix.py`). A check on 200 pairs of three sets
+  (`blimp_start_check.py`, `blimp_start_check.json`): the same in fp32 (`superlative_quantifiers_2` 24.0 → 87.5 in
+  fp32, 24.0 → 87.0 in bf16), and SmolLM2-360M, whose tokenizer has a start token, moves by at most 7.5 points with
+  none. The card shows 81.38. Its WikiText-2 (long text, the start token only before the first window) is unchanged.
 
 ## Knowledge, maths and code
 
 This model, `eval_results/tier/*.json` (each file carries its protocol); the references from
 `references/comparison_tier_rows.csv` (concept-tree-140m-66.1bt, Qwen3-0.6B-Base, Qwen3.5-0.8B-Base,
 2026-12-22/23), `references/store.csv` and `references/runs/` (the others, 2026-12-26/27), same harness and settings.
+HumanEval without its final newline and CRUXEval-O: `eval_results/this_model_tools.json` (2026-12-28, lm-eval 0.4.11,
+bf16, batch 16), replies in `eval_results/tier/humaneval_nl_replies.jsonl` and `cruxeval_o_replies.jsonl`.
 
 | Test | protocol | items | **this model** (± s.e.) | guessing |
 |---|---|---:|---:|---:|
@@ -128,8 +141,8 @@ This model, `eval_results/tier/*.json` (each file carries its protocol); the ref
 | MATH, all 5,000 (math_verify; exact match 10.22) | 4-shot (Minerva), up to 256 tokens | 5,000 | 18.42 ± 0.53 | 0 |
 | MBPP | 3-shot, pass@1, up to 256 tokens | 500 | 21.6 ± 1.8 | 0 |
 | HumanEval, stock prompt | 0-shot, pass@1, up to 1,024 tokens | 164 | 4.88 ± 1.69 | 0 |
-| HumanEval, no final newline | 0-shot, pass@1 | 164 | **pending** | 0 |
-| CRUXEval-O | 0-shot, pass@1 | 800 | **pending** | ≈0 |
+| HumanEval, no final newline | 0-shot, pass@1 | 164 | 23.78 ± 3.33 | 0 |
+| CRUXEval-O | 0-shot, pass@1 | 800 | 23.00 ± 1.49 | ≈0 |
 
 - **Unanswered replies:** 147 of the 540 step-by-step BIG-Bench Hard replies (27 %) and 39 of the 280 MMLU-Pro replies
   (14 %) state no answer the harness can read; they count as wrong.
@@ -261,17 +274,24 @@ Each model with the most of the document it can take, against this model with th
 Training tokens as each card states them: SmolLM2-135M ≈2T, Gemma 3 270M 6T, Granite 4.0 350M ≈15T, LFM2.5-350M 28T,
 Qwen3-0.6B-Base 36T, Qwen3.5-0.8B-Base not stated. Our models trained on other documents of the same five sources;
 the others may have seen these very documents. Scale: gzip -9 needs 2.49 bits per byte on the same targets, xz -9e
-1.97, bzip2 -9 1.77. The 16k-token documents (120 of them): **pending** for this model.
+1.97, bzip2 -9 1.77. The 120 held-out 16k-token documents are scored in our own tokens only (next section): 0.7414
+bits per byte for this model, 0.7702 for concept-tree-140m-66.1bt.
 
 ## Our own long-context tests
 
 `evaluation/long_context_use.py` on the same held-out documents in our own tokens: mean loss in nats per token on
-the last 4,096 tokens of 64k and 128k spans (lower is better), and how much it changes when the context is cut to the
+the last 4,096 tokens of 16k, 64k and 128k spans (lower is better), and how much it changes when the context is cut to the
 last 1k, 4k, 16k or 61k tokens, when the far read is switched off (the window alone), when the summaries are switched
 off (the window and the opened tokens only), when the far past is read through the summaries alone (nothing opened),
 and when the far past comes from another document of the same source (the own last 4k kept). Positive = worse than
 the whole span. `python long_context/summarise.py <file>` prints the per-source detail;
 `python long_context/paired.py <file> ct66_<file>` the paired differences.
+
+**At 16k** (120 documents, 24 from each source; 12,287 tokens of full context): whole span 2.003 nats per token,
+0.7414 bits per byte (concept-tree-140m-66.1bt 2.079 and 0.7702); cut to 4k +0.036 [+0.029, +0.043]; cut to 1k
++0.081 [+0.068, +0.095] (97 % of documents worse); another document's far past +0.045 [+0.038, +0.053] (97 %); far
+read off +0.230 [+0.187, +0.278]; summaries off +0.019 [+0.017, +0.020]; summaries only +0.097 [+0.079, +0.117]
+(concept-tree-140m-66.1bt +0.084). Files: `long_context/real_docs_16k.json`, `ct66_real_docs_16k.json`.
 
 **At 64k** (55 documents; whole span 2.171 nats per token, 0.7504 bits per byte):
 
@@ -300,11 +320,12 @@ the whole span. `python long_context/summarise.py <file>` prints the per-source 
 | another document's far past (14 documents) | — | +0.062 [+0.035, +0.091] | 86 % | +0.075 |
 
 - **The summaries' share.** Reading the far past through the summaries alone keeps 1 − (summaries only ÷ far read
-  off) of what the far read is worth: 46 % [42, 50] at 64k and 42 % [33, 50] at 128k; concept-tree-140m-66.1bt 58 %
-  [53, 62] and 55 % [47, 62]. This model leans more on the opened tokens.
+  off) of what the far read is worth: 58 % [56, 59] at 16k, 46 % [41, 51] at 64k and 42 % [33, 50] at 128k;
+  concept-tree-140m-66.1bt 66 % [64, 68], 58 % [53, 62] and 55 % [47, 62]. This model leans more on the opened tokens.
 - **Against concept-tree-140m-66.1bt, paired by document** (this model minus the 140M model, nats per token): whole
-  span −0.067 [−0.080, −0.053] at 64k (this model better on 91 % of documents) and −0.083 [−0.114, −0.053] at 128k
-  (93 %); every variant is better, by 0.045 (summaries only) to 0.084 (far read off) at 64k.
+  span −0.076 [−0.085, −0.066] at 16k (this model better on 92 % of documents), −0.067 [−0.080, −0.053] at 64k (91 %)
+  and −0.083 [−0.114, −0.053] at 128k (93 %); every variant is better, by 0.062 (summaries only) to 0.092 (far read
+  off) at 16k and by 0.045 to 0.084 at 64k.
 - **At 128k** the whole document scores the same as its last 61k on these 15 documents.
 
 ## RULER
@@ -322,23 +343,50 @@ their training included planted-fact lookups of a similar shape (different templ
 | Copy a long ID (`niah_single_3`) | 0.94 | 0.29 | 0.03 | 0.99 | 1.00 | 0.92 | 0.40 | 0.05 | 1.00 | 1.00 |
 | One key among distractors (`niah_multikey_1`) | 0.92 | 0.85 | 0.38 | 0.81 | 0.95 | 0.98 | 0.67 | 0.26 | 0.75 | 0.94 |
 | One pair among many alike (`niah_multikey_2`) | 0.62 | 0.82 | 0.25 | 0.54 | 0.99 | 0.61 | 0.81 | 0.06 | 0.53 | 0.84 |
-| Long-ID keys (`niah_multikey_3`) | 0.27 | 0.10 | 0.05 | 0.42 | 0.92 | … | 0.17 | 0.02 | 0.08 | 0.91 |
-| Several values for one key (`niah_multivalue`) | 0.85 | 0.65 | 0.15 | 0.73 | 0.83 | … | 0.57 | 0.11 | 0.65 | 0.88 |
-| Several keys at once (`niah_multiquery`) | 0.78 | 0.65 | 0.21 | 0.89 | 0.93 | … | 0.55 | 0.13 | 0.85 | 0.85 |
-| Follow variables (`ruler_vt`) | 0.02 | 0.02 | 0.10 | 0.74 | 0.68 | … | 0.03 | 0.02 | 0.61 | 0.76 |
-| Common words (`ruler_cwe`) | 0.43 | 0.28 | 0.03 | 0.14 | 0.26 | … | 0.20 | 0.00 | 0.08 | 0.14 |
-| Frequent words (`ruler_fwe`) | 0.45 | 0.38 | 0.02 | 0.71 | 0.80 | … | 0.32 | 0.11 | 0.53 | 0.77 |
-| Questions, SQuAD (`ruler_qa_squad`) | 0.45 | 0.16 | 0.07 | 0.49 | 0.54 | … | 0.20 | 0.07 | 0.33 | 0.51 |
-| Questions, HotpotQA (`ruler_qa_hotpot`) | 0.37 | 0.16 | 0.13 | 0.35 | 0.37 | … | 0.16 | 0.11 | 0.36 | 0.36 |
-| **Mean of 13** | **0.623** | 0.489 | 0.255 | 0.679 | 0.790 | … | 0.468 | 0.202 | 0.597 | 0.766 |
+| Long-ID keys (`niah_multikey_3`) | 0.27 | 0.10 | 0.05 | 0.42 | 0.92 | 0.22 | 0.17 | 0.02 | 0.08 | 0.91 |
+| Several values for one key (`niah_multivalue`) | 0.85 | 0.65 | 0.15 | 0.73 | 0.83 | 0.84 | 0.57 | 0.11 | 0.65 | 0.88 |
+| Several keys at once (`niah_multiquery`) | 0.78 | 0.65 | 0.21 | 0.89 | 0.93 | 0.71 | 0.55 | 0.13 | 0.85 | 0.85 |
+| Follow variables (`ruler_vt`) | 0.02 | 0.02 | 0.10 | 0.74 | 0.68 | 0.03 | 0.03 | 0.02 | 0.61 | 0.76 |
+| Common words (`ruler_cwe`) | 0.43 | 0.28 | 0.03 | 0.14 | 0.26 | 0.27 | 0.20 | 0.00 | 0.08 | 0.14 |
+| Frequent words (`ruler_fwe`) | 0.45 | 0.38 | 0.02 | 0.71 | 0.80 | 0.61 | 0.32 | 0.11 | 0.53 | 0.77 |
+| Questions, SQuAD (`ruler_qa_squad`) | 0.45 | 0.16 | 0.07 | 0.49 | 0.54 | 0.46 | 0.20 | 0.07 | 0.33 | 0.51 |
+| Questions, HotpotQA (`ruler_qa_hotpot`) | 0.37 | 0.16 | 0.13 | 0.35 | 0.37 | 0.29 | 0.16 | 0.11 | 0.36 | 0.36 |
+| **Mean of 13** | **0.623** | 0.489 | 0.255 | 0.679 | 0.790 | **0.611** | 0.468 | 0.202 | 0.597 | 0.766 |
 | **Mean of the first 5** | 0.896 | 0.792 | 0.510 | 0.868 | 0.988 | **0.902** | 0.776 | 0.410 | 0.856 | 0.956 |
 
-- **This model at 32k** ran the first five tasks (`ruler/ruler_32k_a.json`); the other eight at 32k and all 13 at 4k
-  and 8k are **pending**. The references at 4k and 8k (means of 13): concept-tree-140m-66.1bt 0.611 and 0.563,
-  full-attention-140m-11.5bt 0.459 and 0.407, Qwen3-0.6B-Base 0.835 and 0.725, Qwen3.5-0.8B-Base 0.868 and 0.827
-  (`ruler/*_4k_8k.json`).
+- **Files.** Each model's 32k run is in three parts: the first five tasks (`ruler/ruler_32k_a.json`, this model's
+  mean 0.902), `niah_multikey_3`, `niah_multiquery`, `niah_multivalue` and `ruler_vt` (`ruler_32k_b.json`, 0.451),
+  and `ruler_cwe`, `ruler_fwe`, `ruler_qa_hotpot` and `ruler_qa_squad` (`ruler_32k_c.json`, 0.409); the mean of 13
+  weighs every task once: the 13 scores average 0.6115, shown as 0.611. 4k and 8k: `ruler/*_4k_8k.json`; the
+  references' files carry the prefixes `ct66_`, `fa_`, `ref_qwen3_06b_` and `ref_qwen35_08b_`.
+
+**Mean of 13 by length** (standard error of this model's means ≈0.008):
+
+| Model | 4k | 8k | 16k | 32k | 4k → 32k |
+|---|---:|---:|---:|---:|---:|
+| **this model** | **0.711** | **0.671** | **0.623** | **0.611** | −0.099 |
+| concept-tree-140m-66.1bt | 0.611 | 0.563 | 0.489 | 0.468 | −0.144 |
+| full-attention-140m-11.5bt | 0.459 | 0.407 | 0.255 | 0.202 | −0.257 |
+| Qwen3-0.6B-Base | 0.835 | 0.725 | 0.679 | 0.597 | −0.238 |
+| Qwen3.5-0.8B-Base | 0.868 | 0.827 | 0.790 | 0.766 | −0.102 |
+
+**This model at 4k and 8k, per task** (`ruler/ruler_4k_8k.json`):
+
+| Task | 4k | 8k |
+|---|---:|---:|
+| `niah_single_1` / `niah_single_2` / `niah_single_3` | 1.00 / 1.00 / 0.95 | 1.00 / 1.00 / 0.75 |
+| `niah_multikey_1` / `niah_multikey_2` / `niah_multikey_3` | 0.95 / 0.88 / 0.47 | 0.96 / 0.77 / 0.33 |
+| `niah_multivalue` / `niah_multiquery` | 0.87 / 0.78 | 0.94 / 0.87 |
+| `ruler_vt` | 0.05 | 0.02 |
+| `ruler_cwe` / `ruler_fwe` | 0.71 / 0.63 | 0.75 / 0.52 |
+| `ruler_qa_squad` / `ruler_qa_hotpot` | 0.58 / 0.38 | 0.51 / 0.31 |
+
+- **From 4k to 32k** this model loses 0.10 of its mean of 13, as Qwen3.5-0.8B-Base does; Qwen3-0.6B-Base loses 0.24
+  and at 32k (its full window) is level with this model (0.597 against 0.611, a gap of 0.015 within noise: each mean
+  ±0.008). Qwen3-0.6B-Base leads at 4k, 8k and 16k.
 - **Following variables** stays near zero for both concept-tree models at every length, and for the full-attention
-  model of the 140M family too (0.00–0.10), so the gap to the Qwen models is not the tree read alone.
+  model of the 140M family too (0.00–0.10), so the gap to the Qwen models is not the tree read alone. 93 % of the
+  names in this model's 32k replies have three letters; RULER's variables have five.
 
 ## Planted numbers to 10M tokens
 
@@ -403,14 +451,14 @@ At 2M tokens (read once / follow-up / one step / cache memory needed): Qwen2.5-0
 Qwen3.5-0.8B-Base 616 s / 3.2 s / 38.3 ms / 24 GB; Olmicro-450M 163 s / 2.9 s / 44.2 ms / 24 GB; Olmicro-810M 324 s /
 3.0 s / 44.9 ms / 24 GB; Gemma 3 1B (`unsloth/gemma-3-1b-pt`) 224 s / 1.7 s / 16.4 ms / 8 GB. Qwen3-0.6B-Base was
 timed at 256k only (43.5 s, 28 GB of cache, 44.2 ms a step); SmolLM3-3B at 256k (65 s, 18 GB, 36.9 ms), and at 1M and
-2M its cache (72 and 144 GB) does not fit the card. The released weights' speed: **pending** (expected the same, as the
+2M its cache (72 and 144 GB) does not fit the card. The released weights' speed: not measured (expected the same, as the
 layers and the read are unchanged).
 
 ## Text samples
 
 `evaluation/sample_text.py`, 60 new tokens per prompt, start token `<|endoftext|>`; nucleus sampling (temperature 0.7,
 top-p 0.9, repetition penalty 1.1) for seeds 0, 1 and 2, and beam search (4 beams, no repeated 3-grams); all outputs
-in `samples/samples_ours.json` (2026-12-28). The card shows seed 0 of two prose prompts, unedited. The third prompt,
+in `samples/samples_ours.json` (2026-12-28, rerun with the release code on 2026-12-29: the same texts). The card shows seed 0 of two prose prompts, unedited. The third prompt,
 `def fibonacci(n):`, seed 0:
 
 ```python
@@ -452,10 +500,7 @@ store's export (one row per model, task and metric, with protocol, date and harn
 
 ## What we have not measured
 
-- **Pending (`PENDING.md`):** RULER at 4k and 8k and the last eight tasks at 32k; the 16k-token documents;
-  HumanEval without its final newline and CRUXEval-O; BLiMP for SmolLM2-360M, and BLiMP and WikiText for
-  Olmicro-450M, Qwen2.5-0.5B, Olmicro-810M and SmolLM3-3B; text samples from the final export; reading speed on the
-  released weights.
+- **On the released weights:** reading speed and memory (measured on an earlier 86B-token checkpoint, above).
 - **Not planned for this release:** a second training seed; BABILong; planted numbers below 512k (the 140M card has
   them to 256k); energy use; chat or instruction use (it is a base model).
 
