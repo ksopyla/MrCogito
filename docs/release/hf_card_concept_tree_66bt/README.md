@@ -53,7 +53,8 @@ Training on W&B: [continued pre-training](https://wandb.ai/ksopyla/MrCogito/runs
 [at 64k](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261213_041643_tree_xl_scan_rr_testread40_m120t_long),
 [256k stage](https://wandb.ai/ksopyla/MrCogito/runs/perceiver_ar_perceiver_H896L3g1s9N128_20261216_202046_tree_xl_scan_rr_testread40_m120t_long) ·
 The same model at 12.2B tokens: [concept-tree-140m-12.2bt](https://huggingface.co/Meridian21Lab/concept-tree-140m-12.2bt) ·
-Same layers and first stage: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt)
+Same layers and first stage: [concept-memory-140m-11.5bt](https://huggingface.co/Meridian21Lab/concept-memory-140m-11.5bt) ·
+The 0.49B model of the same design: [concept-tree-490m-126.9bt](https://huggingface.co/Meridian21Lab/concept-tree-490m-126.9bt)
 
 A 141.5M-parameter English base language model, trained from scratch on 66.1B tokens of public data. It keeps every
 earlier part of a document as a **tree of summaries**, our own design: each 512-token block is filed into 64 groups of
@@ -568,6 +569,8 @@ NVIDIA's terms; about half of the training tokens). See each dataset's card for 
 - 2026-12-20: planted numbers at 10M tokens (4 texts, with the carry): 25 of 28 digits, the whole number in 2 of 4;
   concept-tree-140m-12.2bt on the same texts 20 of 28 and 1 of 4 (raw files `long_context/beyond_window/far_*_10M_*`);
   the far-read table and figure run to 10M.
+- 2026-12-29: link to [concept-tree-490m-126.9bt](https://huggingface.co/Meridian21Lab/concept-tree-490m-126.9bt), the 0.49B
+  model of the same design.
 
 Krzysztof Sopyła · [ai.ksopyla.com](https://ai.ksopyla.com) · [Meridian21 Lab](https://huggingface.co/Meridian21Lab)
 · questions and errors: open a discussion on this page.
