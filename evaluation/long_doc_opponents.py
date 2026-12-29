@@ -7,7 +7,8 @@ the text is then re-tokenized, as scripts/e41_long_needle_hf.py does) answers th
   bm25     the same model given the passages a plain word-match search (Okapi BM25 over 128-token passages of the
            text, the question as the query) ranks highest, in text order, as many as fit its window beside the near
            text and the question: the honest rival at 10M, since search costs nothing per token of text.
-  bm25top4 the usual retrieval setup: only the 4 best passages (512 tokens), the best nearest the question. Filling
+  bm25top4 the usual retrieval setup: only the 4 best passages (512 tokens), placed after the near text, right
+           before the question, the best last (the layout most generous to search). Filling
            the window (bm25) also brings in every planted line that shares the question's template words (38 of
            the 40 "special magic number" lines for a literal question at 512k): the right passage ranks first,
            and the reader must then pick it among look-alikes. --top sets the 4.
@@ -177,10 +178,15 @@ def main() -> None:
                             picked.append(i)
                             used += len(cut[i])
                         ctx = []
-                        # bm25: in text order; bm25top: by rank, the best last (nearest the question)
+                        # bm25: in text order, before the near text; bm25top: by rank, the best last, between the
+                        # near text and the question
                         for i in (picked[::-1] if mode == "bm25top" else sorted(picked)):
                             ctx += ids_of(cut[i])
-                        ctx = ctx[-room:] + near_q
+                        if mode == "bm25top":
+                            nq = len(ids_of(it["q_ids"]))
+                            ctx = near_q[:-nq] + ctx[-room:] + near_q[-nq:]
+                        else:
+                            ctx = ctx[-room:] + near_q
                         found = sum(1 for at, ev in zip(it["ev_at"], it["ev_ids"])
                                     if any(i * a.passage <= at < (i + 1) * a.passage for i in picked)) \
                             if ref == "score" else None
