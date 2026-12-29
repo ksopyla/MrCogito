@@ -435,8 +435,8 @@ def how_it_reads() -> None:
 
 
 # ------------------------------------------------------------------------------------------- reading time and memory
-# (file in references/speed, chart label, this model?) — this design measured on its 86B-token checkpoint
-SPEED = [("concept_tree_490m_86b_checkpoint.jsonl", "this design", True),
+# (file in references/speed, chart label, this model?) — this model: the released weights, 2026-12-29
+SPEED = [("concept_tree_490m_final.jsonl", "this model", True),
          ("olmicro_450m.jsonl", "Olmicro-450M", False), ("gemma3_1b.jsonl", "Gemma 3 1B", False),
          ("olmicro_810m.jsonl", "Olmicro-810M", False), ("qwen35_08b.jsonl", "Qwen3.5-0.8B-Base", False),
          ("qwen25_05b.jsonl", "Qwen2.5-0.5B", False), ("qwen3_06b.jsonl", "Qwen3-0.6B-Base", False),
@@ -469,7 +469,7 @@ def need_at(rows: dict[int, dict], L: int) -> tuple[float, bool]:
 
 def speed() -> None:
     data = speed_rows()
-    L = 2097152
+    L, LM = 2097152, 8388608  # read time at 2M (every reference timed there); memory to 8M
     fig, axs = plt.subplots(1, 2, figsize=(11.6, 4.6), gridspec_kw={"width_ratios": [1.05, 1]})
     # left: time to read a 2M-token text once
     ax = axs[0]
@@ -483,8 +483,7 @@ def speed() -> None:
     for y, (label, t, mine) in zip(ys, bars):
         if t:
             ax.barh(y, t, height=0.62, color=GREEN if mine else "#b9b8b1", zorder=3)
-            ax.text(t + xmax * 0.015, y, f"{t:,.0f} s  (≈{max(1, round(t / 60))} min)" if not mine else
-                    f"{t:,.0f} s  (≈1.5 min)", va="center", fontsize=8.5, color=INK if mine else INK2,
+            ax.text(t + xmax * 0.015, y, f"{t:,.0f} s  (≈{max(1, round(t / 60))} min)", va="center", fontsize=8.5, color=INK if mine else INK2,
                     fontweight="bold" if mine else "normal")
         else:
             gb, _ = need_at(data[label], L)
@@ -513,40 +512,41 @@ def speed() -> None:
         col, lw = (GREEN, 2.6) if mine else ("#b9b8b1", 1.3)
         ax.plot([p[0] for p in pts], [p[1] for p in pts], color=col, linewidth=lw, marker="o",
                 markersize=7 if mine else 4, markeredgecolor=SURFACE, markeredgewidth=1.2, zorder=5 if mine else 3)
-        end, computed = need_at(rows, L)
-        if pts[-1][0] < L:
-            ax.plot([pts[-1][0], L], [pts[-1][1], end], color=col, linewidth=lw, linestyle=(0, (3, 2)), zorder=2)
+        end, computed = need_at(rows, LM)
+        if pts[-1][0] < LM:
+            ax.plot([pts[-1][0], LM], [pts[-1][1], end], color=col, linewidth=lw, linestyle=(0, (3, 2)), zorder=2)
         key = round(end)
         ends.setdefault(key, []).append((label, mine, computed, end))
     for gb, t in ((24, "24 GB gaming card"), (48, "48 GB card")):
         ax.axhline(gb, color=MUTED, linewidth=0.8, linestyle=(0, (2, 2)), zorder=1)
-        ax.text(L * 0.93, gb * 1.06, t, fontsize=7.5, color=MUTED, ha="right", va="bottom")
+        ax.text(1.4e6, gb * 1.06, t, fontsize=7.5, color=MUTED, ha="center", va="bottom")
     groups = sorted(ends.values(), key=lambda g: g[0][3])
-    pos = spread([math.log10(g[0][3]) for g in groups], 0.13, -1, 3)
+    pos = spread([math.log10(g[0][3]) for g in groups], 0.17, -1, 3.1)
     for g, yy in zip(groups, pos):
         names = ", ".join(x[0] for x in g)
+        sep = "  "
         if len(g) > 2:
-            names = ", ".join(x[0] for x in g[:2]) + ",\n" + ", ".join(x[0] for x in g[2:])
+            names, sep = ", ".join(x[0] for x in g[:2]) + ",\n" + ", ".join(x[0] for x in g[2:]), "\n"
         mine = g[0][1]
-        txt = f"{names}  {g[0][3]:,.1f} GB" if mine else f"{names}  {g[0][3]:,.0f} GB" + (" (computed)" if g[0][2] else "")
-        ax.annotate(txt, xy=(L, g[0][3]), xytext=(L * 1.25, 10 ** yy), va="center", fontsize=8,
+        txt = f"{names}{sep}{g[0][3]:,.1f} GB" if mine else f"{names}{sep}{g[0][3]:,.0f} GB" + (" (computed)" if g[0][2] else "")
+        ax.annotate(txt, xy=(LM, g[0][3]), xytext=(LM * 1.25, 10 ** yy), va="center", fontsize=8,
                     color=INK if mine else INK2, fontweight="bold" if mine else "normal", annotation_clip=False,
                     arrowprops=dict(arrowstyle="-", color=GRID, linewidth=0.8, shrinkB=2, relpos=(0, 0.5)))
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
-    ax.set_xticks([262144, 524288, 1048576, 2097152])
-    ax.set_xticklabels(["256k", "512k", "1M", "2M"])
+    ax.set_xticks([262144, 524288, 1048576, 2097152, 4194304, 8388608])
+    ax.set_xticklabels(["256k", "512k", "1M", "2M", "4M", "8M"])
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    ax.set_xlim(240000, L * 1.12)
+    ax.set_xlim(240000, LM * 1.12)
     ax.set_title("Memory to keep the text, GB ↓ (log scales)", fontsize=10, color=INK, loc="left")
     ax.set_xlabel("length of the text, tokens")
     clean_axes(ax)
-    fig.text(0.01, 0.01, "One 48 GB NVIDIA L40S. This design measured on an earlier checkpoint (86B tokens, the same "
-             "layers and read). The other models read with positions extended past their training\nwindow: speed "
-             "only, they do not find facts there. Memory: the cache that holds the text; dashed = the cache a model "
-             "would need at that length, from its own measured\ncache per token (it did not fit). This design "
-             "also read 4M tokens on a 24 GB RTX 3090 and 10M on the 48 GB card. Raw rows in references/speed/.",
+    fig.text(0.01, 0.01, "One 48 GB NVIDIA L40S; this model's released weights measured 2026-12-29, the references "
+             "2026-12-25. The other models read with positions extended past their training window:\nspeed only, "
+             "they do not find facts there. Memory: the cache that holds the text, measured to 8M for this model and "
+             "to 2M for the others; dashed = the cache a model\nwould need, from its own measured cache per token "
+             "(at 4M Qwen2.5-0.5B and Qwen3.5-0.8B-Base need 48 GB and did not fit). Raw rows in references/speed/.",
              fontsize=7.5, color=MUTED)
     fig.subplots_adjust(left=0.13, right=0.78, top=0.92, bottom=0.22, wspace=0.32)
     fig.savefig(OUT / "speed.png", dpi=160)

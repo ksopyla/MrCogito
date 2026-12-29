@@ -120,7 +120,7 @@ the main stage is maths and worked solutions).
   farthest numbers are not given whole; 8 texts per length (4 at 10M), so a few digits are within chance.
 - **The thinking loop** adds compute and, so far, no measured gain: on the 125B-token checkpoint before the long
   stages, GSM8K 45.6 / 44.8 / 44.9 % and MATH-500 17.4 / 17.2 / 17.2 % at T = 1 / 2 / 3.
-- **Speed** and memory were measured on an earlier 86B-token checkpoint ([below](#reading-speed-and-memory)).
+- **Speed:** the released weights read 2M tokens in 117 s and 8M in 713 s on one 48 GB card; an earlier 86B-token checkpoint read them in 91 s and 437 s ([below](#reading-speed-and-memory)).
 
 ## Harness and settings
 
@@ -561,28 +561,38 @@ on its own 48 GB NVIDIA L40S): 4, 6, 7 and 7 digits of 7 from the farthest numbe
 
 ## Reading speed and memory
 
-<p align="center"><img src="figures/speed.png" width="860" alt="Two panels: time to read a 2M-token text once and the memory that holds the text, this design against the small open models we compared."></p>
+<p align="center"><img src="figures/speed.png" width="860" alt="Two panels. Left: time to read a 2M-token text once on one 48 GB GPU: this model 117 s, Olmicro-450M 163 s, Gemma 3 1B 224 s, Olmicro-810M 324 s, Qwen3.5-0.8B-Base 616 s, Qwen2.5-0.5B 1,108 s; Qwen3-0.6B-Base and SmolLM3-3B do not fit. Right: memory that holds the text, 256k to 8M tokens, log scales: this model measured to 18.1 GB at 8M; the others measured to 2M and computed beyond: Gemma 3 1B 32 GB, Olmicro-450M, Olmicro-810M, Qwen3.5-0.8B-Base and Qwen2.5-0.5B 96 GB, SmolLM3-3B 576 GB, Qwen3-0.6B-Base 896 GB at 8M."></p>
 
-**Measured on an earlier checkpoint of this model, at 86B tokens** (the 80B-token trunk plus a 6B-token cool-down;
-the same layers and read, other weights), not on the released weights. One 48 GB NVIDIA L40S, `evaluation/bench_long_session.py`: read one long document once (time and cache memory), then answer questions about
-it, and time one decoding step at that length. References with `evaluation/bench_long_baselines.py`: vLLM for the Qwen
-and Gemma models and SmolLM3-3B, Transformers with flash attention for the Olmicro models; positions extended past
-each model's trained window where needed (speed only: those models do not find facts there). Raw rows:
-`references/speed/`.
+**The released weights**, one 48 GB NVIDIA L40S, 2026-12-29 09:42–10:11 UTC, `evaluation/bench_long_session.py
+--fast_read --ask mark --feed_window 8192` (64 decoding steps, 2 questions; held-out text with no repeats): read one
+long document once (time and the memory that holds it), then answer questions about it, and time one decoding step at
+that length (`references/speed/concept_tree_490m_final.jsonl`).
 
 | Length | read once | document memory | peak while answering | follow-up question | one decoding step |
 |---|---:|---:|---:|---:|---:|
-| 256k | 11.2 s | 0.71 GB | 5.4 GB | 5.22 s, then 1.14 s | 9.5 ms |
-| 512k | 20.0 s | 1.41 GB | 6.4 GB | 1.67 s, then 1.37 s | 12.0 ms |
-| 1M | 42.8 s | 2.6 GB | 10.4 GB | 2.12 s, then 1.82 s | 17.9 ms |
-| 2M | 91.4 s | 5.2 GB | 19.6 GB | 3.07 s, then 2.74 s | 30.2 ms |
+| 256k | 12.3 s | 0.71 GB | 6.3 GB | 5.36 s, then 1.22 s | 9.8 ms |
+| 512k | 23.8 s | 1.43 GB | 7.7 GB | 1.77 s, then 1.49 s | 12.4 ms |
+| 1M | 51.1 s | 2.28 GB | 11.1 GB | 4.39 s, then 4.10 s | 53.0 ms |
+| 2M | 116.8 s | 4.56 GB | 15.3 GB | 5.20 s, then 4.85 s | 55.6 ms |
+| 4M | 275.9 s | 9.13 GB | 23.5 GB | 5.80 s, then 5.45 s | 66.1 ms |
+| 8M | 713.1 s | 18.05 GB | 42.9 GB | 10.17 s, then 9.03 s | 88.4 ms |
 
-At 2M tokens (read once / follow-up / one step / cache memory needed): Qwen2.5-0.5B 1,108 s / 3.4 s / 39.6 ms / 24 GB;
-Qwen3.5-0.8B-Base 616 s / 3.2 s / 38.3 ms / 24 GB; Olmicro-450M 163 s / 2.9 s / 44.2 ms / 24 GB; Olmicro-810M 324 s /
-3.0 s / 44.9 ms / 24 GB; Gemma 3 1B (`unsloth/gemma-3-1b-pt`) 224 s / 1.7 s / 16.4 ms / 8 GB. Qwen3-0.6B-Base was
-timed at 256k only (43.5 s, 28 GB of cache, 44.2 ms a step); SmolLM3-3B at 256k (65 s, 18 GB, 36.9 ms), and at 1M and
-2M its cache (72 and 144 GB) does not fit the card. The released weights' speed: not measured (expected the same, as the
-layers and the read are unchanged).
+**An earlier checkpoint (86B tokens: the 80B-token trunk plus a 6B-token cool-down; the same layers, other weights)**
+read faster on the same card and text: 11.2 / 20.0 / 42.8 / 91.4 / 198.8 / 437.2 s from 256k to 8M, a decoding step
+of 9.5 / 12.0 / 17.9 / 30.2 ms to 2M, and at 8M it ran out of memory while answering, after the read
+(`references/speed/concept_tree_490m_86b_checkpoint.jsonl`). From 1M on, the released weights' rows walk the tree
+from the top at every decoding step (`top_down_steps`), the checkpoint's do not.
+
+**References**, the same card and text, 2026-12-25, `evaluation/bench_long_baselines.py`: vLLM for the Qwen and Gemma
+models and SmolLM3-3B, Transformers with flash attention for the Olmicro models; positions extended past each model's
+trained window where needed (speed only: those models do not find facts there). At 2M tokens (read once / follow-up /
+one step / cache memory needed): Qwen2.5-0.5B 1,108 s / 3.4 s / 39.6 ms / 24 GB; Qwen3.5-0.8B-Base 616 s / 3.2 s /
+38.3 ms / 24 GB; Olmicro-450M 163 s / 2.9 s / 44.2 ms / 24 GB; Olmicro-810M 324 s / 3.0 s / 44.9 ms / 24 GB; Gemma 3
+1B (`unsloth/gemma-3-1b-pt`) 224 s / 1.7 s / 16.4 ms / 8 GB. At 4M (2026-12-29) Qwen2.5-0.5B and Qwen3.5-0.8B-Base
+need 48.0 GB of cache, past the 45 GB vLLM can use on the card; Gemma 3 1B's engine did not start at 4M or 8M (not a
+memory limit: it would need 16 and 32 GB), so it has no row there. Qwen3-0.6B-Base was timed at 256k only (43.5 s,
+28 GB of cache, 44.2 ms a step); SmolLM3-3B at 256k (65 s, 18 GB, 36.9 ms), and at 1M and 2M its cache (72 and 144
+GB) does not fit the card. Raw rows: `references/speed/`.
 
 ## Text samples
 
@@ -630,7 +640,6 @@ store's export (one row per model, task and metric, with protocol, date and harn
 
 ## What we have not measured
 
-- **On the released weights:** reading speed and memory (measured on an earlier 86B-token checkpoint, above).
 - **Not planned for this release:** a second training seed; BABILong; planted numbers below 512k (the 140M card has
   them to 256k); energy use; chat or instruction use (it is a base model).
 

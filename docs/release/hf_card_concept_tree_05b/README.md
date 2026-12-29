@@ -72,9 +72,9 @@ number hidden anywhere in them.**
 [Meridian21 Lab](https://huggingface.co/Meridian21Lab) · [Project page](https://ai.ksopyla.com/projects/concept-reasoning/) ·
 [Code](https://github.com/ksopyla/MrCogito/tree/dcb0d9be) · [Full evaluation](EVALUATION.md) · Apache-2.0
 
-| **10M tokens** | **4M tokens** | **91 seconds** | **42 %** |
+| **10M tokens** | **4M tokens** | **2 minutes** | **42 %** |
 |:---:|:---:|:---:|:---:|
-| read on one 48 GB GPU; a planted 7-digit number recalled (24 of 28 digits) | on one 24 GB gaming card (RTX 3090) | to read 2M tokens; the small models we compared take 2.7–18.5 minutes | school maths (GSM8K) from only 127B training tokens |
+| read on one 48 GB GPU; a planted 7-digit number recalled (24 of 28 digits) | on one 24 GB gaming card (RTX 3090) | to read 2M tokens (117 s); the small models we compared take 2.7–18.5 minutes | school maths (GSM8K) from only 127B training tokens |
 
 <p align="center"><img src="figures/reach.png" width="820" alt="Bar chart, linear scale to 10M tokens. This model: 10M tokens, the longest text it was tested on, where it recalls a planted 7-digit number (24 of 28 digits right) on one GPU. The small open models we compared take 8k (SmolLM2-360M), 32k (Qwen3-0.6B-Base, Qwen2.5-0.5B, Gemma 3 1B), 64k (Olmicro-810M), 64k native and 128k with YaRN (SmolLM3-3B), and 262k native and 1.01M with an extension (Qwen3.5-0.8B-Base)."></p>
 
@@ -92,23 +92,23 @@ blocks, so the cost per word grows slowly with the length of the text. The tree 
 
 ## Why it matters
 
-- **Long memory on hardware you own.** 4M tokens fit on one 24 GB RTX 3090 (≈ 63 minutes to read), 10M tokens on one
-  48 GB card (≈ 6 hours, 43 GB at the peak). A standard transformer keeps a cache entry for every token:
+- **Long memory on hardware you own.** 4M tokens fit on one 24 GB RTX 3090, 10M on one 48 GB card. Reading 8M tokens
+  takes 12 minutes and 18 GB to hold the text (43 GB at the peak while answering). A standard transformer keeps a cache entry for every token:
   SmolLM3-3B would need 144 GB for 2M tokens, Qwen3-0.6B-Base ≈ 224 GB.
 - **It finds what it read.** A 7-digit number planted in 512k–2M tokens of real books and reports: every digit right
   in every text. At 4M, 50 of 56 digits; at 10M, 24 of 28. It trained on texts of at most 256k tokens, 40 times
   shorter.
-- **It reads fast.** A 2M-token text in 91 seconds; the small models we compared take 163 to 1,108 seconds, and of
+- **It reads fast.** A 2M-token text in 117 seconds; the small models we compared take 163 to 1,108 seconds, and of
   those we tested for recall at that length, none does better than guessing (≈ 6 of 56 digits).
 - **More from less data.** School maths (GSM8K) 42.2 % after 127B training tokens, above Qwen2.5-0.5B (36.8 %, 18T
   tokens) and Olmicro-810M (40.8 %, 1.6T); Qwen3-0.6B-Base is ahead (55.3 %, from 284 times our data).
 - **Open all the way.** Weights and modeling code under Apache-2.0, every training source a public Hugging Face
   dataset, every number on this page with its raw file in this repository.
 
-<p align="center"><img src="figures/speed.png" width="860" alt="Two panels. Left: time to read a 2M-token text once on one 48 GB GPU: this design 91 s, Olmicro-450M 163 s, Gemma 3 1B 224 s, Olmicro-810M 324 s, Qwen3.5-0.8B-Base 616 s, Qwen2.5-0.5B 1,108 s; Qwen3-0.6B-Base and SmolLM3-3B do not fit (their caches would need 224 and 144 GB). Right: memory to keep the text, 256k to 2M tokens, log scales: this design rises to 5.2 GB at 2M, Gemma 3 1B to 8 GB, Olmicro-450M, Olmicro-810M, Qwen3.5-0.8B-Base and Qwen2.5-0.5B to 24 GB, SmolLM3-3B and Qwen3-0.6B-Base past the 48 GB card."></p>
+<p align="center"><img src="figures/speed.png" width="860" alt="Two panels. Left: time to read a 2M-token text once on one 48 GB GPU: this model 117 s, Olmicro-450M 163 s, Gemma 3 1B 224 s, Olmicro-810M 324 s, Qwen3.5-0.8B-Base 616 s, Qwen2.5-0.5B 1,108 s; Qwen3-0.6B-Base and SmolLM3-3B do not fit (their caches would need 224 and 144 GB). Right: memory that holds the text, 256k to 8M tokens, log scales: this model measured to 18.1 GB at 8M; the others measured to 2M and computed beyond, 32 to 896 GB at 8M."></p>
 
-*Speed and memory were measured on an earlier checkpoint of this model (86B tokens; the same layers and reading
-method). The other models read 2M tokens with their positions stretched past their training: this measures speed only.*
+*Measured on the released weights, one 48 GB GPU, 2026-12-29. The other models read 2M tokens with their positions
+stretched past their training: this measures speed only. [Full table](EVALUATION.md#reading-speed-and-memory).*
 
 ## Is there anything like it?
 
