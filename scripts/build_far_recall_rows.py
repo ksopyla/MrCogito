@@ -28,8 +28,8 @@ and every word of its synonym pairs; RULER's needle words through the lookup bui
 records, and the Gutenberg ebooks of its two books) are not Common Pile documents, and those ebook ids are skipped.
 
 Validation (--val): held-out Common Pile records (hash rule, never in a training document) joined to 524,288 tokens,
-planted with the question test's own builder and templates (evaluation/long_doc_qbuild.py: kinds a_literal and
-e_chain2), written as the test's set folders (clean.npy, planted.npy, items.json, gist.json, meta.json), so the
+planted with the question test's own builder and templates (evaluation/long_doc_qbuild.py: all seven kinds, 40 each,
+as the test plants them), written as the test's set folders (clean.npy, planted.npy, items.json, gist.json, meta.json), so the
 trainer measures the kill marks on the test's wording without touching the test's texts.
 
   uv run python scripts/build_far_recall_rows.py --pile ~/dev/longdoc_data/common_pile --tokenizer CK \\
@@ -483,7 +483,9 @@ def _work(job: dict) -> dict:
 
 
 def build_val(a, tok, ends) -> None:
-    """The test's own items and templates (kinds a_literal, e_chain2) on held-out records, 524,288 tokens."""
+    """The test's own items and templates on held-out records, 524,288 tokens: all seven kinds, 40 each, as the test
+    plants them (fewer planted items means fewer look-alike sentences and easier chains: with two kinds of 12 the
+    far name was copied whole 46 % of the time at step 0, against 10 % in the test)."""
     L = 524288
     srcs = ["gutenberg", "hansard", "usgpo"]
     digit = np.asarray([any(ch.isdigit() for ch in tok.decode([t])) for t in range(tok.vocab)])
@@ -497,7 +499,7 @@ def build_val(a, tok, ends) -> None:
         text = gen.send(L + 16384)
         clean = np.asarray([tok.eot] + tok.encode(text), dtype=np.uint16)[:L + 16384]
         seed = a.seed + 5000 + j
-        items = qb.make_items(seed, a.val_per_kind, ("a_literal", "e_chain2"))
+        items = qb.make_items(seed, a.val_per_kind, qb.KINDS)  # all seven, as the test plants them (look-alikes)
         row, P = qb.plant(clean, L, items, tok.encode, ends, NEAR, seed)
         d.mkdir(parents=True, exist_ok=True)
         np.save(d / "clean.npy", clean)
@@ -525,7 +527,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--docs", type=int, default=330)
     ap.add_argument("--val", type=int, default=2)
-    ap.add_argument("--val_per_kind", type=int, default=30)
+    ap.add_argument("--val_per_kind", type=int, default=40)
     ap.add_argument("--seed", type=int, default=20261230)
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
