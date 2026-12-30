@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>E42c — train the reader where it reads</title>
+<meta name="claude:search" content="An alignment page for a planned fine-tune of a long-memory language model. It steps through the training path stage by stage with a toggle against the original training, shows a toy example of planted facts and written chain answers, a table of where answers are lost today, and a checklist of design decisions to mark agree, change or question and copy back.">
 <style>
 :root {
   --bg: #ffffff; --panel: #f6f7f9; --ink: #1d2330; --ink2: #555e6e; --line: #d8dce3;
@@ -11,10 +12,13 @@
   --loss: #15803d; --lossbg: #e3f5e9; --nograd: #9ca3af; --far: #7c3aed; --farbg: #f1eafd; --warn: #b91c1c;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
+  :root:not([data-theme=light]) { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
     --new: #6ea0f5; --newbg: #1b2a44; --same: #9aa3b2; --samebg: #232830; --base: #f0a35b; --basebg: #3a2a18;
     --loss: #4ade80; --lossbg: #16301f; --nograd: #6b7280; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; }
 }
+:root[data-theme=dark] { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
+    --new: #6ea0f5; --newbg: #1b2a44; --same: #9aa3b2; --samebg: #232830; --base: #f0a35b; --basebg: #3a2a18;
+    --loss: #4ade80; --lossbg: #16301f; --nograd: #6b7280; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 980px; margin: 0 auto; padding: 24px 18px 64px; }
@@ -113,7 +117,7 @@ document, after all its windows, so the kept memory is never stale within a step
 <h2>5. Alignment checklist</h2>
 <p class="note">Mark each decision, add a note where you want a change, then press the button and paste the text into the chat.</p>
 <table class="ck" id="ck"></table>
-<p><button class="btn" id="collect">Collect my answers</button></p>
+<p><button class="btn" id="collect">Collect my answers</button> <button class="btn" id="copy">Copy</button></p>
 <textarea id="out" readonly></textarea>
 </main>
 
@@ -220,6 +224,12 @@ document.getElementById("collect").onclick = () => {
     return `${i + 1}. ${a}${n ? " — " + n : ""}  [${d.slice(0, 70)}${d.length > 70 ? "…" : ""}]`;
   }).join("\n");
 };
+document.getElementById("copy").onclick = async () => {
+  const o = document.getElementById("out"); if (!o.value) document.getElementById("collect").click();
+  try { await navigator.clipboard.writeText(o.value); document.getElementById("copy").textContent = "Copied"; }
+  catch (e) { o.select(); document.getElementById("copy").textContent = "Select and copy"; }
+};
 </script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
