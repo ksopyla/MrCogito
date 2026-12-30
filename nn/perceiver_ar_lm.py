@@ -3643,13 +3643,20 @@ class Attention(nn.Module):
                            key_valid=key_valid, backend=self.backend, variance=c["variance"],
                            summaries=c["summaries"], dv_tok=dv_tok, sum_len=c.get("sum_len", 0))
 
-    @torch.no_grad()
     def _tree_read_window(self, q, k, v, doc):
-        """E41 streamed reading (evaluation): this call's tokens are the end of a longer row whose earlier keys and
-        values, one pair per loop pass, are in `self.stream`. The call's first `overlap` tokens are in that memory
-        already (they are here as the local layers' left context, and their keys here are not exact: the memory's
-        are used). The read is the top-down read of the whole row for this call's queries; the memory then holds
-        the row up to this call's end."""
+        """E41 streamed reading: this call's tokens are the end of a longer row whose earlier keys and values, one
+        pair per loop pass, are in `self.stream`. The call's first `overlap` tokens are in that memory already (they
+        are here as the local layers' left context, and their keys here are not exact: the memory's are used). The
+        read is the top-down read of the whole row for this call's queries; the memory then holds the row up to this
+        call's end. Without a gradient (evaluation), unless `stream["grad"]` (E42c, 2026-12-30: question windows
+        trained against a kept memory; the memory's keys and values are constants, this call's queries, keys and
+        values carry the gradient)."""
+        if self.stream.get("grad"):
+            return self._tree_read_window_body(q, k, v, doc)
+        with torch.no_grad():
+            return self._tree_read_window_body(q, k, v, doc)
+
+    def _tree_read_window_body(self, q, k, v, doc):
         from nn.concept_memory import attend_concepts, build_concepts
         import nn.concept_tree as ct_mod
         from nn.concept_tree import _Clock, build_tree, fixed_reads, reads_top_down, scan_on, tree_read_sparse
@@ -4063,6 +4070,30 @@ def _replay_attrs(fn, obj, fields):
         finally:
             for f, v in now.items():
                 setattr(obj, f, v)
+
+    return run
+
+
+def _replay_stream(fn, att):
+    """Wrap a checkpointed reading-layer call of a streamed read (E42c: a window trained against a kept memory): the
+    call advances `att.stream` (its pass index, the memory of the pass, the document starts, the kept groupings), so
+    a recomputation first puts back the stream as the forward saw it (a copy of each field, so the recomputation
+    cannot change it), then the current one."""
+    st = att.stream
+    seen = {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v) for k, v in st.items()}
+    calls = [0]
+
+    def run(*args):
+        calls[0] += 1
+        if calls[0] == 1:
+            return fn(*args)
+        now = att.stream
+        att.stream = {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v)
+                      for k, v in seen.items()}
+        try:
+            return fn(*args)
+        finally:
+            att.stream = now
 
     return run
 
@@ -5115,6 +5146,8 @@ class PerceiverARLM(PreTrainedModel):
                     fn = _replay_message_state(fn, kwargs["message"])
                 if getattr(layer.attn, "tree_carry_store", None) is not None:
                     fn = _replay_attrs(fn, layer.attn, ("tree_pass",))
+                if getattr(layer.attn, "stream", None) is not None:
+                    fn = _replay_stream(fn, layer.attn)
                 x = torch_checkpoint(fn, x, x0, skip, use_reentrant=False)
             else:
                 x = layer(x, x0, skip, **kwargs)

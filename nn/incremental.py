@@ -2149,6 +2149,62 @@ class IncrementalDecoder:
         self._build_concepts(known=known)
         return h[:, t1 - 1 - lo]
 
+    def window_states(self, tokens: torch.Tensor, *, overlap: int = 8192, grad: bool = False) -> torch.Tensor:
+        """The final-norm states [B, n, d] of `tokens` [B, n] (or [n]) written at the current position in one
+        forward, as `feed_window` computes them, without writing them: the row, its keys and values and its indexes
+        stay as they were, so every question window of a training step reads the same kept memory (E42c,
+        2026-12-30). `grad`: the forward keeps a gradient, the reading layer's window read included
+        (`stream["grad"]`); the kept memory is a constant. The model's mode, autocast and gradient checkpointing
+        (`checkpoint_in_eval` in eval mode) are the caller's."""
+        why = self.stream_refusal()
+        if why is not None:
+            _refuse(why)
+        if tokens.dim() == 1:
+            tokens = tokens[None].expand(self.B, -1)
+        n = int(tokens.shape[1])
+        if n == 0:
+            raise ValueError("window_states needs at least one token")
+        if self.X:
+            _refuse("window_states with a reasoner's states")
+        m, gi = self.m, self.gi
+        att = m.layers[gi].attn
+        blk = int(att.concept["block"])
+        t0 = int(self.t)
+        lo = max(0, t0 - max(0, int(overlap)))
+        rings = self._rings()
+        if any(r and max(0, t0 + n - r) < lo for r in rings.values()):
+            _refuse(f"a local window ({max(rings.values())}) longer than the {t0 + n - lo} tokens read (raise the "
+                    "overlap)")
+        tokens = tokens.to(self.buf.device)
+        ids = torch.cat([self.buf[:, lo:t0], tokens.to(self.buf.dtype)], 1)
+        doc = torch.cat([self.doc[:, lo:t0], torch.zeros_like(tokens, dtype=self.doc.dtype)], 1)  # as the steps
+        no_carry = not att.tree.get("sparse") and getattr(att, "tree_carry_store", None) is not None
+        carry_store = att.tree_carry_store if no_carry else None
+        if no_carry:
+            att.tree_carry_store = None
+        ok = min(int(self._labels_ok), t0 // blk)
+        labels = {}
+        if att.tree.get("stream_reuse", True) and ok > 0:
+            labels = {r: self.cc[r][0].labels[:, :ok].to(torch.int8 if int(att.concept["per_block"]) < 128
+                                                         else torch.int16)
+                      for r in range(self.passes) if self.cc[r] is not None and self.cc[r][0].labels.shape[1] >= ok}
+        att.stream = {"overlap": t0 - lo, "pass": 0, "doc": self.doc[:, :t0], "len": t0, "doc_new": None,
+                      "mem": [(self.K[(gi, r)][:, :t0], self.V[(gi, r)][:, :t0]) for r in range(self.passes)],
+                      "labels": labels, "grad": bool(grad)}
+        if t0 == 0:
+            att.stream.update(mem=[], doc=None)
+        try:
+            with torch.set_grad_enabled(bool(grad)):
+                h = m.hidden_states(ids, doc_ids=doc)
+            passes = len(att.stream["mem"])
+        finally:
+            att.stream = None
+            if no_carry:
+                att.tree_carry_store = carry_store
+        if passes != self.passes:
+            raise RuntimeError("window_states: the reading layer ran a different number of passes than the prefill")
+        return h[:, t0 - lo:]
+
     def save_session(self, path: str) -> None:
         """The read row on disk: tensors, numbers and strings only (`torch.load(..., weights_only=True)` reads it).
         Kept: the tokens, the reading layer's keys and values of the written positions (one pair per loop pass:
