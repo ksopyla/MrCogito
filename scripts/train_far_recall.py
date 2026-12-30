@@ -25,11 +25,14 @@ step (evaluation/long_doc_chain_steps.py: the far link's name copied whole, the 
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import math
 import os
 import random
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -46,6 +49,32 @@ READ_WINDOW, READ_OVERLAP = 65536, 8192
 
 def log(*a) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), *a, flush=True)
+
+
+_BEAT = [time.time()]
+
+
+def beat() -> None:
+    """Progress: a window, a validation question, a read done."""
+    _BEAT[0] = time.time()
+
+
+def watchdog(limit_s: float) -> None:
+    """Every thread's stack to the log and exit 3 if nothing moved for `limit_s` seconds (a hang: the first run sat
+    on a lock with the card idle after its start-of-run validation, 2026-12-30 08:47 UTC); `kill -USR1` dumps the
+    stacks on demand. Resume with --start and --checkpoint at the last saved step."""
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
+
+    def run() -> None:
+        while True:
+            time.sleep(30)
+            if time.time() - _BEAT[0] > limit_s:
+                log(f"watchdog: no progress for {time.time() - _BEAT[0]:.0f} s; stacks:")
+                faulthandler.dump_traceback(all_threads=True)
+                sys.stderr.flush()
+                os._exit(3)
+
+    threading.Thread(target=run, daemon=True, name="watchdog").start()
 
 
 def softcapped(model, h: torch.Tensor) -> torch.Tensor:
@@ -97,6 +126,7 @@ def read_doc(model, row: np.ndarray, room: int = 256, window: int = READ_WINDOW,
     dec = IncrementalDecoder(model)
     with torch.no_grad(), model.open_impl("list"):
         dec.prefill(buf, doc, L0, stream=(window, overlap))
+    beat()
     return dec
 
 
@@ -148,11 +178,12 @@ def lr_at(step: int, steps: int, warmup: int, decay_frac: float) -> float:
 
 
 def train_step(model, dec, d: np.lib.npyio.NpzFile, meta: dict, master: Master, overlap: int,
-               plain_weight: float, rng: random.Random) -> dict:
+               plain_weight: float, rng: random.Random, verbose: bool = False) -> dict:
     off, ids_all, mask_all, kinds = d["win_off"], d["win_ids"], d["win_mask"], d["win_kind"]
     dev = next(model.parameters()).device
     n_qa = sum(int(mask_all[off[w]:off[w + 1]].sum()) for w in range(len(kinds)) if kinds[w] < 2)
     n_plain = sum(int(mask_all[off[w]:off[w + 1]].sum()) for w in range(len(kinds)) if kinds[w] == 2)
+    _BEAT[1:] = [time.time()]
     order = list(range(len(kinds)))
     rng.shuffle(order)
     st = {"qa_loss": 0.0, "plain_loss": 0.0, "qa_tokens": n_qa, "plain_tokens": n_plain, "by_kind": {}}
@@ -189,6 +220,11 @@ def train_step(model, dec, d: np.lib.npyio.NpzFile, meta: dict, master: Master, 
                 c[0] += int(ok)
                 c[1] += 1
         del h, lg, ce, loss
+        beat()
+        if verbose:
+            log(f"  window {w} kind {int(kinds[w])}: {b - a} tokens, {len(pos)} supervised, "
+                f"{time.time() - _BEAT[1]:.1f} s")
+        _BEAT[1:] = [time.time()]
     return st
 
 
@@ -214,11 +250,13 @@ def validate(model, qscale: QScale, sets: list[Path], enc, limit: int) -> dict:
                                     qb.Item(**{k: v for k, v in it.items() if k in qb.Item.__dataclass_fields__}),
                                     evidence=False)
             r = ldq.score_answer(model, sess.ask(ids), ids, n, it["a_mask"])
+            beat()
             out["literal"][0] += r["value_right"]
             out["literal"][1] += 1
         for it in chains:
             ids, parts, _ = lcs.steps_window(near, it, enc)
             r = lcs.score_parts(model, sess.ask(ids), ids, parts)
+            beat()
             out["name_whole"][0] += r[0]["right"]
             out["name_whole"][1] += 1
             out["chain_steps"][0] += int(all(p["right"] for p in r))
@@ -237,7 +275,7 @@ def validate(model, qscale: QScale, sets: list[Path], enc, limit: int) -> dict:
 def save(model, master: Master, opt, out: Path, step: int, tok_dir: str) -> None:
     import shutil
 
-    d = out / f"step{step:04d}"
+    d = out / f"step{step:04d}.part"     # renamed when whole: --resume takes only finished steps
     d.mkdir(parents=True, exist_ok=True)
     with torch.no_grad():  # the fp32 master weights, saved as the model's own checkpoint (bf16 on load as the test)
         for p, m in zip(master.params, master.master):
@@ -248,7 +286,9 @@ def save(model, master: Master, opt, out: Path, step: int, tok_dir: str) -> None
     for f in ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.json", "merges.txt"):
         if (Path(tok_dir) / f).exists():
             shutil.copy(Path(tok_dir) / f, d / f)
-    torch.save({"opt": opt.state_dict(), "step": step}, out / "optimizer_last.pt")
+    torch.save({"opt": opt.state_dict(), "step": step}, out / "optimizer_last.pt.part")
+    (out / "optimizer_last.pt.part").rename(out / "optimizer_last.pt")
+    d.rename(out / f"step{step:04d}")
 
 
 def main() -> None:
@@ -258,6 +298,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--start", type=int, default=0, help="first document index (resume: the step to start at)")
+    ap.add_argument("--resume", action="store_true", help="start from the newest saved step in --out, if any")
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--adamw_lr", type=float, default=4.5e-6)
     ap.add_argument("--warmup", type=int, default=10)
@@ -274,6 +315,9 @@ def main() -> None:
     ap.add_argument("--save_every", type=int, default=50, help="0: never (a probe)")
     ap.add_argument("--wandb", action="store_true")
     ap.add_argument("--run_name", default="")
+    ap.add_argument("--watchdog", type=float, default=900, help="seconds without progress before dumping stacks "
+                    "and exiting (0: off)")
+    ap.add_argument("--verbose_steps", type=int, default=2, help="log each window's time for the first N steps")
     a = ap.parse_args()
 
     from transformers import AutoTokenizer
@@ -289,6 +333,15 @@ def main() -> None:
         index = [r for r in index if r["L"] in keep]
     val_sets = sorted((rows / "val").glob("*/meta.json")) if not a.no_val else []
     val_sets = [p.parent for p in val_sets]
+    base_ck = a.checkpoint
+    if a.resume:  # the newest saved step: its weights, the optimizer saved with it, the same W&B run
+        saved = sorted(out.glob("step[0-9][0-9][0-9][0-9]"))
+        if saved and (out / "optimizer_last.pt").exists():
+            a.checkpoint, a.start = str(saved[-1]), int(saved[-1].name[4:])
+            log(f"resume from {saved[-1].name}")
+    if a.start >= a.steps:
+        log(f"done already ({a.start} of {a.steps} steps)")
+        return
     dev = "cuda"
     model = load_model(a.checkpoint, a.carry, not a.reference_read, dev)
     qscale = QScale(model)
@@ -297,6 +350,8 @@ def main() -> None:
     def enc(s: str) -> list[int]:
         return tok(s, add_special_tokens=False)["input_ids"]
 
+    if a.watchdog:
+        watchdog(a.watchdog)
     master = Master(model)
     opt = Muon(master.master, lr=a.lr, adamw_lr=a.adamw_lr, weight_decay=0.0, follow_schedule=True)
     for g in opt.param_groups:
@@ -308,8 +363,13 @@ def main() -> None:
         try:
             import wandb
 
+            wid = out / "wandb_id.txt"
+            if not wid.exists():
+                wid.write_text(wandb.util.generate_id())
             run = wandb.init(project="MrCogito", entity="ksopyla", name=a.run_name or out.name, group="E42c",
+                             id=wid.read_text().strip(), resume="allow",
                              job_type="finetune", tags=["e42c", "concept-tree-490m-126.9bt", "far-recall"],
+                             settings=wandb.Settings(console="off"),  # no stream wrapping (the first run hung)
                              config={k: (Path(v).name if k in ("checkpoint", "rows", "out") else v)
                                      for k, v in vars(a).items()}     # the project is public: no server paths
                              | {"documents": len(index), "model": "concept-tree-490m-126.9bt"})
@@ -359,7 +419,8 @@ def main() -> None:
         qscale.set(int(r["L"]))
         dec = read_doc(model, d["row"])
         t_read = time.time() - t0
-        st = train_step(model, dec, d, meta, master, a.overlap, a.plain_weight, rng)
+        st = train_step(model, dec, d, meta, master, a.overlap, a.plain_weight, rng,
+                        verbose=step < a.start + a.verbose_steps)
         del dec
         t_win = time.time() - t0 - t_read
         gnorm = master.to_master_grads()
@@ -383,7 +444,7 @@ def main() -> None:
             log(f"validation step {step + 1}: {rec['val']}")
         emit(rec)
         if a.save_every and ((step + 1) % a.save_every == 0 or step + 1 == a.steps):
-            save(model, master, opt, out, step + 1, a.checkpoint)
+            save(model, master, opt, out, step + 1, base_ck)
             log(f"saved step {step + 1}")
     log("done")
     if run is not None:
