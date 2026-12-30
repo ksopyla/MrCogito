@@ -1212,6 +1212,11 @@ def _flex_call(qt, kt, vt, bm, enable_gqa):
 # (the predicate over every pair, block by block) and put in order in ordinary code: the same lists. Under a
 # gradient (training) and with the switch off, as first written.
 MASK_SORT_EAGER = True
+# MASK_SORT_EAGER_GRAD (E42c, 2026-12-30): the same under a gradient: the mask is built without one (it has none to
+# carry) and takes the path above. Off by default, so training stays as first written; the far-recall fine-tune turns
+# it on: its rows of 10-12k tokens have 80-96 key blocks, and a window sat on the compiled sort's assembler for minutes
+# with the card idle.
+MASK_SORT_EAGER_GRAD = False
 _MASK_GRIDS_FN = None
 
 
@@ -1231,15 +1236,16 @@ def compiled_block_mask(mask_mod, *, B, Q_LEN: int, KV_LEN: int, device, block: 
     if not torch.cuda.is_available():
         return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
                                     BLOCK_SIZE=block)
-    if (not MASK_SORT_EAGER or torch.is_grad_enabled()
+    if (not MASK_SORT_EAGER or (torch.is_grad_enabled() and not MASK_SORT_EAGER_GRAD)
             or not hasattr(fa, "_create_sparse_block_from_block_mask")):
         return fa.create_block_mask(mask_mod, B=B, H=None, Q_LEN=Q_LEN, KV_LEN=KV_LEN, device=device,
                                     BLOCK_SIZE=block, _compile=True)
     global _MASK_GRIDS_FN
     if _MASK_GRIDS_FN is None:
         _MASK_GRIDS_FN = torch.compile(_mask_grids)
-    grids = _MASK_GRIDS_FN(mask_mod, 1 if B is None else B, 1, Q_LEN, KV_LEN, device, block)
-    return fa._create_sparse_block_from_block_mask(grids, mask_mod, (Q_LEN, KV_LEN), block, block)
+    with torch.no_grad():
+        grids = _MASK_GRIDS_FN(mask_mod, 1 if B is None else B, 1, Q_LEN, KV_LEN, device, block)
+        return fa._create_sparse_block_from_block_mask(grids, mask_mod, (Q_LEN, KV_LEN), block, block)
 
 
 def _flex_block_mask(S, pattern, window, key_valid, doc_ids, device, causal, batch,

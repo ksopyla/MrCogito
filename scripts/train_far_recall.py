@@ -37,6 +37,10 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+# flex attention compiles one kernel per row length; past the cache limit it falls back to its dense form, which
+# holds the whole score table (6.7 GB at 10.6k tokens: the first run's out-of-memory at step 14, 2026-12-30). The
+# windows are padded to a few lengths (PAD) and the limit raised as a guard.
+os.environ.setdefault("MC_DYNAMO_CACHE_LIMIT", "512")
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
@@ -45,6 +49,11 @@ import torch.nn.functional as F  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 READ_WINDOW, READ_OVERLAP = 65536, 8192
+PAD = 512  # windows padded at the end to a multiple of this (no loss there; the read is causal, see the tests)
+
+
+def padded(ids: list[int], to: int = PAD, tok: int = 0) -> list[int]:
+    return list(ids) + [tok] * (-len(ids) % to) if to else list(ids)
 
 
 def log(*a) -> None:
@@ -189,8 +198,8 @@ def train_step(model, dec, d: np.lib.npyio.NpzFile, meta: dict, master: Master, 
     st = {"qa_loss": 0.0, "plain_loss": 0.0, "qa_tokens": n_qa, "plain_tokens": n_plain, "by_kind": {}}
     for w in order:
         a, b = int(off[w]), int(off[w + 1])
-        ids = torch.from_numpy(ids_all[a:b].astype(np.int64)).to(dev)
-        mask = mask_all[a:b]
+        ids = torch.tensor(padded(ids_all[a:b].astype(np.int64).tolist()), device=dev)
+        mask = np.concatenate([mask_all[a:b], np.zeros(len(ids) - (b - a), mask_all.dtype)])
         pos = np.flatnonzero(mask[1:])                     # state i predicts token i + 1
         if len(pos) == 0:
             continue
@@ -249,13 +258,13 @@ def validate(model, qscale: QScale, sets: list[Path], enc, limit: int) -> dict:
             ids, n = qb.near_window(s["clean"], P, near_len,
                                     qb.Item(**{k: v for k, v in it.items() if k in qb.Item.__dataclass_fields__}),
                                     evidence=False)
-            r = ldq.score_answer(model, sess.ask(ids), ids, n, it["a_mask"])
+            r = ldq.score_answer(model, sess.ask(padded(ids)), ids, n, it["a_mask"])
             beat()
             out["literal"][0] += r["value_right"]
             out["literal"][1] += 1
         for it in chains:
             ids, parts, _ = lcs.steps_window(near, it, enc)
-            r = lcs.score_parts(model, sess.ask(ids), ids, parts)
+            r = lcs.score_parts(model, sess.ask(padded(ids)), ids, parts)
             beat()
             out["name_whole"][0] += r[0]["right"]
             out["name_whole"][1] += 1
@@ -322,7 +331,10 @@ def main() -> None:
 
     from transformers import AutoTokenizer
 
+    import nn.perceiver_ar_lm as pal
     from nn.muon import Muon
+
+    pal.MASK_SORT_EAGER_GRAD = True
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

@@ -137,3 +137,26 @@ def test_builder_document_plants_every_fact_and_keeps_the_test_words_out():
     for it in d["items"]:
         if it["kind"] != "missing" and it["kind"].startswith("chain"):
             assert it["answer"].strip().endswith(".")
+
+
+@pytest.mark.parametrize("carry", [0, 4])
+def test_padding_after_the_window_changes_nothing_before_it(carry):
+    """scripts/train_far_recall.py pads each window at the end to a multiple of 512 (few row lengths, so flex
+    attention keeps its compiled kernels). Nothing flows back from the pad: two pads of the same length with other
+    tokens give the same states before them, exactly, with and without a gradient; against no pad only the float
+    rounding of other matrix shapes differs."""
+    from scripts import train_far_recall as tfr
+
+    m, sess, win = _session(carry)
+    n = len(win)
+    V = m.config.vocab_size
+    g = torch.Generator().manual_seed(1)
+    other = win.tolist() + torch.randint(3, V, (64 - n,), generator=g).tolist()
+    for grad in (False, True):
+        h = sess.dec.window_states(win[None], overlap=OVERLAP, grad=grad)[0]
+        hp = sess.dec.window_states(torch.tensor(tfr.padded(win.tolist(), 32))[None], overlap=OVERLAP, grad=grad)[0]
+        ho = sess.dec.window_states(torch.tensor(other)[None], overlap=OVERLAP, grad=grad)[0]
+        assert hp.shape[0] == 64 and ho.shape[0] == 64
+        assert torch.equal(hp[:n], ho[:n]), grad
+        assert torch.allclose(hp[:n], h, rtol=1e-5, atol=1e-5), grad
+    assert tfr.padded([1, 2, 3], 4) == [1, 2, 3, 0] and tfr.padded([1, 2, 3, 4], 4) == [1, 2, 3, 4]
