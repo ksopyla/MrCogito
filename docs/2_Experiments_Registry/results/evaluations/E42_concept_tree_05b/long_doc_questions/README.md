@@ -35,3 +35,21 @@ evidence in the last 2k tokens before the question; score = the evidence far bac
 The question sets differ by length (other names and values), so a change along the length column mixes the length
 with the draw of items. Read: 41 s (512k), 87 s (1M), 193 s (2M, the commons 2M read was reloaded from its saved
 file), peak 6.8 / 7.3 / 9.1 GB; a question ≈ 1.2-1.6 s (median).
+
+## Chains written step by step (2026-12-30)
+
+`evaluation/long_doc_chain_steps.py` (commit b201d2f0), the same sets and saved reads, 05:52-06:38 UTC. The chain is
+written in the planted sentences' own words ("The clue in box K1 points to box K2. Box K2 contains the number V"); the
+model's parts (each name with its full stop, the value) are scored teacher-forced, which equals greedy decoding with
+the fixed frame. `direct` (the test's own one-line question) reproduces the test's rows to four decimals.
+
+| chain | length | one-line, far | written, nearby | written, far | far: name whole given true earlier | far: value given true last box |
+|---|---|---|---|---|---|---|
+| 2 links | 512k | 0 | 92.5 | 3.8 | 10.0 | 58.8 |
+| 2 links | 1M | 0 | 93.8 | 5.0 | 7.5 | 55.0 |
+| 2 links | 2M | 0 | 97.5 | 7.5 | 13.8 | 53.8 |
+| 3 links | 512k | 0 | 61.2 | 0 | 6.2 / 15.0 | 62.5 |
+| 3 links | 1M | 0 | 57.5 | 0 | 5.0 / 13.8 | 51.2 |
+| 3 links | 2M | 0 | 63.8 | 0 | 8.8 / 17.5 | 50.0 |
+
+With the evidence removed every cell is 0. Far back, 72-76 % of a name's tokens are right but the whole name rarely.

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E42c — train the reader where it reads</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f6f7f9; --ink: #1d2330; --ink2: #555e6e; --line: #d8dce3;
+  --new: #2a6fdb; --newbg: #e8f0fd; --same: #6b7280; --samebg: #eef0f3; --base: #b45309; --basebg: #fdf1e3;
+  --loss: #15803d; --lossbg: #e3f5e9; --nograd: #9ca3af; --far: #7c3aed; --farbg: #f1eafd; --warn: #b91c1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
+    --new: #6ea0f5; --newbg: #1b2a44; --same: #9aa3b2; --samebg: #232830; --base: #f0a35b; --basebg: #3a2a18;
+    --loss: #4ade80; --lossbg: #16301f; --nograd: #6b7280; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 18px 64px; }
+h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; border-top: 1px solid var(--line); padding-top: 18px; }
+.sub { color: var(--ink2); margin: 0 0 14px; }
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 6px 0 12px; }
+.toggle button { border: 0; background: var(--panel); color: var(--ink); padding: 7px 14px; cursor: pointer; font: inherit; }
+.toggle button.on { background: var(--new); color: #fff; }
+.toggle button.on.basebtn { background: var(--base); }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.node { flex: 1 1 120px; min-width: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; background: var(--panel); position: relative; }
+.node .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.node .nm { font-weight: 600; font-size: 14px; }
+.node.sel { outline: 2px solid var(--new); }
+.t-new .tag { color: var(--new); } .t-new { background: var(--newbg); }
+.t-same .tag { color: var(--same); } .t-same { background: var(--samebg); }
+.t-base .tag { color: var(--base); } .t-base { background: var(--basebg); }
+.detail { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 10px; background: var(--panel); }
+.detail h3 { margin: 0 0 6px; font-size: 16px; }
+.detail dl { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 8px 0 0; }
+.detail dt { color: var(--ink2); } .detail dd { margin: 0; }
+.nav { display: flex; gap: 8px; margin-top: 10px; }
+.nav button, .btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; }
+.tok { display: inline; padding: 1px 2px; border-radius: 3px; }
+.far { background: var(--farbg); color: var(--far); }
+.lossT { background: var(--lossbg); color: var(--loss); font-weight: 600; }
+.nog { color: var(--nograd); }
+.q { color: var(--ink); }
+.toy { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font: 13.5px/1.7 ui-monospace, Menlo, monospace; }
+.legend span { margin-right: 14px; font-size: 13px; }
+.sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { color: var(--ink2); font-weight: 600; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { height: 10px; background: var(--new); border-radius: 2px; display: inline-block; }
+.bar.b { background: var(--base); }
+.ck select, .ck input { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+.ck input { width: 100%; }
+textarea { width: 100%; height: 160px; font: 12.5px ui-monospace, Menlo, monospace; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.note { font-size: 13px; color: var(--ink2); }
+.maskrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<main>
+<h1>E42c — train the reader where it reads</h1>
+<p class="sub">A fine-tune of concept-tree-490m-126.9bt on questions about facts 256k – 1M tokens back, read through a kept
+memory, with chains answered as written lookups. Draft for alignment, 2026-12-30. One RTX 3090, about 20 h, $0.</p>
+
+<h2>1. The path, stage by stage</h2>
+<div class="toggle" id="mode">
+  <button data-m="e42c" class="on">E42c (proposed)</button>
+  <button data-m="base" class="basebtn">Release training (as built)</button>
+</div>
+<div class="flow" id="flow"></div>
+<div class="detail" id="detail"></div>
+<div class="nav"><button id="prev">← previous</button><button id="next">next →</button></div>
+
+<h2>2. A worked toy example</h2>
+<p class="note">A short stand-in for a 512k-token document. Hand-built, illustrative: real rows hold 80 – 120 facts.</p>
+<div class="legend">
+  <span><i class="sw" style="background:var(--farbg);border:1px solid var(--far)"></i>planted fact, far back (read with no gradient)</span>
+  <span><i class="sw" style="background:var(--lossbg);border:1px solid var(--loss)"></i>answer tokens: the loss</span>
+  <span><i class="sw" style="background:var(--samebg);border:1px solid var(--same)"></i>question: read, no loss</span>
+</div>
+<div class="toy" id="toy"></div>
+<div class="toggle" id="toyq">
+  <button data-q="0" class="on">fact, own words</button>
+  <button data-q="1">other words</button>
+  <button data-q="2">2-link chain</button>
+</div>
+<div class="detail" id="toyexp"></div>
+
+<h2>3. Where an answer is lost today (measured, release model, far back)</h2>
+<p class="note">Question test, both 2026 parliamentary texts, 80 questions a cell, value right teacher-forced.
+Each row is one step an answer must survive; the bar is the share that survives it.</p>
+<table id="budget"></table>
+
+<h2>4. Who may read what, and where the gradient flows</h2>
+<div class="maskrow" role="img" aria-label="Gradient and loss mask of one training step">
+  <div class="mb far" style="flex:6 1 220px">far part, ≈ 510k tokens of a 512k document<br><b>read once · no gradient · no loss</b><br>kept: keys, values, the tree</div>
+  <div class="mb" style="flex:1 1 90px;background:var(--samebg)">near text<br>1,536 tokens<br><b>gradient · no loss</b></div>
+  <div class="mb" style="flex:1 1 90px;background:var(--samebg)">question<br><b>gradient · no loss</b></div>
+  <div class="mb lossT" style="flex:1 1 90px">answer / steps<br><b>loss</b><br>× 8 – 16</div>
+</div>
+<p class="note" style="margin-top:6px">↖ The window's queries read the kept memory: the gradient flows into the queries, the reader and the whole window.<br>
+Plain windows (≈ 25 % of window tokens): the document's own continuation, loss on every token (keeps next-word skill).<br>
+Nearby windows (≈ 30 %): the evidence placed in the near text, so the fact's keys get gradient too.</p>
+<p class="note">The far part is read once with the current weights and kept (per loop pass of the reading layer: keys and
+values of every token, ≈ 1 GB at 1M). The windows' queries read it with gradient; the far keys are constants in that
+step, so keys learn only from windows whose evidence sits inside them (≈ 30 % of the windows). One optimizer step per
+document, after all its windows, so the kept memory is never stale within a step.</p>
+
+<h2>5. Alignment checklist</h2>
+<p class="note">Mark each decision, add a note where you want a change, then press the button and paste the text into the chat.</p>
+<table class="ck" id="ck"></table>
+<p><button class="btn" id="collect">Collect my answers</button></p>
+<textarea id="out" readonly></textarea>
+</main>
+
+<script>
+const STAGES = [
+  { id: "doc", nm: "Long document", e42c: { t: "new", what: "A Common Pile book run, US government report or pre-2025 Hansard, cut to 256k (30 %), 512k (40 %) or 1M tokens (30 %). 80 – 120 invented facts planted at sentence ends at uniform depths: numbers, names, codes, phrases, synonym-key facts, several values, revised values, counts, 2 – 3-link chains with look-alike distractor links, and ≈ 10 % questions about facts never stated.", shape: "one row of L tokens, L ∈ {262,144; 524,288; 1,048,576}", keeps: "every token; the facts are exact strings in it" },
+    base: { t: "base", what: "Long-stage rows of 16k and 64k with constructed lookups, lists, revisions and written 2Wiki chains (6 – 10 % of those stages); 256k rows of natural text only (no planted facts).", shape: "rows of 16,384 / 65,536 / 262,144", keeps: "facts at most ≈ 64k back" } },
+  { id: "read", nm: "Far read, no gradient", e42c: { t: "same", what: "The release read, unchanged: the streamed read in 65,536-token windows builds the concept tree (concepts of 8 tokens, 64 a 512-token block, then 8 nodes a block and 8-block containers upward) and keeps every token's key and value per loop pass. The long-text query scale (ln L / ln 262,144) as published. No gradient, no loss.", shape: "kept K, V: 4 passes × [1, L, 1 head, 64]; at 1M: 2,048 blocks, 131k concepts, 16k level-2 nodes", keeps: "everything: the tree only chooses what to open; opened tokens are exact" },
+    base: { t: "base", what: "The whole row went through one forward and one backward: the far past at most the row length back, and a 512k row does not fit a 48 GB card (E41, 2026-12-06).", shape: "rows ≤ 262,144", keeps: "gradient to every key and query, but only up to 256k back" } },
+  { id: "win", nm: "Question window", e42c: { t: "new", what: "24 – 32 windows a document. Each: the document's next 1,536 tokens (the near text), then 8 – 16 questions, each followed by its answer. In ≈ 30 % of windows the evidence is placed inside the near text; ≈ 25 % of window tokens are plain continuations of the document.", shape: "≈ 2,000 – 2,600 tokens a window", keeps: "the questions name a key; chains name only their first key" },
+    base: { t: "base", what: "Question blocks at the end of 16k / 64k rows.", shape: "inside the row", keeps: "—" } },
+  { id: "rd", nm: "Reader, with gradient", e42c: { t: "new", what: "The window's forward through all 40 layers. The reading layer (looped 4 passes) reads the kept memory plus the window: top-down through the tree, 64 nodes followed, up to 512 tokens opened a query, the rest as summaries. New: a switch lifts the window read's no-gradient guard (today evaluation-only). Scratch probe on the tiny model: the reading layer's queries, keys, values and norms then get gradients, and the window's states equal the evaluation path's exactly.", shape: "q [1, n, 16, 64] against K, V [1, L + n, 1, 64]; local layers see 256 tokens", keeps: "what the read opens; the copy must pick one token among the opened" },
+    base: { t: "base", what: "The same reader, trained only where the row reached.", shape: "—", keeps: "—" } },
+  { id: "ans", nm: "Written lookups", e42c: { t: "new", what: "A fact's answer is its value. A chain's answer restates each link as a sentence, then the value: 'The key to door Marrow is in room Tessik. Room Tessik keeps the code 4417290. So the answer is 4417290.' Each written name becomes the next lookup's key.", shape: "answers 2 – 40 tokens", keeps: "the intermediate key is in the text, so no hop needs a hidden state" },
+    base: { t: "base", what: "2Wiki chains with an 'Evidence:' line at 16k – 64k; synthetic lookups answered directly.", shape: "—", keeps: "—" } },
+  { id: "loss", nm: "Loss", e42c: { t: "new", what: "Next-token loss on answer and step tokens; on the plain continuation windows, on every token. Nothing on the far part, the questions or the near text of question windows.", shape: "≈ 3,000 supervised tokens a document", keeps: "—" },
+    base: { t: "base", what: "Next-token loss on every token of every row.", shape: "—", keeps: "—" } },
+  { id: "opt", nm: "One step a document", e42c: { t: "new", what: "Gradients of all windows of one document accumulate; one optimizer step (the training's own: Muon for matrices, AdamW for the rest; 1e-4, warm-up 10 steps, down to a tenth over the last 30 %). 300 steps ≈ 15 – 20 h on Odra card 1. Validation every 25 steps on held-out books and templates; checkpoints every 50; W&B.", shape: "≈ 3 min a step", keeps: "—" },
+    base: { t: "base", what: "8 × H100 nodes, 1.85B tokens in the long stages.", shape: "—", keeps: "—" } },
+];
+let mode = "e42c", cur = 0;
+const flow = document.getElementById("flow"), det = document.getElementById("detail");
+const TAG = { new: "new", same: "unchanged", base: "as built" };
+function draw() {
+  flow.innerHTML = "";
+  STAGES.forEach((s, i) => {
+    const v = s[mode], d = document.createElement("div");
+    d.className = `node t-${v.t}` + (i === cur ? " sel" : "");
+    d.innerHTML = `<div class="tag">${TAG[v.t]}</div><div class="nm">${i + 1}. ${s.nm}</div>`;
+    d.onclick = () => { cur = i; draw(); };
+    flow.appendChild(d);
+  });
+  const s = STAGES[cur], v = s[mode];
+  det.innerHTML = `<h3>${cur + 1}. ${s.nm} <span class="note">(${TAG[v.t]})</span></h3><div>${v.what}</div>
+    <dl><dt>Shapes</dt><dd>${v.shape}</dd><dt>What survives</dt><dd>${v.keeps}</dd></dl>`;
+}
+document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
+  mode = b.dataset.m; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+document.getElementById("prev").onclick = () => { cur = (cur + STAGES.length - 1) % STAGES.length; draw(); };
+document.getElementById("next").onclick = () => { cur = (cur + 1) % STAGES.length; draw(); };
+draw();
+
+const DOC = [
+  "… the committee resumed its sitting at half past two …",
+  { f: "The workshop of Bravik Olund made its first loom in 1734." },
+  "… (210,000 tokens of the book) …",
+  { f: "The tall heron was given the tag number 5520183." },
+  "… (95,000 tokens) …",
+  { f: "The key to door Marrow is kept in room Tessik." },
+  "… (130,000 tokens) …",
+  { f: "Room Tessik keeps the code 4417290." },
+  { f: "Room Quellan keeps the code 9036114." },
+  "… (70,000 tokens, then the window's near text) …",
+];
+const QS = [
+  { q: "In which year did the workshop of Bravik Olund make its first loom?", a: " 1734", why: "One lookup. The reader must open the place where 'Bravik Olund' and 'loom' sit 400k tokens back and copy four digits exactly. Today: 61 – 74 % of such facts are copied whole at 512k – 2M; the training gives the far copy its first gradient." },
+  { q: "What tag number does the lofty crane carry?", a: " 5520183", why: "Other words: 'tall heron' ↔ 'lofty crane', 'given the tag number' ↔ 'carry'. The query must match by meaning. Today 0 – 1 % far and 11 – 14 % even nearby; training pairs come from a word list disjoint from the test's." },
+  { q: "Which code opens door Marrow?", a: " The key to door Marrow is kept in room Tessik. Room Tessik keeps the code 4417290. So the answer is 4417290.", why: "Two links. The first lookup is keyed by 'door Marrow'; its answer writes 'room Tessik', which keys the second lookup. 'Room Quellan' is a look-alike distractor. Today: written chains work 93 – 98 % nearby, but far back a name like 'Tessik' is copied whole only 8 – 14 % of the time." },
+];
+let qi = 0;
+function drawToy() {
+  const t = document.getElementById("toy");
+  t.innerHTML = DOC.map(x => typeof x === "string" ? `<span class="nog">${x}</span>` : `<span class="tok far">${x.f}</span>`).join(" ")
+    + `<br><br><span class="tok" style="background:var(--samebg)">Question: ${QS[qi].q}</span><br>Answer:<span class="tok lossT">${QS[qi].a}</span>`;
+  document.getElementById("toyexp").innerHTML = QS[qi].why;
+}
+document.querySelectorAll("#toyq button").forEach(b => b.onclick = () => {
+  qi = +b.dataset.q; document.querySelectorAll("#toyq button").forEach(x => x.classList.toggle("on", x === b)); drawToy(); });
+drawToy();
+
+const BUD = [
+  ["A 7-digit number, its own words (whole value)", 68.3, "pooled 512k / 1M / 2M (70.0 / 73.8 / 61.2)", "S1 ≥ 85"],
+  ["A planted name: share of its tokens right", 73.7, "the far link of 2-link chains, 512k / 1M / 2M (72 / 74 / 75)", "—"],
+  ["A planted name copied whole", 10.4, "the same links (10.0 / 7.5 / 13.8)", "S2 ≥ 40"],
+  ["The value after a true last link", 55.9, "2-link chains (58.8 / 55.0 / 53.8)", "—"],
+  ["A 2-link chain, steps written by the frame", 5.4, "512k / 1M / 2M (3.8 / 5.0 / 7.5); nearby 93 – 98", "—"],
+  ["A 2-link chain, one-line question", 0.0, "every length", "S3 ≥ 30 (own steps)"],
+  ["A fact asked in other words", 0.4, "far; nearby 11 – 14", "S4 far ≥ 15, near ≥ 40"],
+];
+document.getElementById("budget").innerHTML = "<tr><th>What must survive</th><th>Today</th><th></th><th>Measured on</th><th>Mark</th></tr>" +
+  BUD.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1].toFixed(1)} %</td><td style="width:104px"><span class="bar" style="width:${r[1]}px"></span></td><td class="note">${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+
+
+const CK = [
+  "Goal: improve far fact-finding and multi-hop on the 0.49B, judged on the held-out question test (2026 Commons and Lords records, the test's own templates)",
+  "Train at the distance of use: far part read with no gradient, question windows trained against the kept memory",
+  "Documents: Common Pile books, US government documents, Hansard to 2024 — cut to 256k / 512k / 1M (30 / 40 / 30 %)",
+  "Fact kinds: numbers, names, codes, phrases, synonym keys, several values, revised values, counts, 2 – 3-link chains with distractors, 'not stated'",
+  "The test's words banned in training (box / clue / trail, locker, vault, lantern, serial code, identifier, its synonym pairs)",
+  "Chains answered as written lookups the model produces itself ('… So the answer is V.')",
+  "30 % of windows with the evidence inside (keys learn); 25 % plain continuation tokens (no harm)",
+  "All weights trained; the training's own optimizer at 1e-4 (upper half + reader only if 24 GB is short)",
+  "300 steps (one document a step), ≈ 15 – 20 h on Odra card 1, $0, no AWS",
+  "Success: S1 literal far ≥ 85 %, S2 name whole ≥ 40 %, S3 own-written 2-link chains ≥ 30 % far, S4 paraphrase ≥ 40 % near / ≥ 15 % far, S5 lists ≥ 40 % and counts ≥ 30 % nearby",
+  "No harm: core-7 within 1.0, GSM8K within 2, TriviaQA within 1, RULER 4k – 32k within 0.02, planted numbers 512k – 4M within 3 of 56, 128k documents within 0.5 %",
+  "Kill: after 100 steps, held-out far literal or whole-name copy up < 10 points → stop; core-7 down > 1.5 → stop",
+  "Not now (follow-ups): RL with exact-answer rewards on the same rows; gradient into the far keys; more cards",
+];
+document.getElementById("ck").innerHTML = "<tr><th>#</th><th>Decision</th><th>Answer</th><th>Note</th></tr>" + CK.map((d, i) =>
+  `<tr><td>${i + 1}</td><td>${d}</td><td><select id="a${i}"><option>agree</option><option>change</option><option>question</option></select></td><td><input id="n${i}" placeholder="optional"></td></tr>`).join("");
+document.getElementById("collect").onclick = () => {
+  document.getElementById("out").value = "E42c alignment:\n" + CK.map((d, i) => {
+    const a = document.getElementById("a" + i).value, n = document.getElementById("n" + i).value.trim();
+    return `${i + 1}. ${a}${n ? " — " + n : ""}  [${d.slice(0, 70)}${d.length > 70 ? "…" : ""}]`;
+  }).join("\n");
+};
+</script>
+</body>
+</html>
