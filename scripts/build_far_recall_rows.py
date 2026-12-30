@@ -11,11 +11,11 @@ read part, as in the long-document question test) and a tail for a plain window.
   row     [L] uint16       the read part with the planted sentences (exactly L tokens: P clean tokens + the planted)
   cont    [4,096] uint16   the clean continuation after the read part
   windows                  each written after the read part, as the test writes a question window:
-            far    the near text, then 8-12 questions about far items, each "\\n" + question + " " + stem and the
+            far    the near text, then 16-24 questions about far items, each "\\n" + question + " " + stem and the
                    answer (loss on the answer only); chains are answered by restating each planted link in order and
                    "So the answer is V."
             near   the near text with 2-3 near-only items' sentences inserted at sentence ends (they are not planted
-                   far), then their questions and 6-9 far questions
+                   far), then their questions and 10-14 far questions
             plain  the continuation, loss on every token after the first
 
 Item kinds: single facts (the lookup builder's nine kinds and templates, about 15 % revised once), facts asked in
@@ -63,7 +63,11 @@ SOURCE_DIRS = {"gutenberg": "project_gutenberg_filtered", "hansard": "uk_hansard
 # the question test's two books (Gutenberg ebooks) and the presence control: never read
 SKIP_EBOOKS = {76599, 78332, 78336, 78360, 78361, 78377, 78937, 78939, 78940, 78941, 7281}
 N_FAR = 100
-FAR_WINDOWS, NEAR_WINDOWS = 14, 6
+# 2026-12-30 probe: a window costs its ≈ 10k tokens of context (8,192 overlap + the near text), not its questions
+# (16 s a window at 1M with the gradient), so the questions are packed into few windows: 7 far windows of 16-24
+# questions and 3 near windows of 10-14 far questions plus 2-3 near items (21 windows of 6-12 before)
+FAR_WINDOWS, NEAR_WINDOWS = 7, 3
+FAR_Q, NEAR_FAR_Q = (16, 24), (10, 14)
 KIND_SHARES = {"single": 0.40, "synonym": 0.14, "several": 0.08, "latest": 0.10, "count": 0.08, "chain2": 0.12,
                "chain3": 0.08}
 P_MISSING = 0.10      # share of questions about something never planted
@@ -372,7 +376,7 @@ def build_doc(clean: np.ndarray, L: int, seed: int, enc, ends: np.ndarray) -> di
 
     for w in range(FAR_WINDOWS + NEAR_WINDOWS):
         is_near = w >= FAR_WINDOWS
-        n_far_q = rng.randint(6, 9) if is_near else rng.randint(8, 12)
+        n_far_q = rng.randint(*NEAR_FAR_Q) if is_near else rng.randint(*FAR_Q)
         picked: list = []
         while asked and len(picked) < n_far_q:  # each item at most once a window
             j = next((x for x in range(len(asked) - 1, -1, -1) if asked[x] not in picked), None)

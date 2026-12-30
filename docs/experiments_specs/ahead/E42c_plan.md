@@ -53,11 +53,16 @@ Carry 64 and the read settings as the test's `load_model`.
   builder's templates), revised facts, list facts, synonym-key facts (own pair list, disjoint from the test's), counts,
   2 – 3-link chains with look-alike distractors; "not stated" questions ≈ 10 %. The test's words banned (spec list;
   checked on every statement and question).
-- **Windows (≈ 24 a document):** near text (evidence inside it in ≈ 30 % of the windows) + 8 – 12 questions, each
-  `"\n" + question + " " + stem` and the answer; chains answered as written lookups (the links restated, then
-  `So the answer is V.`). ≈ 25 % of window tokens: plain continuation windows (loss on every token).
-- **Validation:** 24 documents from held-out sources (other books, other documents), own names; far literal and
-  whole-name copy measured every 25 steps from the kept memory.
+- **Windows (11 a document, as built 2026-12-30):** 7 far windows (the near text + 16 – 24 questions) and 3 near
+  windows (2 – 3 near-only items' sentences inserted in the near text, their questions and 10 – 14 far questions),
+  each question `"\n" + question + " " + stem` and the answer; chains answered as written lookups (the links
+  restated, then `So the answer is V.`); one plain window (the 4,096-token continuation, loss on every token, weight
+  0.25). *Changed from ≈ 24 windows of 8 – 12 after the first probe step (2026-12-30 08:39 UTC): a window costs its
+  ≈ 10k tokens of context, not its questions (1M: read 88 s, 21 windows 337 s, peak 15 GB), so the same questions
+  go in fewer windows.*
+- **Validation:** two held-out Common Pile documents (Gutenberg, Hansard; records never in a training document) at
+  524,288 tokens, planted by the question test's own builder with all seven kinds, 40 each (the test's load of
+  look-alike sentences); far literal, the far name copied whole and the chain written whole, every 25 steps.
 
 ## 5. Loss & objective
 Next-token cross-entropy on the answer tokens (written steps included) and on every token of plain windows; no loss
