@@ -210,7 +210,8 @@ def validate(model, qscale: QScale, sets: list[Path], enc, limit: int) -> dict:
         lits = [it for it in s["items"] if it["kind"] == "a_literal"][:limit]
         chains = [it for it in s["items"] if it["kind"] == "e_chain2"][:limit]
         for it in lits:
-            ids, n = qb.near_window(s["clean"], P, near_len, qb.Item(**{k: it[k] for k in qb.Item.__dataclass_fields__}),
+            ids, n = qb.near_window(s["clean"], P, near_len,
+                                    qb.Item(**{k: v for k, v in it.items() if k in qb.Item.__dataclass_fields__}),
                                     evidence=False)
             r = ldq.score_answer(model, sess.ask(ids), ids, n, it["a_mask"])
             out["literal"][0] += r["value_right"]
@@ -270,7 +271,7 @@ def main() -> None:
     ap.add_argument("--val_every", type=int, default=25)
     ap.add_argument("--val_limit", type=int, default=30)
     ap.add_argument("--no_val", action="store_true")
-    ap.add_argument("--save_every", type=int, default=50)
+    ap.add_argument("--save_every", type=int, default=50, help="0: never (a probe)")
     ap.add_argument("--wandb", action="store_true")
     ap.add_argument("--run_name", default="")
     a = ap.parse_args()
@@ -379,7 +380,7 @@ def main() -> None:
             model.gradient_checkpointing = True
             log(f"validation step {step + 1}: {rec['val']}")
         emit(rec)
-        if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
+        if a.save_every and ((step + 1) % a.save_every == 0 or step + 1 == a.steps):
             save(model, master, opt, out, step + 1, a.checkpoint)
             log(f"saved step {step + 1}")
     log("done")
