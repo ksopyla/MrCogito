@@ -310,7 +310,9 @@ def main() -> None:
 
             run = wandb.init(project="MrCogito", entity="ksopyla", name=a.run_name or out.name, group="E42c",
                              job_type="finetune", tags=["e42c", "concept-tree-490m-126.9bt", "far-recall"],
-                             config=vars(a) | {"documents": len(index)})
+                             config={k: (Path(v).name if k in ("checkpoint", "rows", "out") else v)
+                                     for k, v in vars(a).items()}     # the project is public: no server paths
+                             | {"documents": len(index), "model": "concept-tree-490m-126.9bt"})
         except Exception as e:  # noqa: BLE001 — training goes on without the dashboard
             log(f"wandb off: {e}")
     hist = out / "history.jsonl"
