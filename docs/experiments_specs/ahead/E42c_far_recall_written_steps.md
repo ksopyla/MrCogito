@@ -1,9 +1,9 @@
 # E42c — train the reader where it reads: far-recall fine-tune with written lookups
 
-- **Status:** draft (2026-12-30), awaiting the author's go-ahead
+- **Status:** approved 2026-12-30 (author: "Build and run"); built and tested 2026-12-30, Odra card 1, $0
 - **Serves:** the product use the author chose on 2026-12-29: ask questions of a text too long for other models on
   one GPU. The author, 2026-12-30: "please improve the finding relevant facts and multi hop reasoning in the model".
-- **Implementation plan:** E42c_plan.md (after the go-ahead)
+- **Implementation plan:** [E42c_plan.md](E42c_plan.md)
 - **Owner / dates:** E42 session · opened 2026-12-30
 - **Alignment page:** [e42c_architecture.html](../../3_Evaluations_and_Baselines/e42c_architecture.html)
 

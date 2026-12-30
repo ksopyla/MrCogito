@@ -20,6 +20,14 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
+- **2026-12-30 — E42c, train the reader where it reads (asked for by the author: "please improve the finding relevant
+  facts and multi hop reasoning in the model"; approved "Build and run").** concept-tree-490m-126.9bt fine-tuned on
+  question windows written against a kept memory of a 256k–1M-token public document (the far part read once without
+  a gradient, as the question test reads it), with invented facts planted far back and chains answered link by link.
+  Marks: far literal recall 68 → ≥ 85 %, a far name copied whole 10 → ≥ 40 %, 2-link chains written step by step
+  0–8 → ≥ 30 %, no core-7 loss over 1.5. 300 steps on Odra card 1, $0. Spec
+  [E42c](../experiments_specs/ahead/E42c_far_recall_written_steps.md) · plan
+  [E42c_plan](../experiments_specs/ahead/E42c_plan.md).
 - **2026-12-24 — E42a, a looped teacher teaches the looped student (pilot done 2026-12-25; asked for by the author: "think about
   how to increase our evaluation metric … You need to beat Qwen with our architecture").** From
   E42's 80B trunk, mid-training on reasoning-dense public data (maths 25 %, question formats 13.5 %, code 11 %, worked
