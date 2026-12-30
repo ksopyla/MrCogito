@@ -355,7 +355,7 @@ class IncrementalDecoder:
                 continue
             if tc is not None:  # E41 (as `Attention._tree_read`)
                 from nn.concept_tree import build_tree
-                from nn.concept_tree import token_update as tree_token_update
+                from nn.concept_tree import spread_concept_values
 
                 tree = build_tree(cidx, probes=int(tc["probes"]), fan=int(tc["fan"]), iters=int(c["iters"]),
                                   tau=float(c["tau"]))
@@ -368,7 +368,7 @@ class IncrementalDecoder:
                     tree.key = tree.key + dk.to(tree.key.dtype)
                     tree.val = tree.val + dv.to(tree.val.dtype)
                     if tc["token_update"]:
-                        dv_tok = tree_token_update(tree, dv[:, :tree.n_concepts], self.S)
+                        dv_tok = spread_concept_values(tree, dv[:, :tree.n_concepts], self.S)
                 self.cc.append((cidx, None, dv_tok))
                 self.tt.append((tree, plan))  # the plan per block; a token's plan is taken when it is read
                 continue

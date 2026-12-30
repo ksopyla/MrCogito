@@ -32,6 +32,7 @@ from nn.incremental import IncrementalDecoder
 from nn.perceiver_ar_hub import GEN_PAD, PerceiverARCache, PerceiverARForCausalLM
 from nn.perceiver_ar_lm import PerceiverARLM
 from tests.test_concept_memory import CONCEPT
+from tests.test_concept_tree import FAN, P
 from tests.test_latent_memory import cfg as base_cfg
 from tests.test_lsa_read import DENSE, LSA
 from tests.test_note_open import row
@@ -40,11 +41,26 @@ ROOT = Path(__file__).resolve().parents[1]
 # the 150M concept memory's shape in miniature: concept read, factorised tied head, soft cap, no n-gram tables, one id
 # for bos / eos / pad (🤗 pads finished rows with pad, the harness writes eos)
 IDS = dict(bos_token_id=0, eos_token_id=0, pad_token_id=0)
+# E41's release read in miniature (scripts/run_e33n.py, arm tree_xl_scan_rr_testread40): the concept tree on the
+# concept read, no new weights, read top-down by a node's own estimate with a bound per level, tokens opened from the
+# best concepts of the whole row and re-ranked by their best member; the training-only row mix rides along in the
+# config. `tree_reasoner`: the reasoner with its key / value corrections and the plan, so nn/concept_tree.py's
+# reasoner path is in the export too. Not `tree_token_update` (no trained model uses it): its full forward depends on
+# how far the row is padded (2026-12-05: up to 0.4 on a token's state; cached decoding follows the padded forward),
+# so 🤗's uncached generate, which never pads, writes other tokens
+TREE = dict(CONCEPT, lm_head_tied=True, logit_softcap=30.0, ngram_orders=(), concept_tree=True, tree_probes=P,
+            tree_fan=FAN, tree_sparse=True, tree_follow=2, tree_route="descent", tree_scan=True, tree_rerank=8,
+            tree_row_mix="0.0,0.6,0.4", tree_row_draw="step", tree_closed_read="sumonly", **IDS)
 ARMS = {
     "concept": dict(CONCEPT, lm_head_tied=True, logit_softcap=30.0, ngram_orders=(), **IDS),
     "dense": dict(DENSE, **IDS),
     "lsa": dict(LSA, logit_softcap=30.0, **IDS),
+    "tree": TREE,
+    "tree_reasoner": dict(TREE, tree_reasoner_layers=1, tree_reasoner_dim=16, tree_reasoner_heads=2, tree_plan=True),
 }
+OPTIONAL = {"concept": ("nn/concept_memory.py",), "lsa": ("nn/lsa_buckets.py",),
+            "tree": ("nn/concept_memory.py", "nn/concept_tree.py"),
+            "tree_reasoner": ("nn/concept_memory.py", "nn/concept_tree.py")}
 
 
 def _exporter():
@@ -60,6 +76,11 @@ def _tiny(arm: str, cls=PerceiverARLM, **extra) -> PerceiverARLM:
     for layer in m.layers:  # warm residuals so every layer shows in the output
         layer.attn.wo.weight.data.normal_(0, 0.2)
         layer.mlp.down.weight.data.normal_(0, 0.2)
+    rs = getattr(m.layers[m.config.global_layer_index].attn, "tree_reasoner", None)
+    if rs is not None:  # nonzero corrections, plan and spread values (they start at zero)
+        for lin in (rs.out_k, rs.out_v, rs.out_k1, rs.out_v1, rs.plan):
+            if lin is not None:
+                lin.weight.data.normal_(0, 0.2)
     return m
 
 
@@ -122,9 +143,9 @@ def test_export_folder(exported, arm):
         assert {"torch", "transformers"} >= {r for r in req if r not in sys.stdlib_module_names}
     text = (out / "modeling_perceiver_ar.py").read_text()
     assert "\nfrom nn." not in text and "\n    from nn." not in text
-    want = {"concept": "nn/concept_memory.py", "lsa": "nn/lsa_buckets.py"}.get(arm)
-    for opt in ("nn/concept_memory.py", "nn/lsa_buckets.py"):
-        assert (opt in man["vendored_modules"]) == (opt == want)
+    want = OPTIONAL.get(arm, ())
+    for opt in ("nn/concept_memory.py", "nn/concept_tree.py", "nn/lsa_buckets.py"):
+        assert (opt in man["vendored_modules"]) == (opt in want)
     assert man["files"]["model.safetensors"]["sha256"]
     assert man["checkpoint"] == "ckpt"  # no local paths in public files
     assert not any(str(old).startswith("/") for old, _ in man["config_changes"].values())

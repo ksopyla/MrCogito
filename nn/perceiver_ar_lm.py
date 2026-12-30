@@ -3341,7 +3341,7 @@ class Attention(nn.Module):
         members ‖ the readable summaries of every level (nn/concept_tree.py)."""
         from nn.concept_memory import attend_concepts, build_concepts
         from nn.concept_tree import (attend_tree, build_tree, fixed_reads, plan_tokens, reads_top_down, route_loss,
-                                     row_reads, scheduled_mix, token_update, tree_choice, tree_read_sparse,
+                                     row_reads, scheduled_mix, spread_concept_values, tree_choice, tree_read_sparse,
                                      tree_read_stream)
         from nn.exact_read import _FLEX_MAX_NUMEL
 
@@ -3378,7 +3378,7 @@ class Attention(nn.Module):
             tree.key = tree.key + dk.to(tree.key.dtype)
             tree.val = tree.val + dv.to(tree.val.dtype)
             if t["token_update"]:
-                dv_tok = token_update(tree, dv[:, :tree.n_concepts], S)
+                dv_tok = spread_concept_values(tree, dv[:, :tree.n_concepts], S)
             if plan is not None:
                 self._tree_plan = plan_tokens(plan, tree, doc)
             if aux_on:
