@@ -1,0 +1,734 @@
+{
+  "checkpoint": "Cache/e42c/run2/step0300",
+  "lengths": {
+    "4194304": {
+      "on": {
+        "all_digits": 0.75,
+        "first_token": 1.0,
+        "digits_after_first": 0.75,
+        "said_first_instead": {},
+        "later_tokens_right": 0.9642857142857143,
+        "later_tokens": 56,
+        "seconds_per_row": 2100.507949054241,
+        "rows": 8,
+        "per_token": [
+          {
+            "depth": 0,
+            "number": "1019011",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 1.6146,
+                "rank": 0,
+                "logp_want": -0.1872,
+                "logp_said": -0.1872,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 3.3782,
+                "rank": 0,
+                "logp_want": -0.072,
+                "logp_said": -0.072,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 9.3691,
+                "rank": 0,
+                "logp_want": -0.0006,
+                "logp_said": -0.0006,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 9.3983,
+                "rank": 0,
+                "logp_want": -0.0005,
+                "logp_said": -0.0005,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 41,
+                "said": 41,
+                "gap": 10.3206,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "9",
+                "said_text": "9"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 12.92,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 10.2742,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 11.9106,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "1",
+                "said_text": "1"
+              }
+            ]
+          },
+          {
+            "depth": 1,
+            "number": "0005979",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 5.7711,
+                "rank": 0,
+                "logp_want": -0.0194,
+                "logp_said": -0.0194,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 5.097,
+                "rank": 0,
+                "logp_want": -0.0204,
+                "logp_said": -0.0204,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 8.4296,
+                "rank": 0,
+                "logp_want": -0.0007,
+                "logp_said": -0.0007,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 11.1993,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 37,
+                "said": 37,
+                "gap": 10.9556,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "5",
+                "said_text": "5"
+              },
+              {
+                "want": 41,
+                "said": 41,
+                "gap": 12.7968,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "9",
+                "said_text": "9"
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 11.2737,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 41,
+                "said": 41,
+                "gap": 13.3547,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "9",
+                "said_text": "9"
+              }
+            ]
+          },
+          {
+            "depth": 2,
+            "number": "1210873",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 2.5712,
+                "rank": 0,
+                "logp_want": -0.2241,
+                "logp_said": -0.2241,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 1.2681,
+                "rank": 0,
+                "logp_want": -0.4567,
+                "logp_said": -0.4567,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 34,
+                "said": 32,
+                "gap": -4.9121,
+                "rank": 5,
+                "logp_want": -5.1116,
+                "logp_said": -0.1995,
+                "want_text": "2",
+                "said_text": "0"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 7.0674,
+                "rank": 0,
+                "logp_want": -0.0043,
+                "logp_said": -0.0043,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 9.2986,
+                "rank": 0,
+                "logp_want": -0.0004,
+                "logp_said": -0.0004,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 40,
+                "said": 40,
+                "gap": 7.013,
+                "rank": 0,
+                "logp_want": -0.0026,
+                "logp_said": -0.0026,
+                "want_text": "8",
+                "said_text": "8"
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 10.5719,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 35,
+                "said": 35,
+                "gap": 11.7585,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "3",
+                "said_text": "3"
+              }
+            ]
+          },
+          {
+            "depth": 3,
+            "number": "1918904",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 1.866,
+                "rank": 0,
+                "logp_want": -0.2773,
+                "logp_said": -0.2773,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 1.6239,
+                "rank": 0,
+                "logp_want": -0.367,
+                "logp_said": -0.367,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 41,
+                "said": 41,
+                "gap": 2.7481,
+                "rank": 0,
+                "logp_want": -0.1347,
+                "logp_said": -0.1347,
+                "want_text": "9",
+                "said_text": "9"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 9.1091,
+                "rank": 0,
+                "logp_want": -0.0004,
+                "logp_said": -0.0004,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 40,
+                "said": 40,
+                "gap": 9.7936,
+                "rank": 0,
+                "logp_want": -0.0002,
+                "logp_said": -0.0002,
+                "want_text": "8",
+                "said_text": "8"
+              },
+              {
+                "want": 41,
+                "said": 41,
+                "gap": 7.6406,
+                "rank": 0,
+                "logp_want": -0.0007,
+                "logp_said": -0.0007,
+                "want_text": "9",
+                "said_text": "9"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 11.1633,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 36,
+                "said": 36,
+                "gap": 11.5619,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "4",
+                "said_text": "4"
+              }
+            ]
+          },
+          {
+            "depth": 4,
+            "number": "7543378",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 2.5474,
+                "rank": 0,
+                "logp_want": -0.1372,
+                "logp_said": -0.1372,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 3.6742,
+                "rank": 0,
+                "logp_want": -0.0701,
+                "logp_said": -0.0701,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 37,
+                "said": 37,
+                "gap": 6.901,
+                "rank": 0,
+                "logp_want": -0.0015,
+                "logp_said": -0.0015,
+                "want_text": "5",
+                "said_text": "5"
+              },
+              {
+                "want": 36,
+                "said": 36,
+                "gap": 10.3577,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "4",
+                "said_text": "4"
+              },
+              {
+                "want": 35,
+                "said": 35,
+                "gap": 11.5283,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "3",
+                "said_text": "3"
+              },
+              {
+                "want": 35,
+                "said": 35,
+                "gap": 11.7053,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "3",
+                "said_text": "3"
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 11.7236,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 40,
+                "said": 40,
+                "gap": 12.6457,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "8",
+                "said_text": "8"
+              }
+            ]
+          },
+          {
+            "depth": 5,
+            "number": "0527620",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 3.5704,
+                "rank": 0,
+                "logp_want": -0.1116,
+                "logp_said": -0.1116,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 32,
+                "said": 33,
+                "gap": -1.1424,
+                "rank": 4,
+                "logp_want": -2.4527,
+                "logp_said": -1.3103,
+                "want_text": "0",
+                "said_text": "1"
+              },
+              {
+                "want": 37,
+                "said": 37,
+                "gap": 3.7792,
+                "rank": 0,
+                "logp_want": -0.0347,
+                "logp_said": -0.0347,
+                "want_text": "5",
+                "said_text": "5"
+              },
+              {
+                "want": 34,
+                "said": 34,
+                "gap": 8.5799,
+                "rank": 0,
+                "logp_want": -0.0006,
+                "logp_said": -0.0006,
+                "want_text": "2",
+                "said_text": "2"
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 9.4388,
+                "rank": 0,
+                "logp_want": -0.0002,
+                "logp_said": -0.0002,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 38,
+                "said": 38,
+                "gap": 12.1049,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "6",
+                "said_text": "6"
+              },
+              {
+                "want": 34,
+                "said": 34,
+                "gap": 12.1025,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "2",
+                "said_text": "2"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 12.0123,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "0",
+                "said_text": "0"
+              }
+            ]
+          },
+          {
+            "depth": 6,
+            "number": "2183205",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 4.8887,
+                "rank": 0,
+                "logp_want": -0.0205,
+                "logp_said": -0.0205,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 34,
+                "said": 34,
+                "gap": 3.2139,
+                "rank": 0,
+                "logp_want": -0.1291,
+                "logp_said": -0.1291,
+                "want_text": "2",
+                "said_text": "2"
+              },
+              {
+                "want": 33,
+                "said": 33,
+                "gap": 6.6844,
+                "rank": 0,
+                "logp_want": -0.0036,
+                "logp_said": -0.0036,
+                "want_text": "1",
+                "said_text": "1"
+              },
+              {
+                "want": 40,
+                "said": 40,
+                "gap": 6.42,
+                "rank": 0,
+                "logp_want": -0.0024,
+                "logp_said": -0.0024,
+                "want_text": "8",
+                "said_text": "8"
+              },
+              {
+                "want": 35,
+                "said": 35,
+                "gap": 9.1339,
+                "rank": 0,
+                "logp_want": -0.0002,
+                "logp_said": -0.0002,
+                "want_text": "3",
+                "said_text": "3"
+              },
+              {
+                "want": 34,
+                "said": 34,
+                "gap": 9.4233,
+                "rank": 0,
+                "logp_want": -0.0002,
+                "logp_said": -0.0002,
+                "want_text": "2",
+                "said_text": "2"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 11.042,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 37,
+                "said": 37,
+                "gap": 11.7921,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "5",
+                "said_text": "5"
+              }
+            ]
+          },
+          {
+            "depth": 7,
+            "number": "4706402",
+            "tokens": [
+              {
+                "want": 216,
+                "said": 216,
+                "gap": 4.6174,
+                "rank": 0,
+                "logp_want": -0.0433,
+                "logp_said": -0.0433,
+                "want_text": " ",
+                "said_text": " "
+              },
+              {
+                "want": 36,
+                "said": 36,
+                "gap": 4.8176,
+                "rank": 0,
+                "logp_want": -0.0222,
+                "logp_said": -0.0222,
+                "want_text": "4",
+                "said_text": "4"
+              },
+              {
+                "want": 39,
+                "said": 39,
+                "gap": 6.1447,
+                "rank": 0,
+                "logp_want": -0.0066,
+                "logp_said": -0.0066,
+                "want_text": "7",
+                "said_text": "7"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 7.1844,
+                "rank": 0,
+                "logp_want": -0.0012,
+                "logp_said": -0.0012,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 38,
+                "said": 38,
+                "gap": 10.4564,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "6",
+                "said_text": "6"
+              },
+              {
+                "want": 36,
+                "said": 36,
+                "gap": 10.7982,
+                "rank": 0,
+                "logp_want": -0.0001,
+                "logp_said": -0.0001,
+                "want_text": "4",
+                "said_text": "4"
+              },
+              {
+                "want": 32,
+                "said": 32,
+                "gap": 10.9267,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "0",
+                "said_text": "0"
+              },
+              {
+                "want": 34,
+                "said": 34,
+                "gap": 11.0106,
+                "rank": 0,
+                "logp_want": -0.0,
+                "logp_said": -0.0,
+                "want_text": "2",
+                "said_text": "2"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "modes": [
+    "on"
+  ],
+  "depths": 8,
+  "q_scale": 1.0,
+  "q_scale_log": 262144,
+  "per_block": 0,
+  "router": "",
+  "part": "",
+  "mix": "MrCogito-tree/Cache/e41/far/mix_xl1",
+  "filler_distinct_tokens": 13398810,
+  "generate": 0,
+  "carry": 0,
+  "carry_mode": "add",
+  "carry_upto": 2,
+  "slice_blocks": 0,
+  "scan_passes": 0,
+  "no_scan": false,
+  "scan_pre": 0,
+  "scan_kernel": "",
+  "member_kernel": false,
+  "gather_kernel": false,
+  "mix_kernel": false,
+  "open_kernel": false,
+  "first_code": false,
+  "loop_rounds": 0,
+  "peak_gpu_gb": 16.50362205505371
+}

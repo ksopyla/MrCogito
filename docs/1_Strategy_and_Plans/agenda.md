@@ -30,14 +30,15 @@ We still follow the [Vision](vision_and_goals.md): compress sequences into conce
   ≈ $175 (Sonnet 5.6). Spec
   [E42d](../experiments_specs/ahead/E42d_quoting_memory.md) · page
   [e42d_architecture](../3_Evaluations_and_Baselines/e42d_architecture.html).
-- **2026-12-30 — E42c, train the reader where it reads (asked for by the author: "please improve the finding relevant
-  facts and multi hop reasoning in the model"; approved "Build and run").** concept-tree-490m-126.9bt fine-tuned on
-  question windows written against a kept memory of a 256k–1M-token public document (the far part read once without
-  a gradient, as the question test reads it), with invented facts planted far back and chains answered link by link.
-  Marks: far literal recall 68 → ≥ 85 %, a far name copied whole 10 → ≥ 40 %, 2-link chains written step by step
-  0–8 → ≥ 30 %, no core-7 loss over 1.5. 300 steps on Odra card 1, $0. Spec
-  [E42c](../experiments_specs/ahead/E42c_far_recall_written_steps.md) · plan
-  [E42c_plan](../experiments_specs/ahead/E42c_plan.md).
+- **2026-12-30 → 31 — E42c, train the reader where it reads: done (partial).** concept-tree-490m-126.9bt fine-tuned
+  300 steps on question windows against a kept memory of 256k – 1M-token documents (Odra card 1, $0). Far literal
+  recall 68 → 86 % and a far name copied whole 10 → 67 % (both marks met); chains in its own written steps 0 → 32 %
+  for 3 links (met) but 12 % for 2 links (missed: after the first link it makes up further links); other words
+  (far 0.4 → 8 %) and lists and counts missed. Cost: GSM8K −2.8 and 1 – 2 % worse bits per byte on long documents
+  (the gain from long context halves); core-7, TriviaQA, RULER (+0.03) and 4M planted numbers (50 → 54 of 56) hold
+  or improve. Spec
+  [E42c](../experiments_specs/done_success/E42c_far_recall_written_steps.md) · report
+  [e42c run report](../2_Experiments_Registry/run_reports/e42c_far_recall_written_steps_20261231.md).
 - **2026-12-24 — E42a, a looped teacher teaches the looped student (pilot done 2026-12-25; asked for by the author: "think about
   how to increase our evaluation metric … You need to beat Qwen with our architecture").** From
   E42's 80B trunk, mid-training on reasoning-dense public data (maths 25 %, question formats 13.5 %, code 11 %, worked

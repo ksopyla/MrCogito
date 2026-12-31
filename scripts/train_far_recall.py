@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """E42c (2026-12-30): train the reader where it reads. Question windows trained against a kept memory of a long
-document (spec docs/experiments_specs/ahead/E42c_far_recall_written_steps.md, plan E42c_plan.md).
+document (spec docs/experiments_specs/done_success/E42c_far_recall_written_steps.md, plan E42c_plan.md).
 
 One step = one document of scripts/build_far_recall_rows.py (L = 256k / 512k / 1M tokens):
   1. the read part is read once without a gradient, exactly as the long-document question test reads a text (the

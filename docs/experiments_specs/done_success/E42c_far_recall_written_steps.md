@@ -1,6 +1,9 @@
 # E42c — train the reader where it reads: far-recall fine-tune with written lookups
 
-- **Status:** approved 2026-12-30 (author: "Build and run"); built and tested 2026-12-30, Odra card 1, $0
+- **Status:** done_success (partial), 2026-12-31: S1, S2 and the 3-link half of S3 met; the 2-link half of S3, S4, S5
+  and two no-harm marks (GSM8K, 128k bits per byte) missed; no kill criterion tripped. Approved 2026-12-30 (author:
+  "Build and run"); trained 2026-12-30 09:52 → 23:28 UTC and tested to 2026-12-31 14:30 UTC, Odra card 1, $0.
+  Run report: [e42c_far_recall_written_steps_20261231](../../2_Experiments_Registry/run_reports/e42c_far_recall_written_steps_20261231.md)
 - **Serves:** the product use the author chose on 2026-12-29: ask questions of a text too long for other models on
   one GPU. The author, 2026-12-30: "please improve the finding relevant facts and multi hop reasoning in the model".
 - **Implementation plan:** [E42c_plan.md](E42c_plan.md)
@@ -137,4 +140,27 @@ just read, trained by questions about chapters read hours ago, with the book clo
 - **Launch:** `scripts/train_far_recall.py --checkpoint <cklong> --rows <built rows> --steps 300` on the card-1 queue.
 
 ## Result
-<Filled in after the run.>
+Step 300 of 300 (W&B `tdbzawr3`), against concept-tree-490m-126.9bt on the same held-out 2026 Commons and Lords
+records; full tables in the run report, rows in `docs/2_Experiments_Registry/results/evaluations/E42c_far_recall/`.
+
+| Mark | Base → E42c | |
+|---|---|---|
+| S1 literal far, pooled (512k / 1M / 2M) | 68.3 → **86.2** (90.0 / 87.5 / 81.2) | met |
+| S2 2-link far, first link copied whole | 10.4 → **67.1** | met |
+| S3 own-written chains far, 2-link / 3-link | 0 → 12.1 / 0 → **31.7** | half (2-link missed) |
+| S4 other words nearby / far | 12.1 → 22.9 / 0.4 → 8.3 | missed |
+| S5 several values / count, nearby | 2.5 → 38.8 / 0 → 25.8 | missed, narrowly |
+| Core-7 mean | 57.46 → 57.59 | met |
+| GSM8K strict | 42.15 → 39.35 | **missed** (−2.8) |
+| TriviaQA | 13.03 → 12.57 | met |
+| RULER 4k – 32k mean | 0.695 → 0.729 | met (better) |
+| Planted numbers, later digits of 56, 512k / 1M / 2M / 4M | 56 / 56 / 56 / 50 → 56 / 56 / 56 / 54 | met |
+| 128k documents bits per byte, 4k / 127k context | +1.2 % / +2.2 % | **missed** |
+
+- The own-written 2-link chains fail on the step choice: the model copies the first link right in 67.5 % of answers,
+  then makes up further links in 196 of 240; with the right number of steps it is right 68 % (2-link) and 52 %
+  (3-link). Nearby, the test's wording sends it off the written form ("The clue is …") in most answers.
+- Other words did not move: the next-token loss does not push the block scores toward a block whose words differ
+  from the question's. Lists and counts far back stay near the guessing floor.
+- The gain from long context on the 128k documents halves (−1.8 % → −0.9 %).
+- Next: E42d (a memory that quotes) starts from this step 300.

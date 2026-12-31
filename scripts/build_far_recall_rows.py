@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """E42c rows (2026-12-30): long documents with invented facts planted far back, and question windows to train the
 reader against a kept memory of each document (scripts/train_far_recall.py; spec
-docs/experiments_specs/ahead/E42c_far_recall_written_steps.md).
+docs/experiments_specs/done_success/E42c_far_recall_written_steps.md).
 
 A training document is L tokens (262,144 / 524,288 / 1,048,576) of public text from Common Pile (Project Gutenberg
 books joined, UK Hansard, US government documents, each joined to length with blank lines), with about 100 invented

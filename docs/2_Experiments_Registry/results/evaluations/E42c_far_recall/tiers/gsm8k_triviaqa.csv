@@ -1,0 +1,7 @@
+model,task,shots,limit,protocol,metric,value,stderr,n,guess,harness,precision,date,minutes,note
+e42-long-256k,gsm8k,8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,strict-match",42.153,1.36,1319,0,lm-eval 0.4.11,bfloat16,2026-12-27,3.4,
+e42-long-256k,gsm8k (last number),8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,flexible-extract",42.153,1.36,1319,0,lm-eval 0.4.11,bfloat16,2026-12-27,,
+e42-long-256k,triviaqa,5,3000,"5-shot, generation, answers up to 256 tokens, max length 1024, first 3000 items per sub-task","exact_match,remove_whitespace",13.033,0.615,3000,0,lm-eval 0.4.11,bfloat16,2026-12-27,1.8,
+e42c-step300,gsm8k,8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,strict-match",39.348,1.346,1319,0,lm-eval 0.4.11,bfloat16,2026-12-31,3.4,
+e42c-step300,gsm8k (last number),8,,"8-shot, generation, answers up to 256 tokens, max length 2048","exact_match,flexible-extract",40.258,1.351,1319,0,lm-eval 0.4.11,bfloat16,2026-12-31,,
+e42c-step300,triviaqa,5,3000,"5-shot, generation, answers up to 256 tokens, max length 1024, first 3000 items per sub-task","exact_match,remove_whitespace",12.567,0.605,3000,0,lm-eval 0.4.11,bfloat16,2026-12-31,2.1,
