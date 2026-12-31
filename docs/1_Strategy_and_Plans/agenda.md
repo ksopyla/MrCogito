@@ -20,6 +20,16 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
+- **2026-12-31 — E42d, a memory that quotes (draft; asked for by the author: "let's prepare another version of the
+  model, which focus on … return the passage … say 'not in the text' … facts asked in other words … latest value and
+  every mention … Proper test and baseline").** From E42c step 300: answers become the evidence copied word for word
+  (every mention, in text order) or "Not in the text."; real human question wording planted far back; a retrieval loss
+  on the reading layer with the far keys trained by recomputing 1,024 tokens a block. Judged as Claude's memory against
+  word search, embedding search and hybrid search with a reranker (same card, same Claude reading each one's output),
+  plus LongMemEval, BEAM and BABILong. 300 steps on Odra card 1, $0; the test's Claude calls ≈ $350 (Opus 5.6) or
+  ≈ $175 (Sonnet 5.6). Spec
+  [E42d](../experiments_specs/ahead/E42d_quoting_memory.md) · page
+  [e42d_architecture](../3_Evaluations_and_Baselines/e42d_architecture.html).
 - **2026-12-30 — E42c, train the reader where it reads (asked for by the author: "please improve the finding relevant
   facts and multi hop reasoning in the model"; approved "Build and run").** concept-tree-490m-126.9bt fine-tuned on
   question windows written against a kept memory of a 256k–1M-token public document (the far part read once without
