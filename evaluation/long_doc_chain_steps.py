@@ -26,7 +26,9 @@ Longer chains nearby (2027-01-01, the E42d pre-flight): `--fresh_hops 2,3,4,5` a
 here from a fixed seed, their sentences only in the near text (the ceiling: nothing far back), scored at `ceiling`
 from the clean read. `--distract D` also puts D look-alike sentences per link in the near text (other boxes' clues
 and numbers, random keys), as passages pasted from the wrong places would: can the model still pick its own link?
-With `--kinds ""` only the fresh chains run.
+With `--kinds ""` only the fresh chains run. `--prefix N` replaces the clean phase's saved read by a fresh read of
+the text's first N tokens (the length scale stays the set's): the same nearby chains with almost nothing far back,
+to tell the far read's interference apart from the length scale (write these rows to their own file).
 """
 from __future__ import annotations
 
@@ -138,6 +140,7 @@ def main() -> None:
     ap.add_argument("--fresh_hops", default="", help="chain lengths built here, nearby only (e.g. 2,3,4,5)")
     ap.add_argument("--fresh_n", type=int, default=40, help="fresh chains of each length, per text")
     ap.add_argument("--distract", type=int, default=0, help="look-alike sentences per link in the near text")
+    ap.add_argument("--prefix", type=int, default=0, help="clean phase: read only the first N tokens, fresh")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -189,9 +192,12 @@ def main() -> None:
             if not jobs:
                 continue
             path = Path(a.sessions) / f"{tag}_{phase}.pt"
-            if not path.exists():
+            if a.prefix and phase == "clean":
+                path, ids = None, s["clean"][:a.prefix]
+            elif not path.exists():
                 raise SystemExit(f"no saved read {path}: run the question test first")
-            ids = s["clean"][:P] if phase == "clean" else s["planted"]
+            else:
+                ids = s["clean"][:P] if phase == "clean" else s["planted"]
             sess = ldq.Session(model, ids, 8704, path)
             ldq.log(f"{text} L={L:,} {phase}: loaded in {sess.read_s:.1f} s")
             for it, arm, ref in jobs:
@@ -213,7 +219,8 @@ def main() -> None:
                 emit({"text": text, "length": L, "qid": it["qid"], "kind": it["kind"], "depth": it["depth"],
                       "arm": arm, "ref": ref, "farthest_back": it["farthest_back"],
                       "nearest_back": it["nearest_back"], "chain_right": chain, "parts": parts,
-                      "split_same_as_planted": same, "q_s": round(time.time() - t0, 3)})
+                      "split_same_as_planted": same, "q_s": round(time.time() - t0, 3),
+                      "far_tokens": int(a.prefix if (a.prefix and ref != "score") else P if ref != "score" else L)})
             ldq.log(f"{text} L={L:,} {phase}: {len(jobs)} rows")
             del sess
             if torch.cuda.is_available():
