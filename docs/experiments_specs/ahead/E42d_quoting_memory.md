@@ -26,10 +26,12 @@ any text a user owns.
 ## Hypothesis
 If the model answers a memory question by **pointing** (its reading layer ranks far passages for a line it writes,
 `Find: …` or `All: …`), having the **stored passages it points at pasted into its window**, and **quoting from them**
-one hop at a time, with the pointer trained by a retrieval loss on its own block scores, then chains of 2, 3, 4 and 5
+one hop at a time (reading the pasted passages with the far read closed), with the pointer trained by a retrieval
+loss on its own block scores, then chains of 2, 3, 4 and 5
 facts far back (512k – 2M tokens) come out right, every link right, **≥ 80 % at each length**, and the log and
-medical lists return **≥ 90 %** of the asked lines in order: each hop becomes a nearby read (chains with their facts
-nearby: 100 % at 2 links, 97.5 % at 3, E42c) and the only far step left is pointing, which must be right on
+medical lists return **≥ 90 %** of the asked lines in order: each hop becomes a nearby read (E42c with a chain
+nearby and the far read closed: 97.5 – 100 % at 5 links, 95 – 97.5 % with look-alikes beside each link; P0a') and the
+only far step left is pointing, which must be right on
 ≥ 89 / 93 / 95 / 96 % of hops for 2 / 3 / 4 / 5 facts (0.8^(1/k)). Today the compressed read alone gets 86 % of
 single far facts and 12 – 32 % of chains written by the model.
 
@@ -63,7 +65,10 @@ of token ids, small next to the read's kept keys and values, so the tool keeps i
 **pointer** ranks far passages by the attention the line's last tokens give them (the tree's own choice, then the
 opened tokens' weights, summed over heads and the 4 loop rounds, pooled into 64-token spans); the tool pastes the top 4
 as sentence-snapped passages of ≤ 96 tokens with their place (and date, when the text has one); the model writes
-`Quote (2): "…"`, a copy of a pasted sentence, then the next `Find:` or `Answer:`. If no pasted passage holds the
+`Quote (2): "…"`, a copy of a pasted sentence, then the next `Find:` or `Answer:`. **The quote and answer tokens
+read with the far read closed** (only the window and the pasted passages): P0a' found the far read of a long text
+pulls nearby reading down (5 links nearby: 76 % with a 2M-token far read, 100 % with 8k), so the student closes the
+notebook while reading the page it pointed to. The `Find:` line reads the far memory in full. If no pasted passage holds the
 asked thing it writes `Not found`; the tool widens to 16 passages once; then `Not in the text.` A quote that is not a
 substring of its passage is flagged (it cannot pass to the assistant as evidence).
 
@@ -231,15 +236,17 @@ today), and may not reach 80 %.
 
 ## Kill criteria
 - P0a: chains of 5 with the facts nearby and look-alikes beside them < 85 % → local reading is the first bottleneck:
-  pasted-chain rows with look-alikes lead the data, and at step 50 the nearby run with look-alikes must reach ≥ 95 %
-  at 5 links, else stop and report. (First P0a numbers, below, already point this way for E42c.)
+  pasted-chain rows with look-alikes lead the data, and at step 50 the nearby run with look-alikes (far read
+  closed) must reach ≥ 95 % at 5 links, else stop and report (E42c, the fallback start, already has 95 – 97.5 %).
+  P0a tripped this mark with the far read open (E42c 70 – 74 %) and passed it with the far read closed (P0a').
 - After 150 steps: literal pointer recall@4 < 90 % or 3-fact chains < 50 % → stop and report.
 - Plain-text loss up > 1 % against the base at step 50 → double the pull once; again → stop.
 
 ## Plan
 | Step | What | Where | Time / cost |
 |---|---|---|---|
-| P0a | nearby ceiling: chains of 2 – 5 with every sentence nearby, clean and with 3 look-alikes a link (base, E42c) | Odra card 1 | running since 2027-01-01 18:24 UTC, $0 |
+| P0a | nearby ceiling: chains of 2 – 5 with every sentence nearby, clean and with 3 look-alikes a link (base, E42c) | Odra card 1 | done 2027-01-01 19:52 UTC, $0 |
+| P0a' | the same with the far read cut to 8,192 tokens (length scale kept) | Odra card 1 | done 2027-01-01 20:14 UTC, $0 |
 | P0b | the pointer today: recall@4 / @16 a hop of the base's and E42c's read on the chain and kinds tests; the search pointers on the same hops | Odra card 1 | ≈ 1 day build, ≈ 4 h run |
 | P0c | the use-case texts and questions (logs, novels, detective, medical), the date index, licences | Odra CPU | ≈ 2 days |
 | P0d | Claude in the loop on a 10 % sample (prompt, cost check) | API | ≈ $10 |
@@ -265,9 +272,19 @@ today), and may not reach 80 %.
   right link ≈ 89 – 96 % of the time when other boxes' clues sit beside it. (3) **A longer far text hurts even when the
   chain is nearby:** 5 links 89 % at 512k, 76 % at 2M. The kill mark (≥ 85 % at 5 links with look-alikes) is tripped
   for E42c, as expected for a model never trained with look-alikes: look-alike pastes lead the data and gate step 50.
-  For (3), P0a' reads only the text's first 8,192 tokens at the 2M length scale: if the chains recover, the far read
-  interferes with nearby reading, and the quote step closes the far read (the tree's bounded read with nothing
-  opened: the student closes the notebook while reading the page the notebook pointed to).
+- **P0a' result** (2027-01-01 19:52 – 20:14 UTC): the same chains, E42c, with only the text's first 8,192 tokens
+  read far back and the length scale of the full text kept:
+
+  | E42c, far read 8k | 2 links | 3 links | 4 links | 5 links |
+  |---|---|---|---|---|
+  | 512k scale | 100 | 100 | 100 | 97.5 |
+  | 2M scale | 100 | 97.5 | 98.8 | 100 |
+  | 512k scale, look-alikes | 100 | 95.0 | 97.5 | 97.5 |
+  | 2M scale, look-alikes | 98.8 | 98.8 | 97.5 | 95.0 |
+
+  The far read of a long text, not the length scale and not the look-alikes, is what pulled nearby chains down: with
+  it cut, E42c follows 5 links nearby 95 – 100 % even with look-alikes (≈ 99 % a link). Hence the design's closed far
+  read during quotes; the pointer alone then decides the far chains (≥ 96 – 97 % a hop for 80 % at 5 facts).
 - **Cost:** training and test runs $0 (Odra card 1, under its lock). Claude: the tool loop on samples of the chain and
   use-case tests (≈ 2,900 runs, 4 memories), single answers on the kinds and public tests (≈ 11k), the whole-text
   ceiling on 140 questions with caching, labels and claims for the novel and detective tests: **≈ $550 with Claude
