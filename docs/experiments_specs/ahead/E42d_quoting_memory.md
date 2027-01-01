@@ -246,12 +246,28 @@ today), and may not reach 80 %.
 | D | rows: tool traces, chains 1 – 6, use-case sources, v1 rows, plain windows, base-model pull | Odra | ≈ 2 days |
 | T | 600 steps | Odra card 1 | ≈ 30 – 36 h, $0 |
 | E | all tests, all pointers, Claude on each use-case test, the no-harm suite | Odra card 1 + API | ≈ 3 days of card time |
-- **P0a, first numbers** (2027-01-01 18:35 UTC, E42c step 300, 512k, the Commons and Lords texts, 40 chains a
-  length a text; `long_doc_chain_steps.py --fresh_hops`): every sentence nearby, steps supplied: 2 links 100 %, 3 links
-  97.5 % (the 2026-12-31 ceiling, reproduced), 4 links 96.2 %, 5 links 85.4 % (one text so far). With 3 look-alike
-  sentences a link beside them: 2 links 97.5 %, 3 links 82.5 % (one text): the right link is picked ≈ 91 % of the
-  time when other boxes' clues sit next to it. Copying under clutter, not only pointing, has to be trained: 5 links
-  need ≥ 99 % a link nearby to leave the pointer any room. The base model and 2M follow.
+- **P0a result** (2027-01-01 18:24 – 19:52 UTC, Odra card 1; `long_doc_chain_steps.py --fresh_hops 2,3,4,5`; the
+  Commons and Lords texts, 80 chains a cell; every sentence of the chain in the last 1,536 tokens, steps supplied, a
+  chain right when every link and the value are right; look-alikes: 3 other boxes' clues or numbers a link beside them):
+
+  | Model, far text | 2 links | 3 links | 4 links | 5 links |
+  |---|---|---|---|---|
+  | E42c, 512k | 100 | 97.5 | 96.2 | 88.8 |
+  | E42c, 2M | 100 | 93.8 | 86.2 | 76.2 |
+  | E42c, 512k, look-alikes | 95.0 | 83.8 | 86.2 | 73.8 |
+  | E42c, 2M, look-alikes | 92.5 | 85.0 | 70.0 | 70.0 |
+  | base, 512k | 96.2 | 55.0 | 31.2 | 15.0 |
+  | base, 2M | 88.8 | 56.2 | 28.8 | 7.5 |
+  | base, 512k / 2M, look-alikes | 31 / 36 | 20 / 15 | 9 / 6 | 1 / 5 |
+
+  Three findings. (1) Training on 2 – 3-link chains taught following in general: the base model's 15 % at 5 links
+  nearby became 89 % in E42c, though E42c never saw 4 or 5 links. (2) Look-alikes cost E42c 5 – 16 points: it picks the
+  right link ≈ 89 – 96 % of the time when other boxes' clues sit beside it. (3) **A longer far text hurts even when the
+  chain is nearby:** 5 links 89 % at 512k, 76 % at 2M. The kill mark (≥ 85 % at 5 links with look-alikes) is tripped
+  for E42c, as expected for a model never trained with look-alikes: look-alike pastes lead the data and gate step 50.
+  For (3), P0a' reads only the text's first 8,192 tokens at the 2M length scale: if the chains recover, the far read
+  interferes with nearby reading, and the quote step closes the far read (the tree's bounded read with nothing
+  opened: the student closes the notebook while reading the page the notebook pointed to).
 - **Cost:** training and test runs $0 (Odra card 1, under its lock). Claude: the tool loop on samples of the chain and
   use-case tests (≈ 2,900 runs, 4 memories), single answers on the kinds and public tests (≈ 11k), the whole-text
   ceiling on 140 questions with caching, labels and claims for the novel and detective tests: **≈ $550 with Claude
