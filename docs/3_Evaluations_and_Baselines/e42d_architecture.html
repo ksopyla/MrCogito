@@ -112,7 +112,8 @@ Chain right ≈ (p × ℓ)<sup>k</sup>. Move the sliders; the line on each bar i
 <table id="calc"></table>
 <p class="note">Start values: p = 86 % is today's single far fact answered from the compressed read (E42c; the pointer
 alone is measured in P0b), ℓ = 99 % is the nearby chain per link (E42c: 100 % at 2 links, 97.5 % at 3; chains of 4
-and 5 nearby are measured in P0a). For 80 % at 5 facts, p × ℓ must be ≥ 95.6 %.</p>
+and 5 nearby: 96.2 % and 85.4 % for E42c, and with look-alikes beside each link ≈ 91 % a link, P0a). For 80 % at 5
+facts, p × ℓ must be ≥ 95.6 %.</p>
 <table id="budget"></table>
 
 <h2>4. Who may read what, and where the gradient flows</h2>
@@ -291,7 +292,7 @@ document.getElementById("p").oninput = drawCalc; document.getElementById("l").on
 const BUD = [
   ["Point at the right passage (literal)", "1 of ≈ 78k passages at 10M (17 bits) a hop", "single far fact 86 % from the compressed read (E42c); the pointer alone: P0b", "S2 ≥ 96 % a hop"],
   ["… in other words", "the same address from different words", "8 % far (E42c answer right); word search 0 %", "S2 ≥ embedding search, ≥ 80 %"],
-  ["Copy the sentence nearby", "≈ 15 – 40 tokens from 4 pasted passages", "chains nearby 100 % (2 links), 97.5 % (3); 4 and 5 links and look-alikes: P0a", "kill if 5 links nearby < 85 %"],
+  ["Copy the sentence nearby", "≈ 15 – 40 tokens from 4 pasted passages", "E42c, all facts nearby: 100 / 97.5 / 96.2 / 85.4 % at 2 / 3 / 4 / 5 links; with 3 look-alikes a link: 97.5 % at 2, 82.5 % at 3 (P0a, first numbers, 2027-01-01)", "≥ 95 % at 5 links with look-alikes by step 50"],
   ["Stop at the end", "value or next link", "E42c invents links after link 1", "hops written = hops needed"],
   ["Every mention in a range", "5 – 50 places, in order", "several values far 0 → 4 % (E42c)", "S3 ≥ 90 % found, ≥ 90 % precision"],
   ["Know it is absent", "a yes / no: does any passage hold it?", "not measured", "S4 ≥ 80 % / ≤ 10 %"],
@@ -317,7 +318,7 @@ const CK = [
   "Kept from v1: the kinds test (literal, other words, context-dependent, latest, every mention, absent) and the public memory tests (LongMemEval S and an M sample, BEAM 1M – 10M; NoLiMa inside only)",
   "Marks: chains ≥ 80 % at 2, 3, 4, 5 (literal, BABILong, MuSiQue; other-words links ≥ hybrid); pointer ≥ 96 % a literal hop; logs / medical ≥ 90 % found at ≥ 90 % precision; absent ≥ 80 % / ≤ 10 %; Claude + our memory ≥ Claude + hybrid on each use-case test",
   "No harm vs the base: core-7 within 1.0, GSM8K within 2, TriviaQA within 1, RULER within 0.02, 128k bits per byte within 1 %, 4M planted numbers ≥ 50 of 56, single far literal fact ≥ 86 %",
-  "Kill: 5 facts nearby with look-alikes < 85 % → local reading first; after 150 steps literal pointer < 90 % or 3-fact chains < 50 % → stop; plain-text loss up > 1 % at step 50 → double the pull once, again → stop",
+  "Kill: 5 facts nearby with look-alikes < 85 % (E42c: 82.5 % already at 3) → look-alike rows lead the data and must reach ≥ 95 % at 5 links by step 50; after 150 steps literal pointer < 90 % or 3-fact chains < 50 % → stop; plain-text loss up > 1 % at step 50 → double the pull once, again → stop",
   "Claude as the assistant in the test: Opus 5.6 ≈ $550, or Sonnet 5.6 ≈ $280 (within the ≈ $1,070 left under the E42 cap)",
 ];
 document.getElementById("ck").innerHTML = "<tr><th>#</th><th>Decision</th><th>Answer</th><th>Note</th></tr>" + CK.map((d, i) =>

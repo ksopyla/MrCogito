@@ -158,28 +158,44 @@ passages a hop and the same tokens sent to Claude.
 reported); chains of 2, 3, 4 and 5 facts, links placed in random order far back; literal links and other-words links;
 40 chains a length a style a text. Our model alone writes every step with the tool (no scaffold). Scores: right =
 the final value and every link right; pointer recall@4 a hop; hops written against hops needed (made-up links). Also
-**BABILong** qa1 – qa3 (1, 2, 3 supporting facts, Apache 2.0, cached) at 128k / 512k / 1M and **MuSiQue** dev
-(2, 3, 4 hops, real wording) planted far back.
+**BABILong** qa1 – qa3 (1, 2, 3 supporting facts, Apache 2.0, cached) at 128k / 512k / 1M (published qa3: ARMT, a
+137M recurrent model trained on BABILong itself, 86 at 128k, 72 at 1M, 37 at 10M; GPT-4 32 at 128k), **MuSiQue** dev
+(2, 3, 4 hops, real wording, CC BY 4.0; 425 four-hop questions in its test split) planted far back, and
+**NovelHopQA** ([2506.02000](https://arxiv.org/html/2506.02000v2), CC BY-SA 4.0: 1 – 4 hops over 83 public-domain
+novels, ≈ 960 questions a hop count; at 128k the best models score 82.2 at 3 hops and 78.8 at 4, retrieval + a model
+47.2 / 43.8), each book placed inside a 1M-token shelf of other books.
 
-**Log test.** Public system logs (sources chosen in P0 from LogHub; licences checked), 1M – 10M tokens a log, two
-logs. Questions with ground truth computed from the parsed fields: every action of user or address X between T1 and
+**Log test.** Real system logs from LogHub ([logpai/loghub](https://github.com/logpai/loghub): "freely available for
+research or academic work", cite the repository and paper): OpenSSH (655k lines, 28 days of real login attempts by
+user and address) and Linux (26k lines, 264 days) for the test; BGL, Thunderbird, HDFS, Apache and Spark for
+training. Windows of 1M – 10M tokens. No public test asks for every action of one user in a window (LogCopilot,
+[2606.17094](https://arxiv.org/html/2606.17094), has 400 tasks over the full OpenSSH log, licence not stated: compared
+if released). Questions with ground truth computed from the parsed fields: every action of user or address X between T1 and
 T2 (5 – 50 lines); the first or last event of X before an event; two- and three-hop questions (the address that first
 failed a root login → everything it did afterwards). Scores: lines found and precision, time order, hop questions
 right.
 
-**Novel test.** Public-domain novels (Gutenberg, before 1929, none in training), joined to 1M – 4M tokens. Character
+**Novel test.** Public-domain novels (Gutenberg, before 1929, none in training), joined to 1M – 4M tokens;
+characters and their aliases and pronouns from BookNLP (MIT); NovelQA's public-domain books and its "times" and "span"
+questions (how often a character or place appears, every city visited; Apache 2.0, answers scored by its leaderboard)
+as the published comparison. Character
 retrospectives: the first mention, then every scene with the character in order (ground truth from names and
 aliases, hand-checked on 100 mentions); described acts ("every place where X helps, protects or deceives Y": labels
 from Claude chapter by chapter, hand-checked on 100 passages). Scores: first mention right, scenes found at a budget,
 and (with Claude) the timeline Claude writes, judged against the labels.
 
-**Detective test.** Public-domain detective fiction (Conan Doyle's Holmes, Christie's 1920 – 1922 novels,
-Chesterton's Father Brown), joined to 1M – 2M tokens; claim pairs on the same event, one true, one false (NoCha's
-design), written by Claude with the deciding quote, hand-checked on 50; plus claims the book never settles. Scores:
+**Detective test.** Public-domain detective fiction, the 77 Gutenberg titles of WhoDunIt
+([2502.07747](https://arxiv.org/html/2502.07747v1), Apache 2.0: ≈ 40 Conan Doyle, six Christie to 1928, Sayers),
+joined to 1M – 2M tokens: "who did it, and the evidence" (its culprits); claim pairs on the same event, one true, one
+false (NoCha's design), written by Claude with the deciding quote, hand-checked on 50, plus NoCha's released pairs on
+*The Adventures of Sherlock Holmes* (MIT); claims the book never settles. Scores:
 both claims of a pair right; the deciding quote found; "not in the text" on unsettled claims.
 
-**Medical test.** Synthea, 1,000 synthetic patients (seeds not used in training) rendered as dated notes, one text of
-≈ 5M – 10M tokens, and a 2M subset. Ground truth from the records: every result of test T for patient P in date order;
+**Medical test.** Synthea (Apache 2.0; its text and per-visit note exporters), 1,000 synthetic patients (seeds not
+used in training) as dated notes, one text of ≈ 5M – 10M tokens, and a 2M subset; plus LongHealth
+([2401.14490](https://huggingface.co/papers/2401.14490), Apache 2.0 on GitHub, examples not to be shared): 20
+physician-written cases, 400 questions (look up, not in the text, sort events by date; best published 77 %), its 20
+cases joined into one record. Ground truth from the records: every result of test T for patient P in date order;
 the drug started after diagnosis D (2 hops) or at the visit where a value peaked (3 hops); which patients had A within
 30 days after B (a list over patients). Scores: results found and precision, date order, hop questions right, list
 F1.
@@ -215,20 +231,27 @@ today), and may not reach 80 %.
 
 ## Kill criteria
 - P0a: chains of 5 with the facts nearby and look-alikes beside them < 85 % → local reading is the first bottleneck:
-  report; pasted-chain rows first, checked at step 50 before the rest.
+  pasted-chain rows with look-alikes lead the data, and at step 50 the nearby run with look-alikes must reach ≥ 95 %
+  at 5 links, else stop and report. (First P0a numbers, below, already point this way for E42c.)
 - After 150 steps: literal pointer recall@4 < 90 % or 3-fact chains < 50 % → stop and report.
 - Plain-text loss up > 1 % against the base at step 50 → double the pull once; again → stop.
 
 ## Plan
 | Step | What | Where | Time / cost |
 |---|---|---|---|
-| P0a | nearby ceiling: chains of 2 – 5 with every sentence nearby, clean and with 3 look-alikes a link (base, E42c) | Odra card 1 | running since 2027-01-01 18:24 UTC, ≈ 3 h, $0 |
+| P0a | nearby ceiling: chains of 2 – 5 with every sentence nearby, clean and with 3 look-alikes a link (base, E42c) | Odra card 1 | running since 2027-01-01 18:24 UTC, $0 |
 | P0b | the pointer today: recall@4 / @16 a hop of the base's and E42c's read on the chain and kinds tests; the search pointers on the same hops | Odra card 1 | ≈ 1 day build, ≈ 4 h run |
 | P0c | the use-case texts and questions (logs, novels, detective, medical), the date index, licences | Odra CPU | ≈ 2 days |
 | P0d | Claude in the loop on a 10 % sample (prompt, cost check) | API | ≈ $10 |
 | D | rows: tool traces, chains 1 – 6, use-case sources, v1 rows, plain windows, base-model pull | Odra | ≈ 2 days |
 | T | 600 steps | Odra card 1 | ≈ 30 – 36 h, $0 |
 | E | all tests, all pointers, Claude on each use-case test, the no-harm suite | Odra card 1 + API | ≈ 3 days of card time |
+- **P0a, first numbers** (2027-01-01 18:35 UTC, E42c step 300, 512k, the Commons and Lords texts, 40 chains a
+  length a text; `long_doc_chain_steps.py --fresh_hops`): every sentence nearby, steps supplied: 2 links 100 %, 3 links
+  97.5 % (the 2026-12-31 ceiling, reproduced), 4 links 96.2 %, 5 links 85.4 % (one text so far). With 3 look-alike
+  sentences a link beside them: 2 links 97.5 %, 3 links 82.5 % (one text): the right link is picked ≈ 91 % of the
+  time when other boxes' clues sit next to it. Copying under clutter, not only pointing, has to be trained: 5 links
+  need ≥ 99 % a link nearby to leave the pointer any room. The base model and 2M follow.
 - **Cost:** training and test runs $0 (Odra card 1, under its lock). Claude: the tool loop on samples of the chain and
   use-case tests (≈ 2,900 runs, 4 memories), single answers on the kinds and public tests (≈ 11k), the whole-text
   ceiling on 140 questions with caching, labels and claims for the novel and detective tests: **≈ $550 with Claude
