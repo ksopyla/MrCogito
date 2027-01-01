@@ -21,6 +21,12 @@ test's rows. The reads are the test's saved sessions (--sessions), so nothing is
 
   uv run python evaluation/long_doc_chain_steps.py --checkpoint CK --sets SETS/commons_2026h2_524288,... \\
       --sessions SESS --out rows.jsonl
+
+Longer chains nearby (2027-01-01, the E42d pre-flight): `--fresh_hops 2,3,4,5` adds chains of those lengths built
+here from a fixed seed, their sentences only in the near text (the ceiling: nothing far back), scored at `ceiling`
+from the clean read. `--distract D` also puts D look-alike sentences per link in the near text (other boxes' clues
+and numbers, random keys), as passages pasted from the wrong places would: can the model still pick its own link?
+With `--kinds ""` only the fresh chains run.
 """
 from __future__ import annotations
 
@@ -42,6 +48,38 @@ CHAIN_KINDS = ("e_chain2", "e_chain3")
 def chain_of(it: dict) -> tuple[list[str], str]:
     """The keys in chain order and the value (the builder stores the value first, then the keys after the first)."""
     return [it["key"]] + list(it["values"][1:]), it["values"][0]
+
+
+def fresh_chains(seed: int, hops: list[int], n: int, distract: int, enc: Callable[[str], list[int]], digit,
+                 near_bounds, near_len: int) -> list[dict]:
+    """`n` chains of each length in `hops`, sentences (plus `distract` look-alikes a link) placed in the near text
+    only, in random order; the test's own sentence forms and answer format."""
+    import random
+
+    rng = random.Random(seed)
+    used: set = set()
+    out = []
+    for h in hops:
+        for i in range(n):
+            ks, v = [qb.word(rng, used).capitalize() for _ in range(h)], qb.value7(rng)
+            ev = [f" The clue in box {ks[j]} points to box {ks[j + 1]}." for j in range(h - 1)] + [
+                f" Box {ks[-1]} contains the number {v}."]
+            for _ in range(distract * h):
+                a_, b_ = qb.word(rng, used).capitalize(), qb.word(rng, used).capitalize()
+                ev.append(f" The clue in box {a_} points to box {b_}." if rng.random() < 0.5 else
+                          f" Box {a_} contains the number {qb.value7(rng)}.")
+            rng.shuffle(ev)
+            q = (f"\nStart at box {ks[0]} and follow the clues. The number at the end of the trail that starts at box "
+                 f"{ks[0]} is")
+            it = qb.Item(f"e_chain{h}_near{'_d%d' % distract if distract else ''}-{i:03d}",
+                         f"e_chain{h}_near{'_d%d' % distract if distract else ''}", 0.0, ks[0], ev, [0.0] * len(ev), q,
+                         f" {v}", [v] + ks[1:])
+            it.ev_ids, it.q_ids, it.a_ids = [enc(e) for e in ev], enc(q), enc(f" {v}")
+            it.near_at = [qb._snap(near_bounds, x, near_len) for x in sorted(rng.randrange(0, near_len) for _ in ev)]
+            r = qb.asdict(it)
+            r.update(a_mask=[int(digit[t]) for t in r["a_ids"]], farthest_back=0, nearest_back=0, fresh=True)
+            out.append(r)
+    return out
 
 
 def steps_window(near: list[int], it: dict, enc: Callable[[str], list[int]]) -> tuple[list[int], list[dict], bool]:
@@ -82,6 +120,7 @@ def score_parts(model, h, ids: list[int], parts: list[dict]) -> list[dict]:
 
 
 def main() -> None:
+    import numpy as np
     import torch
     from transformers import AutoTokenizer
 
@@ -96,6 +135,9 @@ def main() -> None:
     ap.add_argument("--carry", type=int, default=64)
     ap.add_argument("--q_scale_log", type=int, default=262144)
     ap.add_argument("--limit", type=int, default=0, help="first N items of each kind (a smoke test)")
+    ap.add_argument("--fresh_hops", default="", help="chain lengths built here, nearby only (e.g. 2,3,4,5)")
+    ap.add_argument("--fresh_n", type=int, default=40, help="fresh chains of each length, per text")
+    ap.add_argument("--distract", type=int, default=0, help="look-alike sentences per link in the near text")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -121,19 +163,28 @@ def main() -> None:
         with outp.open("a") as fh:
             fh.write(json.dumps(r) + "\n")
 
+    vocab: dict = {}
     for sd in sets:
         s = ldq.load_set(sd)
         meta = s["meta"]
         if meta["length"] != L:
             raise SystemExit("one length per process (the length scale is set once)")
         P, near_len, text = meta["P"], meta["near"], meta["text"]
-        items = [it for k in kinds for it in [x for x in s["items"] if x["kind"] == k][:a.limit or None]]
+        items = [it for k in kinds if k for it in [x for x in s["items"] if x["kind"] == k][:a.limit or None]]
+        if a.fresh_hops:
+            if not vocab:  # which tokens hold a digit (the answer mask), which end a sentence (where to place)
+                vocab["digit"] = np.asarray([any(ch.isdigit() for ch in tok.decode([t])) for t in range(len(tok))])
+                vocab["ends"] = qb.sentence_ends(lambda x: tok.decode(x), len(tok))
+            nb = np.flatnonzero(vocab["ends"][np.asarray(s["clean"][P:P + near_len])]) + 1
+            items += fresh_chains(meta["seed"] + 101 + a.distract, [int(x) for x in a.fresh_hops.split(",")],
+                                  a.limit or a.fresh_n, a.distract, enc, vocab["digit"], nb, near_len)
         tag = f"{text}_{L}_{a.dtype}"
         for phase in ("clean", "planted"):
             want = [r for r in refs if (r in ("floor", "ceiling")) == (phase == "clean")]
             jobs = [(it, "steps", r) for r in want for it in items]
             if phase == "planted":
-                jobs += [(it, "direct", "score") for it in items]
+                jobs = [j for j in jobs if not j[0].get("fresh")] + [(it, "direct", "score") for it in items
+                                                                     if not it.get("fresh")]
             jobs = [j for j in jobs if (text, L, j[0]["qid"], j[1], j[2]) not in done]
             if not jobs:
                 continue
