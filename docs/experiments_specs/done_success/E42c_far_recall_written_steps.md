@@ -163,4 +163,4 @@ records; full tables in the run report, rows in `docs/2_Experiments_Registry/res
 - Other words did not move: the next-token loss does not push the block scores toward a block whose words differ
   from the question's. Lists and counts far back stay near the guessing floor.
 - The gain from long context on the 128k documents halves (−1.8 % → −0.9 %).
-- Next: E42d (a memory that quotes) starts from this step 300.
+- Next: E42d (a memory that quotes) was to start from this step 300; its v2 (2027-01-01: point, paste and follow) starts from the base model with these question families in its rows, so the plain-text costs above are not inherited.

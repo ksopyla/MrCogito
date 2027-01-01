@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E42d — a memory that quotes</title>
-<meta name="claude:search" content="An alignment page for a planned fine-tune of a long-memory language model used as the memory of a large assistant. It steps through the path from reading a text to the assistant's answer, with toggles against the previous fine-tune and against search-based memory, a toy example of six question kinds and what each method returns, an information budget, who reads what, and a checklist of design decisions to mark and copy back.">
+<title>E42d — a memory that points, pastes and follows</title>
+<meta name="claude:search" content="An alignment page for a planned fine-tune of a long-memory language model used alone and as the memory tool of a large assistant. The model points at far passages, the stored passages are pasted into its window, and it quotes from them one hop at a time, to follow chains of 2 to 5 facts and list every mention in order. Stage-by-stage path with toggles against the previous fine-tune and against search in the same loop, worked toy examples for chains, logs, a character timeline, a patient history and an absent fact, an interactive chain-accuracy calculator, who reads what, and a checklist of design decisions to mark and copy back.">
 <style>
 :root {
   --bg: #ffffff; --panel: #f6f7f9; --ink: #1d2330; --ink2: #555e6e; --line: #d8dce3;
   --new: #2a6fdb; --newbg: #e8f0fd; --same: #6b7280; --samebg: #eef0f3; --base: #b45309; --basebg: #fdf1e3;
-  --loss: #15803d; --lossbg: #e3f5e9; --nograd: #9ca3af; --far: #7c3aed; --farbg: #f1eafd; --warn: #b91c1c; --warnbg: #fdecec;
+  --loss: #15803d; --lossbg: #e3f5e9; --far: #7c3aed; --farbg: #f1eafd; --warn: #b91c1c; --warnbg: #fdecec;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
     --new: #6ea0f5; --newbg: #1b2a44; --same: #9aa3b2; --samebg: #232830; --base: #f0a35b; --basebg: #3a2a18;
-    --loss: #4ade80; --lossbg: #16301f; --nograd: #6b7280; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; --warnbg: #3a1d1d; }
+    --loss: #4ade80; --lossbg: #16301f; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; --warnbg: #3a1d1d; }
 }
 :root[data-theme=dark] { --bg: #14171c; --panel: #1c2027; --ink: #e6e9ef; --ink2: #a3abb9; --line: #333a45;
     --new: #6ea0f5; --newbg: #1b2a44; --same: #9aa3b2; --samebg: #232830; --base: #f0a35b; --basebg: #3a2a18;
-    --loss: #4ade80; --lossbg: #16301f; --nograd: #6b7280; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; --warnbg: #3a1d1d; }
+    --loss: #4ade80; --lossbg: #16301f; --far: #b69cf7; --farbg: #2a2240; --warn: #f87171; --warnbg: #3a1d1d; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 1000px; margin: 0 auto; padding: 24px 18px 64px; }
@@ -41,23 +41,24 @@ h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8p
 .detail h3 { margin: 0 0 6px; font-size: 16px; }
 .detail dl { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; margin: 8px 0 0; }
 .detail dt { color: var(--ink2); } .detail dd { margin: 0; }
-.nav { display: flex; gap: 8px; margin-top: 10px; }
+.nav { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .nav button, .btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; }
-.toy { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font: 13.5px/1.6 ui-monospace, Menlo, monospace; }
-.para { display: block; padding: 3px 6px; border-radius: 4px; margin: 2px 0; border-left: 3px solid transparent; }
-.para .pl { color: var(--ink2); margin-right: 6px; }
-.ev { background: var(--farbg); border-left-color: var(--far); }
+.toy { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font: 13px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.toy .w { color: var(--new); font-weight: 600; } .toy .p { color: var(--ink2); } .toy .ev { background: var(--farbg); border-radius: 3px; padding: 0 3px; }
+.toy .x { color: var(--warn); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
 .col { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; background: var(--bg); }
 .col h4 { margin: 0 0 4px; font-size: 13.5px; }
 .ok { color: var(--loss); font-weight: 600; } .bad { color: var(--warn); font-weight: 600; } .mid { color: var(--base); font-weight: 600; }
-.legend span { margin-right: 14px; font-size: 13px; }
-.sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 th { color: var(--ink2); font-weight: 600; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bar { height: 10px; background: var(--new); border-radius: 2px; display: inline-block; }
+.barbox { position: relative; height: 14px; background: var(--samebg); border-radius: 3px; min-width: 220px; }
+.bar { position: absolute; left: 0; top: 0; height: 14px; background: var(--new); border-radius: 3px; }
+.mark { position: absolute; top: -3px; width: 2px; height: 20px; background: var(--ink); }
+.sl { display: grid; grid-template-columns: 280px 1fr 60px; gap: 6px 12px; align-items: center; margin: 8px 0 12px; font-size: 14px; }
+.sl input { width: 100%; }
 .ck select, .ck input { font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 .ck input { width: 100%; }
 textarea { width: 100%; height: 170px; font: 12.5px ui-monospace, Menlo, monospace; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
@@ -65,66 +66,79 @@ textarea { width: 100%; height: 170px; font: 12.5px ui-monospace, Menlo, monospa
 .maskrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
 .mb { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13.5px; line-height: 1.45; }
 .mb b { display: block; margin-bottom: 2px; }
-svg text { fill: var(--ink); font: 12px -apple-system, "Segoe UI", Roboto, sans-serif; }
 </style>
 </head>
 <body>
 <main>
-<h1>E42d — a memory that quotes</h1>
-<p class="sub">A fine-tune of the E42c model so that, as Claude's memory of a text too long for any context window, it
-returns the evidence (each mention, word for word), says "not in the text", finds facts asked in other words, and
-gives every mention. Draft for alignment, 2026-12-31. One RTX 3090, ≈ 20 h of training, $0; the test's Claude calls
-≈ $350 with Claude Opus 5.6 (≈ $175 with Sonnet 5.6).</p>
+<h1>E42d — a memory that points, pastes and follows</h1>
+<p class="sub">Draft v2 for alignment, 2027-01-01. The 0.5B concept tree reads a text of up to 10M tokens once. Asked
+a question, it writes what it looks for; its reading layer points at far passages; the tool pastes the stored words
+of those passages next to it; the model quotes one and goes on to the next fact, or stops. Target: chains of 2, 3, 4
+and 5 facts right ≥ 80 %; every line of a user in a log window, every test result of a patient, in order, ≥ 90 %.
+Training on one RTX 3090 (≈ 30 – 36 h, $0); the test's Claude calls ≈ $550 with Opus 5.6 (≈ $280 with Sonnet 5.6).</p>
 
 <h2>1. The path, stage by stage</h2>
 <div class="toggle" id="mode">
-  <button data-m="d" class="on">E42d (proposed)</button>
+  <button data-m="d" class="on">E42d v2 (proposed)</button>
   <button data-m="c" class="basebtn">E42c (as built)</button>
-  <button data-m="s" class="srchbtn">Search memory (the alternative)</button>
+  <button data-m="s" class="srchbtn">Search as the pointer (the alternative)</button>
 </div>
 <div class="flow" id="flow"></div>
 <div class="detail" id="detail"></div>
 <div class="nav"><button id="prev">← previous</button><button id="next">next →</button></div>
 
-<h2>2. A worked toy example: six question kinds, three memories</h2>
-<p class="note">A hand-built stand-in for a 4M-token personal history; the picks of each method are illustrative,
-not measured. Passages are one paragraph each, as a search memory would cut them.</p>
-<div class="toy" id="toy"></div>
+<h2>2. Worked toy examples: what each memory returns</h2>
+<p class="note">Hand-built stand-ins; the passages each method returns are illustrative, not measured. Words the
+model writes are in blue; pasted passages in grey; the right passage is shaded.</p>
 <div class="toggle" id="toyq">
-  <button data-q="0" class="on">own words</button>
-  <button data-q="1">other words</button>
-  <button data-q="2">context-dependent</button>
-  <button data-q="3">latest value</button>
-  <button data-q="4">every mention</button>
-  <button data-q="5">absent, near miss</button>
+  <button data-q="0" class="on">chain of 5 facts</button>
+  <button data-q="1">a made-up link (E42c)</button>
+  <button data-q="2">log: one user's actions</button>
+  <button data-q="3">novel: a character</button>
+  <button data-q="4">patient: results in order</button>
+  <button data-q="5">absent fact</button>
 </div>
+<div class="toy" id="toy"></div>
 <div class="cols" id="toycols"></div>
 
-<h2>3. Information budget at 4M tokens: where an answer can be lost</h2>
-<p class="note">Each row is one step the evidence must survive on its way to Claude. "Today" is E42c, far back,
-measured 2026-12-31 where a number exists; the rest is measured first, before training (step P0).</p>
+<h2>3. Information budget: why the pointer decides</h2>
+<p class="note">A chain of k facts is right only if every hop is. With the passages pasted, a hop needs two things:
+the pointer puts the right passage among the 4 pasted (p), and the model copies the right sentence from them (ℓ).
+Chain right ≈ (p × ℓ)<sup>k</sup>. Move the sliders; the line on each bar is the 80 % mark.</p>
+<div class="sl">
+  <label for="p">Pointer: right passage among the 4 pasted (p)</label><input id="p" type="range" min="50" max="100" step="0.5" value="86"><span id="pv"></span>
+  <label for="l">Nearby copy: right sentence from the pasted ones (ℓ)</label><input id="l" type="range" min="80" max="100" step="0.5" value="99"><span id="lv"></span>
+</div>
+<table id="calc"></table>
+<p class="note">Start values: p = 86 % is today's single far fact answered from the compressed read (E42c; the pointer
+alone is measured in P0b), ℓ = 99 % is the nearby chain per link (E42c: 100 % at 2 links, 97.5 % at 3; chains of 4
+and 5 nearby are measured in P0a). For 80 % at 5 facts, p × ℓ must be ≥ 95.6 %.</p>
 <table id="budget"></table>
-<svg id="funnel" viewBox="0 0 960 150" width="100%" role="img" aria-label="From 4 million tokens to 5 passages"></svg>
 
 <h2>4. Who may read what, and where the gradient flows</h2>
 <div class="maskrow">
-  <div class="mb"><b>The far text (0 – 4M tokens)</b>Read once, streamed, no gradient, in E42c and E42d alike. Kept:
-  the reading layer's keys and values for each of its 4 passes, and the tree index over blocks of 512 tokens.</div>
-  <div class="mb"><b>Local layers → reading layer</b>4 local layers with a 128-token window feed the reading layer, so
-  a token's first-pass key depends only on the 512 tokens before it (the reading layer has no position code).</div>
-  <div class="mb" style="border-color:var(--new)"><b>Evidence + 63 other blocks (E42d only)</b>Their first-pass keys
-  are recomputed <i>with</i> a gradient from 1,024 tokens each (the block and the 512 before it): the far keys learn
-  for the first time. Every mention of the asked thing is a positive, so no negative holds the answer.</div>
-  <div class="mb"><b>The question window</b>Near text (1,536 tokens) and the questions, all with a gradient; its
-  queries read its own text locally and the opened far concepts through the tree.</div>
-  <div class="mb"><b>The tool</b>Sees the whole text as a string: finds each quote (exact, else the best fuzzy match),
-  returns the passage around it with its place and date. No model weights, no gradient.</div>
-  <div class="mb"><b>Claude (the test's reader)</b>Sees only the question and the passages a memory returned; in the
-  ceiling arm, the whole text (≤ 1M). The same prompt for every memory.</div>
-  <div class="mb" style="border-color:var(--warn)"><b>Leaks prevented</b>The test's texts (2026 records),
-  LongMemEval, NoLiMa and BABILong never enter training. Training rewrites come from an open model (Qwen3), the test's
-  other-words questions from Claude: two writers, so the model cannot learn one writer's style. The test's own
-  templates and words stay banned, as in E42c.</div>
+  <div class="mb"><b>The far text (0 – 10M tokens)</b>Read once, streamed, no gradient. Kept: the reading layer's
+  keys and values for its 4 rounds, the tree index over 512-token blocks, and (new) the token ids themselves, ≈ 20 MB
+  at 10M, with a date index built from the text's own dates.</div>
+  <div class="mb" style="border-color:var(--new)"><b>The pointer</b>The last tokens of a <code>Find:</code> or
+  <code>All:</code> line read the tree as any query does; where their attention lands (summed over heads and rounds,
+  pooled into 64-token spans) ranks the far passages. A range from the date index hides passages outside it.</div>
+  <div class="mb" style="border-color:var(--new)"><b>Pasted passages</b>Stored words, not the model's output: they
+  enter the window as context and carry no loss. A <code>Quote</code> must be a substring of its passage, checked by
+  the tool; a quote that fails is flagged and never reaches the assistant as evidence.</div>
+  <div class="mb" style="border-color:var(--loss)"><b>Retrieval loss (training)</b>For each <code>Find:</code> line,
+  the evidence block(s) and 63 others get their first-pass keys recomputed with a gradient from 1,024 tokens each
+  (the block and the 512 tokens before it, all a first-pass key can see); InfoNCE on the tree's own block score. Both
+  the line's queries and the far keys learn.</div>
+  <div class="mb" style="border-color:var(--loss)"><b>Pull toward the base model (training)</b>On plain windows
+  (40 % of window tokens) the base model reads the same far part and its next-token distribution is a target (KL):
+  E42c lost 2.2 % bits per byte at 127k and 2.8 GSM8K points without it.</div>
+  <div class="mb"><b>Claude (the test's assistant)</b>Drives the same operations (Find, All, Check) against each
+  memory with one prompt; in the ceiling arm it reads the whole text (≤ 1M).</div>
+  <div class="mb" style="border-color:var(--warn)"><b>Leaks prevented</b>The test's texts (2026 records), its log
+  sources, its Synthea seeds, its books, LongMemEval, BEAM, NoLiMa and BABILong never enter training. Training's
+  other-words pairs and rewrites come from a word list and Qwen3; the test's from Claude. The test's templates and
+  words stay banned in training, as in E42c.</div>
 </div>
 
 <h2>5. Alignment checklist</h2>
@@ -137,35 +151,39 @@ measured 2026-12-31 where a number exists; the rest is measured first, before tr
 <script>
 const ST = {
   d: [
-    { n: "Read once", t: "same", w: "The whole text streams through the model once, no gradient. Kept: the reading layer's keys and values per pass, and the tree index.", s: "up to 4M tokens → keys 4 passes × 4M × 64 (one key head) · tree over 8,192 blocks × 64 concepts", k: "everything, compressed into keys, values and concept summaries" },
-    { n: "Local layers", t: "same", w: "Two- and three-word tables, then 4 local layers with a 128-token window, before the reading layer.", s: "[4M, 1024] hidden states, streamed in slices", k: "local context: a token's first-pass key knows the 512 tokens before it" },
-    { n: "Tree index", t: "same", w: "Blocks of 512 tokens, 64 concepts each, grouped into a tree (8 children a node) the read descends.", s: "8,192 blocks · 524,288 concepts at 4M", k: "an address for every 8 tokens; the tree decides which of them a question can reach" },
-    { n: "Question window", t: "new", w: "Near text, then questions in real human wording (Natural Questions, SQuAD 2.0, MuSiQue, HotpotQA), each also rewritten in other words; 20 % about absent facts (15 % near misses); context-dependent facts; things mentioned 3 – 8 times.", s: "[1, ≈ 2–4k] tokens a window, ≈ 11 windows a step", k: "the question's meaning, to become queries" },
-    { n: "Read: choose and open", t: "same", w: "Each pass of the reading layer descends the tree with the question's queries and opens ≈ 512 concepts of the 524,288; the window attends to their tokens.", s: "16 query heads × 64 · 4 passes · 512 opened concepts", k: "only what is opened: a block never opened cannot be quoted" },
-    { n: "Retrieval loss", t: "new", w: "For each question, the evidence block(s) and 63 others (16 look-alikes, 47 random far blocks) get their first-pass keys recomputed with a gradient from 1,024 tokens each; a contrastive loss on the tree's own block score pushes the evidence to the top. Queries and far keys both learn.", s: "64 blocks × 1,024 tokens through 4 local layers + the key projection; scores [Q, 64]", k: "a gradient to the blocks the read did not open: the part an answer loss cannot reach" },
-    { n: "Answer: quotes", t: "new", w: "The model writes Quote: \"…\" for each mention in text order, then Answer: …; or Not in the text.", s: "≈ 30 tokens a quote, 1 – 8 quotes", k: "the evidence itself, checkable" },
-    { n: "The tool", t: "new", w: "Finds each quote in the text (exact, else the best fuzzy match: ≥ 60 % of its tokens in order), returns the passage around it with its place and date, marks quotes it cannot find, orders mentions by place.", s: "string search over the text; no weights", k: "located passages + places; invented quotes are flagged" },
-    { n: "Claude answers", t: "new", w: "Claude gets the question and the located passages (or 'not in the text') and answers; the latest value is the last place.", s: "≈ 1 – 2k tokens to Claude instead of 4M", k: "the answer, with evidence the user can see" },
-    { n: "Loss", t: "new", w: "Quote and answer tokens (cross-entropy) + 0.5 × retrieval loss + 0.25 × plain continuation (as E42c).", s: "300 steps, one document each", k: "—" },
+    { n: "Read once", t: "same", w: "The whole text streams through the model once, no gradient. Kept: the reading layer's keys and values for its 4 rounds and the tree index.", s: "up to 10M tokens · tree over 19,531 blocks × 64 concepts", k: "everything, compressed: enough to know where a fact is, not always its exact words" },
+    { n: "Keep the words", t: "new", w: "The tool also keeps the text's token ids and builds a date index from the text's own dates (log timestamps, record dates, chapter heads).", s: "10M × 2 bytes ≈ 20 MB · one date a line or a paragraph", k: "the exact words of every passage, and where each date range starts and ends" },
+    { n: "Question", t: "new", w: "A question in the tool format. Training: chains of 1 – 6 links (literal and in other words), every mention, latest, counts, logs, dated records, books, real-wording questions, 10 % absent.", s: "≈ 11 windows a step, up to ≈ 4k tokens each with pastes", k: "what is asked" },
+    { n: "Find / All line", t: "new", w: "The model writes what it looks for: Find: box Krel · All: user jsmith | 2026-03-02 10:00–11:00 · Check: a claim (one Find a premise).", s: "≈ 5 – 20 tokens", k: "a query in the model's own words, built from what it has read so far" },
+    { n: "Pointer", t: "new", w: "The line's last tokens read the tree as any query does; their attention, summed over 16 heads and 4 rounds and pooled into 64-token spans, ranks the far passages. A range hides passages outside it.", s: "≈ 512 concepts opened a query · spans ranked over the whole text", k: "an address: which 4 (or, on a retry, 16) places hold the fact" },
+    { n: "Paste", t: "new", w: "The tool pastes the top passages, snapped to sentences, ≤ 96 tokens each, with place and date. All: every passage over the threshold, in text order, pages of 8.", s: "4 × 96 = 384 tokens a hop · 5 hops ≈ 2k tokens", k: "the exact words, now nearby, where the model copies at ≈ 100 %" },
+    { n: "Quote", t: "new", w: "The model writes Quote (j): \"…\", a copy of a sentence of passage j; the tool checks it is one. No passage holds it: Not found → one retry with 16 → Not in the text.", s: "≈ 15 – 40 tokens", k: "one checked fact; a made-up link cannot pass the check" },
+    { n: "Next hop or stop", t: "new", w: "The quote names the next thing (another Find) or gives a value (Answer). Chains of 1 – 6 links in training, so the length is read from the text, never from a template.", s: "1 – 6 hops", k: "the chain, link by link" },
+    { n: "Answer / to Claude", t: "new", w: "Alone: Answer: V with its quotes. With Claude: Claude calls Find / All / Check itself and reads the pasted passages.", s: "≈ 0.5 – 4k tokens to Claude instead of 10M", k: "the answer with its evidence, in text order" },
+    { n: "Loss", t: "new", w: "Answer, quote and Find tokens (cross-entropy; pasted passages carry none) + 0.5 × retrieval (InfoNCE over block scores) + 0.25 × plain continuation + 1.0 × pull toward the base on plain windows.", s: "600 steps, one document each, from the base model", k: "—" },
   ],
   c: [
     { n: "Read once", t: "base", w: "As E42d.", s: "256k – 1M training documents", k: "as E42d" },
-    { n: "Local layers", t: "base", w: "As E42d.", s: "", k: "as E42d" },
-    { n: "Tree index", t: "base", w: "As E42d.", s: "", k: "as E42d" },
-    { n: "Question window", t: "base", w: "Invented facts from templates (numbers, names, codes, synonym keys from a word list, several values, revisions, counts, chains); 10 % never-mentioned subjects.", s: "as E42d", k: "template wording only" },
-    { n: "Read: choose and open", t: "base", w: "As E42d.", s: "", k: "as E42d" },
-    { n: "No retrieval loss", t: "base", w: "Only the answer loss reaches the read. The far keys get no gradient; an unopened evidence block gets no push.", s: "—", k: "other words stay unfound: 0.4 → 8 % far, 12 → 23 % nearby" },
-    { n: "Answer: value", t: "base", w: "The value, or written chain steps ending 'So the answer is V.'; 'not stated' for never-mentioned subjects.", s: "a few tokens", k: "an answer Claude cannot check" },
-    { n: "No tool", t: "base", w: "The answer is returned as written.", s: "", k: "" },
-    { n: "No reader", t: "base", w: "Scored on the value alone.", s: "", k: "" },
-    { n: "Loss", t: "base", w: "Answer tokens + 0.25 × plain continuation.", s: "300 steps", k: "—" },
+    { n: "No words kept", t: "base", w: "Only the compressed read; the text's words are gone after reading.", s: "—", k: "a far name copied whole 67 % (link 1 of a chain)" },
+    { n: "Question", t: "base", w: "Template questions; chains of 2 – 3 links written as 'The clue in box … points to box …. So the answer is V.'", s: "≈ 11 windows a step", k: "what is asked" },
+    { n: "No Find line", t: "base", w: "The model writes the next link straight from the compressed read.", s: "—", k: "—" },
+    { n: "Read: choose and open", t: "base", w: "The question's queries open ≈ 512 concepts and attend to their tokens; the answer is copied from far.", s: "as E42d", k: "single far fact 86 %" },
+    { n: "No paste", t: "base", w: "Nothing is brought nearby.", s: "—", k: "—" },
+    { n: "Written links", t: "base", w: "After a right first link it writes further links that are not in the text: 196 of 240 two-link answers had ≥ 2 links, 2 of them right.", s: "—", k: "2-link chains 12 %, 3-link 32 %" },
+    { n: "No stop rule", t: "base", w: "Chain length fixed by the training template (2 or 3).", s: "—", k: "—" },
+    { n: "Value only", t: "base", w: "The value, scored alone; nothing Claude could check.", s: "a few tokens", k: "an unchecked answer" },
+    { n: "Loss", t: "base", w: "Answer tokens + 0.25 × plain continuation (25 % plain windows), from E42's release model, no pull.", s: "300 steps", k: "GSM8K −2.8, bits per byte at 127k +2.2 %" },
   ],
   s: [
-    { n: "Cut into passages", t: "same", w: "The text is cut into passages of 128 – 512 tokens (tuned per method on a development split).", s: "≈ 16k passages of 256 tokens at 4M", k: "each passage alone: a 'she' loses who she is" },
-    { n: "Index", t: "same", w: "Word search: word counts per passage (BM25). Embedding search: one vector per passage (Qwen3-Embedding-0.6B).", s: "BM25 postings · 16k × 1024 vectors", k: "words, or the passage's gist" },
-    { n: "Query", t: "same", w: "The question as words (BM25) or as one vector.", s: "", k: "" },
-    { n: "Top 50 → rerank → top 5", t: "same", w: "Hybrid: both lists merged, the top 50 rescored by Qwen3-Reranker-0.6B, the best 5 kept.", s: "50 pairs through a 0.6B cross-encoder", k: "5 passages; a thing mentioned 8 times loses 3" },
-    { n: "Claude answers", t: "same", w: "The same prompt and Claude as for our memory.", s: "≈ 1.3k tokens to Claude", k: "the answer; absent facts left to Claude to notice" },
+    { n: "Cut into passages", t: "same", w: "The text is cut into passages of 64 – 256 tokens (tuned per method on a development split).", s: "≈ 78k passages of 128 tokens at 10M", k: "each passage alone: 'she' loses who she is" },
+    { n: "Keep the words", t: "same", w: "The same stored text and date index as E42d.", s: "", k: "as E42d" },
+    { n: "Question", t: "same", w: "The same questions.", s: "", k: "" },
+    { n: "Find / All line", t: "same", w: "Written by our model (alone) or by Claude, as in E42d.", s: "", k: "" },
+    { n: "Pointer = search", t: "same", w: "Word search (BM25), embedding search (Qwen3-Embedding-0.6B), or both merged and the top 128 reranked by Qwen3-Reranker-0.6B.", s: "128 pairs through a 0.6B cross-encoder a hop", k: "words, or each passage's gist; not what was read before it" },
+    { n: "Paste", t: "same", w: "The same 4 passages a hop (16 on a retry), the same budget.", s: "", k: "" },
+    { n: "Quote", t: "same", w: "The same model and check.", s: "", k: "" },
+    { n: "Next hop or stop", t: "same", w: "The same loop.", s: "", k: "" },
+    { n: "Answer / to Claude", t: "same", w: "The same Claude and prompt.", s: "", k: "the only difference from E42d is the pointer" },
   ],
 };
 let mode = "d", si = 0;
@@ -185,41 +203,72 @@ document.getElementById("prev").onclick = () => { si = Math.max(0, si - 1); draw
 document.getElementById("next").onclick = () => { si = Math.min(ST[mode].length - 1, si + 1); drawFlow(); };
 drawFlow();
 
-const P = [
-  ["Mar 2024", "Anna Kowal joined our team in Gdańsk this week."],
-  ["Mar 2024", "She brought a dog called Figa to the office on day one."],
-  ["Jun 2024", "Lunch with Anna at the harbour; she plans to move to Sopot."],
-  ["Sep 2025", "Anna's new address: 7 Morska Street, Sopot."],
-  ["Feb 2026", "Coffee with Anna to plan the spring launch."],
-  ["Nov 2026", "Anna has moved again, to 3 Długa Street in Gdynia."],
-];
+const W = s => `<span class="w">${s}</span>`, Pp = s => `<span class="p">${s}</span>`, E = s => `<span class="ev">${s}</span>`;
 const TQ = [
-  { q: "Where did Anna plan to move?", ev: [2],
-    w: ["<span class=ok>found</span>: 'Anna', 'plan', 'move' all in passage 3", "<span class=ok>found</span>: passage 3 is the closest gist", "<span class=ok>quotes</span> passage 3 → located, Jun 2024"],
-    c: "Every memory finds it: the question repeats the text's words. Search is strong here (word search reads 77 – 85 % of such facts at 512k – 4M); the card will say so." },
-  { q: "What is the name of Anna's pet?", ev: [1],
-    w: ["<span class=bad>missed</span>: no shared word ('pet' ≠ 'dog'; passage 2 never says 'Anna'), returns the Anna passages 1, 3, 4, 5, 6", "<span class=mid>maybe</span>: 'pet' ≈ 'dog', but passage 2 is about some 'she'", "<span class=ok>quotes</span> passage 2 if the retrieval loss taught 'pet' ↔ 'dog' and the read kept 'she' = Anna"],
-    c: "The other-words case: word search finds 0 %; E42c answers 6 – 10 % far. The bet is that a reader trained to rank the evidence first matches or beats embedding search here." },
-  { q: "What is Anna's dog called?", ev: [1],
-    w: ["<span class=mid>partly</span>: 'dog' matches passage 2, but 'Anna' pulls the other passages above it", "<span class=mid>partly</span>: passage 2's vector has no Anna in it", "<span class=ok>quotes</span> passage 2: it was read after passage 1, so its later passes know who 'she' is"],
-    c: "Context-dependent: the evidence names nobody; the name is one passage earlier. A cut passage loses it; a reader that read the text in order may not. One of the kinds where we expect an edge." },
-  { q: "Where does Anna live now?", ev: [3, 5],
-    w: ["<span class=ok>finds both</span> (if both reach the top 5); order from the dates in the text", "<span class=ok>finds both</span>, same", "<span class=ok>quotes both</span> in text order → places Sep 2025 and Nov 2026 → Claude takes the later"],
-    c: "Latest: E42c picks the latest near chance (26 – 35 % far, chance 25). With quotes, order comes from the tool's places, not from the model." },
-  { q: "List every meeting with Anna.", ev: [2, 4],
-    w: ["<span class=mid>some</span>: 'meeting' matches none; Anna is in 5 passages, the top 5 hold both only by luck", "<span class=mid>some</span>: depends on the cut-off of 5", "<span class=ok>quotes</span> passages 3 and 5 (lunch, coffee): no cut-off at 5"],
-    c: "Every mention: search returns a fixed 5; a thing mentioned 8 times loses 3. Scored as the share of all mentions returned." },
-  { q: "What is Anna's phone number?", ev: [],
-    w: ["returns 5 Anna passages; Claude must notice none has a number", "same", "<span class=ok>Not in the text.</span>"],
-    c: "Absent, near miss: Anna is there, her number is not. A memory that returns something anyway invites a made-up answer; the mark is ≥ 80 % abstained on absent facts and ≤ 10 % wrong abstentions on present ones." },
+  { t: `Start at box Krel and follow the clues. What number is at the end?
+${W("Find: box Krel")}
+${Pp("[1] 412,880 · … the minister said the box was …")}
+${Pp("[2] 1,903,114 · The clue in box Korel points to box Tam.")}   ← a look-alike
+${Pp("[3] ")}${E("318,205 · The clue in box Krel points to box Vash.")}
+${Pp("[4] 77,410 · … Krell and Partners …")}
+${W('Quote (3): "The clue in box Krel points to box Vash."')}
+${W("Find: box Vash")}  → ${E("The clue in box Vash points to box Drom.")}
+${W("Find: box Drom")}  → ${E("The clue in box Drom points to box Sil.")}
+${W("Find: box Sil")}   → ${E("The clue in box Sil points to box Peng.")}
+${W("Find: box Peng")}  → ${E("Box Peng contains the number 4417230.")}
+${W("Answer: 4417230")}`,
+    w: ["<span class=ok>right</span> if each of 5 hops points right: literal names, so word search points well here", "<span class=ok>right</span> on literal names; weaker when a link names the next box in other words", "<span class=ok>right</span> if the pointer is ≥ 96 % a hop: 0.96⁵ ≈ 82 %"],
+    c: "The author's bar. Every link is a quote of a pasted sentence; the chain ends when a quote gives a value. Word search is a strong pointer for literal box names, so the chain test also has other-words links ('the copper chest' → 'the copper trunk'), BABILong and MuSiQue." },
+  { t: `Start at box Krel and follow the clues. The number at the end of the trail … is
+${W("The clue in box Krel points to box Vash.")}   ← right (copied from far)
+${W('<span class="x">The clue in box Vash points to box Omer.</span>')}   ← made up: no such sentence
+${W('<span class="x">The clue in box Omer points to box Laz. So the answer is 2210034.</span>')}`,
+    w: ["—", "—", "E42c: 2-link chains 12 %, 3-link 32 %"],
+    c: "E42c's failure: link 1 is right 67 % of the time far back, then it invents links. In E42d a link must be a quote of a pasted passage, checked by string match, and 15 % of training hops paste no evidence and teach 'Not found'." },
+  { t: `Which commands did user jsmith run on 2 March between 10:00 and 11:00?
+${W("All: user jsmith | 2026-03-02 10:00–11:00")}
+${Pp("page 1 of 2, in time order:")}
+${E("[1] Mar  2 10:03:12 host sshd: Accepted password for jsmith from 10.0.4.7")}
+${E("[2] Mar  2 10:05:40 host sudo: jsmith : COMMAND=/bin/cat /etc/shadow")}
+${Pp("[3] Mar  2 10:06:02 host cron: (root) CMD (run-parts /etc/cron.hourly)")}   ← not jsmith
+${E("[4] Mar  2 10:11:57 host sudo: jsmith : 3 incorrect password attempts")}
+${W("Keep: 1, 2, 4")}  ${W("More")}  …
+${W("List: 10:03 login from 10.0.4.7 · 10:05 read /etc/shadow · 10:11 three failed sudo …")}`,
+    w: ["<span class=mid>partly</span>: finds 'jsmith' lines, but its top 4 / 15 cut-off drops some of 40 lines", "<span class=mid>partly</span>: the lines look alike; ranking by gist mixes users", "<span class=ok>every line</span> over the threshold, inside the range, in time order"],
+    c: "The date index turns '10:00–11:00' into a place range; every pointer gets the same range. Scored as lines found, precision and order, against ground truth parsed from the log." },
+  { t: `Give a retrospective of Mrs Hudson: when does she first appear, and what does she do, in order?
+${W("All: Mrs Hudson")}
+${E("[1] ch. 2 · … our landlady, Mrs Hudson, had borne …")}   ← first mention
+${E("[2] ch. 7 · Mrs Hudson came in with the lamp …")}
+${E("[3] ch. 12 · 'A note for you, sir,' said she …")}   ← 'she' = Mrs Hudson, one paragraph on
+${W("Keep: 1, 2, 3 …")}
+Claude writes the timeline from the kept passages.`,
+    w: ["<span class=mid>partly</span>: misses 'she' passages and the landlady named only by role", "<span class=mid>partly</span>: a cut passage forgets who 'she' is", "<span class=ok>scenes in order</span>, if the read kept who 'she' is (it read the text in order)"],
+    c: "Stands in for 'every place where Snape protects Harry': our memory returns every scene with the character in order; Claude judges which scenes fit the described act. Public-domain books only." },
+  { t: `List every HbA1c result of patient 0417 in date order.
+${W("All: patient 0417 HbA1c")}
+${E("[1] 2019-04-02 · Patient 0417 · Lab: Hemoglobin A1c 7.9 %")}
+${E("[2] 2020-01-15 · Patient 0417 · Lab: Hemoglobin A1c 7.1 %")}
+${Pp("[3] 2020-01-15 · Patient 0471 · Lab: Hemoglobin A1c 6.2 %")}   ← another patient
+${E("[4] 2021-06-30 · Patient 0417 · Lab: Hemoglobin A1c 6.8 %")}
+${W("Keep: 1, 2, 4")}
+${W("Answer: 7.9 % (2019-04-02), 7.1 % (2020-01-15), 6.8 % (2021-06-30)")}`,
+    w: ["<span class=mid>partly</span>: 0417 vs 0471 and 'A1c' vs 'HbA1c' split the words", "<span class=mid>partly</span>: patient numbers carry little meaning for an embedding", "<span class=ok>every result</span>, if the pointer separates the patient number; order from the dates"],
+    c: "1,000 synthetic patients (Synthea) as dated notes in one text of 5 – 10M tokens. Ground truth from the records; also 2 – 3-hop questions and lists over patients." },
+  { t: `What is Mrs Hudson's first name?
+${W("Find: Mrs Hudson first name")}
+${Pp("[1] ch. 2 · … our landlady, Mrs Hudson …")}
+${Pp("[2] ch. 7 · Mrs Hudson came in with the lamp …")}
+${Pp("[3] … [4] …")}
+${W("Not found")}  → 16 passages pasted → ${W("Not in the text.")}`,
+    w: ["returns 4 Hudson passages; the answer is left to Claude to notice", "same", "<span class=ok>Not in the text.</span>"],
+    c: "A near miss: the person is there, the fact is not. A memory that returns something anyway invites a made-up answer. Mark: ≥ 80 % of absent questions answered 'not in the text', ≤ 10 % of present ones." },
 ];
 let qi = 0;
 function drawToy() {
   const t = TQ[qi];
-  document.getElementById("toy").innerHTML = P.map((p, i) =>
-    `<span class="para${t.ev.includes(i) ? " ev" : ""}"><span class="pl">${i + 1} · ${p[0]}</span>${p[1]}</span>`).join("") +
-    `<br><b>Question:</b> ${t.q}`;
-  const H = ["Word search (BM25, top 5)", "Embedding search (top 5)", "E42d memory (quotes + tool)"];
+  document.getElementById("toy").innerHTML = t.t;
+  const H = ["Word search as the pointer", "Embedding search as the pointer", "E42d's own pointer"];
   document.getElementById("toycols").innerHTML = H.map((h, i) => `<div class="col"><h4>${h}</h4>${t.w[i]}</div>`).join("") +
     `<div class="col" style="grid-column:1/-1">${t.c}</div>`;
 }
@@ -227,47 +276,54 @@ document.querySelectorAll("#toyq button").forEach(b => b.onclick = () => {
   qi = +b.dataset.q; document.querySelectorAll("#toyq button").forEach(x => x.classList.toggle("on", x === b)); drawToy(); });
 drawToy();
 
+function drawCalc() {
+  const p = +document.getElementById("p").value / 100, l = +document.getElementById("l").value / 100;
+  document.getElementById("pv").textContent = (100 * p).toFixed(1) + " %";
+  document.getElementById("lv").textContent = (100 * l).toFixed(1) + " %";
+  const rows = [2, 3, 4, 5].map(k => {
+    const c = Math.pow(p * l, k), need = Math.pow(0.8, 1 / k) / l;
+    return `<tr><td>${k} facts</td><td class="num">${(100 * c).toFixed(1)} %</td><td><div class="barbox"><div class="bar" style="width:${100 * c}%"></div><div class="mark" style="left:80%"></div></div></td><td class="num">${need > 1 ? "out of reach" : (100 * need).toFixed(1) + " %"}</td></tr>`;
+  }).join("");
+  document.getElementById("calc").innerHTML = "<tr><th>Chain</th><th>Right</th><th>against 80 %</th><th>p needed for 80 %</th></tr>" + rows;
+}
+document.getElementById("p").oninput = drawCalc; document.getElementById("l").oninput = drawCalc; drawCalc();
+
 const BUD = [
-  ["Pick the right block", "1 of 8,192 blocks (13 bits); the read opens ≈ 512 of 524,288 concepts (0.1 %)", "not measured (P0b: the read as a search engine)", "S1, S3"],
-  ["… when the question uses other words", "the same address, from a query with different words", "answer right 6 – 10 % (E42c); word search 0 %", "S1 ≥ embedding search"],
-  ["Copy the evidence", "a sentence of ≈ 30 tokens; a 7-digit value is ≈ 23 bits", "a far name whole 60 – 74 %; a literal value 81 – 90 % (E42c)", "S4 ≥ 90 % located"],
-  ["Know it is absent", "a yes/no per question: is any block a match?", "not measured (P0b)", "S2 ≥ 80 % / ≤ 10 %"],
-  ["Return every mention", "3 – 8 addresses, not one", "several values far 0 – 10 % (E42c)", "S3 ≥ hybrid search"],
-  ["Claude's answer", "≈ 1 – 2k tokens instead of 4M", "measured in the test", "S5 ≥ Claude + hybrid search"],
+  ["Point at the right passage (literal)", "1 of ≈ 78k passages at 10M (17 bits) a hop", "single far fact 86 % from the compressed read (E42c); the pointer alone: P0b", "S2 ≥ 96 % a hop"],
+  ["… in other words", "the same address from different words", "8 % far (E42c answer right); word search 0 %", "S2 ≥ embedding search, ≥ 80 %"],
+  ["Copy the sentence nearby", "≈ 15 – 40 tokens from 4 pasted passages", "chains nearby 100 % (2 links), 97.5 % (3); 4 and 5 links and look-alikes: P0a", "kill if 5 links nearby < 85 %"],
+  ["Stop at the end", "value or next link", "E42c invents links after link 1", "hops written = hops needed"],
+  ["Every mention in a range", "5 – 50 places, in order", "several values far 0 → 4 % (E42c)", "S3 ≥ 90 % found, ≥ 90 % precision"],
+  ["Know it is absent", "a yes / no: does any passage hold it?", "not measured", "S4 ≥ 80 % / ≤ 10 %"],
 ];
 document.getElementById("budget").innerHTML = "<tr><th>Step</th><th>What it must carry</th><th>Today</th><th>Mark</th></tr>" +
   BUD.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
-(function funnel() {
-  const S = [["4,000,000 tokens", 1], ["8,192 blocks", .78], ["≈ 512 concepts opened", .5], ["1 – 8 quotes", .28], ["5 passages to Claude", .16]];
-  const svg = document.getElementById("funnel"); let x = 10, h = "";
-  S.forEach((s, i) => { const w = 170, hh = 120 * s[1], y = 70 - hh / 2;
-    h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="6" fill="var(--newbg)" stroke="var(--new)"></rect><text x="${x + w / 2}" y="${140}" text-anchor="middle">${s[0]}</text>`;
-    if (i < S.length - 1) h += `<text x="${x + w + 8}" y="74" style="fill:var(--ink2)">→</text>`; x += w + 20; });
-  svg.innerHTML = h;
-})();
 
 const CK = [
-  "Goal: our model as Claude's memory of a text too long for a context window; the four capabilities in your order (passage, not in the text, other words, latest / every mention)",
-  "Init from E42c step 300; its costs (plain text +1.2 – 2.2 % bits per byte, GSM8K −2.8) accepted for a memory tool",
-  "Retrieval loss on the reading layer's first pass, far keys trained by recomputing 1,024 tokens a block; 63 negatives (16 look-alikes); weight 0.5",
-  "Answer format: Quote: \"…\" for each mention in text order, then Answer: …; or Not in the text.",
-  "A tool around the model: locate quotes (exact, else fuzzy), return the passage with place and date, flag quotes not found, order mentions by place",
-  "Training questions in real human wording: Natural Questions, SQuAD 2.0, MuSiQue, HotpotQA (licences checked; MS MARCO excluded)",
-  "Other-words rewrites for training by an open model (Qwen3, on card 1); the test's by Claude",
-  "Absent questions 20 % (near miss 15 %, never mentioned 5 %); context-dependent facts; things mentioned 3 – 8 times",
-  "Documents 512k / 1M / 2M (40 / 40 / 20 %), 300 steps, Odra card 1, $0",
-  "Baselines on the same card: word search, embedding search (Qwen3-Embedding-0.6B), hybrid + reranker (the Raw-RAG recipe that beats published memory systems: top 128 reranked by Qwen3-Reranker-0.6B), Claude reading the whole text (≤ 1M, sampled), Qwen3.5-0.8B reading ≤ 256k as a reference; passage size tuned per method; all compared at the same tokens sent to Claude (≈ 1.3k and ≈ 4k)",
-  "The same Claude reads every memory's output with one prompt: Opus 5.6 ≈ $350 for the whole test, or Sonnet 5.6 ≈ $175",
-  "Our test texts: the 2026 Commons and Lords records at 1M / 2M / 4M, 7 kinds × 40 questions × 2 texts × 3 lengths",
-  "Public tests: LongMemEval (S all 500, M a 200-question sample; no memory system has published M), BEAM (chats to 10M with abstention and knowledge updates), BABILong (1M – 10M); NoLiMa inside the project only (non-commercial licence)",
-  "Marks: other words ≥ embedding search; absent ≥ 80 % abstained, ≤ 10 % wrong abstentions; every mention ≥ hybrid search; ≥ 90 % of quotes located; Claude + our memory ≥ Claude + hybrid search",
-  "No harm vs E42c: literal far within 3, RULER within 0.02, core-7 within 1.0, 128k bits per byte within 1 %; GSM8K reported, no mark",
-  "Kill: after 100 steps, other-words recall up < 10 points or < 70 % quotes located → stop; P0: if hybrid search already finds ≥ 95 % of other-words evidence, move the bet to the other kinds before training",
+  "Goal: the model alone and as Claude's memory tool; the four use cases (logs, a character's timeline, detective stories / described acts, 1,000 patients' histories) and chains of 2 – 5 facts at ≥ 80 %",
+  "Point, paste, quote: the model writes Find / All / Check; its reading layer points; the tool pastes the stored words (4 passages a hop, 16 on a retry); every link is a checked quote",
+  "The tool keeps the text's token ids (≈ 20 MB at 10M) and a date index from the text's own dates; every pointer gets the same ranges",
+  "Retrieval loss on the pointer: first-pass keys of the evidence and 63 other blocks recomputed with a gradient (16 look-alikes); weight 0.5",
+  "Lesson 1 (made-up links): chains of 1 – 6 links, length never fixed by a template; 15 % of hops paste no evidence (Not found); 10 % absent questions",
+  "Lesson 2 (plain text and GSM8K): start from the base model, not E42c; plain windows 40 % from the main stage's mix; KL pull toward the base on plain windows; no-harm against the base",
+  "Training data: tool traces (chains literal and in other words, MuSiQue, every mention, logs, Synthea records, Gutenberg books) + v1's real-wording questions, rewrites and absent near misses + E42c's families (10 %)",
+  "600 steps on Odra card 1 (≈ 30 – 36 h, $0), documents 512k / 1M / 2M",
+  "Pointers compared in the same loop: our read, word search, embedding search (Qwen3-Embedding-0.6B), hybrid + reranker (Qwen3-Reranker-0.6B); ceilings: Claude reading the whole text (≤ 1M), the right passages pasted",
+  "Chain test: 2 – 5 facts, literal and other-words links, 512k / 1M / 2M (4M reported), the model alone writing every step; plus BABILong qa1 – qa3 and MuSiQue 2 – 4 hops",
+  "Log test: public system logs (LogHub sources chosen in P0), 1M – 10M tokens; a user's actions in a window, first / last events, 2 – 3-hop questions",
+  "Novel test: public-domain novels joined to 1M – 4M; first mention and every scene of a character; described acts labelled by Claude, hand-checked on 100",
+  "Detective test: public-domain detective fiction; true / false claim pairs with the deciding quote (NoCha's design), hand-checked on 50; unsettled claims → not in the text",
+  "Medical test: 1,000 Synthea patients as dated notes (5 – 10M tokens, and a 2M subset); results in date order, 2 – 3-hop questions, lists over patients",
+  "Kept from v1: the kinds test (literal, other words, context-dependent, latest, every mention, absent) and the public memory tests (LongMemEval S and an M sample, BEAM 1M – 10M; NoLiMa inside only)",
+  "Marks: chains ≥ 80 % at 2, 3, 4, 5 (literal, BABILong, MuSiQue; other-words links ≥ hybrid); pointer ≥ 96 % a literal hop; logs / medical ≥ 90 % found at ≥ 90 % precision; absent ≥ 80 % / ≤ 10 %; Claude + our memory ≥ Claude + hybrid on each use-case test",
+  "No harm vs the base: core-7 within 1.0, GSM8K within 2, TriviaQA within 1, RULER within 0.02, 128k bits per byte within 1 %, 4M planted numbers ≥ 50 of 56, single far literal fact ≥ 86 %",
+  "Kill: 5 facts nearby with look-alikes < 85 % → local reading first; after 150 steps literal pointer < 90 % or 3-fact chains < 50 % → stop; plain-text loss up > 1 % at step 50 → double the pull once, again → stop",
+  "Claude as the assistant in the test: Opus 5.6 ≈ $550, or Sonnet 5.6 ≈ $280 (within the ≈ $1,070 left under the E42 cap)",
 ];
 document.getElementById("ck").innerHTML = "<tr><th>#</th><th>Decision</th><th>Answer</th><th>Note</th></tr>" + CK.map((d, i) =>
   `<tr><td>${i + 1}</td><td>${d}</td><td><select id="a${i}"><option>agree</option><option>change</option><option>question</option></select></td><td><input id="n${i}" placeholder="optional"></td></tr>`).join("");
 document.getElementById("collect").onclick = () => {
-  document.getElementById("out").value = "E42d alignment:\n" + CK.map((d, i) => {
+  document.getElementById("out").value = "E42d v2 alignment:\n" + CK.map((d, i) => {
     const a = document.getElementById("a" + i).value, n = document.getElementById("n" + i).value.trim();
     return `${i + 1}. ${a}${n ? " — " + n : ""}  [${d.slice(0, 70)}${d.length > 70 ? "…" : ""}]`;
   }).join("\n");

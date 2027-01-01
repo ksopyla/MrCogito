@@ -1,191 +1,244 @@
-# E42d — a memory that quotes: evidence, "not in the text", other words, every mention
+# E42d — a memory that points, pastes and follows: chains of 2 – 5 facts, every mention in order, "not in the text"
 
-- **Status:** draft 2026-12-31 (asked for by the author: "let's prepare another version of the model, which focus on
-  1. return the passage, not just the value; 2. say 'not in the text'; 3. find facts asked in other words; 4. latest
-  value and every mention … How could we know this is better than competition or alternative methods? Proper test and
-  baseline")
-- **Serves:** the product use chosen 2026-12-29 / 30: our model as the long-text memory of a large assistant (Claude):
-  it reads a text too long for any context window once, then answers many questions about it with evidence the
-  assistant can check.
+- **Status:** draft v2, 2027-01-01. v1 (2026-12-31) asked for by the author: "1. return the passage, not just the
+  value; 2. say 'not in the text'; 3. find facts asked in other words; 4. latest value and every mention … proper test
+  and baseline". v2 after his answer to E42c's results (2027-01-01): "fold them [E42c's two lessons] if this improves
+  the results … current results are not acceptable … the reasoning chain for 2 facts, 3, 4, 5 facts should be at the
+  80 % level at least. Please remember all the use cases; we want this model to be useful for specific tasks."
+- **Serves:** our model as the memory of a long text too long for any context window, alone and as the memory tool of
+  a large assistant (Claude): read once, then answer many questions with evidence the assistant can check.
 - **Implementation plan:** E42d_plan.md (after the go-ahead)
-- **Owner / dates:** E42 session · opened 2026-12-31
+- **Owner / dates:** E42 session · opened 2026-12-31, v2 2027-01-01
 - **Alignment page:** [e42d_architecture.html](../../3_Evaluations_and_Baselines/e42d_architecture.html)
 
+## The use cases (the author's, 2027-01-01) and the test that stands in for each
+| Use case (his words, shortened) | What the memory must do | Test (held out of training) |
+|---|---|---|
+| Long system logs: "a list of actions a bad user tried in some far-away period" | every line of one user or address in a time window, in time order; follow a link (the address that failed first → what it did next) | **log test**: real public logs, 1M – 10M tokens |
+| A novel: "a retrospective of one character: when introduced, then what he did in timeline order" | the first mention, then every scene with the character, in text order | **novel test**: public-domain novels, 1M – 4M tokens joined |
+| Detective stories / a long book: "all the places where Snape tries to protect Harry", "check the deduction" | every passage that fits a described act (the assistant judges each); each premise of a claim backed by a quote, or "not in the text" | **novel test** (described acts) and **detective test** (claim pairs) |
+| Medical: "1,000 patients' whole medical history … match all the facts in timeline fashion" | every result of one test for one patient in date order; the event after another event; patients matching a pattern | **medical test**: 1,000 synthetic patients as dated notes, 2M – 10M tokens |
+| Chains of 2, 3, 4 and 5 facts at ≥ 80 % | follow a fact to the next, without making links up, and stop at the end | **chain test**, plus BABILong and MuSiQue |
+
+Harry Potter itself cannot be in a test we publish (copyright): public-domain books stand in, and the tool runs on
+any text a user owns.
+
 ## Hypothesis
-If the E42c model is fine-tuned to answer every memory question by **copying the evidence word for word** (each
-mention, in text order) or saying **"Not in the text."**, on **real human-written questions** planted with their
-passages far back in long documents, and with a **direct retrieval loss** that teaches its reading layer to rank the
-evidence block first (keys recomputed with a gradient, no re-read), then as Claude's memory on held-out texts at
-1M – 4M tokens it finds the evidence for questions asked in other words **at least as often as same-size embedding
-search** (today: 8 % answer right far back, 0 % for word search), says "not in the text" for **≥ 80 %** of absent facts
-while wrongly abstaining on **≤ 10 %** of present ones, and returns **more of a thing's mentions than hybrid search**
-at the same budget. Mechanism: an answer loss cannot teach the read to open a block it never opened (the top-k choice
-passes no gradient to unchosen blocks); our working explanation of why E42c's paraphrase gain stayed small (12 → 23 %
-nearby, 0.4 → 8 % far), to be checked in P0b by asking whether the read opens the evidence at all.
+If the model answers a memory question by **pointing** (its reading layer ranks far passages for a line it writes,
+`Find: …` or `All: …`), having the **stored passages it points at pasted into its window**, and **quoting from them**
+one hop at a time, with the pointer trained by a retrieval loss on its own block scores, then chains of 2, 3, 4 and 5
+facts far back (512k – 2M tokens) come out right, every link right, **≥ 80 % at each length**, and the log and
+medical lists return **≥ 90 %** of the asked lines in order: each hop becomes a nearby read (chains with their facts
+nearby: 100 % at 2 links, 97.5 % at 3, E42c) and the only far step left is pointing, which must be right on
+≥ 89 / 93 / 95 / 96 % of hops for 2 / 3 / 4 / 5 facts (0.8^(1/k)). Today the compressed read alone gets 86 % of
+single far facts and 12 – 32 % of chains written by the model.
 
 ## Builds-on
-- **Foundation:** the E42c kept-memory trainer (`scripts/train_far_recall.py`: the far part read once without a
-  gradient, question windows trained against it through `IncrementalDecoder.window_states(grad=True)`), its row builder
-  (`scripts/build_far_recall_rows.py`), the tree read (`nn/concept_tree.py`: `node_logit`, `choose_chunk`), the
-  question test and its saved sessions (`evaluation/long_doc_questions.py`, `long_doc_qbuild.py`), the free-answer
-  runner (`evaluation/long_doc_written_chains.py`: greedy answers from a saved read), the word-search opponent
-  (`evaluation/long_doc_opponents.py`, Okapi BM25).
-- **Init:** E42c step 300 (`Cache/e42c/run2/step0300`): it already finds far literal facts (86 %), copies far names
-  whole (67 %) and follows supplied chain steps (63 % far). Its costs (plain text +1.2 – 2.2 % bits per byte, GSM8K
-  −2.8) are accepted for a memory tool; drift beyond them is a no-harm mark below.
-- **Baselines to beat** (E42c step 300, 2026-12-31, question test, both texts, 80 a cell, far back, 512k / 1M / 2M):
-  paraphrase answer right 10.0 / 8.8 / 6.2 %, nearby 22.9 pooled; several values far 10.0 / 1.2 / 0, nearby 38.8;
-  latest far 26.2 / 31.2 / 35.0 (chance ≈ 25); literal far 90.0 / 87.5 / 81.2. Abstention: not measured yet (P0).
-  The outside baselines (word search, embedding search, hybrid search with a reranker, Claude reading the whole text)
-  are measured on the new test before training (P0) and fix the marks below.
-- **Materially new:** (1) a retrieval loss on the read itself, with the far keys trained (E42c froze them); (2) output
-  is evidence, not a value: quotes the tool can locate, date and verify in the text; (3) real human question wording
-  instead of synonym tables; (4) abstention on near misses (the entity is there, the asked fact is not); (5) a test
-  against the methods a practitioner would actually use, with the same assistant reading each one's output.
+- **Foundation:** the E42c kept-memory trainer (`scripts/train_far_recall.py`: far part read once without a gradient,
+  question windows trained against it through `IncrementalDecoder.window_states(grad=True)`), its row builder
+  (`scripts/build_far_recall_rows.py`), the tree read (`nn/concept_tree.py`: `node_logit`, `choose_chunk`, the
+  `WATCH` record of opened places and attention), the question test and its saved reads
+  (`evaluation/long_doc_questions.py`, `long_doc_qbuild.py`), the chain tests (`long_doc_chain_steps.py`, with fresh
+  2 – 5-link chains since 2027-01-01; `long_doc_written_chains.py`), the word-search opponent
+  (`evaluation/long_doc_opponents.py`).
+- **Init:** the base model, **concept-tree-490m-126.9bt** (not E42c: lesson 2 below), with E42c's question families in
+  the rows so its gains are trained again.
+- **Baselines to beat** (question test and chain tests, 2026-12-31, far back, 512k – 2M pooled, base → E42c step 300):
+  chains written by the model 0 → 12.1 % (2 links), 0 → 31.7 % (3 links); chains with the steps supplied 5.4 → 62.5 %
+  (2), 0 → 50.4 % (3); single literal fact 68.3 → 86.2 %; other words far 0.4 → 8.3 %; several values far 0 → 3.8 %;
+  latest far 17.5 → 30.8 % (chance ≈ 25); count far 2.9 → 14.6 %. Search pointers (word, embedding, hybrid) are
+  measured on the new tests in P0.
+- **Materially new:** (1) the model points and a tool pastes the stored words, one hop at a time (E42c answered from
+  the compressed read); (2) a retrieval loss on the pointer itself, far keys trained (E42c froze them); (3) chains of
+  1 – 6 links with no fixed length, "Not found" when no pasted passage holds the asked fact; (4) use-case data (logs,
+  dated records, books); (5) the comparison runs the same loop with search as the pointer, so only the pointing
+  differs.
 
 ## The architectural bet
-**The reading layer becomes a retriever trained inside the reader.** In the release model the global reading layer
-sits right after the 4 local layers (window 128), so the first-pass key of any token depends only on the 512 tokens
-before it. The key of any far block can therefore be **recomputed exactly, with a gradient, from ≈ 1,024 tokens** —
-without re-reading the document. Each question then gets a contrastive loss over block scores (the tree's own leaf
-score, `node_logit`): the evidence block(s) against ≈ 63 others (16 look-alikes: the same entity or template elsewhere;
-47 random far blocks). Both the question's queries and the far keys learn, the way a dual-encoder retriever learns,
-but the two towers are the model's own reading layer, so what it learns to find is what it reads.
+**The compressed memory finds; the stored text speaks.** The student's notebook (the concept tree) says where a fact
+is; the student opens the book there, reads the sentence, and follows it to the next page. A 10M-token text is ≈ 20 MB
+of token ids, small next to the read's kept keys and values, so the tool keeps it.
 
-**The answer is the evidence.** The model writes `Quote: "<the evidence sentence>"` for each mention in text order,
-then `Answer: <value>`; or `Not in the text.` A small tool around the model finds each quote in the text (exact, else
-the best fuzzy match), returns the surrounding passage with its place (and date, when the text has one) and marks a
-quote it cannot find as unverified. "Latest" then comes from the places, not from the model's sense of order (E42c's
-far "latest" is near chance); hallucinated evidence is caught by a string search.
+**The loop.** The model writes `Find: <what it looks for>` (or `All: <thing> | <range>`); generation pauses; the
+**pointer** ranks far passages by the attention the line's last tokens give them (the tree's own choice, then the
+opened tokens' weights, summed over heads and the 4 loop rounds, pooled into 64-token spans); the tool pastes the top 4
+as sentence-snapped passages of ≤ 96 tokens with their place (and date, when the text has one); the model writes
+`Quote (2): "…"`, a copy of a pasted sentence, then the next `Find:` or `Answer:`. If no pasted passage holds the
+asked thing it writes `Not found`; the tool widens to 16 passages once; then `Not in the text.` A quote that is not a
+substring of its passage is flagged (it cannot pass to the assistant as evidence).
 
-Analogy: Claude needs a librarian who brings the page, not an oracle who says the answer. Scope: the fine-tune, its
-data, the tool, the test and its baselines. Not in scope (follow-ups): reinforcement learning on located quotes;
-later loop passes' keys (only the first pass is recomputed); a public release.
+```
+Start at box Krel and follow the clues. What number is at the end?
+Find: box Krel        → 4 passages pasted (place 412,880 · …)
+Quote (3): "The clue in box Krel points to box Vash."
+Find: box Vash        → 4 passages pasted
+Quote (1): "Box Vash contains the number 4417230."
+Answer: 4417230
+```
 
-## Why this is not a safe retread
-E41's router training (2026-12-06) fitted the scan's routing keys to the model's **own** attention mass, every weight
-frozen: it can only find what the model already looks for. Here the target is the **evidence** and the reading layer's
-queries and keys move. E42c trained the answer only; its far keys never had a gradient. No earlier run returned
-evidence or abstained on near misses.
+**The operations** (the same for the model and for the assistant):
+- `Find: q` → the top 4 passages (16 on a retry).
+- `All: q | range` → every passage whose pointer score passes a threshold (calibrated on a development split), in
+  text order, in pages of 8; the range comes from a **date index** the tool builds once from the text's own dates
+  (log timestamps, record dates, chapter heads), the same filter given to every search baseline. The model (or the
+  assistant) keeps the passages that fit; latest = the last kept, count = how many, first mention = the first.
+- `Check: claim` → one `Find:` per premise → each premise "supported: quote", "contradicted: quote" or "not in the
+  text".
 
-## Data (built on Odra, CPU; generator on card 1 before training)
-- **Documents:** as E42c (Gutenberg books, US government documents, UK Hansard to 2024), L ∈ {512k 40 %, 1M 40 %,
-  2M 20 %}; never the test's texts (2026 records), LongMemEval, NoLiMa or BABILong haystacks.
-- **Questions with real wording** (planted with their passage, far back): Natural Questions (real search queries,
-  Wikipedia passages), SQuAD 2.0 (crowd questions, with its unanswerable near-miss questions), MuSiQue (2 – 4-hop, with
-  unanswerable variants), HotpotQA (cached). Licences checked before use; MS MARCO excluded (non-commercial).
-- **Questions in other words:** every planted fact asked twice, once in its own words, once rewritten by an open
-  model on card 1 (Qwen3, Apache 2.0) with the fact's content words banned from the question (word overlap ≤ 20 %).
-  The test's other-words questions come from a different writer (see the test), so the model cannot learn one
-  writer's style.
-- **Context-dependent facts:** the evidence sentence says "she" / "there" / "the new one"; the name sits in the
-  previous paragraph (chunked search loses it).
-- **Every mention and latest:** a thing mentioned 3 – 8 times far apart, values changing; the answer quotes every
-  mention in text order (the last one is the latest).
-- **Absent (20 %):** never mentioned (5 %), near miss (15 %: the person is there, the asked fact is not; or a
-  look-alike has it). Answer `Not in the text.`
-- **E42c's families** (literal, synonym keys, several, counts, 2 – 3-link chains) kept at 40 % of questions, answered
-  in the quote format. **Plain continuation windows** 25 % of window tokens, as E42c.
+**Why pointing can reach the mark.** Chains fail today in two places: copying a far name (link 1 right 67 % far) and
+making links up after the first one (E42c wrote ≥ 2 links in 196 of 240 two-link answers, 2 of them right). Pasting
+turns the copy into a nearby copy (100 % / 97.5 % nearby) and a link can only be a quote of a pasted sentence. What
+is left is the pointer: ≥ 96 % a hop for 5 facts. The retrieval loss trains exactly that: for every `Find:` / `All:`
+line, InfoNCE over the tree's block scores (`node_logit`), the evidence block(s) against 63 others (16 look-alikes:
+the same entity or template elsewhere; 47 random far blocks), the far blocks' first-pass keys recomputed with a
+gradient from 1,024 tokens each (the reading layer sits after 4 local layers of window 128, so a first-pass key
+depends only on the 512 tokens before it: no re-read).
+
+Scope: the fine-tune, its data, the tool (pointer, paste, date index, quote check), the tests and their baselines.
+Not in scope (follow-ups): reinforcement learning on the loop; later loop rounds' keys (only the first pass is
+recomputed); a public release.
+
+## Lessons from E42c, folded in
+1. **Made-up links** (after a right first link, the model invents further ones): every link must quote a pasted
+   sentence (checked by string match); training chains run 1 – 6 links with the length never fixed by a template, so
+   the model stops when a quote gives a value; 15 % of hops paste no evidence and teach `Not found`; 10 % of
+   questions are about absent facts and teach `Not in the text.`
+2. **Plain text got worse at long context** (+2.2 % bits per byte at 127k, the gain from long context halved) **and
+   GSM8K fell 2.8 points**: start from the base model; plain windows 40 % of window tokens (from 25 %), drawn from the
+   main stage's mix (code 24 %, maths, agentic); a pull toward the base model on plain windows (KL to the base's
+   next-token distribution, the base reading the same far part, ≈ +30 % step time); no-harm measured against the base
+   model, not E42c.
+
+## Data (built on Odra, CPU; an open model on card 1 for rewrites)
+- **Documents** as E42c (Gutenberg books, US government documents, UK Hansard to 2024), L ∈ {512k 40 %, 1M 40 %,
+  2M 20 %}; never the test's texts.
+- **Tool traces** (≈ 50 % of questions): the loop written out with the pasted passages. At build time the pasted set
+  for a hop is the true passage (85 %) or none (15 %), plus look-alikes chosen by word search over the same document
+  (hard negatives), shuffled; the pointer is trained by the retrieval loss, not by these pastes.
+  - chains of 1 – 6 links: literal links (box names, as E42c) and other-words links (the clue names the next box in
+    other words: "the copper chest" / "the copper trunk", training pairs from a word list, the test's written by
+    Claude and disjoint); MuSiQue train (2 – 4 hops, real wording, CC BY 4.0) planted far back;
+  - every mention / latest / count / first mention: a thing mentioned 3 – 30 times far apart, values changing;
+  - logs: public log sources not used by the log test, with planted sessions (a user's actions in a window);
+  - dated records: Synthea patients (Apache 2.0) from other seeds than the medical test's, rendered as dated notes;
+  - books: Gutenberg novels not in the novel or detective tests (character mentions from names and aliases).
+- **Real wording and other words (from v1):** Natural Questions, SQuAD 2.0 (with its unanswerable near misses),
+  HotpotQA; every planted fact asked in its own words and rewritten by Qwen3 (Apache 2.0) with the fact's content
+  words banned (overlap ≤ 20 %); context-dependent facts ("she", "there": the name in the previous paragraph).
+- **Absent (10 % of questions):** never mentioned and near misses (the person is there, the asked fact is not).
+- **E42c's families** (direct answers, its format) 10 % of questions: keeps the direct-answer ability it measured.
+- **Plain windows** 40 % of window tokens (lesson 2).
 
 ## Training (Odra card 1, free)
-- Step = one document, as E42c: far read without a gradient, ≈ 11 question windows with a gradient; plus, per
-  question, the evidence and 63 negative blocks' first-pass keys recomputed with a gradient (≈ 64 × 1,024 tokens
-  through 4 local layers and one projection, small next to the windows).
-- **Loss:** answer and quote tokens (cross-entropy) + 0.5 × retrieval loss (InfoNCE over block scores, all evidence
-  blocks positive) + 0.25 × plain continuation.
-- 300 steps (≈ 15 – 20 h), checkpoints every 50, validation every 25: evidence recall@5 of the read, quote located,
-  abstain / false-abstain, answer right. Optimizer and rates as E42c.
+- Step = one document, as E42c: far read without a gradient, ≈ 11 question windows (up to ≈ 4k tokens with pastes)
+  with a gradient; the first-pass keys of each `Find:` line's evidence and 63 negative blocks recomputed with a
+  gradient; the base model reads the same far part for the plain-window pull.
+- **Loss:** answer, quote and `Find:` tokens (cross-entropy; pasted passages are context, not targets) + 0.5 ×
+  retrieval (InfoNCE, every mention positive) + 0.25 × plain continuation + 1.0 × KL to the base on plain windows.
+- 600 steps (≈ 30 – 36 h), checkpoints every 50, validation every 25: pointer recall@4 a hop (literal, other words),
+  chains of 2 – 5 written with the tool, mentions found, "not found" right, plain-text loss against the base.
 
-## The test: is it better than the alternatives?
-Each method gets the same held-out texts and questions, the same card (one RTX 3090), and **the same assistant
-reading its output** (Claude, one prompt for all), so only the memory differs.
+## The tests
+Every method gets the same held-out texts and questions, the same card (one RTX 3090) and the same tool loop; only the
+**pointer** differs. Where the assistant reads, it is the same Claude with one prompt for every memory.
 
-**Methods compared**
-1. **Our memory:** E42d quotes (and E42c, the base model: before / after).
-2. **Word search:** BM25 over passages, top 5 (the opponent of 2026-12-28).
-3. **Embedding search:** Qwen3-Embedding-0.6B (the same size class; Apache 2.0, MMTEB retrieval 64.6), top 5.
-4. **Hybrid search + reranker**, the recipe that beats the published memory systems: Raw-RAG
-   ([2610.30755](https://arxiv.org/html/2610.30755), Oct 2026: 256-token windows, embedding top 128 reranked to 15)
-   scores 87.5 on LongMemEval-S with GPT-4.1-mini, against Mem0 66.4 and Zep / MemOS / EverMemOS 71 – 83. Here: BM25 +
-   Qwen3-Embedding-0.6B, top 128 reranked by Qwen3-Reranker-0.6B (Apache 2.0). The strongest setup a practitioner
-   runs on one card, and the one to beat.
-5. **Ceiling:** Claude reads the whole text (≤ 1M only; a 40-question sample a cell, prompt caching).
-6. **Reference, ≤ 256k only:** Qwen3.5-0.8B-Base reads the whole text (262k native, cached on Odra). A no-harm
-   reference, not a rival: past 256k it cannot read.
-Passage size for search is tuned on a development split (128 / 256 / 512 tokens), best per method. Every method is
-compared **at the same number of tokens sent to Claude**: ≈ 1.3k (5 passages) and ≈ 4k (15 passages); our memory's
-quotes come with their located passages, cut to the same budget.
+**Pointers compared**
+1. **Our memory:** E42d's own read (and the base and E42c as before / after).
+2. **Word search:** BM25 over passages.
+3. **Embedding search:** Qwen3-Embedding-0.6B (Apache 2.0).
+4. **Hybrid search + reranker:** BM25 + Qwen3-Embedding-0.6B, top 128 reranked by Qwen3-Reranker-0.6B (the Raw-RAG
+   recipe, [2610.30755](https://arxiv.org/html/2610.30755): 87.5 on LongMemEval-S against 66 – 83 for published memory
+   systems). The one to beat.
+5. **Ceiling:** Claude reading the whole text (≤ 1M only; a 40-question sample a test, prompt caching); and our model
+   with the right passages pasted (the nearby ceiling, P0a).
+Passage size for search tuned per method on a development split (64 / 128 / 256 tokens); all compared at the same
+passages a hop and the same tokens sent to Claude.
 
-**Part A — held-out texts with known evidence** (Commons and Lords records, Jul – Dec 2026, at 1M / 2M / 4M; 40
-questions a kind a text a length). Kinds: literal; other words (rewritten by Claude, word overlap ≤ 20 %, checked by
-hand on 50); context-dependent; latest; every mention (3 – 8); absent, never mentioned; absent, near miss. Scores:
-evidence found (recall@1 / @5: a returned passage contains the evidence sentence), mentions found (share of all
-mentions returned), abstention (absent → "not in the text"; present → wrongly abstains), quotes located (ours),
-Claude's answer right, tokens sent to Claude, seconds per question, GPU memory.
+**Chain test (the author's bar).** Held-out Commons and Lords records (Jul – Dec 2026) at 512k / 1M / 2M (4M
+reported); chains of 2, 3, 4 and 5 facts, links placed in random order far back; literal links and other-words links;
+40 chains a length a style a text. Our model alone writes every step with the tool (no scaffold). Scores: right =
+the final value and every link right; pointer recall@4 a hop; hops written against hops needed (made-up links). Also
+**BABILong** qa1 – qa3 (1, 2, 3 supporting facts, Apache 2.0, cached) at 128k / 512k / 1M and **MuSiQue** dev
+(2, 3, 4 hops, real wording) planted far back.
 
-**Part B — public tests with published numbers** (scout, 2026-12-31):
-- **LongMemEval** ([2410.10813](https://arxiv.org/abs/2410.10813), MIT, `xiaowu0162/longmemeval-cleaned`): 500
-  questions on chat histories (multi-session 133, knowledge update 78, temporal 133, 30 false-premise abstention
-  questions). The M setting is ≈ 1.5M tokens per question. Published on M: session recall@5 BM25 0.634, Contriever
-  0.723, Stella-1.5B 0.720; Stella top-5 + GPT-4o answers 0.714. **No memory system has published an M result.** A
-  200-question stratified sample on M (each question has its own history: ≈ 140 s a read, ≈ 8 h) and all 500 on S.
-- **BEAM** ([2510.27246](https://arxiv.org/html/2510.27246v2), ICLR 2026, CC BY-SA 4.0, `Mohammadta/BEAM`,
-  `BEAM-10M`): 100 synthetic chats of 100k – 10M tokens, 2,000 questions over 10 abilities, among them abstention,
-  contradiction, knowledge update and event ordering. At 10M, top-5 retrieval beats reading the whole text (Llama-4
-  Maverick 0.249 vs 0.104). Our regime exactly; the 1M – 4M chats first, 10M if the read fits.
-- **BABILong** ([2406.10149](https://arxiv.org/abs/2406.10149), Apache 2.0, cached on Odra): bAbI facts in books to
-  10M; qa1 – qa3 ask a moving person's latest place, qa7 counts, qa8 lists. The standard table for long-memory
-  architectures (RMT, ARMT, Mamba, Titans); retrieval baselines sit near 60 % on qa1 at every length.
-- **NoLiMa** ([2502.05167](https://arxiv.org/abs/2502.05167)): 58 question–needle pairs with almost no shared words,
-  published to 32k (GPT-4o 69.7 at 32k). Its data licence is non-commercial (Adobe Research): used inside the project
-  only, with its needles in our longer haystacks; published only if the licence allows.
-- Evidence return has a short-context standard (LongBench-Cite, citation F1, up to ≈ 100k words); no standard
-  long-context abstention test exists, so Part A's absent kinds and BEAM's abstention ability carry that claim.
+**Log test.** Public system logs (sources chosen in P0 from LogHub; licences checked), 1M – 10M tokens a log, two
+logs. Questions with ground truth computed from the parsed fields: every action of user or address X between T1 and
+T2 (5 – 50 lines); the first or last event of X before an event; two- and three-hop questions (the address that first
+failed a root login → everything it did afterwards). Scores: lines found and precision, time order, hop questions
+right.
 
-**What "better" means** (the claim we would make in public): at 1M – 4M, Claude with our memory answers more
-questions right than Claude with the best search setup (hybrid + reranker), on the mean over kinds and on other words,
-context-dependent, every mention and absent, at the same tokens sent to Claude; and on LongMemEval-M and BEAM our row
-sits above the published retrieval rows with the same reader. Where search wins (literal facts in their own words), the
-card says so. Honest prior: on LongMemEval-S plain retrieval with a reranker already beats every published memory
-system, so a tie with it at 1M – 4M plus wins on the kinds search cannot do (every mention, absent, context-dependent)
-is the realistic good outcome.
+**Novel test.** Public-domain novels (Gutenberg, before 1929, none in training), joined to 1M – 4M tokens. Character
+retrospectives: the first mention, then every scene with the character in order (ground truth from names and
+aliases, hand-checked on 100 mentions); described acts ("every place where X helps, protects or deceives Y": labels
+from Claude chapter by chapter, hand-checked on 100 passages). Scores: first mention right, scenes found at a budget,
+and (with Claude) the timeline Claude writes, judged against the labels.
 
-## Success criteria (set before running; marks from P0's measured baselines)
-- **S1 (other words):** evidence recall@5 far back, 1M – 4M pooled, ≥ embedding search's, and ≥ 3 × E42c's.
-- **S2 (absent):** "not in the text" on ≥ 80 % of absent questions (both kinds), wrongly abstaining on ≤ 10 % of
-  present literal ones.
-- **S3 (every mention, latest):** mentions found ≥ hybrid search's at the same passage budget; Claude's latest-value
-  answer right ≥ hybrid search's.
-- **S4 (checkable):** ≥ 90 % of quotes located in the text.
-- **S5 (the claim):** Claude + our memory ≥ Claude + hybrid search on the mean over kinds, 1M – 4M, at ≤ its tokens.
-- **No harm vs E42c:** literal far within 3 points; RULER 4k – 32k mean within 0.02; core-7 within 1.0; 128k documents
-  within 1 % bits per byte. GSM8K reported, no mark (maths is the assistant's job).
+**Detective test.** Public-domain detective fiction (Conan Doyle's Holmes, Christie's 1920 – 1922 novels,
+Chesterton's Father Brown), joined to 1M – 2M tokens; claim pairs on the same event, one true, one false (NoCha's
+design), written by Claude with the deciding quote, hand-checked on 50; plus claims the book never settles. Scores:
+both claims of a pair right; the deciding quote found; "not in the text" on unsettled claims.
+
+**Medical test.** Synthea, 1,000 synthetic patients (seeds not used in training) rendered as dated notes, one text of
+≈ 5M – 10M tokens, and a 2M subset. Ground truth from the records: every result of test T for patient P in date order;
+the drug started after diagnosis D (2 hops) or at the visit where a value peaked (3 hops); which patients had A within
+30 days after B (a list over patients). Scores: results found and precision, date order, hop questions right, list
+F1.
+
+**Kinds test (v1 Part A, kept).** The Commons and Lords texts at 1M / 2M / 4M; literal, other words,
+context-dependent, latest, every mention, absent (never mentioned / near miss); 40 a kind a text a length. Scores:
+evidence found, mentions found, abstained / wrongly abstained, Claude's answer right, tokens sent to Claude.
+
+**Public memory tests (v1 Part B, kept).** LongMemEval (S all 500; M, ≈ 1.5M tokens a history, a 200-question sample:
+no memory system has published M), BEAM (chats of 1M – 10M tokens, abstention, updates, event order), NoLiMa inside the
+project only (non-commercial licence).
+
+**What "better" means in public:** on the chain, log and medical tests our model alone clears 80 % / 90 %; and the
+assistant with our memory answers more questions right than the assistant with hybrid search at the same tokens, on
+each use-case test. Where search wins (literal facts in their own words, which word search finds well), the card says
+so. Honest prior: literal chains and exact-entity lists (logs, medical) are where pointing plus pasting should clear
+the marks; other-words links at 5 facts need ≥ 96 % a hop in other words, far above anything measured (8 % far
+today), and may not reach 80 %.
+
+## Success criteria (set before running)
+- **S1 chains (the author's bar):** ≥ 80 % right (value and every link) at each of 2, 3, 4 and 5 facts, far back,
+  512k – 2M pooled, model alone: literal links, BABILong qa2 / qa3, MuSiQue 2 – 4 hops. Other-words links: 80 % is the
+  target; the mark is ≥ the hybrid pointer in the same loop. Ceiling: the nearby run (P0a).
+- **S2 pointer:** recall@4 a hop ≥ 96 % on literal hops; on other-words hops ≥ the embedding pointer's and ≥ 80 %.
+- **S3 every mention:** log and medical tests ≥ 90 % of the asked lines found at ≥ 90 % precision, in order; novel
+  scenes ≥ the hybrid pointer at the same budget.
+- **S4 absent:** "not in the text" on ≥ 80 % of absent questions, wrongly on ≤ 10 % of present ones.
+- **S5 with the assistant:** Claude + our memory ≥ Claude + hybrid search on each of the log, novel, detective and
+  medical tests, at ≤ its tokens.
+- **No harm vs the base model:** core-7 within 1.0 (57.46); GSM8K within 2 (42.15); TriviaQA within 1 (13.03);
+  RULER 4k – 32k within 0.02 (0.695); 128k documents within 1 % bits per byte (0.7597 at 127k); planted numbers at 4M
+  ≥ 50 of 56; single far literal fact (direct answer) ≥ E42c's 86 %.
 
 ## Kill criteria
-- After 100 steps: validation evidence recall@5 on other words up < 10 points over step 0, or quotes located < 70 % →
-  stop and report.
-- Plain-text loss up > 2 % at step 50 → halve the retrieval weight once; again → stop.
-- P0: if hybrid search already finds ≥ 95 % of other-words evidence at 4M, S1 cannot show an edge: report, and move
-  the bet to context-dependent, every-mention and absent questions before training.
+- P0a: chains of 5 with the facts nearby and look-alikes beside them < 85 % → local reading is the first bottleneck:
+  report; pasted-chain rows first, checked at step 50 before the rest.
+- After 150 steps: literal pointer recall@4 < 90 % or 3-fact chains < 50 % → stop and report.
+- Plain-text loss up > 1 % against the base at step 50 → double the pull once; again → stop.
 
 ## Plan
 | Step | What | Where | Time / cost |
 |---|---|---|---|
-| P0a | the new test (kinds above) + baselines 2 – 4 (no Claude): evidence found, mentions found | Odra (CPU + card 1 after the E42c evaluation) | ≈ 1 day build, ≈ 4 h run |
-| P0b | E42c on the new test: free answers (abstention), its read's opened blocks as a search engine (recall@5) | Odra card 1 | ≈ 3 h |
-| P0c | Claude end-to-end on a 10 % sample (prompt, cost check) | API | ≈ $10 |
-| D | rows: real-wording questions, rewrites by the open model, absent near misses, every mention | Odra | ≈ 1 day |
-| T | 300 steps | Odra card 1 | ≈ 15 – 20 h, $0 |
-| E | Part A all methods + Claude, Part B (LongMemEval S + M sample, BEAM 1M – 4M, BABILong 1M – 10M), no-harm suite | Odra card 1 + API | ≈ 2 days of card time |
-- **Cost:** training and test runs $0 (Odra card 1, under its lock). Claude as the reader: ≈ 11k answers (Part A
-  1,680 questions, LongMemEval 700, BEAM ≈ 400; 4 memories; budgets of ≈ 1.3k and ≈ 4k tokens) ≈ 65M input tokens,
-  plus the whole-text ceiling on a 140-question sample at 1M with prompt caching: **≈ $350 with Claude Opus 5.6, ≈ $175
-  with Claude Sonnet 5.6.** Needs the author's OK and Claude API access on the machine that runs the reader.
-- **Launch:** `scripts/train_far_recall.py --checkpoint Cache/e42c/run2/step0300 --rows <E42d rows> --steps 300
-  --retrieval_weight 0.5 --negatives 63` on the card-1 queue.
-- **New foundation code:** the first-pass key recompute with a gradient and the retrieval loss (an option of the
-  E42c trainer, reusable by any long-memory fine-tune); the quote format in the row builder; the memory tool (read,
-  ask, locate quotes, return passages); the comparison harness (search baselines, Claude reader, scoring).
+| P0a | nearby ceiling: chains of 2 – 5 with every sentence nearby, clean and with 3 look-alikes a link (base, E42c) | Odra card 1 | running since 2027-01-01 18:24 UTC, ≈ 3 h, $0 |
+| P0b | the pointer today: recall@4 / @16 a hop of the base's and E42c's read on the chain and kinds tests; the search pointers on the same hops | Odra card 1 | ≈ 1 day build, ≈ 4 h run |
+| P0c | the use-case texts and questions (logs, novels, detective, medical), the date index, licences | Odra CPU | ≈ 2 days |
+| P0d | Claude in the loop on a 10 % sample (prompt, cost check) | API | ≈ $10 |
+| D | rows: tool traces, chains 1 – 6, use-case sources, v1 rows, plain windows, base-model pull | Odra | ≈ 2 days |
+| T | 600 steps | Odra card 1 | ≈ 30 – 36 h, $0 |
+| E | all tests, all pointers, Claude on each use-case test, the no-harm suite | Odra card 1 + API | ≈ 3 days of card time |
+- **Cost:** training and test runs $0 (Odra card 1, under its lock). Claude: the tool loop on samples of the chain and
+  use-case tests (≈ 2,900 runs, 4 memories), single answers on the kinds and public tests (≈ 11k), the whole-text
+  ceiling on 140 questions with caching, labels and claims for the novel and detective tests: **≈ $550 with Claude
+  Opus 5.6, ≈ $280 with Claude Sonnet 5.6** (fits the ≈ $1,070 left under the E42 cap). Needs the author's OK.
+- **Launch:** `scripts/train_far_recall.py --checkpoint Cache/e42/plong/cklong --rows <E42d rows> --steps 600
+  --retrieval_weight 0.5 --negatives 63 --plain_share 0.4 --base_pull 1.0` on the card-1 queue.
+- **New foundation code:** the pointer (the read's attention pooled into passages, over a range) and the memory tool
+  (paste, date index, quote check, `Find` / `All` / `Check`); the first-pass key recompute and the retrieval loss; the
+  base-model pull; tool traces in the row builder; the comparison harness (search pointers in the same loop, the
+  assistant in the loop, scoring). All options of the existing trainer and evaluation code.
 
 ## Result
 <Filled in after the run.>

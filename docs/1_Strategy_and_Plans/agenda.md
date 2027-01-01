@@ -20,14 +20,17 @@
 We still follow the [Vision](vision_and_goals.md): compress sequences into concepts and **reason in latent space**, working toward a multimodal / audio model eventually. *How* we get there is unsettled and under active exploration. Latent-space reasoning stays a central interest — likely explored with a different approach than before.
 
 ## Current focus
-- **2026-12-31 — E42d, a memory that quotes (draft; asked for by the author: "let's prepare another version of the
-  model, which focus on … return the passage … say 'not in the text' … facts asked in other words … latest value and
-  every mention … Proper test and baseline").** From E42c step 300: answers become the evidence copied word for word
-  (every mention, in text order) or "Not in the text."; real human question wording planted far back; a retrieval loss
-  on the reading layer with the far keys trained by recomputing 1,024 tokens a block. Judged as Claude's memory against
-  word search, embedding search and hybrid search with a reranker (same card, same Claude reading each one's output),
-  plus LongMemEval, BEAM and BABILong. 300 steps on Odra card 1, $0; the test's Claude calls ≈ $350 (Opus 5.6) or
-  ≈ $175 (Sonnet 5.6). Spec
+- **2027-01-01 — E42d v2, a memory that points, pastes and follows (draft; the author on E42c's results: "current
+  results are not acceptable … the reasoning chain for 2 facts, 3, 4, 5 facts should be at the 80 % level at least.
+  Please remember all the use cases").** The model writes what it looks for (`Find` / `All` / `Check`), its reading
+  layer points at far passages, the tool pastes their stored words beside it, and it quotes one and goes to the next
+  fact, one hop at a time; a retrieval loss trains the pointer. Chains of 2 – 5 facts need the pointer right on
+  ≥ 89 – 96 % of hops. Use cases, each with a held-out test: a user's actions in long system logs, a character's
+  timeline in a novel, described acts and claim checks in detective fiction, 1,000 patients' dated histories. E42c's
+  lessons folded in: every link a checked quote, chains of 1 – 6 links, "not found" rows; start from the base model
+  with 40 % plain windows and a pull toward the base. Compared with word, embedding and hybrid search as the pointer in
+  the same loop, Claude in the loop. 600 steps on Odra card 1, $0; Claude ≈ $550 (Opus 5.6) or ≈ $280 (Sonnet 5.6).
+  Pre-flight: chains of 2 – 5 links with every fact nearby (running 2027-01-01). Spec
   [E42d](../experiments_specs/ahead/E42d_quoting_memory.md) · page
   [e42d_architecture](../3_Evaluations_and_Baselines/e42d_architecture.html).
 - **2026-12-30 → 31 — E42c, train the reader where it reads: done (partial).** concept-tree-490m-126.9bt fine-tuned
